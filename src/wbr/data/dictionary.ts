@@ -1,13 +1,15 @@
 import { GlobalWordCategory } from '../types/game';
+import {
+  countCombinedAcceptedWords,
+  isInExpandedEnglishDictionary,
+} from '@/lib/expanded-english-dictionary';
 
 /**
- * Compact embedded dictionary of 3,800+ common English words (3–12 letters)
- * carefully curated to cover every Word Bomb Royale prompt tier:
- * - Substrings (ER, AN, IN, ST, QU, CH, TH, PH, GH, X, Z)
- * - Prefixes/Suffixes (B, S, T, C, ED, LY, ING)
- * - Exact lengths & no-E / no-A long words
- * - Double letters, Palindromes, Same start/end letter
- * - Curated category subsets (Animals & Nature, Food & Drink, Tech & Gaming, Actions)
+ * Word Bomb Royale dictionary:
+ * - Curated 10,150+ common English words (3–12 letters) powering category modes
+ *   (Animals & Nature, Food & Drink, Tech & Gaming, Actions) and natural bot submissions.
+ * - Full 274,000+ word English dictionary backing general ("ALL") accepted word validation
+ *   plus morphological inflection checks so valid US/UK English words are always accepted.
  */
 
 const CATEGORY_ANIMALS_NATURE_RAW = `
@@ -980,6 +982,10 @@ export const DICTIONARY_SET: Set<string> = new Set([
 
 export const DICTIONARY_WORDS: string[] = Array.from(DICTIONARY_SET);
 
+export function getAcceptedDictionaryCount(): number {
+  return countCombinedAcceptedWords(DICTIONARY_SET, 18);
+}
+
 // Standard common morphological suffixes to recognize natural inflections of valid base words
 const INFLECTION_RULES: Array<{ suffix: string; strip: number; add?: string }> = [
   { suffix: 'IES', strip: 3, add: 'Y' },
@@ -1013,15 +1019,41 @@ export function isValidEnglishWord(
   // Reject 3+ identical consecutive letters (e.g., AAAA, ZZZ)
   if (/(.)\1\1/.test(word)) return false;
 
+  if (globalCategory === 'ALL') {
+    if (DICTIONARY_SET.has(word) || isInExpandedEnglishDictionary(word, 18)) {
+      return true;
+    }
+
+    // Must contain at least one vowel or Y for heuristic inflection fallback
+    if (!/[AEIOUY]/.test(word)) return false;
+
+    for (const rule of INFLECTION_RULES) {
+      if (word.length > rule.strip + 2 && word.endsWith(rule.suffix)) {
+        const stem = word.slice(0, -rule.strip) + (rule.add ?? '');
+        if (DICTIONARY_SET.has(stem) || isInExpandedEnglishDictionary(stem, 18)) return true;
+        if (
+          (rule.suffix === 'ING' || rule.suffix === 'ED' || rule.suffix === 'ER') &&
+          stem.length >= 3 &&
+          stem[stem.length - 1] === stem[stem.length - 2]
+        ) {
+          const undoubled = stem.slice(0, -1);
+          if (DICTIONARY_SET.has(undoubled) || isInExpandedEnglishDictionary(undoubled, 18)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }
+
   // Must contain at least one vowel or Y
   if (!/[AEIOUY]/.test(word)) return false;
 
-  const targetSet =
-    globalCategory === 'ALL' ? DICTIONARY_SET : CATEGORY_SETS[globalCategory];
-
+  const targetSet = CATEGORY_SETS[globalCategory];
   if (targetSet.has(word)) return true;
 
-  // Check standard morphological inflections against the target set
+  // Check standard morphological inflections against the active category set
   for (const rule of INFLECTION_RULES) {
     if (word.length > rule.strip + 2 && word.endsWith(rule.suffix)) {
       const stem = word.slice(0, -rule.strip) + (rule.add ?? '');

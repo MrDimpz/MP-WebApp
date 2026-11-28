@@ -165,20 +165,20 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
 
   return (
     <div
-      className={`rounded-3xl border shadow-2xl backdrop-blur-md transition-colors ${
+      className={`rounded-2xl sm:rounded-3xl border shadow-2xl backdrop-blur-md transition-colors ${
         darkMode
           ? 'bg-[#240930]/95 border-[#D4A437]/40 text-[#FAF7FF]'
           : 'bg-white/95 border-purple-200 text-[#2d0938]'
-      } ${compact ? 'p-4 w-[320px] sm:w-[360px]' : 'p-5 sm:p-7 w-full max-w-md mx-auto'}`}
+      } ${compact ? 'p-3.5 w-[312px] sm:w-[360px]' : 'p-3.5 sm:p-6 w-full max-w-md mx-auto'}`}
     >
       {/* Month Dropdown & Prev/Next Controls */}
-      <div className="flex items-center justify-between gap-2 mb-3.5">
+      <div className="flex items-center justify-between gap-2 mb-3">
         <button
           type="button"
           onClick={handlePrevMonth}
           disabled={!canGoPrev}
           aria-label="Previous Month"
-          className={`p-2 rounded-xl border transition-colors ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
             canGoPrev
               ? darkMode
                 ? 'border-purple-700 text-[#F6C915] hover:bg-purple-900/50 cursor-pointer'
@@ -189,7 +189,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <select
             aria-label="Select Archive Month"
             value={currentMonthKey}
@@ -200,7 +200,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
                 setViewMonth(found.month);
               }
             }}
-            className={`w-full appearance-none pl-4 pr-9 py-2 rounded-xl border font-extrabold text-sm text-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F6C915] ${
+            className={`min-h-[40px] w-full appearance-none pl-3 pr-8 py-2 rounded-xl border font-extrabold text-sm text-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F6C915] ${
               darkMode
                 ? 'bg-[#360b42] border-purple-700 text-[#F6C915]'
                 : 'bg-purple-50/80 border-purple-200 text-[#2d0938]'
@@ -219,7 +219,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
             ))}
           </select>
           <ChevronDown
-            className={`w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+            className={`w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
               darkMode ? 'text-[#F6C915]' : 'text-[#4a1259]'
             }`}
           />
@@ -230,7 +230,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
           onClick={handleNextMonth}
           disabled={!canGoNext}
           aria-label="Next Month"
-          className={`p-2 rounded-xl border transition-colors ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
             canGoNext
               ? darkMode
                 ? 'border-purple-700 text-[#F6C915] hover:bg-purple-900/50 cursor-pointer'
@@ -243,7 +243,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
       </div>
 
       {/* Month progress bar & quick Today jump */}
-      <div className="mb-3 flex items-center justify-between gap-2 text-xs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span
           className={`font-mono-tabular font-bold ${
             darkMode ? 'text-[#D6CBE2]' : 'text-[#5E3A73]'
@@ -262,7 +262,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
               onSelectDate(todayDateStr);
               if (onClose) onClose();
             }}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#F6C915] px-2.5 py-1 text-[11px] font-extrabold text-[#1D0830] hover:bg-[#FFE047] transition-colors cursor-pointer"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#F6C915] px-2.5 py-1 text-[11px] font-extrabold text-[#1D0830] hover:bg-[#FFE047] transition-colors cursor-pointer"
           >
             <Sparkles className="w-3 h-3" />
             <span>Jump to Today</span>
@@ -271,11 +271,11 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
       </div>
 
       {/* Weekday Headers */}
-      <div className="grid grid-cols-7 gap-1.5 mb-2 text-center">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5 text-center">
         {WEEKDAYS.map((day) => (
           <div
             key={day}
-            className={`text-[11px] font-extrabold uppercase tracking-wider py-1 ${
+            className={`text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider py-1 ${
               darkMode ? 'text-purple-300/60' : 'text-slate-400'
             }`}
           >
@@ -285,13 +285,13 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
       </div>
 
       {/* Calendar Days Grid */}
-      <div className="grid grid-cols-7 gap-1.5">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {calendarCells.map((cell, idx) => {
           if (cell.day === null || !cell.dateStr) {
             return (
               <div
                 key={`empty-${idx}`}
-                className={`aspect-square rounded-xl border border-transparent ${
+                className={`aspect-square rounded-lg sm:rounded-xl border border-transparent ${
                   darkMode ? 'bg-purple-950/20' : 'bg-slate-100/40'
                 }`}
               />
@@ -314,7 +314,7 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
                 type="button"
                 disabled
                 title={`Outside ${ARCHIVE_DAYS_COUNT}-day archive`}
-                className={`aspect-square rounded-xl border font-bold text-xs flex flex-col items-center justify-center cursor-not-allowed select-none opacity-45 line-through ${
+                className={`aspect-square rounded-lg sm:rounded-xl border font-bold text-xs flex flex-col items-center justify-center cursor-not-allowed select-none opacity-45 line-through ${
                   darkMode
                     ? 'bg-[#180420]/70 border-purple-900/20 text-purple-800/40'
                     : 'bg-slate-100/70 border-slate-200/50 text-slate-300'
@@ -344,9 +344,9 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
                     ? `${formatDisplayDate(cell.dateStr)} · In progress (${rec?.movesCount ?? 0} moves)`
                     : formatDisplayDate(cell.dateStr)
               }
-              className={`relative aspect-square rounded-xl font-extrabold text-xs sm:text-sm flex flex-col items-center justify-center transition-all cursor-pointer ${
+              className={`relative aspect-square rounded-lg sm:rounded-xl font-extrabold text-xs sm:text-sm flex flex-col items-center justify-center transition-all active:scale-95 cursor-pointer ${
                 isSelected
-                  ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d0938] border-2 border-white shadow-md scale-105'
+                  ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d0938] border-2 border-white shadow-md sm:scale-105'
                   : isToday
                     ? darkMode
                       ? 'bg-amber-400/25 text-amber-300 border-2 border-amber-400 hover:bg-amber-400/35'
@@ -368,16 +368,18 @@ export const ArchiveCalendarPicker: React.FC<ArchiveCalendarPickerProps> = ({
               {isCompleted ? (
                 <span className="mt-0.5 text-[9px] font-mono tabular-nums leading-none flex items-center gap-0.5 opacity-90">
                   <Check className="w-2.5 h-2.5 stroke-[3]" />
-                  {!compact && rec?.bestSeconds !== undefined && formatDuration(rec.bestSeconds)}
+                  {!compact && rec?.bestSeconds !== undefined && (
+                    <span className="hidden sm:inline">{formatDuration(rec.bestSeconds)}</span>
+                  )}
                 </span>
               ) : isInProgress ? (
                 <span className="mt-0.5 text-[9px] font-mono tabular-nums leading-none flex items-center gap-0.5 opacity-90">
                   <Clock className="w-2.5 h-2.5" />
-                  {!compact && `${rec?.movesCount ?? 0}m`}
+                  {!compact && <span className="hidden sm:inline">{`${rec?.movesCount ?? 0}m`}</span>}
                 </span>
               ) : isToday ? (
                 <span
-                  className={`text-[8px] font-black uppercase tracking-tighter leading-none mt-0.5 ${
+                  className={`text-[7px] sm:text-[8px] font-black uppercase tracking-tighter leading-none mt-0.5 ${
                     isSelected
                       ? 'text-[#2d0938]'
                       : darkMode
@@ -444,11 +446,17 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 }) => {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [open, onClose]);
 
   const totalArchiveSolved = useMemo(() => {
@@ -469,35 +477,43 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2.5 backdrop-blur-xs sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="crossjig-archive-title"
       onClick={onClose}
     >
       <div
-        className={`relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border-2 p-5 sm:p-6 shadow-2xl ${
+        className={`animate-modal-sheet-in relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border-2 shadow-2xl ${
           darkMode
             ? 'border-[#D4A437] bg-[#1E0530] text-[#FAF7FF]'
             : 'border-[#D4A437] bg-[#FFFFFF] text-[#1D0830]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <CalendarIcon className="h-5 w-5 text-[#F6C915] shrink-0" />
+        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span
+            className={`h-1 w-10 rounded-full ${
+              darkMode ? 'bg-[#D4A437]/45' : 'bg-[#D9C6EC]'
+            }`}
+          />
+        </div>
+
+        <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-3 sm:px-6 sm:pt-5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <CalendarIcon className="h-4 w-4 text-[#F6C915] shrink-0 sm:h-5 sm:w-5" />
               <span
-                className={`text-[11px] font-mono uppercase tracking-widest font-extrabold ${
+                className={`text-[10px] sm:text-[11px] font-mono uppercase tracking-widest font-extrabold ${
                   darkMode ? 'text-[#F6C915]' : 'text-[#8F6500]'
                 }`}
               >
-                1-Year Daily Archive · {ARCHIVE_DAYS_COUNT} Puzzles
+                1-Year Archive · {ARCHIVE_DAYS_COUNT} Puzzles
               </span>
             </div>
             <h2
               id="crossjig-archive-title"
-              className={`font-display text-2xl font-extrabold tracking-tight mt-0.5 ${
+              className={`font-display text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5 ${
                 darkMode ? 'text-[#FAF7FF]' : 'text-[#2B0938]'
               }`}
             >
@@ -517,24 +533,26 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Archive"
-            className={`rounded-xl p-2 transition-colors cursor-pointer shrink-0 ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors active:scale-95 cursor-pointer ${
               darkMode
-                ? 'text-[#D6CBE2] hover:bg-white/10 hover:text-[#F6C915]'
-                : 'text-[#5E3A73] hover:bg-[#F3EBF9] hover:text-[#2B0938]'
+                ? 'bg-white/5 text-[#D6CBE2] hover:bg-white/15 hover:text-[#F6C915]'
+                : 'bg-[#F5EFFA] text-[#5E3A73] hover:bg-[#EADBF6] hover:text-[#2B0938]'
             }`}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <ArchiveCalendarPicker
-          stats={stats}
-          todayDateStr={todayDateStr}
-          selectedDateStr={selectedDateStr}
-          darkMode={darkMode}
-          onSelectDate={onSelectDate}
-          onClose={onClose}
-        />
+        <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
+          <ArchiveCalendarPicker
+            stats={stats}
+            todayDateStr={todayDateStr}
+            selectedDateStr={selectedDateStr}
+            darkMode={darkMode}
+            onSelectDate={onSelectDate}
+            onClose={onClose}
+          />
+        </div>
       </div>
     </div>
   );

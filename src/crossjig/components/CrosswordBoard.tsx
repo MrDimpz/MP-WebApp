@@ -103,8 +103,12 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   const updateFloatingPosition = useCallback((clientX: number, clientY: number, drag: ActiveDrag) => {
     const el = floatingRef.current;
     if (!el) return;
-    const x = clientX - drag.offsetX;
-    const y = clientY - drag.offsetY - drag.liftY;
+    const rawX = clientX - drag.offsetX;
+    const rawY = clientY - drag.offsetY - drag.liftY;
+    const maxX = Math.max(4, window.innerWidth - drag.width - 4);
+    const maxY = Math.max(4, window.innerHeight - drag.height - 4);
+    const x = Math.min(Math.max(4, rawX), maxX);
+    const y = Math.min(Math.max(4, rawY), maxY);
     el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.06)`;
   }, []);
 
@@ -302,15 +306,15 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
           isSolved
             ? 'rounded-lg border-2 border-[#F6C915] bg-[#160424] p-0 shadow-[0_14px_34px_-10px_rgba(246,201,21,0.35)]'
             : darkMode
-              ? 'rounded-2xl border-2 border-[#D4A437]/45 bg-[#220636] p-2.5 sm:p-3.5 shadow-[0_16px_38px_rgba(8,1,15,0.55)]'
-              : 'rounded-2xl border-2 border-[#D4A437]/65 bg-[#EDE3F5] p-2.5 sm:p-3.5 shadow-[inset_0_1px_3px_rgba(43,9,56,0.12)]'
+              ? 'rounded-2xl border-2 border-[#D4A437]/45 bg-[#220636] p-2 sm:p-3.5 shadow-[0_16px_38px_rgba(8,1,15,0.55)]'
+              : 'rounded-2xl border-2 border-[#D4A437]/65 bg-[#EDE3F5] p-2 sm:p-3.5 shadow-[inset_0_1px_3px_rgba(43,9,56,0.12)]'
         }`}
         role="grid"
         aria-label={`Crossword jigsaw board, ${tileCols} columns by ${tileRows} rows of 3 by 3 word fragments`}
       >
         <div
           className={`grid transition-all duration-300 ease-out ${
-            isSolved ? 'gap-0' : 'gap-2 sm:gap-2.5'
+            isSolved ? 'gap-0' : 'gap-1.5 sm:gap-2.5'
           }`}
           style={{ gridTemplateColumns: `repeat(${tileCols}, minmax(0, 1fr))` }}
         >

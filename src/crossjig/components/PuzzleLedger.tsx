@@ -122,7 +122,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
 
   return (
     <aside
-      className={`flex w-full flex-col gap-5 rounded-2xl border-2 p-5 sm:p-6 transition-colors ${
+      className={`flex w-full flex-col gap-4 sm:gap-5 rounded-2xl border-2 p-4 sm:p-6 transition-colors ${
         darkMode
           ? 'border-[#D4A437]/40 bg-[#1E0530]/95 text-[#FAF7FF] shadow-[0_14px_34px_rgba(11,2,20,0.45)]'
           : 'border-[#D4A437]/55 bg-[#FFFFFF] text-[#1D0830] shadow-sm'
@@ -166,7 +166,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
               disabled={!canStepPrev}
               title="Previous Archive Day"
               aria-label="Previous Archive Day"
-              className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                 canStepPrev
                   ? darkMode
                     ? 'border-[#D4A437]/40 bg-[#2B0944] text-[#F6C915] hover:bg-[#380C59] cursor-pointer'
@@ -181,7 +181,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
               type="button"
               onClick={onOpenArchive}
               title="Open 1-Year Archive Calendar"
-              className={`flex-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
+              className={`min-w-0 flex-1 inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
                 darkMode
                   ? 'border-[#D4A437]/45 bg-[#2B0944] text-[#FAF7FF] hover:border-[#F6C915]'
                   : 'border-[#D9C6EC] bg-[#F5EFFA] text-[#2B0938] hover:border-[#2B0938]'
@@ -190,7 +190,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
               <Calendar className="h-3.5 w-3.5 text-[#F6C915] shrink-0" />
               <span className="truncate">{formatDisplayDate(activeDailyDate)}</span>
               <span
-                className={`rounded px-1.5 py-0.5 text-[9px] font-mono uppercase font-black ${
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono uppercase font-black ${
                   isTodayPuzzle
                     ? 'bg-[#F6C915] text-[#1D0830]'
                     : darkMode
@@ -208,7 +208,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
               disabled={!canStepNext}
               title="Next Archive Day"
               aria-label="Next Archive Day"
-              className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                 canStepNext
                   ? darkMode
                     ? 'border-[#D4A437]/40 bg-[#2B0944] text-[#F6C915] hover:bg-[#380C59] cursor-pointer'
@@ -466,7 +466,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
           <button
             type="button"
             onClick={onToggleSound}
-            className={`flex min-h-[36px] items-center gap-2 text-sm font-semibold transition-colors cursor-pointer ${
+            className={`flex min-h-[44px] items-center gap-2 text-sm font-semibold transition-colors cursor-pointer ${
               darkMode
                 ? 'text-[#D6CBE2] hover:text-[#F6C915]'
                 : 'text-[#5E3A73] hover:text-[#2B0938]'
@@ -484,7 +484,7 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
             <button
               type="button"
               onClick={onResetCurrent}
-              className={`flex min-h-[36px] items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+              className={`flex min-h-[44px] items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
                 darkMode
                   ? 'text-[#D6CBE2] hover:text-[#F6C915]'
                   : 'text-[#5E3A73] hover:text-[#2B0938]'
@@ -530,23 +530,23 @@ export const PuzzleLedger: React.FC<PuzzleLedgerProps> = ({
             crossings.
           </p>
         ) : (
-          <div className="mt-3 grid max-h-44 grid-cols-2 gap-x-4 gap-y-1.5 overflow-y-auto pr-1">
+          <div className="mt-3 grid max-h-44 grid-cols-2 gap-x-3 gap-y-1.5 overflow-y-auto pr-1">
             {displayedWords.map((item) => (
               <div
                 key={`${item.word}-${item.direction}-${item.row}-${item.col}`}
-                className={`flex items-baseline justify-between border-b pb-1 text-xs ${
+                className={`flex min-w-0 items-baseline justify-between gap-1.5 border-b pb-1 text-xs ${
                   darkMode ? 'border-white/10' : 'border-[#F0E8F7]'
                 }`}
               >
                 <span
-                  className={`font-mono-tabular font-bold tracking-wider ${
+                  className={`truncate font-mono-tabular font-bold tracking-wider ${
                     darkMode ? 'text-[#FAF7FF]' : 'text-[#1D0830]'
                   }`}
                 >
                   {item.word}
                 </span>
                 <span
-                  className={`text-[11px] font-semibold ${
+                  className={`shrink-0 text-[11px] font-semibold ${
                     darkMode ? 'text-[#F6C915]/80' : 'text-[#6D4C82]'
                   }`}
                 >

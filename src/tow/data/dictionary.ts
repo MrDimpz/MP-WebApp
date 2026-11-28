@@ -2,6 +2,10 @@ import { WORDS_A_TO_G } from './wordsAtoG';
 import { WORDS_H_TO_P } from './wordsHtoP';
 import { WORDS_Q_TO_Z } from './wordsQtoZ';
 import type { BaseRule, BountyObjective, PhaseModifier } from '../types';
+import {
+  EXPANDED_ENGLISH_DICTIONARY_COUNT,
+  isInExpandedEnglishDictionary,
+} from '@/lib/expanded-english-dictionary';
 
 const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
 
@@ -76,70 +80,75 @@ for (const w of EXTRA_MODERN_WORDS) {
   }
 }
 
-export const DICTIONARY_COUNT = CORE_WORDS.length;
+export const DICTIONARY_COUNT = EXPANDED_ENGLISH_DICTIONARY_COUNT;
+
+function hasWordOrStem(candidate: string): boolean {
+  return CORE_SET.has(candidate) || isInExpandedEnglishDictionary(candidate, 24);
+}
 
 /**
- * Checks whether a word is a valid English word in our embedded dictionary,
- * including safe morphological inflection checks (-S, -ES, -IES, -ED, -IED, -ING, -ER, -EST, -LY)
- * so everyday plurals and verb tenses entered by human viewers are always recognized.
+ * Checks whether a word is a valid English word in our full 274,000+ word English dictionary
+ * plus curated modern/chat vocabulary and safe morphological inflection checks
+ * (-S, -ES, -IES, -ED, -IED, -ING, -ER, -EST, -LY) so legitimate words are always recognized.
  */
 export function isValidEnglishWord(rawWord: string): boolean {
   const word = rawWord.toUpperCase();
-  if (word.length < 3 || !/^[A-Z]+$/.test(word)) return false;
-  if (CORE_SET.has(word)) return true;
+  if (word.length < 3 || word.length > 24 || !/^[A-Z]+$/.test(word)) return false;
+  if (/(.)\1\1/.test(word)) return false;
+  if (hasWordOrStem(word)) return true;
 
   // Plural / 3rd person -S
   if (word.length >= 4 && word.endsWith('S') && !word.endsWith('SS')) {
     const stem = word.slice(0, -1);
-    if (CORE_SET.has(stem)) return true;
+    if (hasWordOrStem(stem)) return true;
   }
   // -ES (boxes, watches, heroes)
   if (word.length >= 5 && word.endsWith('ES')) {
     const stem = word.slice(0, -2);
-    if (CORE_SET.has(stem)) return true;
+    if (hasWordOrStem(stem)) return true;
   }
   // -IES -> -Y (strawberries -> strawberry)
   if (word.length >= 5 && word.endsWith('IES')) {
     const stem = word.slice(0, -3) + 'Y';
-    if (CORE_SET.has(stem)) return true;
+    if (hasWordOrStem(stem)) return true;
   }
   // -ED / -D / -IED
   if (word.length >= 5 && word.endsWith('ED')) {
     const stem2 = word.slice(0, -2);
     const stem1 = word.slice(0, -1);
-    if (CORE_SET.has(stem2) || CORE_SET.has(stem1)) return true;
+    if (hasWordOrStem(stem2) || hasWordOrStem(stem1)) return true;
     // doubled consonant (stopped -> stop)
     if (stem2.length >= 3 && stem2[stem2.length - 1] === stem2[stem2.length - 2]) {
-      if (CORE_SET.has(stem2.slice(0, -1))) return true;
+      if (hasWordOrStem(stem2.slice(0, -1))) return true;
     }
   }
   if (word.length >= 5 && word.endsWith('IED')) {
-    if (CORE_SET.has(word.slice(0, -3) + 'Y')) return true;
+    if (hasWordOrStem(word.slice(0, -3) + 'Y')) return true;
   }
   // -ING (running, baking, jumping)
   if (word.length >= 5 && word.endsWith('ING')) {
     const stem = word.slice(0, -3);
-    if (CORE_SET.has(stem) || CORE_SET.has(stem + 'E')) return true;
+    if (hasWordOrStem(stem) || hasWordOrStem(stem + 'E')) return true;
     if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2]) {
-      if (CORE_SET.has(stem.slice(0, -1))) return true;
+      if (hasWordOrStem(stem.slice(0, -1))) return true;
     }
   }
   // -ER / -EST / -LY
   if (word.length >= 5 && word.endsWith('ER')) {
     const stem = word.slice(0, -2);
-    if (CORE_SET.has(stem) || CORE_SET.has(stem + 'E')) return true;
+    if (hasWordOrStem(stem) || hasWordOrStem(stem + 'E')) return true;
     if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2]) {
-      if (CORE_SET.has(stem.slice(0, -1))) return true;
+      if (hasWordOrStem(stem.slice(0, -1))) return true;
     }
   }
   if (word.length >= 6 && word.endsWith('EST')) {
     const stem = word.slice(0, -3);
-    if (CORE_SET.has(stem) || CORE_SET.has(stem + 'E')) return true;
+    if (hasWordOrStem(stem) || hasWordOrStem(stem + 'E')) return true;
   }
   if (word.length >= 5 && word.endsWith('LY')) {
     const stem = word.slice(0, -2);
-    if (CORE_SET.has(stem)) return true;
-    if (word.endsWith('ILY') && CORE_SET.has(word.slice(0, -3) + 'Y')) return true;
+    if (hasWordOrStem(stem)) return true;
+    if (word.endsWith('ILY') && hasWordOrStem(word.slice(0, -3) + 'Y')) return true;
   }
 
   return false;

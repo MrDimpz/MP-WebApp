@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, CheckCircle2, Lightbulb, Pin, PinOff, Undo2 } from 'lucide-react';
+import { Calendar, CheckCircle2, Lightbulb, Pin, PinOff, Shuffle, Sparkles, Undo2 } from 'lucide-react';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
 import { CLOUD_HYDRATED_EVENT } from '@/lib/cloud-progress';
 import {
@@ -591,12 +591,12 @@ export default function CrossJigApp() {
         onOpenAccount={openAccountModal}
       />
 
-      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7 lg:py-8">
+      <main className="mx-auto max-w-6xl px-2.5 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-7 lg:py-8">
         {/* Compact Mobile Telemetry Strip (visible below lg) */}
-        <div className="mb-3.5 flex items-center justify-between gap-2 lg:hidden">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 lg:hidden">
+          <div className="flex items-center gap-1.5 min-w-0">
             <h1
-              className={`font-display text-lg font-extrabold tracking-tight truncate ${
+              className={`font-display text-base sm:text-lg font-extrabold tracking-tight truncate ${
                 darkMode ? 'text-[#F6C915]' : 'text-[#2B0938]'
               }`}
             >
@@ -610,7 +610,7 @@ export default function CrossJigApp() {
               <button
                 type="button"
                 onClick={() => setShowArchive(true)}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold shrink-0 cursor-pointer ${
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold shrink-0 active:scale-95 cursor-pointer ${
                   darkMode
                     ? 'border-[#D4A437]/45 bg-[#2B0944] text-[#F6C915]'
                     : 'border-[#D9C6EC] bg-[#F5EFFA] text-[#2B0938]'
@@ -622,7 +622,7 @@ export default function CrossJigApp() {
             )}
           </div>
           <div
-            className={`flex items-center gap-2 text-xs shrink-0 ${
+            className={`flex items-center gap-1.5 text-xs shrink-0 ${
               darkMode ? 'text-[#D6CBE2]' : 'text-[#5E3A73]'
             }`}
           >
@@ -634,7 +634,7 @@ export default function CrossJigApp() {
               {formatDuration(elapsedSeconds)}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">{movesCount} moves</span>
+            <span className="font-mono-tabular">{movesCount}m</span>
             <span aria-hidden="true">·</span>
             <span
               className={`font-mono-tabular font-bold ${
@@ -647,7 +647,7 @@ export default function CrossJigApp() {
         </div>
 
         {/* Desktop 2-Column Studio Grid: Dominant Board Stage + Companion Ledger */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_364px] lg:gap-10">
+        <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_364px] lg:gap-10">
           {/* Dominant Focal Anchor: Tactile Crossword Jigsaw Board */}
           <section className="flex flex-col items-center">
             <CrosswordBoard
@@ -669,14 +669,14 @@ export default function CrossJigApp() {
             />
 
             {/* Mobile Thumb-Zone Action Strip (44px+ hitboxes, directly beneath board) */}
-            {!isSolved && (
-              <div className="mt-4 w-full max-w-[420px] lg:hidden">
-                <div className="grid grid-cols-4 gap-2">
+            {!isSolved ? (
+              <div className="mt-3.5 w-full max-w-[420px] lg:hidden">
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={handleUndo}
                     disabled={undoStack.length === 0}
-                    className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold active:scale-[0.98] disabled:opacity-40 whitespace-nowrap ${
+                    className={`flex min-h-[46px] items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold active:scale-[0.98] disabled:opacity-40 whitespace-nowrap sm:gap-1.5 sm:px-2 ${
                       darkMode
                         ? 'border-[#D4A437]/40 bg-[#2B0944] text-[#FAF7FF]'
                         : 'border-[#D9C6EC] bg-white text-[#1D0830]'
@@ -689,7 +689,7 @@ export default function CrossJigApp() {
                   <button
                     type="button"
                     onClick={handleCheck}
-                    className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold active:scale-[0.98] whitespace-nowrap ${
+                    className={`flex min-h-[46px] items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold active:scale-[0.98] whitespace-nowrap sm:gap-1.5 sm:px-2 ${
                       darkMode
                         ? 'border-[#D4A437]/40 bg-[#2B0944] text-[#FAF7FF]'
                         : 'border-[#D9C6EC] bg-white text-[#1D0830]'
@@ -702,7 +702,7 @@ export default function CrossJigApp() {
                   <button
                     type="button"
                     onClick={handleHint}
-                    className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold active:scale-[0.98] whitespace-nowrap ${
+                    className={`flex min-h-[46px] items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold active:scale-[0.98] whitespace-nowrap sm:gap-1.5 sm:px-2 ${
                       darkMode
                         ? 'border-[#D4A437]/40 bg-[#2B0944] text-[#FAF7FF]'
                         : 'border-[#D9C6EC] bg-white text-[#1D0830]'
@@ -716,7 +716,7 @@ export default function CrossJigApp() {
                     type="button"
                     onClick={handleTogglePinSelected}
                     disabled={selectedSlot === null || isSelectedLocked}
-                    className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold active:scale-[0.98] disabled:opacity-40 whitespace-nowrap ${
+                    className={`flex min-h-[46px] items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold active:scale-[0.98] disabled:opacity-40 whitespace-nowrap sm:gap-1.5 sm:px-2 ${
                       darkMode
                         ? 'border-[#D4A437]/40 bg-[#2B0944] text-[#FAF7FF]'
                         : 'border-[#D9C6EC] bg-white text-[#1D0830]'
@@ -746,6 +746,46 @@ export default function CrossJigApp() {
                     {checkSummary}
                   </p>
                 )}
+              </div>
+            ) : (
+              /* Mobile Solved Action Bar (reopen completion summary or start next puzzle directly below board) */
+              <div className="mt-3.5 w-full max-w-[420px] lg:hidden">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCompletionModal(true)}
+                    className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+                      darkMode
+                        ? 'border-[#F6C915]/55 bg-[#2B0944] text-[#F6C915]'
+                        : 'border-[#D4A437] bg-[#FBF7EE] text-[#2B0938]'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#F6C915]" />
+                    <span>Summary</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleNewPuzzle}
+                    className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#F6C915] px-2 text-xs font-extrabold text-[#1D0830] shadow-xs active:scale-[0.98] whitespace-nowrap cursor-pointer"
+                  >
+                    <Shuffle className="h-3.5 w-3.5 shrink-0" />
+                    <span>Random</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowArchive(true)}
+                    className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-extrabold active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+                      darkMode
+                        ? 'border-[#F6C915] bg-[#2B0944] text-[#F6C915]'
+                        : 'border-[#2B0938] bg-[#2B0938] text-[#F6C915]'
+                    }`}
+                  >
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
+                    <span>Calendar</span>
+                  </button>
+                </div>
               </div>
             )}
 

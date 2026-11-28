@@ -18,6 +18,7 @@ import {
   SecretCelebrationModal,
   SecretModalVariant,
 } from './components/SecretCelebrationModal';
+import { FinalBonusClueModal } from './components/FinalBonusClueModal';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -236,6 +237,7 @@ export default function MPColossalApp() {
   // Hidden 25x200 extension state (MP Colossal only — completely invisible until main grid is solved)
   const [secretRevealed, setSecretRevealed] = useState<boolean>(false);
   const [secretCompleted, setSecretCompleted] = useState<boolean>(false);
+  const [showCakeClueModal, setShowCakeClueModal] = useState<boolean>(false);
   const [secretModalVariant, setSecretModalVariant] = useState<SecretModalVariant | null>(null);
   const secretRevealTimerRef = useRef<number | null>(null);
   const secretRevealScheduledRef = useRef<boolean>(false);
@@ -335,6 +337,7 @@ export default function MPColossalApp() {
       window.clearTimeout(secretRevealTimerRef.current);
       secretRevealTimerRef.current = null;
     }
+    setShowCakeClueModal(false);
     setSecretModalVariant(null);
     syncSavedProgress();
 
@@ -573,23 +576,14 @@ export default function MPColossalApp() {
 
     if (scale === 'colossal') {
       if (!secretRevealed) {
-        // Silent 10-second pause after final main-grid clue, then explosive cartoon reveal of 25x200 vault
+        // Show the single-clue CAKE reward popup immediately upon finishing the final main-grid clue
         if (!secretRevealScheduledRef.current) {
           secretRevealScheduledRef.current = true;
           setSolvedTodayFlag(true);
           recordDailyPuzzleSolved('mpcolossal', todayKey, 1);
           syncLeaderboardProgress(true);
-
-          secretRevealTimerRef.current = window.setTimeout(() => {
-            secretRevealTimerRef.current = null;
-            setGameState('PLAYING');
-            setQuestCompletePopup(null);
-            setSecretRevealed(true);
-            setSecretModalVariant('reveal');
-            sound.playSecretExplosion();
-            triggerVictoryConfetti();
-            window.setTimeout(() => triggerVictoryConfetti(), 550);
-          }, 10000);
+          setQuestCompletePopup(null);
+          setShowCakeClueModal(true);
         }
         return;
       }
@@ -968,7 +962,14 @@ export default function MPColossalApp() {
 
   // Global keyboard shortcuts during PLAYING state
   useEffect(() => {
-    if (gameState !== 'PLAYING' || showAuthModal || secretModalVariant !== null) return;
+    if (
+      gameState !== 'PLAYING' ||
+      showAuthModal ||
+      secretModalVariant !== null ||
+      showCakeClueModal
+    ) {
+      return;
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       const targetEl = e.target as HTMLElement | null;
@@ -1049,6 +1050,7 @@ export default function MPColossalApp() {
     gameState,
     showAuthModal,
     secretModalVariant,
+    showCakeClueModal,
     showStreamMenu,
     selectedCell,
     direction,
@@ -1154,7 +1156,7 @@ export default function MPColossalApp() {
     }
     setUserGrid(nextGrid);
     if (scale === 'colossal') {
-      // Return to active board so the 10-second secret reveal or grand finale flow triggers authentically
+      // Return to active board so the CAKE bonus clue popup or grand finale flow triggers authentically
       setGameState('PLAYING');
       return;
     }
@@ -1162,6 +1164,25 @@ export default function MPColossalApp() {
     triggerVictoryConfetti();
     setGameState('GAME_OVER');
   };
+
+  const handleCakeClueSolved = useCallback(() => {
+    sound.playWordSolved();
+    triggerVictoryConfetti();
+    if (secretRevealTimerRef.current !== null) {
+      window.clearTimeout(secretRevealTimerRef.current);
+    }
+    secretRevealTimerRef.current = window.setTimeout(() => {
+      secretRevealTimerRef.current = null;
+      setShowCakeClueModal(false);
+      setGameState('PLAYING');
+      setQuestCompletePopup(null);
+      setSecretRevealed(true);
+      setSecretModalVariant('reveal');
+      sound.playSecretExplosion();
+      triggerVictoryConfetti();
+      window.setTimeout(() => triggerVictoryConfetti(), 550);
+    }, 5000);
+  }, []);
 
   const handleRestartPuzzle = () => {
     if (secretRevealTimerRef.current !== null) {
@@ -1172,6 +1193,7 @@ export default function MPColossalApp() {
     secretFinaleTriggeredRef.current = false;
     setSecretRevealed(false);
     setSecretCompleted(false);
+    setShowCakeClueModal(false);
     setSecretModalVariant(null);
     setUserGrid({});
     setRevealedCells({});
@@ -2154,6 +2176,12 @@ export default function MPColossalApp() {
         onReturnToTitle={() => setGameState('TITLE_MENU')}
         onAutoSolveEntireBoard={handleAutoSolveEntireBoard}
         onOpenLeaderboard={openLeaderboardModal}
+      />
+
+      {/* Single-Clue CAKE Reward Popup after finishing main 200x200 Colossal grid */}
+      <FinalBonusClueModal
+        isOpen={showCakeClueModal}
+        onSolved={handleCakeClueSolved}
       />
 
       {/* Secret 25x200 Reveal & Grand Finale Celebration Modal (MP Colossal only) */}

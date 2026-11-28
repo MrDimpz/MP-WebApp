@@ -1237,20 +1237,6 @@ export default function App() {
         onResetOrClose={handleReset}
         dailyStreak={dailyStreak.streak}
         solvedToday={dailyStreak.solvedToday}
-        onTestSprayBanner={() => {
-          if (policeLingerTimerRef.current) {
-            window.clearTimeout(policeLingerTimerRef.current);
-            policeLingerTimerRef.current = null;
-          }
-          setPoliceLingering(false);
-          const nextTestCount = (testSprayGuessCount + 1) % 9;
-          setTestSprayGuessCount(nextTestCount);
-          if (nextTestCount === 0) {
-            setPolicePatrolRunId((id) => id + 1);
-          }
-          setForceTestSprayBanner(true);
-          setShowWinModal(true);
-        }}
       />
 
       {/* Puzzle Police Cruiser — only on 0-guess wins (or 0-guess dot test) */}

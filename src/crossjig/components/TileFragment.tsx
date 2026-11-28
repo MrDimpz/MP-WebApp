@@ -96,8 +96,8 @@ export const TileFragment: React.FC<TileFragmentProps> = React.memo(
                                 : 'bg-[#FAF7F0] text-[#1D0830]'
                   } ${
                     compact
-                      ? 'text-[15px] sm:text-[18px] md:text-[20px]'
-                      : 'text-[17px] sm:text-[21px] md:text-[23px]'
+                      ? 'text-[14px] min-[400px]:text-[16px] sm:text-[18px] md:text-[20px]'
+                      : 'text-[16px] min-[400px]:text-[18px] sm:text-[21px] md:text-[23px]'
                   }`}
                 >
                   {cell}
