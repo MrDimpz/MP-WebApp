@@ -18,6 +18,7 @@ interface CrosswordBoardProps {
   onSelectSlot: (slotIndex: number | null) => void;
   onDragStartAudio: () => void;
   onInvalidDropAudio: () => void;
+  onBoardWidthChange?: (width: number) => void;
 }
 
 interface ActiveDrag {
@@ -52,10 +53,36 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   onSelectSlot,
   onDragStartAudio,
   onInvalidDropAudio,
+  onBoardWidthChange,
 }) => {
+  const boardContainerRef = useRef<HTMLDivElement | null>(null);
   const slotRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const slotRectsRef = useRef<Array<DOMRect | null>>([]);
   const floatingRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!onBoardWidthChange) return;
+    const el = boardContainerRef.current;
+    if (!el) return;
+
+    const reportWidth = () => {
+      const width = Math.round(el.getBoundingClientRect().width);
+      if (width > 0) onBoardWidthChange(width);
+    };
+
+    reportWidth();
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(reportWidth);
+      observer.observe(el);
+    }
+    window.addEventListener('resize', reportWidth);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', reportWidth);
+    };
+  }, [onBoardWidthChange, tileCols, tileRows, isSolved]);
 
   const pendingDragRef = useRef<{
     slotIndex: number;
@@ -302,6 +329,7 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   return (
     <div className="flex w-full justify-center">
       <div
+        ref={boardContainerRef}
         className={`w-full ${boardMaxWidthClass} transition-all duration-300 ease-out ${
           isSolved
             ? 'rounded-lg border-2 border-[#F6C915] bg-[#160424] p-0 shadow-[0_14px_34px_-10px_rgba(246,201,21,0.35)]'

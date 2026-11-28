@@ -16,6 +16,8 @@ interface CompletionModalProps {
   wordCount: number;
   lastScore: number | null;
   stats: PlayerStats;
+  boardWidth?: number | null;
+  tileRows: number;
   onClose: () => void;
   onPlayRandom: () => void;
   onOpenCalendar: () => void;
@@ -34,6 +36,8 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
   wordCount,
   lastScore,
   stats,
+  boardWidth,
+  tileRows,
   onClose,
   onPlayRandom,
   onOpenCalendar,
@@ -67,16 +71,30 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
         )}`
       : `${modeCfg.label} · ${modeCfg.description}`;
 
+  const boardMaxWidthClass =
+    tileRows === 5
+      ? 'max-w-[392px] sm:max-w-[420px]'
+      : tileRows === 4
+        ? 'max-w-[404px] sm:max-w-[440px]'
+        : 'max-w-[412px] sm:max-w-[456px]';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2.5 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 backdrop-blur-xs sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="crossjig-completion-title"
       onClick={onClose}
     >
       <div
-        className={`animate-modal-sheet-in relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border-2 shadow-2xl transition-colors ${
+        style={
+          boardWidth && boardWidth > 0
+            ? { width: `${boardWidth}px`, maxWidth: 'calc(100vw - 16px)' }
+            : undefined
+        }
+        className={`animate-modal-sheet-in relative flex max-h-[92dvh] flex-col overflow-hidden rounded-3xl border-2 shadow-2xl transition-colors ${
+          boardWidth && boardWidth > 0 ? '' : `w-full ${boardMaxWidthClass}`
+        } ${
           darkMode
             ? 'border-[#D4A437] bg-[#1E0530] text-[#FAF7FF]'
             : 'border-[#D4A437] bg-[#FFFFFF] text-[#1D0830]'

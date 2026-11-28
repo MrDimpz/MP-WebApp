@@ -72,6 +72,7 @@ export default function CrossJigApp() {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [boardWidth, setBoardWidth] = useState<number | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('leaderboards');
@@ -666,6 +667,7 @@ export default function CrossJigApp() {
               onSelectSlot={setSelectedSlot}
               onDragStartAudio={() => soundFX.pickup(prefs.soundEnabled)}
               onInvalidDropAudio={() => soundFX.bump(prefs.soundEnabled)}
+              onBoardWidthChange={setBoardWidth}
             />
 
             {/* Mobile Thumb-Zone Action Strip (44px+ hitboxes, directly beneath board) */}
@@ -850,6 +852,8 @@ export default function CrossJigApp() {
         wordCount={validation.totalExpectedWords}
         lastScore={lastScore}
         stats={stats}
+        boardWidth={boardWidth}
+        tileRows={puzzle.tileRows}
         onClose={() => setShowCompletionModal(false)}
         onPlayRandom={() => {
           setShowCompletionModal(false);
