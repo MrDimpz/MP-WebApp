@@ -182,7 +182,9 @@ export default function App() {
 
   // Audio & UI Controls
   const [muted, setMuted] = useState<boolean>(true);
-  const [controlsCollapsed, setControlsCollapsed] = useState<boolean>(false);
+  const [controlsCollapsed, setControlsCollapsed] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth < 640
+  );
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<HostDrawerTab>('chat');
 
@@ -1438,7 +1440,7 @@ export default function App() {
   return (
     <main
       className={`w-full ${
-        isOverlay ? 'h-dvh' : 'h-[calc(100dvh-46px)]'
+        isOverlay ? 'h-dvh' : 'flex-1 min-h-0 sm:h-[calc(100dvh-46px)]'
       } flex flex-col overflow-hidden relative select-none transition-colors ${
         isTransparentOverlay
           ? 'bg-transparent'
@@ -1471,9 +1473,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Host Studio Top Navigation Bar (Hidden in LIVE Studio Overlay Mode) */}
+      {/* Host Studio Top Navigation Bar (Desktop/Tablet only — moved into Host Controls on Mobile; hidden in Overlay) */}
       {!isOverlay && (
-        <header className="relative z-40 shrink-0 w-full bg-white/95 dark:bg-[#160524]/95 backdrop-blur-md border-b border-[#E3D4F4] dark:border-[#F6C915]/20 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        <header className="hidden sm:flex relative z-40 shrink-0 w-full bg-white/95 dark:bg-[#160524]/95 backdrop-blur-md border-b border-[#E3D4F4] dark:border-[#F6C915]/20 px-2.5 sm:px-3 py-1.5 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Link
               to="/interactive-games"
@@ -1634,6 +1636,10 @@ export default function App() {
             simEnabled={simEnabled}
             isLiveConnected={isLiveConnected}
             isOverlay={isOverlay}
+            darkMode={darkMode}
+            streamerHandle={liveHandle || activeStreamerSession?.username || ''}
+            onToggleDarkMode={toggleDarkMode}
+            onOpenAccount={() => setShowAuthModal(true)}
             onTogglePause={() => {
               setIsPaused((p) => {
                 const nextPaused = !p;

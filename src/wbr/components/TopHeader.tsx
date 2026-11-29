@@ -59,19 +59,19 @@ export function TopHeader({
   const rankColors = ['text-[#F6C915]', 'text-purple-200', 'text-amber-400'];
 
   return (
-    <header className="h-[12%] min-h-[78px] w-full shrink-0 px-3 pt-2 pb-1.5 flex flex-col justify-between border-b border-[#F6C915]/25 bg-[#180424]/95 relative z-20">
+    <header className="sm:h-[12%] sm:min-h-[78px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:pt-2 sm:pb-1.5 flex flex-col justify-between gap-1 sm:gap-0 border-b border-[#F6C915]/25 bg-[#180424]/95 relative z-20">
       {/* Row 1: Logo + Wave Info | Alive Counter + Mute */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F6C915] via-[#F59E0B] to-[#D4A437] flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(246,201,21,0.45)] border border-amber-200/50">
-            <Bomb className="w-4.5 h-4.5 text-[#1B042A] stroke-[2.5]" />
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-[#F6C915] via-[#F59E0B] to-[#D4A437] flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(246,201,21,0.45)] border border-amber-200/50">
+            <Bomb className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 text-[#1B042A] stroke-[2.5]" />
           </div>
           <div className="min-w-0 leading-none">
-            <h1 className="font-display font-black text-[18px] tracking-tight text-white uppercase leading-none truncate">
+            <h1 className="font-display font-black text-[15px] sm:text-[18px] tracking-tight text-white uppercase leading-none truncate">
               WORD BOMB <span className="text-[#F6C915]">ROYALE</span>
             </h1>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <p className={`text-[10px] font-bold tracking-wider uppercase truncate ${subtitleColor}`}>
+              <p className={`text-[9px] sm:text-[10px] font-bold tracking-wider uppercase truncate ${subtitleColor}`}>
                 {phaseSubtitle}
               </p>
               {isLiveConnected && (
@@ -85,14 +85,14 @@ export function TopHeader({
         </div>
 
         {/* Alive Counter & Audio Toggle */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="text-right leading-none">
-            <div className="flex items-center justify-end gap-1 font-mono tabular-nums font-extrabold text-[14px] text-white">
-              <Users className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+            <div className="flex items-center justify-end gap-1 font-mono tabular-nums font-extrabold text-[13px] sm:text-[14px] text-white">
+              <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F6C915] shrink-0" />
               <span>{aliveCount}</span>
-              <span className="text-purple-300/60 text-[11px]">/ {Math.max(totalJoinedCount, aliveCount)}</span>
+              <span className="text-purple-300/60 text-[10px] sm:text-[11px]">/ {Math.max(totalJoinedCount, aliveCount)}</span>
             </div>
-            <div className="text-[9.5px] font-bold uppercase tracking-wider text-purple-200/75 mt-0.5 tabular-nums">
+            <div className="text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-wider text-purple-200/75 mt-0.5 tabular-nums">
               {phase === 'ACTIVE_WAVE' || phase === 'LAG_GRACE' ? (
                 <span className="text-emerald-300">{safeCount} SAFE</span>
               ) : (
@@ -107,12 +107,12 @@ export function TopHeader({
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
               title={muted ? 'Unmute Sound' : 'Mute Sound'}
-              className="w-8 h-8 rounded-lg border border-[#F6C915]/35 bg-[#2B0938] hover:bg-[#3A0E4D] text-[#F6C915] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#F6C915]"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-[#F6C915]/35 bg-[#2B0938] hover:bg-[#3A0E4D] text-[#F6C915] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#F6C915]"
             >
               {muted ? (
-                <VolumeX className="w-4 h-4 text-[#FF2A6D]" />
+                <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FF2A6D]" />
               ) : (
-                <Volume2 className="w-4 h-4 text-[#F6C915]" />
+                <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#F6C915]" />
               )}
             </button>
           )}
@@ -120,8 +120,8 @@ export function TopHeader({
       </div>
 
       {/* Row 2: Compact Live Hall of Fame Strip */}
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F6C915]/15 min-h-[22px]">
-        <div className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#F6C915] shrink-0">
+      <div className="flex items-center justify-between gap-2 pt-0.5 sm:pt-1 border-t border-[#F6C915]/15 min-h-[18px] sm:min-h-[22px]">
+        <div className="flex items-center gap-1 text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider text-[#F6C915] shrink-0">
           <Crown className="w-3 h-3 shrink-0" />
           <span>HOF</span>
         </div>

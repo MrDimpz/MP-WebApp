@@ -30,6 +30,7 @@ import { getOverlayConfigFromLocation } from "../../lib/live-overlay";
 interface InteractiveStreamGateProps {
   gameTitle: string;
   gameSlug: InteractiveGameSlug;
+  compactMobileHeader?: boolean;
   children: React.ReactNode;
 }
 
@@ -44,6 +45,7 @@ interface InteractiveStreamGateProps {
 export function InteractiveStreamGate({
   gameTitle,
   gameSlug,
+  compactMobileHeader = false,
   children,
 }: InteractiveStreamGateProps) {
   const { isOverlay } = getOverlayConfigFromLocation();
@@ -51,7 +53,11 @@ export function InteractiveStreamGate({
     return <>{children}</>;
   }
   return (
-    <InteractiveStreamGateInner gameTitle={gameTitle} gameSlug={gameSlug}>
+    <InteractiveStreamGateInner
+      gameTitle={gameTitle}
+      gameSlug={gameSlug}
+      compactMobileHeader={compactMobileHeader}
+    >
       {children}
     </InteractiveStreamGateInner>
   );
@@ -60,6 +66,7 @@ export function InteractiveStreamGate({
 function InteractiveStreamGateInner({
   gameTitle,
   gameSlug,
+  compactMobileHeader = false,
   children,
 }: InteractiveStreamGateProps) {
   const { activeStreamer } = useInteractiveAuthStore();
@@ -337,31 +344,58 @@ function InteractiveStreamGateInner({
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f7f3fc] text-[#2b0938] dark:bg-[#08090f] dark:text-slate-100 transition-colors">
+    <div
+      className={`${
+        compactMobileHeader && !(showLimitWall && !activeStreamer)
+          ? "h-dvh overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible"
+          : "min-h-screen"
+      } flex flex-col bg-[#f7f3fc] text-[#2b0938] dark:bg-[#08090f] dark:text-slate-100 transition-colors`}
+    >
       {/* Unified Interactive Games Top Bar */}
       <div
-        className="sticky top-0 z-50 w-full bg-[#faf7ff] dark:bg-[#0d101b] border-b border-[#4a1259]/20 dark:border-white/15 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm dark:shadow-md transition-colors"
+        className={`sticky top-0 z-50 w-full shrink-0 bg-[#faf7ff] dark:bg-[#0d101b] border-b border-[#4a1259]/20 dark:border-white/15 flex items-center justify-between text-xs shadow-sm dark:shadow-md transition-colors ${
+          compactMobileHeader
+            ? "px-2 py-1 sm:px-5 sm:py-2 gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap"
+            : "px-3 sm:px-5 py-2 flex-wrap gap-2"
+        }`}
       >
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className={`flex items-center min-w-0 ${compactMobileHeader ? "gap-1.5 sm:gap-3" : "gap-2 sm:gap-3"}`}>
           <Link
             to="/interactive-games"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#efe7fb] hover:bg-[#e4d5f8] dark:bg-[#181d30] dark:hover:bg-[#232a42] border border-[#4a1259]/20 dark:border-white/15 text-[#2b0938] dark:text-slate-200 font-bold transition-colors whitespace-nowrap shrink-0"
+            className={`inline-flex items-center gap-1 rounded-lg bg-[#efe7fb] hover:bg-[#e4d5f8] dark:bg-[#181d30] dark:hover:bg-[#232a42] border border-[#4a1259]/20 dark:border-white/15 text-[#2b0938] dark:text-slate-200 font-bold transition-colors whitespace-nowrap shrink-0 ${
+              compactMobileHeader ? "px-2 py-1 sm:px-2.5 sm:py-1.5" : "px-2.5 py-1.5"
+            }`}
             title="Back to Interactive Games"
           >
-            ← Back
+            {compactMobileHeader ? (
+              <>
+                <span className="sm:hidden">←</span>
+                <span className="hidden sm:inline">← Back</span>
+              </>
+            ) : (
+              "← Back"
+            )}
           </Link>
 
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-[#efe7fb] dark:hover:bg-[#181d30] transition-colors group"
+            className={`inline-flex items-center rounded-lg hover:bg-[#efe7fb] dark:hover:bg-[#181d30] transition-colors group shrink-0 ${
+              compactMobileHeader ? "gap-1.5 px-1 py-0.5 sm:gap-2 sm:px-2.5 sm:py-1" : "gap-2 px-2.5 py-1"
+            }`}
             title="Return to The Missing Piece Home Screen"
           >
             <img
               src="/brand-logo.png"
               alt="The Missing Piece Home"
-              className="w-6 h-6 rounded-md object-cover border border-amber-500/60 dark:border-amber-400/50"
+              className={`rounded-md object-cover border border-amber-500/60 dark:border-amber-400/50 ${
+                compactMobileHeader ? "w-5 h-5 sm:w-6 sm:h-6" : "w-6 h-6"
+              }`}
             />
-            <span className="font-extrabold tracking-tight text-[#2b0938] group-hover:text-amber-700 dark:text-white dark:group-hover:text-amber-300 transition-colors whitespace-nowrap">
+            <span
+              className={`font-extrabold tracking-tight text-[#2b0938] group-hover:text-amber-700 dark:text-white dark:group-hover:text-amber-300 transition-colors whitespace-nowrap ${
+                compactMobileHeader ? "hidden sm:inline" : ""
+              }`}
+            >
               The Missing Piece
             </span>
           </Link>
@@ -372,39 +406,75 @@ function InteractiveStreamGateInner({
           </span>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2">
+        <div
+          className={`flex items-center ${
+            compactMobileHeader
+              ? "flex-nowrap sm:flex-wrap gap-1 sm:gap-2 shrink-0"
+              : "flex-wrap gap-2"
+          }`}
+        >
           {activeStreamer ? (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-600/35 text-emerald-900 dark:bg-[#0c2e24] dark:border-emerald-400/50 dark:text-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-              <span className="font-mono font-bold">
+            <div
+              className={`inline-flex items-center rounded-lg bg-emerald-100 border border-emerald-600/35 text-emerald-900 dark:bg-[#0c2e24] dark:border-emerald-400/50 dark:text-emerald-200 ${
+                compactMobileHeader ? "gap-1 px-1.5 py-0.5 sm:gap-2 sm:px-2.5 sm:py-1" : "gap-2 px-2.5 py-1"
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shrink-0" />
+              <span className={`font-mono font-bold ${compactMobileHeader ? "max-w-[72px] sm:max-w-none truncate" : ""}`}>
                 {activeStreamer.username}
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 ${
+                  compactMobileHeader ? "hidden sm:inline" : ""
+                }`}
+              >
                 Unlimited
               </span>
               <button
                 type="button"
                 onClick={() => clearActiveInteractiveStreamerSession()}
-                className="ml-1 text-[11px] font-bold text-rose-700 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200 underline cursor-pointer"
+                className="ml-0.5 sm:ml-1 text-[10px] sm:text-[11px] font-bold text-rose-700 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200 underline cursor-pointer whitespace-nowrap"
               >
-                Switch Key
+                {compactMobileHeader ? (
+                  <>
+                    <span className="sm:hidden">Key</span>
+                    <span className="hidden sm:inline">Switch Key</span>
+                  </>
+                ) : (
+                  "Switch Key"
+                )}
               </button>
             </div>
           ) : (
             <>
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold ${
+                className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap ${
+                  compactMobileHeader ? "px-1.5 py-1 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs" : "px-2.5 py-1"
+                } ${
                   dailyLimit.remaining > 0
                     ? "bg-amber-100 border-amber-600/35 text-amber-900 dark:bg-[#2b1f0d] dark:border-amber-400/50 dark:text-amber-200"
                     : "bg-rose-100 border-rose-600/35 text-rose-900 dark:bg-[#331019] dark:border-rose-400/50 dark:text-rose-200"
                 }`}
                 title={`Free users can play up to ${MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} rounds per game per day. Stream Key holders get unlimited usage.`}
               >
-                <span>
-                  {dailyLimit.remaining > 0
-                    ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
-                    : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
-                </span>
+                {compactMobileHeader ? (
+                  <>
+                    <span className="sm:hidden font-mono tabular-nums">
+                      {dailyLimit.remaining}/{dailyLimit.limit}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {dailyLimit.remaining > 0
+                        ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
+                        : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    {dailyLimit.remaining > 0
+                      ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
+                      : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+                  </span>
+                )}
               </span>
               <button
                 type="button"
@@ -412,9 +482,18 @@ function InteractiveStreamGateInner({
                   setErrorMsg(null);
                   setShowKeyModal(true);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-400/25 hover:bg-amber-400/40 dark:bg-amber-400/20 dark:hover:bg-amber-400/30 border border-amber-600/45 dark:border-amber-400/60 text-amber-950 dark:text-amber-200 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className={`inline-flex items-center gap-1 rounded-lg bg-amber-400/25 hover:bg-amber-400/40 dark:bg-amber-400/20 dark:hover:bg-amber-400/30 border border-amber-600/45 dark:border-amber-400/60 text-amber-950 dark:text-amber-200 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  compactMobileHeader ? "px-2 py-1 text-[11px] sm:px-2.5 sm:py-1.5 sm:text-xs" : "px-2.5 py-1.5"
+                }`}
               >
-                🔑 Enter Stream Key
+                {compactMobileHeader ? (
+                  <>
+                    <span className="sm:hidden">🔑 Key</span>
+                    <span className="hidden sm:inline">🔑 Enter Stream Key</span>
+                  </>
+                ) : (
+                  "🔑 Enter Stream Key"
+                )}
               </button>
             </>
           )}
@@ -422,16 +501,23 @@ function InteractiveStreamGateInner({
           <button
             type="button"
             onClick={() => setShowProfileModal(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#f0e6fb] hover:bg-[#e4d3f7] dark:bg-[#26143d] dark:hover:bg-[#331b52] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title="Account & Link TikTok @"
+            className={`inline-flex items-center gap-1.5 rounded-lg bg-[#f0e6fb] hover:bg-[#e4d3f7] dark:bg-[#26143d] dark:hover:bg-[#331b52] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              compactMobileHeader ? "px-2 py-1 sm:px-2.5 sm:py-1.5" : "px-2.5 py-1.5"
+            }`}
           >
             <span>👤</span>
-            <span>
+            <span className={compactMobileHeader ? "hidden sm:inline" : ""}>
               {siteUser
                 ? `${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : " · Link TikTok @"}`
                 : "Account & Link TikTok @"}
             </span>
             {profileScores && profileScores.totalPoints > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px]">
+              <span
+                className={`ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px] ${
+                  compactMobileHeader ? "hidden sm:inline" : ""
+                }`}
+              >
                 {profileScores.totalPoints.toLocaleString()} pts
               </span>
             )}
@@ -442,7 +528,9 @@ function InteractiveStreamGateInner({
             onClick={toggleDarkMode}
             title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#efe7fb] hover:bg-[#e4d5f8] dark:bg-[#181d30] dark:hover:bg-[#232a42] border border-[#4a1259]/25 dark:border-white/15 text-[#2b0938] dark:text-amber-300 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={`inline-flex items-center gap-1.5 rounded-lg bg-[#efe7fb] hover:bg-[#e4d5f8] dark:bg-[#181d30] dark:hover:bg-[#232a42] border border-[#4a1259]/25 dark:border-white/15 text-[#2b0938] dark:text-amber-300 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              compactMobileHeader ? "px-2 py-1 sm:px-2.5 sm:py-1.5" : "px-2.5 py-1.5"
+            }`}
           >
             {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             <span className="hidden sm:inline">{darkMode ? "Light" : "Dark"}</span>
@@ -456,7 +544,13 @@ function InteractiveStreamGateInner({
           {renderKeyCard(true)}
         </div>
       ) : (
-        <div className="relative z-10 flex-1 flex flex-col">{children}</div>
+        <div
+          className={`relative z-10 flex-1 flex flex-col ${
+            compactMobileHeader ? "min-h-0 overflow-hidden sm:overflow-visible" : ""
+          }`}
+        >
+          {children}
+        </div>
       )}
 
       {/* Optional Stream Key Modal for non-key users who want to unlock unlimited play early */}

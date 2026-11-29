@@ -258,7 +258,7 @@ export function PhysicsArenaCanvas({
   return (
     <div
       ref={containerRef}
-      className="flex-1 min-h-0 w-full px-2 py-0.5 relative overflow-hidden"
+      className="flex-1 min-h-0 w-full px-1 sm:px-2 py-0 sm:py-0.5 relative overflow-hidden"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
 

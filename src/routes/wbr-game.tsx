@@ -13,7 +13,11 @@ export function WbrGamePage() {
     return <WbrApp />;
   }
   return (
-    <InteractiveStreamGate gameTitle="Word Bomb Royale" gameSlug="wbr">
+    <InteractiveStreamGate
+      gameTitle="Word Bomb Royale"
+      gameSlug="wbr"
+      compactMobileHeader
+    >
       <WbrApp />
     </InteractiveStreamGate>
   );

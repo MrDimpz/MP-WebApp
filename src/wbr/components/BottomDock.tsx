@@ -1,6 +1,9 @@
+import { Link } from 'react-router';
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronUp,
+  Moon,
   Pause,
   Play,
   Radio,
@@ -9,9 +12,12 @@ import {
   ShoppingBag,
   SkipForward,
   SlidersHorizontal,
+  Sun,
   Terminal,
   Trash2,
+  User,
 } from 'lucide-react';
+import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 
 export type HostDrawerTab = 'chat' | 'store' | 'rules' | 'bridge';
 
@@ -23,6 +29,10 @@ interface BottomDockProps {
   simEnabled: boolean;
   isLiveConnected?: boolean;
   isOverlay?: boolean;
+  darkMode?: boolean;
+  streamerHandle?: string;
+  onToggleDarkMode?: () => void;
+  onOpenAccount?: () => void;
   onTogglePause: () => void;
   onResetToLobby: () => void;
   onSkipPhase: () => void;
@@ -40,6 +50,10 @@ export function BottomDock({
   simEnabled,
   isLiveConnected = false,
   isOverlay = false,
+  darkMode = true,
+  streamerHandle = '',
+  onToggleDarkMode,
+  onOpenAccount,
   onTogglePause,
   onResetToLobby,
   onSkipPhase,
@@ -53,7 +67,7 @@ export function BottomDock({
   }
 
   return (
-    <footer className="w-full shrink-0 px-3 pt-1.5 pb-2 flex flex-col gap-1.5 border-t border-[#F6C915]/25 bg-[#180424]/96 relative z-20">
+    <footer className="w-full shrink-0 px-2.5 sm:px-3 py-1.5 sm:pt-1.5 sm:pb-2 flex flex-col gap-1.5 border-t border-[#F6C915]/25 bg-[#180424]/96 relative z-20">
       {/* Compact Coins & Host Collapse Strip */}
       <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-purple-200/75">
         <span className="font-mono tabular-nums text-[#F6C915]">
@@ -62,7 +76,7 @@ export function BottomDock({
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="flex items-center gap-0.5 text-purple-200/75 hover:text-[#F6C915] transition-colors cursor-pointer"
+          className="flex items-center gap-0.5 text-purple-200/85 hover:text-[#F6C915] transition-colors cursor-pointer py-0.5"
           title={controlsCollapsed ? 'Expand host controls' : 'Collapse host controls'}
         >
           <span>HOST CONTROLS</span>
@@ -74,7 +88,7 @@ export function BottomDock({
         </button>
       </div>
 
-      {/* Double-Layered Streamer Host Controls (2 Rows x 4 Columns) */}
+      {/* Streamer Host Controls */}
       {!controlsCollapsed && (
         <div className="flex flex-col gap-1.5 w-full">
           {/* Layer 1: Round & Flow Controls */}
@@ -187,6 +201,65 @@ export function BottomDock({
                 {isLiveConnected ? 'LIVE' : simEnabled ? 'Chat' : 'Bridge'}
               </span>
             </button>
+          </div>
+
+          {/* Layer 3 (Mobile Only): Moved Studio Utility Bar (Back, TikTok, LIVE Overlay, Theme, Account) */}
+          <div className="sm:hidden flex items-center gap-1.5 w-full pt-1 border-t border-[#F6C915]/15">
+            <Link
+              to="/interactive-games"
+              className="h-8 px-2 rounded-lg bg-[#2B0938] hover:bg-[#3A0E4D] border border-[#F6C915]/30 text-[#F6C915] text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors shrink-0 whitespace-nowrap"
+              title="Back to Interactive Games"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span>Back</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => onOpenDrawer('bridge')}
+              className={`h-8 px-2 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                isLiveConnected
+                  ? 'bg-[#00F59B]/15 border-[#00F59B]/55 text-[#00F59B]'
+                  : 'bg-[#2B0938] hover:bg-[#3A0E4D] border-[#F6C915]/35 text-[#F6C915]'
+              }`}
+              title="Connect your TikTok LIVE chat"
+            >
+              <Radio className={`w-3.5 h-3.5 shrink-0 ${isLiveConnected ? 'animate-pulse' : ''}`} />
+              <span>{isLiveConnected ? 'LIVE' : 'TikTok'}</span>
+            </button>
+
+            <LiveOverlayButton
+              gameTitle="Word Bomb Royale"
+              gameSlug="wbr"
+              streamerHandle={streamerHandle}
+              recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+              label="LIVE Overlay"
+              className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-amber-300 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+            />
+
+            {onToggleDarkMode && (
+              <button
+                type="button"
+                onClick={onToggleDarkMode}
+                title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                className="h-8 w-8 rounded-lg bg-[#2B0938] hover:bg-[#3A0E4D] border border-[#F6C915]/30 text-[#F6C915] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              </button>
+            )}
+
+            {onOpenAccount && (
+              <button
+                type="button"
+                onClick={onOpenAccount}
+                title="Account & Interactive Scores"
+                aria-label="Account & Interactive Scores"
+                className="h-8 w-8 rounded-lg bg-[#2B0938] hover:bg-[#3A0E4D] border border-[#F6C915]/30 text-[#F6C915] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <User className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       )}

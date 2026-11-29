@@ -81,10 +81,10 @@ export function CommandDeck({
         : 'TIER 1 · FAST';
 
   return (
-    <section className="h-[22%] min-h-[138px] w-full shrink-0 px-3 py-2 flex flex-col justify-between gap-1.5 relative z-20">
+    <section className="sm:h-[22%] sm:min-h-[138px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:py-2 flex flex-col justify-between gap-1 sm:gap-1.5 relative z-20">
       {/* Main Rule / Prompt Card */}
       <div
-        className={`flex-1 rounded-xl border px-3.5 py-2 flex flex-col justify-center items-center text-center relative overflow-hidden transition-colors duration-150 ${
+        className={`flex-1 rounded-xl border px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex flex-col justify-center items-center text-center relative overflow-hidden transition-colors duration-150 ${
           isLagGrace
             ? 'bg-[#34160A] border-amber-400 wbr-danger-pulse'
             : isDanger
@@ -130,15 +130,15 @@ export function CommandDeck({
 
         {/* Giant Unmistakable Rule Prompt */}
         {wipeoutMessage ? (
-          <div className="font-display font-black text-[23px] sm:text-[26px] leading-tight tracking-tight text-[#F6C915] uppercase">
+          <div className="font-display font-black text-[20px] sm:text-[26px] leading-tight tracking-tight text-[#F6C915] uppercase">
             {wipeoutMessage}
           </div>
         ) : phase === 'LOBBY' ? (
           <div className="flex flex-col items-center">
-            <div className="font-display font-black text-[25px] sm:text-[28px] leading-none tracking-tight text-white uppercase">
+            <div className="font-display font-black text-[20px] sm:text-[28px] leading-none tracking-tight text-white uppercase">
               TYPE <span className="text-[#F6C915]">&quot;JOIN&quot;</span> OR ANY WORD!
             </div>
-            <p className="text-[11px] font-semibold text-purple-100/85 mt-1">
+            <p className="text-[10px] sm:text-[11px] font-semibold text-purple-100/85 mt-0.5 sm:mt-1">
               {waitingForStart
                 ? 'Holding in Lobby — press Start when ready to begin the countdown'
                 : 'Comment in TikTok LIVE chat to drop your avatar in the arena'}
@@ -146,18 +146,18 @@ export function CommandDeck({
           </div>
         ) : phase === 'VICTORY' ? (
           <div className="flex flex-col items-center">
-            <div className="flex items-center gap-1.5 font-display font-black text-[27px] leading-none tracking-tight text-[#F6C915] uppercase">
-              <Sparkles className="w-5 h-5 shrink-0" />
+            <div className="flex items-center gap-1.5 font-display font-black text-[22px] sm:text-[27px] leading-none tracking-tight text-[#F6C915] uppercase">
+              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
               <span>CHAMPION CROWNED!</span>
             </div>
-            <p className="text-[11px] font-semibold text-purple-100/85 mt-1">
+            <p className="text-[10px] sm:text-[11px] font-semibold text-purple-100/85 mt-0.5 sm:mt-1">
               Next round lobby opens automatically
             </p>
           </div>
         ) : displayedRule ? (
           <div className="flex flex-col items-center w-full">
             <div
-              className={`font-display font-black text-[27px] sm:text-[31px] leading-none tracking-tight uppercase transition-transform duration-75 ${
+              className={`font-display font-black text-[21px] sm:text-[31px] leading-tight sm:leading-none tracking-tight uppercase transition-transform duration-75 ${
                 phase === 'WAVE_INTRO'
                   ? 'text-[#F6C915] scale-[1.03]'
                   : 'text-white'
@@ -166,7 +166,7 @@ export function CommandDeck({
               {displayedRule.label}
             </div>
             {displayedRule.sublabel && (
-              <p className="text-[11px] font-medium text-purple-100/85 mt-1 truncate max-w-full">
+              <p className="text-[10px] sm:text-[11px] font-medium text-purple-100/85 mt-0.5 sm:mt-1 truncate max-w-full">
                 {displayedRule.sublabel}
               </p>
             )}
@@ -193,22 +193,22 @@ export function CommandDeck({
       </div>
 
       {/* High-Tension Fuse Countdown Bar */}
-      <div className="flex items-center gap-2.5 px-1">
-        <div className="flex items-center gap-1 shrink-0 min-w-[66px]">
+      <div className="flex items-center gap-2 sm:gap-2.5 px-0.5 sm:px-1">
+        <div className="flex items-center gap-1 shrink-0 min-w-[58px] sm:min-w-[66px]">
           {isDanger ? (
-            <Flame className="w-4 h-4 text-[#FF2A6D] shrink-0" />
+            <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FF2A6D] shrink-0" />
           ) : (
-            <Timer className={`w-4 h-4 shrink-0 ${timerTextColor}`} />
+            <Timer className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${timerTextColor}`} />
           )}
           <span
-            className={`font-mono tabular-nums font-extrabold text-[17px] leading-none ${timerTextColor}`}
+            className={`font-mono tabular-nums font-extrabold text-[15px] sm:text-[17px] leading-none ${timerTextColor}`}
           >
             {Math.max(0, timeRemaining).toFixed(1)}s
           </span>
         </div>
 
         {/* Fuse track */}
-        <div className="flex-1 h-3 rounded-full bg-[#24073A] border border-[#D4A437]/30 relative overflow-visible">
+        <div className="flex-1 h-2.5 sm:h-3 rounded-full bg-[#24073A] border border-[#D4A437]/30 relative overflow-visible">
           <div
             className={`h-full rounded-full transition-[width,background-color] duration-75 ${fuseBarColor}`}
             style={{
