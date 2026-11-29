@@ -1,6 +1,6 @@
 import React from 'react';
 import { CrosswordPuzzle, GridScale, SCALE_CONFIG } from '../utils/crosswordGenerator';
-import { Award, CheckCircle2, Compass, Play, RotateCcw, Sparkles, Trophy, X } from 'lucide-react';
+import { Award, BarChart3, CheckCircle2, Compass, Play, RotateCcw, Sparkles, Trophy, X } from 'lucide-react';
 
 interface SummaryModalProps {
   isOpen: boolean;
@@ -19,6 +19,7 @@ interface SummaryModalProps {
   onReturnToTitle: () => void;
   onAutoSolveEntireBoard: () => void;
   onOpenLeaderboard: () => void;
+  onOpenStats: () => void;
 }
 
 export const SummaryModal: React.FC<SummaryModalProps> = ({
@@ -38,6 +39,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
   onReturnToTitle,
   onAutoSolveEntireBoard,
   onOpenLeaderboard,
+  onOpenStats,
 }) => {
   if (!isOpen) return null;
 
@@ -230,6 +232,15 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
                   <span>Reveal Full Atlas</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={onOpenStats}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#4a1259] dark:text-purple-100 bg-purple-100 dark:bg-[#240938] hover:bg-purple-200 dark:hover:bg-purple-900 border border-purple-200 dark:border-purple-700/70 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
+                <span>Atlas Stats</span>
+              </button>
 
               <button
                 type="button"

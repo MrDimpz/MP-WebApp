@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { GridScale, SCALE_CONFIG } from '../utils/crosswordGenerator';
 import {
   ArrowLeft,
+  BarChart3,
   Compass,
   LogIn,
   Moon,
@@ -36,6 +37,7 @@ interface TitleScreenProps {
   solvedToday: boolean;
   onOpenSignIn: () => void;
   onOpenLeaderboard: () => void;
+  onOpenStats: () => void;
   onStartGame: () => void;
 }
 
@@ -57,6 +59,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   solvedToday,
   onOpenSignIn,
   onOpenLeaderboard,
+  onOpenStats,
   onStartGame,
 }) => {
   const [imgError, setImgError] = useState(false);
@@ -127,6 +130,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             variant="light"
             compact
           />
+
+          <button
+            type="button"
+            onClick={onOpenStats}
+            title="Atlas Statistics"
+            className="p-1.5 sm:p-2 rounded-xl text-[#4a1259] dark:text-purple-200 bg-purple-100/70 dark:bg-purple-900/40 hover:bg-purple-200/80 dark:hover:bg-purple-800/50 border border-purple-200/80 dark:border-purple-700/60 transition-colors cursor-pointer"
+          >
+            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
 
           <button
             type="button"
@@ -414,7 +426,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             {/* Primary Start CTA */}
-            <div className="pt-1">
+            <div className="pt-1 space-y-2">
               <button
                 type="button"
                 onClick={onStartGame}
@@ -427,6 +439,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     : 'Enter The Colossal Grid'}
                 </span>
               </button>
+
+              {hasSavedProgress && (
+                <button
+                  type="button"
+                  onClick={onOpenStats}
+                  className="w-full py-2.5 px-4 bg-white/80 dark:bg-[#1E0833]/85 hover:bg-purple-50 dark:hover:bg-[#2a0c46] text-[#3b0d47] dark:text-purple-100 font-bold text-sm rounded-xl border border-purple-200 dark:border-purple-800/70 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <BarChart3 className="w-4 h-4 text-amber-600 dark:text-[#F6C915]" />
+                  <span>View Atlas Statistics</span>
+                </button>
+              )}
             </div>
           </div>
 

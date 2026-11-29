@@ -14,6 +14,7 @@ import { CrosswordBoard } from './components/CrosswordBoard';
 import { MiniMap } from './components/MiniMap';
 import { AtlasSidebar } from './components/AtlasSidebar';
 import { SummaryModal } from './components/SummaryModal';
+import { AtlasStatsModal } from './components/AtlasStatsModal';
 import {
   SecretCelebrationModal,
   SecretModalVariant,
@@ -22,9 +23,11 @@ import { FinalBonusClueModal } from './components/FinalBonusClueModal';
 import {
   ArrowLeft,
   ArrowLeftRight,
+  BarChart3,
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Compass,
   Eye,
   HelpCircle,
@@ -292,9 +295,18 @@ export default function MPColossalApp() {
     }
   }, [darkMode]);
 
-  // Unified Solo Games Auth & Leaderboard Modal State
+  // Unified Solo Games Auth & Leaderboard Modal State + Dedicated Atlas Stats View
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('leaderboards');
+  const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
+
+  // Automatic Idle Pausing (pauses timer after 2 minutes of inactivity or when tab is hidden)
+  const IDLE_PAUSE_TIMEOUT_MS = 2 * 60 * 1000;
+  const [isIdlePaused, setIsIdlePaused] = useState<boolean>(false);
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.hidden
+  );
+  const lastActivityAtRef = useRef<number>(Date.now());
 
   const openSignInModal = useCallback(() => {
     setAuthModalTab('account');
@@ -304,6 +316,10 @@ export default function MPColossalApp() {
   const openLeaderboardModal = useCallback(() => {
     setAuthModalTab('leaderboards');
     setShowAuthModal(true);
+  }, []);
+
+  const openStatsModal = useCallback(() => {
+    setShowStatsModal(true);
   }, []);
 
   // Hidden 25x200 extension state (MP Colossal only — completely invisible until main grid is solved)
@@ -506,14 +522,78 @@ export default function MPColossalApp() {
     gameState,
   ]);
 
-  // Session timer when actively playing and modals are closed
+  const isPlayTimerEligible =
+    gameState === 'PLAYING' &&
+    !showAuthModal &&
+    !showStatsModal &&
+    secretModalVariant === null &&
+    !showCakeClueModal;
+
+  // Pause automatically when switching browser tabs / minimizing window
   useEffect(() => {
-    if (gameState !== 'PLAYING' || showAuthModal || secretModalVariant !== null) return;
+    const handleVisibilityChange = () => {
+      const hidden = document.hidden;
+      setIsTabHidden(hidden);
+      if (!hidden) {
+        lastActivityAtRef.current = Date.now();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
+  // Track active user input to auto-pause after 2 minutes of inactivity and resume immediately on activity
+  useEffect(() => {
+    if (!isPlayTimerEligible) {
+      setIsIdlePaused(false);
+      return;
+    }
+
+    lastActivityAtRef.current = Date.now();
+    setIsIdlePaused(false);
+
+    const markActive = () => {
+      lastActivityAtRef.current = Date.now();
+      setIsIdlePaused(false);
+    };
+
+    const markPointerMove = () => {
+      // Only extend countdown while actively playing; waking from idle requires a click, key, scroll, or tap
+      const now = Date.now();
+      if (now - lastActivityAtRef.current > 1000 && now - lastActivityAtRef.current < IDLE_PAUSE_TIMEOUT_MS) {
+        lastActivityAtRef.current = now;
+      }
+    };
+
+    window.addEventListener('keydown', markActive, { passive: true });
+    window.addEventListener('pointerdown', markActive, { passive: true });
+    window.addEventListener('wheel', markActive, { passive: true });
+    window.addEventListener('touchstart', markActive, { passive: true });
+    window.addEventListener('input', markActive, { passive: true });
+    window.addEventListener('pointermove', markPointerMove, { passive: true });
+
+    return () => {
+      window.removeEventListener('keydown', markActive);
+      window.removeEventListener('pointerdown', markActive);
+      window.removeEventListener('wheel', markActive);
+      window.removeEventListener('touchstart', markActive);
+      window.removeEventListener('input', markActive);
+      window.removeEventListener('pointermove', markPointerMove);
+    };
+  }, [isPlayTimerEligible, IDLE_PAUSE_TIMEOUT_MS]);
+
+  // Session timer when actively playing, visible, not idle, and modals are closed
+  useEffect(() => {
+    if (!isPlayTimerEligible || isTabHidden || isIdlePaused) return;
     const timer = window.setInterval(() => {
+      if (Date.now() - lastActivityAtRef.current >= IDLE_PAUSE_TIMEOUT_MS) {
+        setIsIdlePaused(true);
+        return;
+      }
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [gameState, showAuthModal, secretModalVariant]);
+  }, [isPlayTimerEligible, isTabHidden, isIdlePaused, IDLE_PAUSE_TIMEOUT_MS]);
 
   // Compute solved words set
   const solvedWordIds = useMemo(() => {
@@ -1065,6 +1145,7 @@ export default function MPColossalApp() {
     if (
       gameState !== 'PLAYING' ||
       showAuthModal ||
+      showStatsModal ||
       secretModalVariant !== null ||
       showCakeClueModal
     ) {
@@ -1149,6 +1230,7 @@ export default function MPColossalApp() {
   }, [
     gameState,
     showAuthModal,
+    showStatsModal,
     secretModalVariant,
     showCakeClueModal,
     showStreamMenu,
@@ -1387,6 +1469,7 @@ export default function MPColossalApp() {
   };
 
   const handleStartOrResumeAtlas = useCallback(() => {
+    if (showStatsModal || showAuthModal) return;
     const hasProgress = Object.keys(userGrid).length > 0;
     if (hasProgress) {
       const targetWord = findLastCompletedWord(
@@ -1410,7 +1493,15 @@ export default function MPColossalApp() {
       }
     }
     setGameState('PLAYING');
-  }, [puzzle, userGrid, solvedWordIds, lastCompletedWordId]);
+  }, [puzzle, userGrid, solvedWordIds, lastCompletedWordId, showStatsModal, showAuthModal]);
+
+  const handleJumpToWordFromStats = useCallback(
+    (word: PlacedWord) => {
+      handleSelectWord(word);
+      setGameState('PLAYING');
+    },
+    [handleSelectWord]
+  );
 
   if (gameState === 'TITLE_MENU') {
     const hasProgress = Object.keys(userGrid).length > 0;
@@ -1437,7 +1528,23 @@ export default function MPColossalApp() {
           solvedToday={dailyStreak.solvedToday}
           onOpenSignIn={openSignInModal}
           onOpenLeaderboard={openLeaderboardModal}
+          onOpenStats={openStatsModal}
           onStartGame={handleStartOrResumeAtlas}
+        />
+        <AtlasStatsModal
+          isOpen={showStatsModal}
+          onClose={() => setShowStatsModal(false)}
+          puzzle={puzzle}
+          userGrid={userGrid}
+          revealedCells={revealedCells}
+          solvedWordIds={solvedWordIds}
+          completedQuestsCount={completedQuestsCount}
+          hintsUsed={hintsUsed}
+          elapsedSeconds={elapsedSeconds}
+          atlasScore={atlasScore}
+          dailyStreak={dailyStreak.streak}
+          solvedToday={dailyStreak.solvedToday}
+          onJumpToWord={handleJumpToWordFromStats}
         />
         <UnifiedAuthModal
           isOpen={showAuthModal}
@@ -1645,6 +1752,16 @@ export default function MPColossalApp() {
 
             <button
               type="button"
+              onClick={openStatsModal}
+              title="Atlas Statistics"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
+              <span className="hidden lg:inline">Stats</span>
+            </button>
+
+            <button
+              type="button"
               onClick={openLeaderboardModal}
               title="Leaderboard"
               className="hidden sm:inline-flex p-1.5 text-amber-600 dark:text-[#F6C915] bg-amber-500/10 border border-amber-400/35 rounded-lg transition-colors cursor-pointer"
@@ -1843,6 +1960,40 @@ export default function MPColossalApp() {
               onStreamWidthChange={setStreamGridWidthPx}
               overlayContent={
                 <>
+                  {/* Automatic Idle-Pause Banner */}
+                  {isIdlePaused && gameState === 'PLAYING' && !questCompletePopup && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        lastActivityAtRef.current = Date.now();
+                        setIsIdlePaused(false);
+                      }}
+                      className="pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-md bg-white/95 dark:bg-[#1e062e]/95 border border-purple-300 dark:border-[#D4A437]/70 text-[#2B0938] dark:text-[#F5F3F7] px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Clock className="w-4 h-4 text-amber-600 dark:text-[#F6C915] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#3b0d47] dark:text-white truncate">
+                            Timer paused due to inactivity
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-purple-300 truncate">
+                            Click or type anywhere to resume tracking
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          lastActivityAtRef.current = Date.now();
+                          setIsIdlePaused(false);
+                        }}
+                        className="px-2.5 py-1 text-xs font-bold text-[#1D0830] bg-[#F6C915] hover:bg-[#FFE047] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Resume
+                      </button>
+                    </div>
+                  )}
+
                   {/* 10-Second Quest Completion Pop-up */}
                   {questCompletePopup && (
                     <div
@@ -2050,6 +2201,18 @@ export default function MPColossalApp() {
                     >
                       <BookOpen className="w-4 h-4 shrink-0" />
                       <span>Clues &amp; Quests</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
+                        openStatsModal();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <BarChart3 className="w-4 h-4 text-amber-600 dark:text-[#F6C915] shrink-0" />
+                      <span>Atlas Stats</span>
                     </button>
 
                     <button
@@ -2343,6 +2506,27 @@ export default function MPColossalApp() {
         onReturnToTitle={() => setGameState('TITLE_MENU')}
         onAutoSolveEntireBoard={handleAutoSolveEntireBoard}
         onOpenLeaderboard={openLeaderboardModal}
+        onOpenStats={() => {
+          setGameState('PLAYING');
+          openStatsModal();
+        }}
+      />
+
+      {/* Dedicated Atlas Statistics View */}
+      <AtlasStatsModal
+        isOpen={showStatsModal}
+        onClose={() => setShowStatsModal(false)}
+        puzzle={puzzle}
+        userGrid={userGrid}
+        revealedCells={revealedCells}
+        solvedWordIds={solvedWordIds}
+        completedQuestsCount={completedQuestsCount}
+        hintsUsed={hintsUsed}
+        elapsedSeconds={elapsedSeconds}
+        atlasScore={atlasScore}
+        dailyStreak={dailyStreak.streak}
+        solvedToday={dailyStreak.solvedToday}
+        onJumpToWord={handleJumpToWordFromStats}
       />
 
       {/* Single-Clue CAKE Reward Popup after finishing main 200x200 Colossal grid */}
