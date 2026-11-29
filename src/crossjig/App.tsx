@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, CheckCircle2, Lightbulb, Pin, PinOff, Shuffle, Sparkles, Undo2 } from 'lucide-react';
+import { Link } from 'react-router';
+import { Calendar, CheckCircle2, Lightbulb, Pin, PinOff, Radio, Shuffle, Sparkles, Undo2 } from 'lucide-react';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
 import { CLOUD_HYDRATED_EVENT } from '@/lib/cloud-progress';
 import {
@@ -804,39 +805,57 @@ export default function CrossJigApp() {
             )}
           </section>
 
-          {/* Companion Puzzle Ledger */}
-          <PuzzleLedger
-            mode={mode}
-            dailyDate={puzzle.dailyDate}
-            todayDateKey={todayDateKey}
-            elapsedSeconds={elapsedSeconds}
-            movesCount={movesCount}
-            hintsUsed={hintsUsed}
-            canUndo={undoStack.length > 0}
-            selectedSlot={selectedSlot}
-            isSelectedPinned={isSelectedPinned}
-            isSelectedLocked={isSelectedLocked}
-            validation={validation}
-            isSolved={isSolved}
-            lastScore={lastScore}
-            checkSummary={checkSummary}
-            autoLockCorrect={prefs.autoLockCorrect}
-            soundEnabled={prefs.soundEnabled}
-            darkMode={darkMode}
-            dictionaryWordCount={dictionaryWordCount}
-            stats={stats}
-            onUndo={handleUndo}
-            onCheck={handleCheck}
-            onHint={handleHint}
-            onTogglePinSelected={handleTogglePinSelected}
-            onResetCurrent={handleResetCurrent}
-            onPlayAgain={handleNewPuzzle}
-            onToggleAutoLock={handleToggleAutoLock}
-            onToggleSound={handleToggleSound}
-            onOpenLeaderboard={openLeaderboardModal}
-            onOpenArchive={() => setShowArchive(true)}
-            onSelectArchiveDate={handleSelectArchiveDate}
-          />
+          {/* Companion Puzzle Ledger + LIVE stream pill underneath on right */}
+          <div className="flex w-full flex-col">
+            <PuzzleLedger
+              mode={mode}
+              dailyDate={puzzle.dailyDate}
+              todayDateKey={todayDateKey}
+              elapsedSeconds={elapsedSeconds}
+              movesCount={movesCount}
+              hintsUsed={hintsUsed}
+              canUndo={undoStack.length > 0}
+              selectedSlot={selectedSlot}
+              isSelectedPinned={isSelectedPinned}
+              isSelectedLocked={isSelectedLocked}
+              validation={validation}
+              isSolved={isSolved}
+              lastScore={lastScore}
+              checkSummary={checkSummary}
+              autoLockCorrect={prefs.autoLockCorrect}
+              soundEnabled={prefs.soundEnabled}
+              darkMode={darkMode}
+              dictionaryWordCount={dictionaryWordCount}
+              stats={stats}
+              onUndo={handleUndo}
+              onCheck={handleCheck}
+              onHint={handleHint}
+              onTogglePinSelected={handleTogglePinSelected}
+              onResetCurrent={handleResetCurrent}
+              onPlayAgain={handleNewPuzzle}
+              onToggleAutoLock={handleToggleAutoLock}
+              onToggleSound={handleToggleSound}
+              onOpenLeaderboard={openLeaderboardModal}
+              onOpenArchive={() => setShowArchive(true)}
+              onSelectArchiveDate={handleSelectArchiveDate}
+            />
+
+            <div className="mt-2.5 flex justify-end">
+              <Link
+                to="/crossjig/daymo"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-mono font-extrabold uppercase tracking-wider shadow-xs transition-all hover:scale-[1.03] active:scale-[0.98] ${
+                  darkMode
+                    ? 'border-[#F6C915]/50 bg-[#24063A] text-[#F6C915] hover:border-[#F6C915] hover:bg-[#32094F]'
+                    : 'border-[#D4A437]/70 bg-[#2B0938] text-[#F6C915] hover:bg-[#3D0D52]'
+                }`}
+                title="Open CrossJig LIVE stream view"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
+                <Radio className="h-3 w-3 shrink-0" />
+                <span>LIVE</span>
+              </Link>
+            </div>
+          </div>
         </div>
       </main>
 

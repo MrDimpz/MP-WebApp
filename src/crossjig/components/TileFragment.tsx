@@ -16,6 +16,8 @@ interface TileFragmentProps {
   justSettled?: boolean;
   checkState?: CheckFeedbackState;
   compact?: boolean;
+  streamCompact?: boolean;
+  slotNumber?: number;
 }
 
 export const TileFragment: React.FC<TileFragmentProps> = React.memo(
@@ -31,6 +33,8 @@ export const TileFragment: React.FC<TileFragmentProps> = React.memo(
     justSettled = false,
     checkState = null,
     compact = false,
+    streamCompact = false,
+    slotNumber,
   }) => {
     const borderClass = isSolved
       ? 'border-[0.5px] border-[#2B0938]'
@@ -95,9 +99,13 @@ export const TileFragment: React.FC<TileFragmentProps> = React.memo(
                                 ? 'bg-[#FFE4E6] text-[#881337]'
                                 : 'bg-[#FAF7F0] text-[#1D0830]'
                   } ${
-                    compact
-                      ? 'text-[14px] min-[400px]:text-[16px] sm:text-[18px] md:text-[20px]'
-                      : 'text-[16px] min-[400px]:text-[18px] sm:text-[21px] md:text-[23px]'
+                    streamCompact
+                      ? compact
+                        ? 'text-[11px] min-[380px]:text-[13px] sm:text-[15px]'
+                        : 'text-[13px] min-[380px]:text-[15px] sm:text-[17px]'
+                      : compact
+                        ? 'text-[14px] min-[400px]:text-[16px] sm:text-[18px] md:text-[20px]'
+                        : 'text-[16px] min-[400px]:text-[18px] sm:text-[21px] md:text-[23px]'
                   }`}
                 >
                   {cell}
@@ -106,6 +114,16 @@ export const TileFragment: React.FC<TileFragmentProps> = React.memo(
             })
           )}
         </div>
+
+        {/* Optional 1-indexed slot number badge for TikTok Live swap commands */}
+        {!isSolved && !isDraggingSource && slotNumber !== undefined && (
+          <span
+            className="pointer-events-none absolute left-0.5 top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-[3px] bg-[#1D0830]/85 px-0.5 font-mono-tabular text-[8px] font-black leading-none text-[#F6C915] ring-1 ring-[#F6C915]/55 shadow-xs"
+            aria-hidden="true"
+          >
+            {slotNumber}
+          </span>
+        )}
 
         {/* Non-hue-only state indicators (hidden when puzzle is solved & fused) */}
         {!isSolved && !isDraggingSource && (

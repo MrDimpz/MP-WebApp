@@ -19,6 +19,9 @@ interface CrosswordBoardProps {
   onDragStartAudio: () => void;
   onInvalidDropAudio: () => void;
   boardContainerRef?: React.RefObject<HTMLDivElement | null>;
+  customWidthPx?: number;
+  showSlotNumbers?: boolean;
+  streamCompact?: boolean;
 }
 
 interface ActiveDrag {
@@ -54,6 +57,9 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   onDragStartAudio,
   onInvalidDropAudio,
   boardContainerRef,
+  customWidthPx,
+  showSlotNumbers = false,
+  streamCompact = false,
 }) => {
   const slotRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const slotRectsRef = useRef<Array<DOMRect | null>>([]);
@@ -305,19 +311,20 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
     <div className="flex w-full justify-center">
       <div
         ref={boardContainerRef}
-        className={`w-full ${boardMaxWidthClass} transition-all duration-300 ease-out ${
+        style={customWidthPx ? { width: `${customWidthPx}px` } : undefined}
+        className={`${customWidthPx ? '' : `w-full ${boardMaxWidthClass}`} transition-all duration-300 ease-out ${
           isSolved
             ? 'rounded-lg border-2 border-[#F6C915] bg-[#160424] p-0 shadow-[0_14px_34px_-10px_rgba(246,201,21,0.35)]'
             : darkMode
-              ? 'rounded-2xl border-2 border-[#D4A437]/45 bg-[#220636] p-2 sm:p-3.5 shadow-[0_16px_38px_rgba(8,1,15,0.55)]'
-              : 'rounded-2xl border-2 border-[#D4A437]/65 bg-[#EDE3F5] p-2 sm:p-3.5 shadow-[inset_0_1px_3px_rgba(43,9,56,0.12)]'
+              ? `rounded-2xl border-2 border-[#D4A437]/45 bg-[#220636] ${streamCompact ? 'p-1.5' : 'p-2 sm:p-3.5'} shadow-[0_16px_38px_rgba(8,1,15,0.55)]`
+              : `rounded-2xl border-2 border-[#D4A437]/65 bg-[#EDE3F5] ${streamCompact ? 'p-1.5' : 'p-2 sm:p-3.5'} shadow-[inset_0_1px_3px_rgba(43,9,56,0.12)]`
         }`}
         role="grid"
         aria-label={`Crossword jigsaw board, ${tileCols} columns by ${tileRows} rows of 3 by 3 word fragments`}
       >
         <div
           className={`grid transition-all duration-300 ease-out ${
-            isSolved ? 'gap-0' : 'gap-1.5 sm:gap-2.5'
+            isSolved ? 'gap-0' : streamCompact ? 'gap-1' : 'gap-1.5 sm:gap-2.5'
           }`}
           style={{ gridTemplateColumns: `repeat(${tileCols}, minmax(0, 1fr))` }}
         >
@@ -369,6 +376,8 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
                   justSettled={justSettled}
                   checkState={checkState}
                   compact={compactLetters}
+                  streamCompact={streamCompact}
+                  slotNumber={showSlotNumbers ? slotIndex + 1 : undefined}
                 />
               </button>
             );
@@ -392,6 +401,7 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
             tile={solvedTiles[activeDrag.tileId]}
             isFloating
             compact={compactLetters}
+            streamCompact={streamCompact}
           />
         </div>
       )}

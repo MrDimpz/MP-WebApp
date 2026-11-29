@@ -71,6 +71,159 @@
   animation: crossjig-pop-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes crossjig-host-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes crossjig-host-blink {
+  0%, 44%, 48%, 92%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  46%, 94% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes crossjig-host-talk {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  25% {
+    transform: scaleY(1.15);
+  }
+  50% {
+    transform: scaleY(0.65);
+  }
+  75% {
+    transform: scaleY(1.25);
+  }
+}
+
+@keyframes crossjig-host-bounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  35% {
+    transform: translateY(-4px) scale(1.06);
+  }
+  70% {
+    transform: translateY(0px) scale(0.98);
+  }
+}
+
+@keyframes crossjig-guess-in {
+  0% {
+    opacity: 0;
+    transform: translateX(14px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.crossjig-root .animate-host-bob {
+  animation: crossjig-host-bob 2.8s ease-in-out infinite;
+}
+
+.crossjig-root .animate-host-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: crossjig-host-blink 4.6s ease-in-out infinite;
+}
+
+.crossjig-root .animate-host-talk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: crossjig-host-talk 320ms ease-in-out infinite;
+}
+
+.crossjig-root .animate-host-bounce {
+  animation: crossjig-host-bounce 520ms cubic-bezier(0.16, 1, 0.3, 1) 2;
+}
+
+.crossjig-root .animate-guess-in {
+  animation: crossjig-guess-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes crossjig-bezel-rotate {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.crossjig-root .daymo-bezel-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 21px;
+  padding: 5px;
+  box-shadow:
+    0 18px 40px -10px rgba(8, 1, 15, 0.72),
+    0 0 0 1px rgba(246, 201, 21, 0.42),
+    inset 0 1px 1px rgba(255, 245, 194, 0.45);
+}
+
+.crossjig-root .daymo-bezel-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(255, 246, 189, 0.34) 0deg 3deg,
+      rgba(18, 3, 30, 0.32) 3deg 6deg
+    ),
+    conic-gradient(
+      from 0deg,
+      #7c530c 0deg,
+      #d4a437 32deg,
+      #fff5b8 54deg,
+      #f6c915 74deg,
+      #2c0a46 112deg,
+      #59198a 145deg,
+      #d4a437 182deg,
+      #fff5b8 214deg,
+      #f6c915 242deg,
+      #25073d 286deg,
+      #6b21a8 320deg,
+      #7c530c 360deg
+    );
+  animation: crossjig-bezel-rotate 18s linear infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.crossjig-root .daymo-bezel-ring--solved {
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(255, 255, 255, 0.3) 0deg 3deg,
+      rgba(6, 78, 59, 0.25) 3deg 6deg
+    ),
+    conic-gradient(
+      from 0deg,
+      #059669 0deg,
+      #34d399 45deg,
+      #fff5b8 85deg,
+      #f6c915 125deg,
+      #10b981 180deg,
+      #fff5b8 235deg,
+      #f6c915 280deg,
+      #059669 360deg
+    );
+  animation-duration: 11s;
+}
+
 .crossjig-root .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -84,7 +237,13 @@
   .crossjig-root .animate-tile-settle,
   .crossjig-root .animate-check-pulse,
   .crossjig-root .animate-modal-sheet-in,
-  .crossjig-root .animate-modal-pop-in {
+  .crossjig-root .animate-modal-pop-in,
+  .crossjig-root .animate-host-bob,
+  .crossjig-root .animate-host-blink,
+  .crossjig-root .animate-host-talk,
+  .crossjig-root .animate-host-bounce,
+  .crossjig-root .animate-guess-in,
+  .crossjig-root .daymo-bezel-ring {
     animation: none;
   }
 }
