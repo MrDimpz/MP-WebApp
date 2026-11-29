@@ -495,6 +495,24 @@ function mergeColossalScaleEntry(
   if (existing.checkedCells !== undefined || incoming.checkedCells !== undefined) {
     merged.checkedCells = mergeCellCollection(existing.checkedCells, incoming.checkedCells);
   }
+
+  const eLastAt = Number(existing.lastCompletedAt || 0);
+  const iLastAt = Number(incoming.lastCompletedAt || 0);
+  if (existing.lastCompletedWordId && incoming.lastCompletedWordId) {
+    if (eLastAt > iLastAt) {
+      merged.lastCompletedWordId = existing.lastCompletedWordId;
+      merged.lastCompletedAt = eLastAt;
+    } else {
+      merged.lastCompletedWordId = incoming.lastCompletedWordId;
+      merged.lastCompletedAt = iLastAt;
+    }
+  } else if (existing.lastCompletedWordId && !incoming.lastCompletedWordId) {
+    merged.lastCompletedWordId = existing.lastCompletedWordId;
+    if (eLastAt > 0) merged.lastCompletedAt = eLastAt;
+  } else if (incoming.lastCompletedWordId && !existing.lastCompletedWordId) {
+    merged.lastCompletedWordId = incoming.lastCompletedWordId;
+    if (iLastAt > 0) merged.lastCompletedAt = iLastAt;
+  }
   return merged;
 }
 

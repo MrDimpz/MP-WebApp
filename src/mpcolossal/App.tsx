@@ -74,6 +74,8 @@ interface SavedScaleState {
   solvedTodayDate?: string;
   secretRevealed?: boolean;
   secretCompleted?: boolean;
+  lastCompletedWordId?: string;
+  lastCompletedAt?: number;
 }
 
 const THEME_STORAGE_KEY = 'mpcolossal_dark_mode_v2';
@@ -93,6 +95,76 @@ function loadSavedScaleState(scale: GridScale): SavedScaleState | null {
   } catch {
     return null;
   }
+}
+
+function isWordCompleteInGrid(word: PlacedWord, grid: Record<string, string>): boolean {
+  const dr = word.direction === 'down' ? 1 : 0;
+  const dc = word.direction === 'across' ? 1 : 0;
+  for (let i = 0; i < word.length; i++) {
+    const k = `${word.row + dr * i},${word.col + dc * i}`;
+    if (grid[k] !== word.word[i]) return false;
+  }
+  return true;
+}
+
+function findLastCompletedWord(
+  puzzle: CrosswordPuzzle,
+  grid: Record<string, string>,
+  solvedIds: Set<string>,
+  savedWordId: string | null | undefined
+): PlacedWord | null {
+  // 1. Prefer explicitly tracked last completed answer if it is still solved on this board
+  if (savedWordId) {
+    const exact = puzzle.wordMap[savedWordId];
+    if (exact && solvedIds.has(exact.id)) {
+      return exact;
+    }
+  }
+
+  // 2. Fallback for pre-existing saves without lastCompletedWordId:
+  //    scan userGrid keys in reverse insertion order to locate the most recently completed word
+  if (solvedIds.size > 0) {
+    const keys = Object.keys(grid);
+    for (let i = keys.length - 1; i >= 0; i--) {
+      if (!grid[keys[i]]) continue;
+      const parts = keys[i].split(',');
+      if (parts.length !== 2) continue;
+      const r = Number(parts[0]);
+      const c = Number(parts[1]);
+      const cell = puzzle.cells[r]?.[c];
+      if (!cell) continue;
+      if (cell.acrossWordId && solvedIds.has(cell.acrossWordId)) {
+        const w = puzzle.wordMap[cell.acrossWordId];
+        if (w) return w;
+      }
+      if (cell.downWordId && solvedIds.has(cell.downWordId)) {
+        const w = puzzle.wordMap[cell.downWordId];
+        if (w) return w;
+      }
+    }
+
+    for (let i = puzzle.words.length - 1; i >= 0; i--) {
+      if (solvedIds.has(puzzle.words[i].id)) {
+        return puzzle.words[i];
+      }
+    }
+  }
+
+  // 3. If user has filled letters but no completed answer yet, go to the word at the most recently filled cell
+  const keys = Object.keys(grid);
+  for (let i = keys.length - 1; i >= 0; i--) {
+    if (!grid[keys[i]]) continue;
+    const parts = keys[i].split(',');
+    if (parts.length !== 2) continue;
+    const r = Number(parts[0]);
+    const c = Number(parts[1]);
+    const cell = puzzle.cells[r]?.[c];
+    if (!cell) continue;
+    const wId = cell.acrossWordId || cell.downWordId;
+    if (wId && puzzle.wordMap[wId]) return puzzle.wordMap[wId];
+  }
+
+  return puzzle.words[0] || null;
 }
 
 interface DynamicClueTextProps {
@@ -255,6 +327,8 @@ export default function MPColossalApp() {
   const [hintsUsed, setHintsUsed] = useState<number>(0);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [solvedTodayFlag, setSolvedTodayFlag] = useState<boolean>(false);
+  const [lastCompletedWordId, setLastCompletedWordId] = useState<string | null>(null);
+  const [lastCompletedAt, setLastCompletedAt] = useState<number>(0);
 
   // Active selection & camera
   const [selectedCell, setSelectedCell] = useState<{ row: number; col: number }>({
@@ -306,6 +380,8 @@ export default function MPColossalApp() {
       setRevealedCells(parsed.revealedCells || {});
       setHintsUsed(parsed.hintsUsed || 0);
       setElapsedSeconds(parsed.elapsedSeconds || 0);
+      setLastCompletedWordId(parsed.lastCompletedWordId || null);
+      setLastCompletedAt(Number(parsed.lastCompletedAt || 0));
       if (parsed.solvedTodayDate === todayKey) {
         setSolvedTodayFlag(true);
       }
@@ -321,11 +397,14 @@ export default function MPColossalApp() {
       setRevealedCells({});
       setHintsUsed(0);
       setElapsedSeconds(0);
+      setLastCompletedWordId(null);
+      setLastCompletedAt(0);
       setSecretRevealed(false);
       setSecretCompleted(false);
       secretRevealScheduledRef.current = false;
       secretFinaleTriggeredRef.current = false;
     }
+    return parsed;
   }, [scale, todayKey]);
 
   const prevScaleInitRef = useRef<GridScale | null>(null);
@@ -339,17 +418,37 @@ export default function MPColossalApp() {
     }
     setShowCakeClueModal(false);
     setSecretModalVariant(null);
-    syncSavedProgress();
+    const loaded = syncSavedProgress();
 
-    const firstWord = puzzle.words[0];
-    if (firstWord) {
-      setSelectedCell({ row: firstWord.row, col: firstWord.col });
-      setDirection(firstWord.direction);
-      setPanTarget({ row: firstWord.row, col: firstWord.col, timestamp: Date.now() });
+    let targetWord: PlacedWord | null = null;
+    if (loaded && loaded.userGrid && Object.keys(loaded.userGrid).length > 0) {
+      const loadedSolvedIds = new Set<string>();
+      for (const w of puzzle.words) {
+        if (isWordCompleteInGrid(w, loaded.userGrid)) {
+          loadedSolvedIds.add(w.id);
+        }
+      }
+      targetWord = findLastCompletedWord(
+        puzzle,
+        loaded.userGrid,
+        loadedSolvedIds,
+        loaded.lastCompletedWordId
+      );
+    }
+
+    const focusWord = targetWord || puzzle.words[0];
+    if (focusWord) {
+      setSelectedCell({ row: focusWord.row, col: focusWord.col });
+      setDirection(focusWord.direction);
+      setPanTarget({
+        row: focusWord.row + (focusWord.direction === 'down' ? Math.floor(focusWord.length / 2) : 0),
+        col: focusWord.col + (focusWord.direction === 'across' ? Math.floor(focusWord.length / 2) : 0),
+        timestamp: Date.now(),
+      });
     }
     prevCompletedQuestIdsRef.current = null;
     setQuestCompletePopup(null);
-  }, [scale, puzzle.words, syncSavedProgress]);
+  }, [scale, puzzle, syncSavedProgress]);
 
   useEffect(() => {
     window.addEventListener('unified-auth-updated', syncSavedProgress);
@@ -374,6 +473,7 @@ export default function MPColossalApp() {
         solvedTodayDate: solvedTodayFlag ? todayKey : undefined,
         ...(scale === 'colossal' && secretRevealed ? { secretRevealed: true } : {}),
         ...(scale === 'colossal' && secretCompleted ? { secretCompleted: true } : {}),
+        ...(lastCompletedWordId ? { lastCompletedWordId, lastCompletedAt } : {}),
       };
       window.localStorage.setItem(getScaleStorageKey(scale), JSON.stringify(payload));
       if (Object.keys(userGrid).length > 0 || solvedTodayFlag) {
@@ -399,6 +499,8 @@ export default function MPColossalApp() {
     solvedTodayFlag,
     secretRevealed,
     secretCompleted,
+    lastCompletedWordId,
+    lastCompletedAt,
     todayKey,
     scale,
     gameState,
@@ -874,7 +976,7 @@ export default function MPColossalApp() {
 
       // Check if either across or down word touching this cell just became completely solved
       const newlyLocked = new Set<string>();
-      let justSolvedAny = false;
+      const newlySolvedIds: string[] = [];
       const candidateWordIds = [cell.acrossWordId, cell.downWordId].filter(
         (id): id is string => Boolean(id)
       );
@@ -883,23 +985,21 @@ export default function MPColossalApp() {
         if (!w) continue;
         const dr = w.direction === 'down' ? 1 : 0;
         const dc = w.direction === 'across' ? 1 : 0;
-        let allMatch = true;
-        for (let i = 0; i < w.length; i++) {
-          const k = `${w.row + dr * i},${w.col + dc * i}`;
-          if (nextGrid[k] !== w.word[i]) {
-            allMatch = false;
-            break;
-          }
-        }
-        if (allMatch) {
-          if (!solvedWordIds.has(w.id)) justSolvedAny = true;
+        if (isWordCompleteInGrid(w, nextGrid)) {
+          if (!solvedWordIds.has(w.id)) newlySolvedIds.push(w.id);
           for (let i = 0; i < w.length; i++) {
             newlyLocked.add(`${w.row + dr * i},${w.col + dc * i}`);
           }
         }
       }
 
-      if (justSolvedAny) {
+      if (newlySolvedIds.length > 0) {
+        const latestId =
+          activeWord && newlySolvedIds.includes(activeWord.id)
+            ? activeWord.id
+            : newlySolvedIds[0];
+        setLastCompletedWordId(latestId);
+        setLastCompletedAt(Date.now());
         sound.playWordSolved();
       } else {
         sound.playKeyPress(char.charCodeAt(0) - 65);
@@ -1061,6 +1161,32 @@ export default function MPColossalApp() {
     syncLeaderboardProgress,
   ]);
 
+  const recordNewlySolvedFromCell = (
+    row: number,
+    col: number,
+    nextGrid: Record<string, string>,
+    preferredWordId?: string
+  ) => {
+    const cell = puzzle.cells[row]?.[col];
+    if (!cell) return;
+    const newlySolvedIds: string[] = [];
+    for (const wId of [cell.acrossWordId, cell.downWordId]) {
+      if (!wId) continue;
+      const w = puzzle.wordMap[wId];
+      if (w && !solvedWordIds.has(w.id) && isWordCompleteInGrid(w, nextGrid)) {
+        newlySolvedIds.push(w.id);
+      }
+    }
+    if (newlySolvedIds.length > 0) {
+      const latestId =
+        preferredWordId && newlySolvedIds.includes(preferredWordId)
+          ? preferredWordId
+          : newlySolvedIds[0];
+      setLastCompletedWordId(latestId);
+      setLastCompletedAt(Date.now());
+    }
+  };
+
   // 3-Tier Assistive Hint Handlers
   const handleHintStartOrEnd = () => {
     if (!activeWord) return;
@@ -1075,10 +1201,12 @@ export default function MPColossalApp() {
       const c: number = activeWord.col + dc * idx;
       const key = `${r},${c}`;
       if (userGrid[key] !== activeWord.word[idx]) {
-        setUserGrid((prev) => ({ ...prev, [key]: activeWord.word[idx] }));
+        const nextGrid = { ...userGrid, [key]: activeWord.word[idx] };
+        setUserGrid(nextGrid);
         setRevealedCells((prev) => ({ ...prev, [key]: true }));
         setHintsUsed((h) => h + 1);
         setSelectedCell({ row: r, col: c });
+        recordNewlySolvedFromCell(r, c, nextGrid, activeWord.id);
         sound.playHint();
         return;
       }
@@ -1089,11 +1217,13 @@ export default function MPColossalApp() {
     const cell = puzzle.cells[selectedCell.row]?.[selectedCell.col];
     if (!cell || !cell.solution) return;
     const key = `${cell.row},${cell.col}`;
-    setUserGrid((prev) => ({ ...prev, [key]: cell.solution }));
+    const nextGrid = { ...userGrid, [key]: cell.solution };
+    setUserGrid(nextGrid);
     setRevealedCells((prev) => ({ ...prev, [key]: true }));
     setHintsUsed((h) => h + 1);
+    recordNewlySolvedFromCell(cell.row, cell.col, nextGrid, activeWord?.id);
     sound.playHint();
-    advanceCursorInWord(1);
+    advanceCursorInWord(1, nextGrid);
   };
 
   const handleHintRevealWord = () => {
@@ -1114,6 +1244,8 @@ export default function MPColossalApp() {
     setUserGrid(nextGrid);
     setRevealedCells(nextRevealed);
     setHintsUsed((h) => h + 1);
+    setLastCompletedWordId(activeWord.id);
+    setLastCompletedAt(Date.now());
     sound.playWordSolved();
   };
 
@@ -1122,10 +1254,12 @@ export default function MPColossalApp() {
     if (!quest) return;
     const nextGrid = { ...userGrid };
     const nextRevealed = { ...revealedCells };
+    let lastQuestWordId: string | null = null;
 
     for (const wId of quest.wordIds) {
       const w = puzzle.wordMap[wId];
       if (!w) continue;
+      if (!solvedWordIds.has(w.id)) lastQuestWordId = w.id;
       const dr = w.direction === 'down' ? 1 : 0;
       const dc = w.direction === 'across' ? 1 : 0;
       for (let i = 0; i < w.length; i++) {
@@ -1137,6 +1271,11 @@ export default function MPColossalApp() {
     setUserGrid(nextGrid);
     setRevealedCells(nextRevealed);
     setHintsUsed((h) => h + 1);
+    const resolvedLastId = lastQuestWordId || quest.wordIds[quest.wordIds.length - 1] || null;
+    if (resolvedLastId) {
+      setLastCompletedWordId(resolvedLastId);
+      setLastCompletedAt(Date.now());
+    }
     sound.playQuestComplete();
   };
 
@@ -1199,6 +1338,8 @@ export default function MPColossalApp() {
     setRevealedCells({});
     setHintsUsed(0);
     setElapsedSeconds(0);
+    setLastCompletedWordId(null);
+    setLastCompletedAt(0);
     try {
       window.localStorage.removeItem(getScaleStorageKey(scale));
       window.localStorage.removeItem(`colossal_crossword_save_v1_${scale}`);
@@ -1245,6 +1386,32 @@ export default function MPColossalApp() {
     }
   };
 
+  const handleStartOrResumeAtlas = useCallback(() => {
+    const hasProgress = Object.keys(userGrid).length > 0;
+    if (hasProgress) {
+      const targetWord = findLastCompletedWord(
+        puzzle,
+        userGrid,
+        solvedWordIds,
+        lastCompletedWordId
+      );
+      if (targetWord) {
+        setDirection(targetWord.direction);
+        setSelectedCell({ row: targetWord.row, col: targetWord.col });
+        setPanTarget({
+          row:
+            targetWord.row +
+            (targetWord.direction === 'down' ? Math.floor(targetWord.length / 2) : 0),
+          col:
+            targetWord.col +
+            (targetWord.direction === 'across' ? Math.floor(targetWord.length / 2) : 0),
+          timestamp: Date.now(),
+        });
+      }
+    }
+    setGameState('PLAYING');
+  }, [puzzle, userGrid, solvedWordIds, lastCompletedWordId]);
+
   if (gameState === 'TITLE_MENU') {
     const hasProgress = Object.keys(userGrid).length > 0;
     return (
@@ -1270,7 +1437,7 @@ export default function MPColossalApp() {
           solvedToday={dailyStreak.solvedToday}
           onOpenSignIn={openSignInModal}
           onOpenLeaderboard={openLeaderboardModal}
-          onStartGame={() => setGameState('PLAYING')}
+          onStartGame={handleStartOrResumeAtlas}
         />
         <UnifiedAuthModal
           isOpen={showAuthModal}
