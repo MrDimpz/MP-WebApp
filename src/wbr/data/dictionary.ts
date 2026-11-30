@@ -5,7 +5,7 @@ import {
 } from '@/lib/expanded-english-dictionary';
 
 /**
- * Word Bomb Royale dictionary:
+ * Short Fuse dictionary:
  * - Curated 10,150+ common English words (3–12 letters) powering category modes
  *   (Animals & Nature, Food & Drink, Tech & Gaming, Actions) and natural bot submissions.
  * - Full 274,000+ word English dictionary backing general ("ALL") accepted word validation

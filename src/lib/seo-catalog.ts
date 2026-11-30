@@ -355,17 +355,17 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Word Hunt Extreme", path: "/interactive-games/mpwh" },
     ],
   },
-  "/interactive-games/wbr": {
-    canonicalPath: "/interactive-games/wbr",
-    title: "Word Bomb Royale — TikTok LIVE Physics Word Elimination Game",
+  "/interactive-games/short-fuse": {
+    canonicalPath: "/interactive-games/short-fuse",
+    title: "Short Fuse — TikTok LIVE Physics Word Elimination Game",
     description:
-      "Host Word Bomb Royale live on TikTok! Viewers drop physics avatars into the arena and race to type unique words matching escalating wave rules before the bomb fuse detonates.",
+      "Host Short Fuse live on TikTok! Viewers drop physics avatars into the arena and race to type unique words matching escalating wave rules before the fuse detonates.",
     keywords:
-      "word bomb royale, tiktok live word game, interactive word elimination, tiktok chat game, physics avatar word battle",
+      "short fuse, tiktok live word game, interactive word elimination, tiktok chat game, physics avatar word battle",
     ogImagePath: DEFAULT_OG_IMAGE_PATH,
-    ogImageAlt: "Word Bomb Royale 9:16 TikTok LIVE physics word elimination game show",
+    ogImageAlt: "Short Fuse 9:16 TikTok LIVE physics word elimination game show",
     robots: DEFAULT_ROBOTS,
-    heading: "Word Bomb Royale — TikTok LIVE Word Elimination Arena",
+    heading: "Short Fuse — TikTok LIVE Word Elimination Arena",
     summary:
       "9:16 vertical interactive TikTok LIVE word elimination game show with real-time 2D physics avatars, escalating wave rules, cosmetics, bot simulator, and live chat bridge.",
     gameGenre: "Word Game",
@@ -374,7 +374,7 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
     breadcrumbs: [
       { name: "Home", path: "/" },
       { name: "TikTok Interactive Games", path: "/interactive-games" },
-      { name: "Word Bomb Royale", path: "/interactive-games/wbr" },
+      { name: "Short Fuse", path: "/interactive-games/short-fuse" },
     ],
   },
   "/interactive-games/tow": {
@@ -735,6 +735,7 @@ const ALIAS_TO_CANONICAL: Record<string, string> = {
   "/interactive-games/squaredint": "/interactive-games/squared",
   "/interactive-games/destackint": "/interactive-games/destack",
   "/interactive-games/mpsearchint": "/interactive-games/mpsearch",
+  "/interactive-games/wbr": "/interactive-games/short-fuse",
 };
 
 export function normalizePathname(rawPath: string): string {
@@ -857,7 +858,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 7, name: "MP Search Interactive", url: `${origin}/interactive-games/mpsearch` },
           { "@type": "ListItem", position: 8, name: "InkStream", url: `${origin}/interactive-games/inkstream` },
           { "@type": "ListItem", position: 9, name: "Word Hunt Extreme", url: `${origin}/interactive-games/mpwh` },
-          { "@type": "ListItem", position: 10, name: "Word Bomb Royale", url: `${origin}/interactive-games/wbr` },
+          { "@type": "ListItem", position: 10, name: "Short Fuse", url: `${origin}/interactive-games/short-fuse` },
           { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` },
         ],
       },

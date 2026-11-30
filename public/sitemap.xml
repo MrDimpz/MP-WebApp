@@ -128,6 +128,16 @@
       <image:title>WikiContexto — TikTok LIVE Chat Semantic Word Game</image:title>
     </image:image>
   </url>
+  <url>
+    <loc>https://missingpiecepuzzles.fun/interactive-games/short-fuse</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://missingpiecepuzzles.fun/shortfuse-website-thumbnail.svg</image:loc>
+      <image:title>Short Fuse — TikTok LIVE Physics Word Elimination Game</image:title>
+    </image:image>
+  </url>
   <!-- Solo Word, Crossword & Puzzle Games (11 Hosted Routes) -->
   <url>
     <loc>https://missingpiecepuzzles.fun/solo-games/mpcolossal</loc>

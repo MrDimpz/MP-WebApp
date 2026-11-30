@@ -188,7 +188,7 @@ export const INTERACTIVE_GAME_LABELS: Record<InteractiveGameId, string> = {
   mpsearchint: "MP Search Interactive",
   inkstream: "InkStream",
   mpwh: "Word Hunt Extreme",
-  wbr: "Word Bomb Royale",
+  wbr: "Short Fuse",
   tow: "Tug of Words",
 };
 

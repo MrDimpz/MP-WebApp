@@ -626,14 +626,14 @@ export default function App() {
 
       pushChatLog(rawUser, cleanWord, 'SAFE');
 
-      // Award Royale Coins + credit linked Missing Piece website account for real viewers
+      // Award Fuse Coins + credit linked Missing Piece website account for real viewers
       if (!payload.isBot) {
         setCoins((c) => c + 15);
         creditInteractiveScoreByTikTokHandle({
           tiktokUsername: rawUser,
           gameId: 'wbr',
           pointsEarned: 25,
-          reason: `Word Bomb Royale safe word (${cleanWord})`,
+          reason: `Short Fuse safe word (${cleanWord})`,
         });
       }
 
@@ -885,7 +885,7 @@ export default function App() {
           tiktokUsername: winner.username,
           gameId: 'wbr',
           pointsEarned: 150,
-          reason: `Word Bomb Royale Champion (Wave ${waveRef.current})`,
+          reason: `Short Fuse Champion (Wave ${waveRef.current})`,
         });
       }
 
@@ -1494,7 +1494,7 @@ export default function App() {
               />
               <div className="leading-tight min-w-0">
                 <p className="text-xs font-black tracking-tight text-[#2B0938] dark:text-white truncate">
-                  WORD BOMB <span className="text-[#9A6E00] dark:text-[#F6C915]">ROYALE</span>
+                  SHORT <span className="text-[#9A6E00] dark:text-[#F6C915]">FUSE</span>
                 </p>
                 <p className="text-[9px] font-bold tracking-widest uppercase text-[#6B4A8A] dark:text-[#E2C9F2]/60 truncate">
                   The Missing Piece · Live Arena
@@ -1525,8 +1525,8 @@ export default function App() {
             </button>
 
             <LiveOverlayButton
-              gameTitle="Word Bomb Royale"
-              gameSlug="wbr"
+              gameTitle="Short Fuse"
+              gameSlug="short-fuse"
               streamerHandle={liveHandle || activeStreamerSession?.username || ''}
               recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
               label="LIVE Overlay"

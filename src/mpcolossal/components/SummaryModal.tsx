@@ -1,6 +1,6 @@
 import React from 'react';
 import { CrosswordPuzzle, GridScale, SCALE_CONFIG } from '../utils/crosswordGenerator';
-import { Award, BarChart3, CheckCircle2, Compass, Play, RotateCcw, Sparkles, Trophy, X } from 'lucide-react';
+import { Award, BarChart3, CheckCircle2, Compass, Play, RotateCcw, Search, Sparkles, Trophy, X } from 'lucide-react';
 
 interface SummaryModalProps {
   isOpen: boolean;
@@ -20,6 +20,7 @@ interface SummaryModalProps {
   onAutoSolveEntireBoard: () => void;
   onOpenLeaderboard: () => void;
   onOpenStats: () => void;
+  onFindMissingAnswer: () => void;
 }
 
 export const SummaryModal: React.FC<SummaryModalProps> = ({
@@ -40,6 +41,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
   onAutoSolveEntireBoard,
   onOpenLeaderboard,
   onOpenStats,
+  onFindMissingAnswer,
 }) => {
   if (!isOpen) return null;
 
@@ -55,6 +57,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
 
   const wordCompletionPct =
     puzzle.words.length > 0 ? Math.round((solvedWordsCount / puzzle.words.length) * 100) : 0;
+  const missingWordsCount = Math.max(0, puzzle.words.length - solvedWordsCount);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs">
@@ -221,6 +224,17 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Clear Grid</span>
               </button>
+
+              {!isVictory && missingWordsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onFindMissingAnswer}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Find Missing Answer</span>
+                </button>
+              )}
 
               {!isVictory && (
                 <button

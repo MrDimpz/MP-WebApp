@@ -432,7 +432,7 @@ export function HostDrawer({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-sm font-mono font-extrabold text-[#F6C915] tabular-nums">
                   <Coins className="w-4 h-4" />
-                  <span>{coins} ROYALE COINS</span>
+                  <span>{coins} FUSE COINS</span>
                 </div>
                 <button
                   type="button"

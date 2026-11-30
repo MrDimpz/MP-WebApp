@@ -117,9 +117,9 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
   },
   {
     id: 'wbr',
-    title: 'Word Bomb Royale',
-    hostPath: '/interactive-games/wbr',
-    overlaySlug: 'wbr',
+    title: 'Short Fuse',
+    hostPath: '/interactive-games/short-fuse',
+    overlaySlug: 'short-fuse',
     virtualWidth: 540,
     virtualHeight: 960,
     sizeLabel: '540 × 960 · 9:16',

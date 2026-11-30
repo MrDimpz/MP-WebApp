@@ -639,33 +639,33 @@ export function InteractiveGamesPage() {
               </div>
             </div>
             <Link
-              to="/interactive-games/wbr"
+              to="/interactive-games/short-fuse"
               className="game-art game-art-thumb"
-              aria-label="Play Word Bomb Royale interactive physics word elimination game"
+              aria-label="Play Short Fuse interactive physics word elimination game"
             >
               <img
                 className="game-thumbnail"
-                src="/wbr-website-thumbnail.svg"
-                alt="Preview of Word Bomb Royale 9:16 vertical physics arena, escalating bomb fuse rules, and live TikTok chat elimination show"
+                src="/shortfuse-website-thumbnail.svg"
+                alt="Preview of Short Fuse 9:16 vertical physics arena, escalating fuse rules, and live TikTok chat elimination show"
               />
             </Link>
-            <h3>Word Bomb Royale</h3>
+            <h3>Short Fuse</h3>
             <p>
               9:16 vertical TikTok LIVE word elimination game show with real-time 2D physics
               avatars. Viewers drop into the arena and race to type unique words matching escalating
-              wave rules before the bomb fuse detonates—complete with cosmetics, Hall of Fame, bot
+              wave rules before the fuse detonates—complete with cosmetics, Hall of Fame, bot
               simulator, and custom rules.
             </p>
             <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
-              <Link className="game-link" to="/interactive-games/wbr">
-                Play Word Bomb Royale{' '}
+              <Link className="game-link" to="/interactive-games/short-fuse">
+                Play Short Fuse{' '}
                 <span>
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
               <LiveOverlayButton
-                gameTitle="Word Bomb Royale"
-                gameSlug="wbr"
+                gameTitle="Short Fuse"
+                gameSlug="short-fuse"
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
                 label="LIVE Overlay"

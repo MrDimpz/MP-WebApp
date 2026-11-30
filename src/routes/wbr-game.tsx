@@ -14,7 +14,7 @@ export function WbrGamePage() {
   }
   return (
     <InteractiveStreamGate
-      gameTitle="Word Bomb Royale"
+      gameTitle="Short Fuse"
       gameSlug="wbr"
       compactMobileHeader
     >

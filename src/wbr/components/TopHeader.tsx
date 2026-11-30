@@ -68,7 +68,7 @@ export function TopHeader({
           </div>
           <div className="min-w-0 leading-none">
             <h1 className="font-display font-black text-[15px] sm:text-[18px] tracking-tight text-white uppercase leading-none truncate">
-              WORD BOMB <span className="text-[#F6C915]">ROYALE</span>
+              SHORT <span className="text-[#F6C915]">FUSE</span>
             </h1>
             <div className="flex items-center gap-1.5 mt-0.5">
               <p className={`text-[9px] sm:text-[10px] font-bold tracking-wider uppercase truncate ${subtitleColor}`}>

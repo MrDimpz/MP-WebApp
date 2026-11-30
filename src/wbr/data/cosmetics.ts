@@ -80,7 +80,7 @@ export const COSMETIC_CATALOG: CosmeticItem[] = [
   {
     id: 'neon_crown',
     category: 'hat',
-    name: 'Royale Crown',
+    name: 'Champion Crown',
     description: 'Jeweled gold crown worn into battle.',
     price: 750,
     accentColor: '#FFD166',

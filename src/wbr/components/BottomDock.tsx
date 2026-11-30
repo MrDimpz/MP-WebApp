@@ -229,8 +229,8 @@ export function BottomDock({
             </button>
 
             <LiveOverlayButton
-              gameTitle="Word Bomb Royale"
-              gameSlug="wbr"
+              gameTitle="Short Fuse"
+              gameSlug="short-fuse"
               streamerHandle={streamerHandle}
               recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
               label="LIVE Overlay"

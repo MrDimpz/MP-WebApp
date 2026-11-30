@@ -144,6 +144,8 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/inkstream/overlay',
   '/interactive-games/mpwh',
   '/interactive-games/mpwh/overlay',
+  '/interactive-games/short-fuse',
+  '/interactive-games/short-fuse/overlay',
   '/interactive-games/wbr',
   '/interactive-games/wbr/overlay',
   '/interactive-games/tow',
@@ -283,6 +285,8 @@ function AppShell() {
           <Route path="/interactive-games/inkstream/overlay" element={<InkStreamGamePage />} />
           <Route path="/interactive-games/mpwh" element={<MpwhGamePage />} />
           <Route path="/interactive-games/mpwh/overlay" element={<MpwhGamePage />} />
+          <Route path="/interactive-games/short-fuse" element={<WbrGamePage />} />
+          <Route path="/interactive-games/short-fuse/overlay" element={<WbrGamePage />} />
           <Route path="/interactive-games/wbr" element={<WbrGamePage />} />
           <Route path="/interactive-games/wbr/overlay" element={<WbrGamePage />} />
           <Route path="/interactive-games/tow" element={<TowGamePage />} />
@@ -311,6 +315,7 @@ function AppShell() {
           <Route path="/interactive-games/mpsearchint" element={<MPSearchIntGamePage />} />
           <Route path="/interactive-games/inkstream" element={<InkStreamGamePage />} />
           <Route path="/interactive-games/mpwh" element={<MpwhGamePage />} />
+          <Route path="/interactive-games/short-fuse" element={<WbrGamePage />} />
           <Route path="/interactive-games/wbr" element={<WbrGamePage />} />
           <Route path="/interactive-games/tow" element={<TowGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />

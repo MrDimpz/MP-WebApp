@@ -40,6 +40,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pause,
+  Search,
   Sparkles,
   Sun,
   Trophy,
@@ -1503,6 +1504,42 @@ export default function MPColossalApp() {
     [handleSelectWord]
   );
 
+  const handleFindMissingAnswer = useCallback(() => {
+    const unsolvedWords = puzzle.words.filter((w) => !solvedWordIds.has(w.id));
+    if (unsolvedWords.length === 0) {
+      setShowStreamMenu(false);
+      setGameState('PLAYING');
+      return;
+    }
+
+    let targetWord: PlacedWord;
+    if (unsolvedWords.length === 1) {
+      targetWord = unsolvedWords[0];
+    } else if (activeWord && !solvedWordIds.has(activeWord.id)) {
+      const currentIdx = unsolvedWords.findIndex((w) => w.id === activeWord.id);
+      targetWord = unsolvedWords[(currentIdx + 1) % unsolvedWords.length];
+    } else {
+      let closest = unsolvedWords[0];
+      let closestDistSq = Number.POSITIVE_INFINITY;
+      for (const w of unsolvedWords) {
+        const midRow = w.row + (w.direction === 'down' ? w.length / 2 : 0);
+        const midCol = w.col + (w.direction === 'across' ? w.length / 2 : 0);
+        const dRow = midRow - selectedCell.row;
+        const dCol = midCol - selectedCell.col;
+        const distSq = dRow * dRow + dCol * dCol;
+        if (distSq < closestDistSq) {
+          closestDistSq = distSq;
+          closest = w;
+        }
+      }
+      targetWord = closest;
+    }
+
+    handleSelectWord(targetWord);
+    setShowStreamMenu(false);
+    setGameState('PLAYING');
+  }, [puzzle.words, solvedWordIds, activeWord, selectedCell, handleSelectWord]);
+
   if (gameState === 'TITLE_MENU') {
     const hasProgress = Object.keys(userGrid).length > 0;
     return (
@@ -2176,6 +2213,16 @@ export default function MPColossalApp() {
 
                     <button
                       type="button"
+                      onClick={handleFindMissingAnswer}
+                      disabled={solvedWordIds.size >= puzzle.words.length}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Search className="w-4 h-4 shrink-0" />
+                      <span>Find Missing Answer</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setShowErrors((prev) => !prev)}
                       className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
                         showErrors
@@ -2510,6 +2557,7 @@ export default function MPColossalApp() {
           setGameState('PLAYING');
           openStatsModal();
         }}
+        onFindMissingAnswer={handleFindMissingAnswer}
       />
 
       {/* Dedicated Atlas Statistics View */}
