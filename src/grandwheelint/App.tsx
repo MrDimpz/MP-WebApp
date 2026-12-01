@@ -260,8 +260,8 @@ export default function GrandWheelInteractiveApp() {
       .map((e) => ({ name: e.name, wins: e.wins, avatarUrl: e.avatarUrl }))
   );
 
-  // UI & Audio state
-  const [muted, setMuted] = useState<boolean>(false);
+  // UI & Audio state (starts muted by default)
+  const [muted, setMuted] = useState<boolean>(true);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [customModalOpen, setCustomModalOpen] = useState<boolean>(false);
@@ -360,6 +360,11 @@ export default function GrandWheelInteractiveApp() {
       }
     };
   }, [clearTimers]);
+
+  // Sync sound engine mute state immediately on mount & whenever toggled
+  useEffect(() => {
+    soundEngine.setMuted(muted);
+  }, [muted]);
 
   // Unlock Web Audio on first gesture
   useEffect(() => {
@@ -1107,6 +1112,9 @@ export default function GrandWheelInteractiveApp() {
       const cur = stateRef.current;
 
       if (ev.type === 'like') {
+        if (cur.settings.likeGoalForFreeLetter <= 0) {
+          return;
+        }
         const count = Math.max(1, ev.likeCount || 1);
         const goal = Math.max(10, cur.settings.likeGoalForFreeLetter);
         const total = cur.likeProgress + count;
@@ -1660,6 +1668,9 @@ export default function GrandWheelInteractiveApp() {
     const next = !muted;
     setMuted(next);
     soundEngine.setMuted(next);
+    if (!next) {
+      soundEngine.unlock();
+    }
   };
 
   const handleLoadCustomPuzzle = (category: string, phrase: string) => {
@@ -1910,25 +1921,27 @@ export default function GrandWheelInteractiveApp() {
               darkMode={darkMode}
             />
 
-            {/* Likes-to-Free-Letter Progress Bar */}
-            <div
-              className={`px-3 py-1.5 rounded-xl border flex items-center gap-2.5 ${
-                darkMode
-                  ? 'bg-[#1D0630] border-pink-500/30'
-                  : 'bg-white border-pink-300'
-              }`}
-            >
-              <Heart className="w-4 h-4 text-pink-500 fill-pink-500 shrink-0" />
-              <div className="flex-1 h-2.5 rounded-full bg-black/25 dark:bg-black/50 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${likePct}%` }}
-                />
+            {/* Likes-to-Free-Letter Progress Bar (hidden when set to Never) */}
+            {settings.likeGoalForFreeLetter > 0 && (
+              <div
+                className={`px-3 py-1.5 rounded-xl border flex items-center gap-2.5 ${
+                  darkMode
+                    ? 'bg-[#1D0630] border-pink-500/30'
+                    : 'bg-white border-pink-300'
+                }`}
+              >
+                <Heart className="w-4 h-4 text-pink-500 fill-pink-500 shrink-0" />
+                <div className="flex-1 h-2.5 rounded-full bg-black/25 dark:bg-black/50 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
+                    style={{ width: `${likePct}%` }}
+                  />
+                </div>
+                <span className="text-[11px] font-extrabold text-pink-600 dark:text-pink-300 whitespace-nowrap">
+                  {likeProgress}/{settings.likeGoalForFreeLetter} Likes → Free Letter
+                </span>
               </div>
-              <span className="text-[11px] font-extrabold text-pink-600 dark:text-pink-300 whitespace-nowrap">
-                {likeProgress}/{settings.likeGoalForFreeLetter} Likes → Free Letter
-              </span>
-            </div>
+            )}
           </div>
 
           {/* 3. Democratic Letter Vote Timer + Live A-Z Ballot & Quick Host Bar */}

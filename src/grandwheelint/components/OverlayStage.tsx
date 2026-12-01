@@ -80,22 +80,48 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
   return (
     <div
-      className={`grandwheel-root relative h-dvh w-full flex items-center justify-center overflow-hidden select-none ${
-        isTransparent ? 'bg-transparent' : 'bg-[#12031E]'
-      }`}
+      className="grandwheel-root relative min-h-dvh w-full flex items-center justify-center overflow-hidden select-none p-2 bg-[#140322]"
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 50% 18%, rgba(98, 22, 152, 0.72) 0%, rgba(33, 6, 56, 0.94) 55%, #11021D 100%)',
+      }}
     >
+      {/* Missing Piece Tiled Background Pattern (matches site-wide brand canvas) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 opacity-25"
+        style={{
+          backgroundImage:
+            "image-set(url('/3d_logo_bg.webp') type('image/webp'), url('/assets/aistudio/3d_logo_944e5372.png') type('image/png'))",
+          backgroundRepeat: 'repeat',
+          backgroundSize: '84px 84px',
+        }}
+      />
+
       <ConfettiOverlay active={snapshot.phase === 'ROUND_WON'} />
 
-      {/* 9:16 Portrait Broadcast Container */}
+      {/* 9:16 Portrait Broadcast Container — tightly stacked with Missing Piece studio backdrop */}
       <div
-        className={`relative h-full w-full max-w-[540px] flex flex-col justify-between px-3 py-2.5 gap-2 overflow-hidden ${
+        className={`relative z-10 w-full max-w-[540px] flex flex-col justify-start px-3 py-2.5 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
-            ? 'bg-transparent'
-            : 'bg-gradient-to-b from-[#1E0633] via-[#160524] to-[#12031E]'
+            ? 'bg-gradient-to-b from-[#260740]/95 via-[#1A052C]/96 to-[#12031E]/98'
+            : 'bg-gradient-to-b from-[#260740] via-[#1A052C] to-[#12031E]'
         }`}
       >
+        {/* Centered Missing Piece 3D Emblem Watermark */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute inset-0 flex items-center justify-center z-0 overflow-hidden"
+        >
+          <img
+            src="/assets/aistudio/3d_logo_944e5372.png"
+            alt=""
+            className="w-[78%] max-w-[360px] object-contain opacity-[0.18]"
+          />
+        </div>
+
         {/* 1. Compact Studio Top Brand & Hall of Fame Bar */}
-        <div className="shrink-0 space-y-1.5">
+        <div className="relative z-10 shrink-0 space-y-1">
           <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#1C0530]/92 border border-[#F6C915]/40 shadow-lg backdrop-blur-sm">
             <div className="flex items-center gap-2 min-w-0">
               <img
@@ -172,7 +198,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
         </div>
 
         {/* 2. 4x14 Studio Puzzle Board */}
-        <div className="shrink-0">
+        <div className="relative z-10 shrink-0">
           <PuzzleBoard
             grid={grid}
             category={snapshot.category}
@@ -189,7 +215,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
         </div>
 
         {/* 3. Live Scrolling Votes Pill, Most-Voted Right Pill & Vote Result Pop-Up */}
-        <div className="shrink-0">
+        <div className="relative z-10 shrink-0">
           <VoteTickerPill
             phase={snapshot.phase}
             recentVotes={snapshot.recentVotes || []}
@@ -204,14 +230,14 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           />
         </div>
 
-        {/* 4. Centerpiece Letter Choice Timer & Live Vote Tally */}
-        <div className="flex-1 min-h-[180px] flex flex-col items-center justify-center gap-2 px-1">
-          <div className="flex items-center justify-center gap-4 w-full max-w-[460px]">
+        {/* 4. Compact Letter Choice Timer & Live Vote Tally (tight spacing between upper & lower pills) */}
+        <div className="relative z-10 shrink-0 flex flex-col items-center justify-center py-0.5 px-0.5">
+          <div className="flex items-center justify-center gap-3 w-full">
             {/* Circular Letter Choice Countdown Clock */}
             <div className="relative flex items-center justify-center shrink-0">
               <svg
-                width="142"
-                height="142"
+                width="132"
+                height="132"
                 viewBox="0 0 142 142"
                 className="drop-shadow-[0_0_22px_rgba(246,201,21,0.22)]"
               >
@@ -338,20 +364,22 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
         </div>
 
         {/* 5. Bottom Compact Telemetry: Likes Meter + A-Z Tracker + Top Viewers + Chat Prompt */}
-        <div className="shrink-0 space-y-1.5">
-          {/* Likes-to-Free-Letter Bar */}
-          <div className="px-2.5 py-1 rounded-lg bg-[#1A052C]/92 border border-pink-500/35 flex items-center gap-2">
-            <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0 fill-pink-400" />
-            <div className="flex-1 h-2 rounded-full bg-black/50 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
-                style={{ width: `${likePct}%` }}
-              />
+        <div className="relative z-10 shrink-0 space-y-1.5">
+          {/* Likes-to-Free-Letter Bar (hidden when set to Never) */}
+          {snapshot.likeGoal > 0 && (
+            <div className="px-2.5 py-1 rounded-lg bg-[#1A052C]/92 border border-pink-500/35 flex items-center gap-2">
+              <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0 fill-pink-400" />
+              <div className="flex-1 h-2 rounded-full bg-black/50 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
+                  style={{ width: `${likePct}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-extrabold text-pink-200 whitespace-nowrap">
+                {snapshot.likeProgress}/{snapshot.likeGoal} → FREE LETTER
+              </span>
             </div>
-            <span className="text-[10px] font-extrabold text-pink-200 whitespace-nowrap">
-              {snapshot.likeProgress}/{snapshot.likeGoal} → FREE LETTER
-            </span>
-          </div>
+          )}
 
           {/* Compact A-Z Letter Status Grid */}
           <div className="px-2 py-1.5 rounded-xl bg-[#1A052C]/92 border border-[#F6C915]/25">

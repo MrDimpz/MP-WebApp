@@ -553,6 +553,7 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
                   }
                   className="w-full rounded-lg bg-[#140322] border border-[#5B2C82]/70 px-2.5 py-1.5 text-xs font-bold text-pink-300"
                 >
+                  <option value={0}>Never</option>
                   <option value={25}>25 Likes</option>
                   <option value={50}>50 Likes</option>
                   <option value={100}>100 Likes</option>
