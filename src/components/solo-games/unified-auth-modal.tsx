@@ -383,6 +383,7 @@ interface UnifiedAuthModalProps {
   initialGameTab?: SoloGameId;
   initialGameId?: SoloGameId;
   initialTab?: 'account' | 'leaderboards';
+  initialAuthMode?: 'login' | 'register';
   user?: UnifiedPlayerUser | User | null;
 }
 
@@ -392,6 +393,7 @@ export function UnifiedAuthModal({
   initialGameTab,
   initialGameId = 'crossword',
   initialTab = 'account',
+  initialAuthMode = 'login',
 }: UnifiedAuthModalProps) {
   const { user } = useUnifiedAuth();
   const interactiveScores = useInteractiveProfileScores(user?.uid);
@@ -400,7 +402,7 @@ export function UnifiedAuthModal({
   const resolvedGameId: SoloGameId = initialGameTab || initialGameId || 'crossword';
   const [modalTab, setModalTab] = useState<'account' | 'leaderboards'>(initialTab);
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset' | 'complete-reset'>(
-    'login'
+    initialAuthMode
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -419,6 +421,12 @@ export function UnifiedAuthModal({
   useEffect(() => {
     setModalTab(initialTab);
   }, [initialTab, isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setAuthMode(initialAuthMode);
+    }
+  }, [initialAuthMode, isOpen]);
 
   useEffect(() => {
     setProfileTikTokInput(user?.linkedTikTokHandle || '');

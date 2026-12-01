@@ -14,6 +14,7 @@ import { ConfettiOverlay } from '@/grandwheel/components/ConfettiOverlay';
 import { GwIntOverlaySnapshot } from '../types';
 import { VoteTickerPill } from './VoteTickerPill';
 import { SolvePopupModal } from './SolvePopupModal';
+import { LeaderboardPopupModal } from './LeaderboardPopupModal';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -457,6 +458,17 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
             winner={snapshot.winner}
             autoNextCountdown={snapshot.autoNextCountdown}
             compact
+          />
+        )}
+
+        {/* 7. Synced Host Leaderboard Pop-Up (Top 10 Session / Top 10 All Time) */}
+        {snapshot.leaderboardPopupPage && (
+          <LeaderboardPopupModal
+            page={snapshot.leaderboardPopupPage}
+            sessionPlayers={snapshot.topViewers || []}
+            allTimePlayers={snapshot.hofTop10 || snapshot.hofTop3 || []}
+            compact
+            readOnly
           />
         )}
       </div>

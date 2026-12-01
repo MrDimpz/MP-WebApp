@@ -421,6 +421,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Grand Wheel Live", path: "/interactive-games/grandwheel" },
     ],
   },
+  "/interactive-games/feud": {
+    canonicalPath: "/interactive-games/feud",
+    title: "Feud Live — TikTok LIVE Interactive Survey Game Show",
+    description:
+      "Host Feud Live on TikTok! Battle across 20 classic TV survey boards and custom questions with 3 timed tries, Red X strikes, 85% fuzzy matching, Top 10 Finalists vs. The Chat showdowns, and a synced 9:16 LIVE Studio overlay.",
+    keywords:
+      "feud live, family feud tiktok live, tiktok live survey game show, interactive chat feud game, top 10 survey finale stream game",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Feud Live TikTok interactive 2-column gold-bezel survey board and Red X strike show",
+    robots: DEFAULT_ROBOTS,
+    heading: "Feud Live — TikTok LIVE Interactive Survey Show",
+    summary:
+      "Interactive TikTok LIVE survey game show with 20 classic surveys, custom host surveys, 85% fuzzy & synonym matching, Top 10 Finalists vs. The Chat showdowns, Hall of Fame pop-ups, and a synced 9:16 transparent overlay.",
+    gameGenre: "Trivia & Word Game",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "TikTok Interactive Games", path: "/interactive-games" },
+      { name: "Feud Live", path: "/interactive-games/feud" },
+    ],
+  },
   "/solo-games/mpcolossal": {
     canonicalPath: "/solo-games/mpcolossal",
     title: "MP Colossal — 200×200 Giant Crossword Word Game",
@@ -927,6 +949,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 10, name: "Short Fuse", url: `${origin}/interactive-games/short-fuse` },
           { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` },
           { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` },
+          { "@type": "ListItem", position: 13, name: "Feud Live", url: `${origin}/interactive-games/feud` },
         ],
       },
     });

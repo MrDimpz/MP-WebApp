@@ -148,6 +148,16 @@
       <image:title>Grand Wheel Live — TikTok LIVE Spinning Prize Wheel Word Game</image:title>
     </image:image>
   </url>
+  <url>
+    <loc>https://missingpiecepuzzles.fun/interactive-games/feud</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://missingpiecepuzzles.fun/feudint-website-thumbnail.svg</image:loc>
+      <image:title>Feud Live — TikTok LIVE Interactive Survey Game Show</image:title>
+    </image:image>
+  </url>
   <!-- Solo Word, Crossword & Puzzle Games (11 Hosted Routes) -->
   <url>
     <loc>https://missingpiecepuzzles.fun/solo-games/mpcolossal</loc>

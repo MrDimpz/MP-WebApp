@@ -5,13 +5,18 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Lock,
+  LogIn,
   Maximize2,
   Minimize2,
   MonitorPlay,
   RefreshCw,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useInteractiveAuthStore } from '@/lib/interactive-key-auth';
+import { isVerifiedRegisteredUser, useUnifiedAuth } from '@/lib/unified-game-auth';
+import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
 import {
   buildLiveOverlayUrl,
   DEFAULT_PUBLIC_STUDIO_ORIGIN,
@@ -142,6 +147,15 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
     virtualHeight: 960,
     sizeLabel: '540 × 960 · 9:16',
   },
+  {
+    id: 'feudint',
+    title: 'Feud Live',
+    hostPath: '/interactive-games/feud',
+    overlaySlug: 'feud',
+    virtualWidth: 540,
+    virtualHeight: 960,
+    sizeLabel: '540 × 960 · 9:16',
+  },
 ];
 
 interface ScaledOverlayStageProps {
@@ -238,6 +252,10 @@ function ScaledOverlayStage({
 
 export function InteractiveOverlaysWallPage() {
   const { activeStreamer } = useInteractiveAuthStore();
+  const { user: siteUser, authReady } = useUnifiedAuth();
+  const isRegisteredSignedIn = authReady && isVerifiedRegisteredUser(siteUser);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [bgMode, setBgMode] = useState<OverlayBackgroundMode>('dark');
   const [layoutMode, setLayoutMode] = useState<'fit' | 'expanded'>('fit');
   const [streamerInput, setStreamerInput] = useState<string>(
@@ -258,12 +276,13 @@ export function InteractiveOverlaysWallPage() {
   const isProxyHost = isAiStudioProxyHost();
 
   useEffect(() => {
+    if (!isRegisteredSignedIn) return;
     if (mountLimit >= INTERACTIVE_OVERLAY_SPECS.length) return;
     const t = setTimeout(() => {
       setMountLimit((prev) => Math.min(INTERACTIVE_OVERLAY_SPECS.length, prev + 1));
     }, 140);
     return () => clearTimeout(t);
-  }, [mountLimit]);
+  }, [mountLimit, isRegisteredSignedIn]);
 
   useEffect(() => {
     if (activeStreamer?.username && !appliedStreamer) {
@@ -336,6 +355,80 @@ export function InteractiveOverlaysWallPage() {
     setTimeout(() => setOriginSaved(false), 1800);
   };
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#090B10] text-slate-100 flex items-center justify-center p-6">
+        <p className="text-sm font-bold text-[#F6C915]">Checking your account…</p>
+      </div>
+    );
+  }
+
+  if (!isRegisteredSignedIn) {
+    return (
+      <div className="min-h-screen bg-[#090B10] text-slate-100 flex items-center justify-center p-4 sm:p-8">
+        <div className="w-full max-w-lg rounded-2xl bg-[#121526] border-2 border-[#D4A437]/75 shadow-[0_24px_60px_rgba(0,0,0,0.9)] p-6 sm:p-8">
+          <div className="flex items-center gap-3 mb-5">
+            <img
+              src="/brand-logo.png"
+              alt="The Missing Piece"
+              className="w-11 h-11 rounded-xl border border-amber-400/60 object-cover bg-[#090b14]"
+            />
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-400">
+                <Lock className="w-3.5 h-3.5" />
+                Account Required
+              </span>
+              <h1 className="text-xl font-extrabold text-white">Interactive Overlays</h1>
+            </div>
+          </div>
+          <p className="text-sm text-slate-200 leading-relaxed mb-6">
+            You must be <strong className="text-amber-300">registered and signed in</strong> to
+            access interactive games and live overlay feeds.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthModalMode('login');
+                setShowAuthModal(true);
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Sign In</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthModalMode('register');
+                setShowAuthModal(true);
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-[#26143d] hover:bg-[#331b52] border border-amber-400/55 text-amber-200 font-extrabold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Create Free Account</span>
+            </button>
+          </div>
+          <div className="mt-6 pt-4 border-t border-white/15 flex items-center justify-between text-xs text-slate-300">
+            <Link to="/interactive-games" className="text-slate-200 hover:text-amber-300 font-semibold underline">
+              ← Back to Interactive Games
+            </Link>
+            <Link to="/" className="text-amber-300 hover:text-amber-200 font-semibold underline">
+              Return Home
+            </Link>
+          </div>
+        </div>
+        <UnifiedAuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          initialTab="account"
+          initialAuthMode={authModalMode}
+          user={siteUser}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen bg-[#090B10] text-slate-100 flex flex-col ${
@@ -360,7 +453,7 @@ export function InteractiveOverlaysWallPage() {
                 All Interactive Overlays
               </h1>
               <span className="hidden md:inline text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
-                · 9 Live Feeds · Channel {activeChannel || 'default'}
+                · {INTERACTIVE_OVERLAY_SPECS.length} Live Feeds · Channel {activeChannel || 'default'}
               </span>
             </div>
           </div>

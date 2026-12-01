@@ -87,6 +87,7 @@ import {
   ChatFeedItem,
   GwIntHofEntry,
   GwIntLastActionViewer,
+  GwIntLeaderboardPopupPage,
   GwIntOverlaySnapshot,
   GwIntPhase,
   GwIntSettings,
@@ -107,6 +108,7 @@ import { HostDrawer } from './components/HostDrawer';
 import { OverlayStage } from './components/OverlayStage';
 import { VoteTickerPill } from './components/VoteTickerPill';
 import { SolvePopupModal } from './components/SolvePopupModal';
+import { LeaderboardPopupModal } from './components/LeaderboardPopupModal';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const SOLVE_LAG_GRACE_MS = 4000;
@@ -260,8 +262,13 @@ export default function GrandWheelInteractiveApp() {
   const [likeProgress, setLikeProgress] = useState<number>(0);
   const [hofEntries, setHofEntries] = useState<GwIntHofEntry[]>(() =>
     getInteractiveWinLeaderboard('grandwheelint')
-      .slice(0, 5)
-      .map((e) => ({ name: e.name, wins: e.wins, avatarUrl: e.avatarUrl }))
+      .slice(0, 10)
+      .map((e) => ({
+        key: e.key,
+        name: e.name,
+        wins: e.wins,
+        avatarUrl: e.avatarUrl,
+      }))
   );
 
   // UI & Audio state (starts muted by default)
@@ -271,6 +278,8 @@ export default function GrandWheelInteractiveApp() {
   const [customModalOpen, setCustomModalOpen] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [leaderboardTab, setLeaderboardTab] = useState<'session' | 'hof'>('session');
+  const [leaderboardPopupPage, setLeaderboardPopupPage] =
+    useState<GwIntLeaderboardPopupPage | null>(null);
   const [quickChatInput, setQuickChatInput] = useState<string>('');
   const [simRunning, setSimRunning] = useState<boolean>(false);
 
@@ -335,8 +344,13 @@ export default function GrandWheelInteractiveApp() {
     const refreshHof = () => {
       setHofEntries(
         getInteractiveWinLeaderboard('grandwheelint')
-          .slice(0, 5)
-          .map((e) => ({ name: e.name, wins: e.wins, avatarUrl: e.avatarUrl }))
+          .slice(0, 10)
+          .map((e) => ({
+            key: e.key,
+            name: e.name,
+            wins: e.wins,
+            avatarUrl: e.avatarUrl,
+          }))
       );
     };
     refreshHof();
@@ -1642,15 +1656,19 @@ export default function GrandWheelInteractiveApp() {
       bannerTone,
       lastActionViewer,
       winner,
-      topViewers: sortedViewers.slice(0, 5).map((v) => ({
+      topViewers: sortedViewers.slice(0, 10).map((v) => ({
         key: v.key,
+        username: v.username,
         nickname: v.nickname,
         avatarUrl: v.avatarUrl,
         roundBank: v.roundBank,
         totalBank: v.totalBank,
         roundsWon: v.roundsWon,
+        lettersFound: v.lettersFound,
       })),
       hofTop3: hofEntries.slice(0, 3),
+      hofTop10: hofEntries.slice(0, 10),
+      leaderboardPopupPage,
       recentFeed: chatFeed.slice(0, 4),
       likeProgress,
       likeGoal: settings.likeGoalForFreeLetter,
@@ -1679,6 +1697,7 @@ export default function GrandWheelInteractiveApp() {
     winner,
     sortedViewers,
     hofEntries,
+    leaderboardPopupPage,
     chatFeed,
     likeProgress,
     settings.likeGoalForFreeLetter,
@@ -1891,6 +1910,24 @@ export default function GrandWheelInteractiveApp() {
             recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
             label="LIVE Overlay"
           />
+
+          <button
+            type="button"
+            onClick={() =>
+              setLeaderboardPopupPage((prev) => (prev ? null : 'session'))
+            }
+            title="Pop up Top 10 Session & All-Time Leaderboard over the main board"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer transition-all ${
+              leaderboardPopupPage
+                ? 'bg-[#F6C915] border-[#FFE47A] text-[#1D0830] shadow-[0_0_14px_rgba(246,201,21,0.45)]'
+                : darkMode
+                ? 'bg-[#2B0944] hover:bg-[#3A0F5C] border-[#F6C915]/45 text-[#FFE47A]'
+                : 'bg-[#F4ECFC] hover:bg-[#EADBF9] border-[#D7C4EC] text-[#4C266D]'
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span>Leaderboard</span>
+          </button>
 
           <DailyStreakBadge
             streak={dailyStreak.streak}
@@ -2212,15 +2249,24 @@ export default function GrandWheelInteractiveApp() {
               })}
             </div>
           </div>
+          {/* Centered Top 10 Leaderboard Pop-Up over Mobile Main Board */}
+          <LeaderboardPopupModal
+            page={leaderboardPopupPage}
+            sessionPlayers={sortedViewers}
+            allTimePlayers={hofEntries}
+            compact
+            onChangePage={setLeaderboardPopupPage}
+            onClose={() => setLeaderboardPopupPage(null)}
+          />
         </div>
 
         {/* Compact Mobile Quick Host Bar (sits cleanly below the broadcast frame) */}
-        <div className="mt-2 grid grid-cols-4 gap-1.5">
+        <div className="mt-2 grid grid-cols-5 gap-1.5">
           <button
             type="button"
             disabled={isRoundEnded}
             onClick={() => revealBonusLetter('Host Hint')}
-            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-emerald-950/75 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+            className="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-emerald-950/75 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
           >
             <Eye className="w-3.5 h-3.5 shrink-0" /> Hint
           </button>
@@ -2228,7 +2274,7 @@ export default function GrandWheelInteractiveApp() {
             type="button"
             disabled={isRoundEnded || voteSummary.totalVotes === 0}
             onClick={resolveLetterVote}
-            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-[#2B0944] border border-[#F6C915]/40 text-[#FFE47A] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+            className="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-[#2B0944] border border-[#F6C915]/40 text-[#FFE47A] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
           >
             <Check className="w-3.5 h-3.5 shrink-0" /> Lock
           </button>
@@ -2236,14 +2282,27 @@ export default function GrandWheelInteractiveApp() {
             type="button"
             disabled={isRoundEnded}
             onClick={() => finishRound('host', 'Host', undefined, 'host_reveal')}
-            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-sky-950/65 border border-sky-400/35 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+            className="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-sky-950/65 border border-sky-400/35 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" /> Reveal
           </button>
           <button
             type="button"
+            onClick={() =>
+              setLeaderboardPopupPage((prev) => (prev ? null : 'session'))
+            }
+            className={`min-h-[40px] px-1.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+              leaderboardPopupPage
+                ? 'bg-[#F6C915] border-[#FFE47A] text-[#1D0830]'
+                : 'bg-[#2B0944] border-[#F6C915]/45 text-[#FFE47A]'
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5 shrink-0" /> Top 10
+          </button>
+          <button
+            type="button"
             onClick={advanceToNextPuzzle}
-            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-[#2B0944] border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+            className="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-[#2B0944] border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
           >
             <SkipForward className="w-3.5 h-3.5 shrink-0" /> Next
           </button>
@@ -2253,7 +2312,7 @@ export default function GrandWheelInteractiveApp() {
       {/* Main Responsive Studio Stage */}
       <div className="flex-1 w-full max-w-[1500px] mx-auto px-2.5 sm:px-4 py-2 grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* LEFT / CENTER STAGE (9 cols on desktop; hidden on mobile since dedicated portrait broadcast stage renders above) */}
-        <div className="hidden md:flex lg:col-span-9 flex-col gap-2 min-w-0">
+        <div className="relative hidden md:flex lg:col-span-9 flex-col gap-2 min-w-0">
           {/* 1. Enlarged 4x14 3D Flipping Studio Puzzle Board */}
           <PuzzleBoard
             grid={puzzleLayout.grid}
@@ -2659,6 +2718,15 @@ export default function GrandWheelInteractiveApp() {
               </div>
             </div>
           </div>
+
+          {/* Centered Top 10 Leaderboard Pop-Up over Desktop Main Board */}
+          <LeaderboardPopupModal
+            page={leaderboardPopupPage}
+            sessionPlayers={sortedViewers}
+            allTimePlayers={hofEntries}
+            onChangePage={setLeaderboardPopupPage}
+            onClose={() => setLeaderboardPopupPage(null)}
+          />
         </div>
 
         {/* RIGHT SIDEBAR: LEADERBOARD & LIVE CHAT FEED (3 cols on desktop) */}
@@ -2755,41 +2823,59 @@ export default function GrandWheelInteractiveApp() {
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-[#F6C915]" />
-                <h2 className="font-gw-display text-sm font-bold uppercase tracking-wider">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Trophy className="w-4 h-4 text-[#F6C915] shrink-0" />
+                <h2 className="font-gw-display text-sm font-bold uppercase tracking-wider truncate">
                   {leaderboardTab === 'session'
-                    ? 'Live Viewer Standings'
+                    ? 'Live Standings'
                     : 'Hall of Fame'}
                 </h2>
               </div>
-              <div className="flex rounded-lg overflow-hidden border border-[#F6C915]/30 text-[10px] font-bold">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setLeaderboardTab('session')}
-                  className={`px-2 py-1 cursor-pointer ${
-                    leaderboardTab === 'session'
-                      ? 'bg-[#F6C915] text-[#1D0830]'
+                  onClick={() =>
+                    setLeaderboardPopupPage((prev) => (prev ? null : 'session'))
+                  }
+                  title="Pop up Top 10 Leaderboard over the main board"
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors ${
+                    leaderboardPopupPage
+                      ? 'bg-[#F6C915] border-[#FFE47A] text-[#1D0830]'
                       : darkMode
-                      ? 'bg-[#2B0944] text-[#D8C5EC]'
-                      : 'bg-[#F4ECFC] text-[#4C266D]'
+                      ? 'bg-[#2B0944] hover:bg-[#3A0F5C] border-[#F6C915]/40 text-[#FFE47A]'
+                      : 'bg-[#F4ECFC] hover:bg-[#EADBF9] border-[#D7C4EC] text-[#4C266D]'
                   }`}
                 >
-                  Session
+                  Pop Up
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setLeaderboardTab('hof')}
-                  className={`px-2 py-1 cursor-pointer ${
-                    leaderboardTab === 'hof'
-                      ? 'bg-[#F6C915] text-[#1D0830]'
-                      : darkMode
-                      ? 'bg-[#2B0944] text-[#D8C5EC]'
-                      : 'bg-[#F4ECFC] text-[#4C266D]'
-                  }`}
-                >
-                  HOF
-                </button>
+                <div className="flex rounded-lg overflow-hidden border border-[#F6C915]/30 text-[10px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardTab('session')}
+                    className={`px-2 py-1 cursor-pointer ${
+                      leaderboardTab === 'session'
+                        ? 'bg-[#F6C915] text-[#1D0830]'
+                        : darkMode
+                        ? 'bg-[#2B0944] text-[#D8C5EC]'
+                        : 'bg-[#F4ECFC] text-[#4C266D]'
+                    }`}
+                  >
+                    Session
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardTab('hof')}
+                    className={`px-2 py-1 cursor-pointer ${
+                      leaderboardTab === 'hof'
+                        ? 'bg-[#F6C915] text-[#1D0830]'
+                        : darkMode
+                        ? 'bg-[#2B0944] text-[#D8C5EC]'
+                        : 'bg-[#F4ECFC] text-[#4C266D]'
+                    }`}
+                  >
+                    HOF
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2865,10 +2951,10 @@ export default function GrandWheelInteractiveApp() {
                 Solve a puzzle to crown the first Grand Wheel Live Champion!
               </p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-0.5">
                 {hofEntries.map((entry, idx) => (
                   <div
-                    key={entry.name}
+                    key={`${entry.key || entry.name}_${idx}`}
                     className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border ${
                       darkMode
                         ? 'bg-[#24083B] border-[#F6C915]/25'
@@ -3169,6 +3255,21 @@ export default function GrandWheelInteractiveApp() {
                   className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-extrabold flex items-center justify-center gap-2 shadow cursor-pointer"
                 >
                   <Sliders className="w-4 h-4" /> Host Studio Controls
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setLeaderboardPopupPage('session');
+                  }}
+                  className={`w-full py-2.5 px-3 rounded-xl border font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+                    darkMode
+                      ? 'bg-[#24083B] border-[#F6C915]/45 text-[#FFE47A]'
+                      : 'bg-white border-[#D7C4EC] text-[#4C266D]'
+                  }`}
+                >
+                  <Trophy className="w-4 h-4 text-[#F6C915]" /> Top 10 Leaderboard Pop-Up
                 </button>
 
                 <button

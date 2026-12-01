@@ -227,7 +227,7 @@
         "gameId": {
           "type": "string",
           "description": "Interactive game identifier.",
-          "enum": ["crowdle", "destackint", "mpsearchint", "squaredint", "wikicon", "wikirec", "lexi", "inkstream", "mpwh", "wbr", "tow", "grandwheelint"]
+          "enum": ["crowdle", "destackint", "mpsearchint", "squaredint", "wikicon", "wikirec", "lexi", "inkstream", "mpwh", "wbr", "tow", "grandwheelint", "feudint"]
         },
         "channel": {
           "type": "string",

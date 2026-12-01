@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { auth } from '../firebase';
 import { getActiveInteractiveStreamerSession } from './interactive-key-auth';
+import { isTestAuthBypassActive, TEST_BYPASS_UID } from './test-auth-bypass';
 
 export type InteractiveGameSlug =
   | 'wikirec'
@@ -13,7 +15,8 @@ export type InteractiveGameSlug =
   | 'mpwh'
   | 'wbr'
   | 'tow'
-  | 'grandwheelint';
+  | 'grandwheelint'
+  | 'feudint';
 
 export const MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY = 3;
 export const INTERACTIVE_CONTACT_EMAIL = 'admin@missingpiecepuzzles.fun';
@@ -24,6 +27,8 @@ const DAILY_ROUNDS_STORAGE_KEY = 'mp_interactive_daily_rounds_v1';
 const LIMITS_UPDATED_EVENT = 'mp-interactive-daily-limits-updated';
 const LIMIT_LOCK_NOW_EVENT = 'mp-interactive-daily-limit-lock-now';
 const AUTH_SYNC_EVENT = 'mp-interactive-auth-updated';
+const SITE_AUTH_SYNC_EVENT = 'mp-site-auth-updated';
+const UNIFIED_AUTH_SYNC_EVENT = 'unified-auth-updated';
 
 interface StoredDailyRounds {
   date: string;
@@ -38,6 +43,26 @@ export interface InteractiveDailyUsage {
   limit: number;
   isLimitReached: boolean;
   isUnlimited: boolean;
+  requiresAuth: boolean;
+}
+
+export function getSignedInInteractiveUid(): string | null {
+  const fbUser = auth.currentUser;
+  if (fbUser && !fbUser.isAnonymous && fbUser.uid) {
+    return fbUser.uid;
+  }
+  if (isTestAuthBypassActive()) {
+    return TEST_BYPASS_UID;
+  }
+  return null;
+}
+
+export function hasRegisteredInteractiveAccount(): boolean {
+  return Boolean(getSignedInInteractiveUid());
+}
+
+function getDailyRoundsStorageKey(uid: string): string {
+  return `${DAILY_ROUNDS_STORAGE_KEY}_${uid}`;
 }
 
 export function getInteractiveLimitDateStr(): string {
@@ -65,18 +90,19 @@ function createEmptyStore(date: string): StoredDailyRounds {
   };
 }
 
-function readDailyRoundsStore(): StoredDailyRounds {
+function readDailyRoundsStore(uid: string | null): StoredDailyRounds {
   const today = getInteractiveLimitDateStr();
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !uid) {
     return createEmptyStore(today);
   }
+  const storageKey = getDailyRoundsStorageKey(uid);
   try {
-    const raw = window.localStorage.getItem(DAILY_ROUNDS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return createEmptyStore(today);
     const parsed = JSON.parse(raw) as Partial<StoredDailyRounds>;
     if (!parsed || parsed.date !== today) {
       const fresh = createEmptyStore(today);
-      window.localStorage.setItem(DAILY_ROUNDS_STORAGE_KEY, JSON.stringify(fresh));
+      window.localStorage.setItem(storageKey, JSON.stringify(fresh));
       return fresh;
     }
     return {
@@ -92,10 +118,10 @@ function readDailyRoundsStore(): StoredDailyRounds {
   }
 }
 
-function writeDailyRoundsStore(store: StoredDailyRounds): void {
-  if (typeof window === 'undefined') return;
+function writeDailyRoundsStore(uid: string, store: StoredDailyRounds): void {
+  if (typeof window === 'undefined' || !uid) return;
   try {
-    window.localStorage.setItem(DAILY_ROUNDS_STORAGE_KEY, JSON.stringify(store));
+    window.localStorage.setItem(getDailyRoundsStorageKey(uid), JSON.stringify(store));
   } catch {
     // Ignore storage quota errors
   }
@@ -116,15 +142,30 @@ export function triggerImmediateLimitLock(gameSlug: InteractiveGameSlug): void {
 }
 
 export function hasUnlimitedInteractiveAccess(): boolean {
-  return Boolean(getActiveInteractiveStreamerSession());
+  if (isTestAuthBypassActive()) return true;
+  return hasRegisteredInteractiveAccount() && Boolean(getActiveInteractiveStreamerSession());
 }
 
 export function getInteractiveGameDailyUsage(
   gameSlug: InteractiveGameSlug
 ): InteractiveDailyUsage {
   const today = getInteractiveLimitDateStr();
+  const uid = getSignedInInteractiveUid();
+
+  if (!uid) {
+    return {
+      date: today,
+      used: 0,
+      remaining: 0,
+      limit: MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY,
+      isLimitReached: true,
+      isUnlimited: false,
+      requiresAuth: true,
+    };
+  }
+
   const isUnlimited = hasUnlimitedInteractiveAccess();
-  const store = readDailyRoundsStore();
+  const store = readDailyRoundsStore(uid);
   const used = Math.max(0, Number(store.counts[gameSlug] || 0));
 
   if (isUnlimited) {
@@ -135,6 +176,7 @@ export function getInteractiveGameDailyUsage(
       limit: MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY,
       isLimitReached: false,
       isUnlimited: true,
+      requiresAuth: false,
     };
   }
 
@@ -146,11 +188,12 @@ export function getInteractiveGameDailyUsage(
     limit: MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY,
     isLimitReached: used >= MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY,
     isUnlimited: false,
+    requiresAuth: false,
   };
 }
 
 /**
- * Records a completed (or consumed) round for a non-key user.
+ * Records a completed (or consumed) round for a signed-in non-key user.
  * Deduplicated by `roundToken` so completion + clicking "Next Round"
  * for the same round never double-counts.
  */
@@ -158,6 +201,15 @@ export function recordInteractiveRoundCompleted(
   gameSlug: InteractiveGameSlug,
   roundToken?: string
 ): InteractiveDailyUsage & { didIncrement: boolean; justReachedLimit: boolean } {
+  const uid = getSignedInInteractiveUid();
+  if (!uid) {
+    return {
+      ...getInteractiveGameDailyUsage(gameSlug),
+      didIncrement: false,
+      justReachedLimit: false,
+    };
+  }
+
   if (hasUnlimitedInteractiveAccess()) {
     return {
       ...getInteractiveGameDailyUsage(gameSlug),
@@ -166,7 +218,7 @@ export function recordInteractiveRoundCompleted(
     };
   }
 
-  const store = readDailyRoundsStore();
+  const store = readDailyRoundsStore(uid);
   const prevUsed = Math.max(0, Number(store.counts[gameSlug] || 0));
   const tokens = Array.isArray(store.recordedTokens[gameSlug])
     ? [...store.recordedTokens[gameSlug]!]
@@ -183,7 +235,7 @@ export function recordInteractiveRoundCompleted(
     tokens.push(roundToken);
     store.recordedTokens[gameSlug] = tokens.slice(-24);
   }
-  writeDailyRoundsStore(store);
+  writeDailyRoundsStore(uid, store);
   dispatchLimitsUpdated(gameSlug);
 
   const usage = getInteractiveGameDailyUsage(gameSlug);
@@ -198,7 +250,8 @@ export function recordInteractiveRoundCompleted(
 
 /**
  * Called right before starting / advancing to a new round.
- * - Stream key holders always pass (`true`).
+ * - Unauthenticated users are always denied (`false`).
+ * - Signed-in Stream Key holders always pass (`true`).
  * - If `prevRoundToken` was active and not yet counted (e.g. player skipped mid-round),
  *   counts that round so skipping cannot bypass the 3-round daily limit.
  * - If the daily 3-round limit is now reached, signals immediate lock and returns `false`.
@@ -207,6 +260,10 @@ export function tryConsumeOrCheckNextRound(
   gameSlug: InteractiveGameSlug,
   prevRoundToken?: string
 ): boolean {
+  if (!hasRegisteredInteractiveAccount()) {
+    return false;
+  }
+
   if (hasUnlimitedInteractiveAccess()) {
     return true;
   }
@@ -232,14 +289,14 @@ export function useInteractiveDailyLimit(
   );
   const [lockImmediately, setLockImmediately] = useState<boolean>(() => {
     const initial = getInteractiveGameDailyUsage(gameSlug);
-    return initial.isLimitReached && !initial.isUnlimited;
+    return !initial.requiresAuth && initial.isLimitReached && !initial.isUnlimited;
   });
 
   useEffect(() => {
     const refresh = () => {
       const next = getInteractiveGameDailyUsage(gameSlug);
       setUsage(next);
-      if (next.isUnlimited || !next.isLimitReached) {
+      if (next.requiresAuth || next.isUnlimited || !next.isLimitReached) {
         setLockImmediately(false);
       }
     };
@@ -249,7 +306,7 @@ export function useInteractiveDailyLimit(
       if (!detail?.gameSlug || detail.gameSlug === gameSlug) {
         const next = getInteractiveGameDailyUsage(gameSlug);
         setUsage(next);
-        if (next.isLimitReached && !next.isUnlimited) {
+        if (!next.requiresAuth && next.isLimitReached && !next.isUnlimited) {
           setLockImmediately(true);
         }
       }
@@ -258,12 +315,16 @@ export function useInteractiveDailyLimit(
     refresh();
     window.addEventListener(LIMITS_UPDATED_EVENT, refresh);
     window.addEventListener(AUTH_SYNC_EVENT, refresh);
+    window.addEventListener(SITE_AUTH_SYNC_EVENT, refresh);
+    window.addEventListener(UNIFIED_AUTH_SYNC_EVENT, refresh);
     window.addEventListener('storage', refresh);
     window.addEventListener(LIMIT_LOCK_NOW_EVENT, onLockNow);
 
     return () => {
       window.removeEventListener(LIMITS_UPDATED_EVENT, refresh);
       window.removeEventListener(AUTH_SYNC_EVENT, refresh);
+      window.removeEventListener(SITE_AUTH_SYNC_EVENT, refresh);
+      window.removeEventListener(UNIFIED_AUTH_SYNC_EVENT, refresh);
       window.removeEventListener('storage', refresh);
       window.removeEventListener(LIMIT_LOCK_NOW_EVENT, onLockNow);
     };
@@ -289,6 +350,7 @@ export function useAllInteractiveDailyLimits(): Record<
     wbr: getInteractiveGameDailyUsage('wbr'),
     tow: getInteractiveGameDailyUsage('tow'),
     grandwheelint: getInteractiveGameDailyUsage('grandwheelint'),
+    feudint: getInteractiveGameDailyUsage('feudint'),
   });
 
   const [allUsage, setAllUsage] = useState<
@@ -300,10 +362,14 @@ export function useAllInteractiveDailyLimits(): Record<
     refresh();
     window.addEventListener(LIMITS_UPDATED_EVENT, refresh);
     window.addEventListener(AUTH_SYNC_EVENT, refresh);
+    window.addEventListener(SITE_AUTH_SYNC_EVENT, refresh);
+    window.addEventListener(UNIFIED_AUTH_SYNC_EVENT, refresh);
     window.addEventListener('storage', refresh);
     return () => {
       window.removeEventListener(LIMITS_UPDATED_EVENT, refresh);
       window.removeEventListener(AUTH_SYNC_EVENT, refresh);
+      window.removeEventListener(SITE_AUTH_SYNC_EVENT, refresh);
+      window.removeEventListener(UNIFIED_AUTH_SYNC_EVENT, refresh);
       window.removeEventListener('storage', refresh);
     };
   }, []);

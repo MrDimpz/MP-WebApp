@@ -231,6 +231,7 @@ interface LiveOverlayButtonProps {
   recommendedSize?: string;
   className?: string;
   label?: string;
+  onRequireAuth?: () => void;
 }
 
 export const LiveOverlayButton: React.FC<LiveOverlayButtonProps> = ({
@@ -240,15 +241,28 @@ export const LiveOverlayButton: React.FC<LiveOverlayButtonProps> = ({
   recommendedSize,
   className = '',
   label = 'LIVE Overlay',
+  onRequireAuth,
 }) => {
   const [open, setOpen] = useState(false);
+
+  const handleOpenClick = () => {
+    if (onRequireAuth) {
+      onRequireAuth();
+      return;
+    }
+    setOpen(true);
+  };
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        title="Get TikTok LIVE Studio Browser Source Overlay URL"
+        onClick={handleOpenClick}
+        title={
+          onRequireAuth
+            ? 'Sign in or create a free account to access LIVE Studio Overlay URLs'
+            : 'Get TikTok LIVE Studio Browser Source Overlay URL'
+        }
         className={
           className ||
           'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-amber-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer'
@@ -257,14 +271,16 @@ export const LiveOverlayButton: React.FC<LiveOverlayButtonProps> = ({
         <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
         <span>{label}</span>
       </button>
-      <LiveOverlayModal
-        isOpen={open}
-        onClose={() => setOpen(false)}
-        gameTitle={gameTitle}
-        gameSlug={gameSlug}
-        streamerHandle={streamerHandle}
-        recommendedSize={recommendedSize}
-      />
+      {!onRequireAuth && (
+        <LiveOverlayModal
+          isOpen={open}
+          onClose={() => setOpen(false)}
+          gameTitle={gameTitle}
+          gameSlug={gameSlug}
+          streamerHandle={streamerHandle}
+          recommendedSize={recommendedSize}
+        />
+      )}
     </>
   );
 };

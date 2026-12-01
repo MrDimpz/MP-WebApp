@@ -1,17 +1,28 @@
 import InkStreamApp from '../inkstream/App';
 import { InteractiveStreamGate } from '../components/interactive-games/interactive-stream-gate';
+import { isVerifiedRegisteredUser, useUnifiedAuth } from '../lib/unified-game-auth';
 
-function shouldBypassStreamGate(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (window.location.pathname.endsWith('/overlay')) return true;
+function getInkStreamBypassMode(): 'overlay' | 'streamerPopup' | null {
+  if (typeof window === 'undefined') return null;
+  if (window.location.pathname.endsWith('/overlay')) return 'overlay';
   const params = new URLSearchParams(window.location.search);
-  return params.get('streamerPopup') === '1' || params.get('overlay') === '1';
+  if (params.get('overlay') === '1') return 'overlay';
+  if (params.get('streamerPopup') === '1') return 'streamerPopup';
+  return null;
 }
 
 export function InkStreamGamePage() {
-  if (shouldBypassStreamGate()) {
+  const { user, authReady } = useUnifiedAuth();
+  const bypassMode = getInkStreamBypassMode();
+
+  if (bypassMode === 'overlay') {
     return <InkStreamApp />;
   }
+
+  if (bypassMode === 'streamerPopup' && authReady && isVerifiedRegisteredUser(user)) {
+    return <InkStreamApp />;
+  }
+
   return (
     <InteractiveStreamGate gameTitle="InkStream" gameSlug="inkstream">
       <InkStreamApp />

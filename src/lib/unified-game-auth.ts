@@ -26,6 +26,10 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import {
+  TEST_BYPASS_UID,
+  isTestAuthBypassActive,
+} from "./test-auth-bypass";
 import { triggerNewHighScoreConfetti } from "./confetti";
 import {
   CLOUD_HYDRATED_EVENT,
@@ -87,7 +91,8 @@ export type InteractiveGameId =
   | "mpwh"
   | "wbr"
   | "tow"
-  | "grandwheelint";
+  | "grandwheelint"
+  | "feudint";
 
 export { OperationType, handleFirestoreError };
 export type { FirestoreErrorInfo };
@@ -202,6 +207,7 @@ export const INTERACTIVE_GAME_LABELS: Record<InteractiveGameId, string> = {
   wbr: "Short Fuse",
   tow: "Tug of Words",
   grandwheelint: "Grand Wheel Live",
+  feudint: "Feud Live",
 };
 
 const LOCAL_LEADERBOARD_STORAGE_KEY = "mp_unified_solo_leaderboards_v1";
@@ -1659,6 +1665,7 @@ export function creditInteractiveScoreByTikTokHandle(params: {
       wbr: 0,
       tow: 0,
       grandwheelint: 0,
+      feudint: 0,
     },
     recentEvents: [],
     updatedAt: Date.now(),
@@ -2242,10 +2249,21 @@ if (typeof window !== "undefined") {
   ensureFirebaseAuthBridge();
 }
 
+const TEST_BYPASS_USER: UnifiedPlayerUser = {
+  uid: TEST_BYPASS_UID,
+  displayName: "Test Bypass",
+  email: null,
+  photoURL: null,
+  linkedTikTokHandle: "@teststreamer",
+};
+
 export function useUnifiedAuth() {
   const [user, setUser] = useState<UnifiedPlayerUser | null>(() => {
-    if (auth.currentUser) {
+    if (auth.currentUser && !auth.currentUser.isAnonymous) {
       return toUnifiedUserFromFirebase(auth.currentUser);
+    }
+    if (isTestAuthBypassActive()) {
+      return TEST_BYPASS_USER;
     }
     const cached = getActiveSiteSession();
     if (
@@ -2257,7 +2275,9 @@ export function useUnifiedAuth() {
     }
     return null;
   });
-  const [loading, setLoading] = useState<boolean>(!authInitialResolved);
+  const [loading, setLoading] = useState<boolean>(
+    () => !(authInitialResolved || isTestAuthBypassActive()),
+  );
 
   useEffect(() => {
     ensureFirebaseAuthBridge();
@@ -2265,7 +2285,7 @@ export function useUnifiedAuth() {
     // Sync only the current authenticated user if already signed in
     if (!didInitialLocalDirectorySync) {
       didInitialLocalDirectorySync = true;
-      if (auth.currentUser) {
+      if (auth.currentUser && !auth.currentUser.isAnonymous) {
         const unified = toUnifiedUserFromFirebase(auth.currentUser);
         const isGoogle = auth.currentUser.providerData?.some(
           (p) => p?.providerId === "google.com",
@@ -2280,22 +2300,27 @@ export function useUnifiedAuth() {
     }
 
     const syncLocalSession = () => {
-      if (auth.currentUser) {
+      if (auth.currentUser && !auth.currentUser.isAnonymous) {
         const session = getActiveSiteSession();
         if (session && session.uid === auth.currentUser.uid) {
           setUser(session);
         } else {
           setUser(toUnifiedUserFromFirebase(auth.currentUser));
         }
+      } else if (isTestAuthBypassActive()) {
+        setUser(TEST_BYPASS_USER);
+        setLoading(false);
       } else {
         setUser(null);
       }
     };
 
     const unsub = onAuthStateChanged(auth, (fbUser) => {
-      if (fbUser) {
+      if (fbUser && !fbUser.isAnonymous) {
         const unified = toUnifiedUserFromFirebase(fbUser);
         setUser(unified);
+      } else if (isTestAuthBypassActive()) {
+        setUser(TEST_BYPASS_USER);
       } else {
         setUser(null);
       }
@@ -2318,6 +2343,18 @@ export function useUnifiedAuth() {
   }, []);
 
   return { user, loading, authReady: !loading };
+}
+
+export function isVerifiedRegisteredUser(
+  user: UnifiedPlayerUser | User | null | undefined,
+): user is UnifiedPlayerUser {
+  if (!user || !user.uid) return false;
+  if (isTestAuthBypassActive() && user.uid === TEST_BYPASS_UID) {
+    return true;
+  }
+  const fbUser = auth.currentUser;
+  if (!fbUser || fbUser.isAnonymous) return false;
+  return fbUser.uid === user.uid;
 }
 
 export async function saveUnifiedLeaderboardScore(params: {

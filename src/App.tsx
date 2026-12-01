@@ -97,6 +97,7 @@ const MpwhGamePage = lazyWithRetry(() => import('@/routes/mpwh-game'));
 const WbrGamePage = lazyWithRetry(() => import('@/routes/wbr-game'));
 const TowGamePage = lazyWithRetry(() => import('@/routes/tow-game'));
 const GrandWheelGamePage = lazyWithRetry(() => import('@/routes/grandwheel-game'));
+const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 
 import {
@@ -160,6 +161,10 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/grandwheel/overlay',
   '/interactive-games/grandwheelint',
   '/interactive-games/grandwheelint/overlay',
+  '/interactive-games/feud',
+  '/interactive-games/feud/overlay',
+  '/interactive-games/feudint',
+  '/interactive-games/feudint/overlay',
 ]);
 
 function RouteFallback({ transparent = false }: { transparent?: boolean }) {
@@ -309,6 +314,10 @@ function AppShell() {
           <Route path="/interactive-games/grandwheel/overlay" element={<GrandWheelGamePage />} />
           <Route path="/interactive-games/grandwheelint" element={<GrandWheelGamePage />} />
           <Route path="/interactive-games/grandwheelint/overlay" element={<GrandWheelGamePage />} />
+          <Route path="/interactive-games/feud" element={<FeudGamePage />} />
+          <Route path="/interactive-games/feud/overlay" element={<FeudGamePage />} />
+          <Route path="/interactive-games/feudint" element={<FeudGamePage />} />
+          <Route path="/interactive-games/feudint/overlay" element={<FeudGamePage />} />
           </Routes>
         </Suspense>
       </>
@@ -339,6 +348,8 @@ function AppShell() {
           <Route path="/interactive-games/tow" element={<TowGamePage />} />
           <Route path="/interactive-games/grandwheel" element={<GrandWheelGamePage />} />
           <Route path="/interactive-games/grandwheelint" element={<GrandWheelGamePage />} />
+          <Route path="/interactive-games/feud" element={<FeudGamePage />} />
+          <Route path="/interactive-games/feudint" element={<FeudGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
         </Routes>
       </Suspense>

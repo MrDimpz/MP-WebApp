@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Menu, Moon, Sun, X } from "lucide-react";
+import { Lock, LogIn, Menu, Moon, Sun, UserPlus, X } from "lucide-react";
 import {
   clearActiveInteractiveStreamerSession,
   getActiveInteractiveStreamerSession,
@@ -17,6 +17,7 @@ import {
   useInteractiveDailyLimit,
 } from "../../lib/interactive-daily-limits";
 import {
+  isVerifiedRegisteredUser,
   normalizeTikTokHandle,
   setLinkedTikTokHandle,
   useInteractiveProfileScores,
@@ -74,9 +75,10 @@ function InteractiveStreamGateInner({
   children,
 }: InteractiveStreamGateProps) {
   const { activeStreamer } = useInteractiveAuthStore();
-  const { user: siteUser } = useUnifiedAuth();
+  const { user: siteUser, authReady } = useUnifiedAuth();
+  const isRegisteredSignedIn = authReady && isVerifiedRegisteredUser(siteUser);
   const { darkMode, toggleDarkMode } = useSiteTheme();
-  const profileScores = useInteractiveProfileScores(siteUser?.uid);
+  const profileScores = useInteractiveProfileScores(isRegisteredSignedIn ? siteUser?.uid : undefined);
   const dailyLimit = useInteractiveDailyLimit(gameSlug);
 
   const [usernameInput, setUsernameInput] = useState("");
@@ -84,17 +86,36 @@ function InteractiveStreamGateInner({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register">("login");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unifiedDrawerOpen, setUnifiedDrawerOpen] = useState(false);
   const [hasChildManagedHeader, setHasChildManagedHeader] = useState(false);
   const [showLimitWall, setShowLimitWall] = useState<boolean>(
-    () => !dailyLimit.isUnlimited && dailyLimit.isLimitReached
+    () => !dailyLimit.requiresAuth && !dailyLimit.isUnlimited && dailyLimit.isLimitReached
   );
+  const wasSignedInRef = useRef<boolean>(isRegisteredSignedIn);
+
+  const openAuthModal = (mode: "login" | "register" = "login") => {
+    setAuthModalMode(mode);
+    setShowProfileModal(true);
+  };
+
+  // Automatically close the sign-in modal once a previously signed-out user completes registration or sign-in
+  useEffect(() => {
+    if (!wasSignedInRef.current && isRegisteredSignedIn && showProfileModal) {
+      setShowProfileModal(false);
+    }
+    wasSignedInRef.current = isRegisteredSignedIn;
+  }, [isRegisteredSignedIn, showProfileModal]);
 
   // Allow embedded games with a unified mobile menu to open the Stream Key modal directly
   useEffect(() => {
     const onOpenKeyModal = () => {
+      if (!isRegisteredSignedIn) {
+        openAuthModal("login");
+        return;
+      }
       setErrorMsg(null);
       setShowKeyModal(true);
     };
@@ -105,7 +126,7 @@ function InteractiveStreamGateInner({
         onOpenKeyModal
       );
     };
-  }, []);
+  }, [isRegisteredSignedIn]);
 
   // Coordinate with the universal MobileHeaderDrawer so interactive games never show two floating Menu buttons
   useEffect(() => {
@@ -150,10 +171,10 @@ function InteractiveStreamGateInner({
     return undefined;
   }, [hideMobileMenuButton, hasChildManagedHeader, unifiedDrawerOpen]);
 
-  // Smoothly reveal the Daily Limit screen when a free user finishes their 3rd round,
+  // Smoothly reveal the Daily Limit screen when a signed-in free user finishes their 3rd round,
   // or immediately if they already hit the limit before opening or try to start round 4.
   useEffect(() => {
-    if (dailyLimit.isUnlimited || !dailyLimit.isLimitReached) {
+    if (!isRegisteredSignedIn || dailyLimit.requiresAuth || dailyLimit.isUnlimited || !dailyLimit.isLimitReached) {
       setShowLimitWall(false);
       return;
     }
@@ -166,6 +187,8 @@ function InteractiveStreamGateInner({
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [
+    isRegisteredSignedIn,
+    dailyLimit.requiresAuth,
     dailyLimit.isUnlimited,
     dailyLimit.isLimitReached,
     dailyLimit.lockImmediately,
@@ -207,6 +230,11 @@ function InteractiveStreamGateInner({
   const handleUnlockStreamKey = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (!isRegisteredSignedIn || !siteUser) {
+      setErrorMsg("You must be registered and signed in before activating a Stream Key.");
+      openAuthModal("login");
+      return;
+    }
     const result = validateInteractiveStreamerKey(
       usernameInput,
       streamKeyInput
@@ -218,7 +246,7 @@ function InteractiveStreamGateInner({
       );
       return;
     }
-    if (siteUser && !siteUser.linkedTikTokHandle) {
+    if (!siteUser.linkedTikTokHandle) {
       setLinkedTikTokHandle(
         siteUser.uid,
         siteUser.displayName || "Player",
@@ -230,6 +258,88 @@ function InteractiveStreamGateInner({
     setUsernameInput("");
     setStreamKeyInput("");
   };
+
+  const renderAuthRequiredCard = () => (
+    <div
+      className="relative z-20 w-full max-w-lg rounded-2xl bg-[#121526] border-2 border-[#D4A437]/75 shadow-[0_24px_60px_rgba(0,0,0,0.9)] p-6 sm:p-8"
+      style={{ backgroundColor: "#121526", opacity: 1 }}
+    >
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2.5 group"
+          title="Back to Home Screen"
+        >
+          <img
+            src="/brand-logo.png"
+            alt="The Missing Piece"
+            className="w-11 h-11 rounded-xl border border-amber-400/60 object-cover bg-[#090b14]"
+          />
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-400">
+              <Lock className="w-3.5 h-3.5" />
+              Account Required
+            </span>
+            <h1 className="text-xl font-extrabold text-white group-hover:text-amber-300 transition-colors">
+              {gameTitle}
+            </h1>
+          </div>
+        </Link>
+      </div>
+
+      <div className="space-y-3 mb-6">
+        <p className="text-sm text-slate-100 leading-relaxed">
+          You must be <strong className="text-amber-300">registered and signed in</strong> to
+          access <strong className="text-white">{gameTitle}</strong> or any interactive game —
+          including the{" "}
+          <strong className="text-amber-300">
+            {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY}-round daily free trial
+          </strong>
+          .
+        </p>
+        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          Creating an account is free and takes seconds. Once signed in, you immediately unlock{" "}
+          {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per interactive game every day (or
+          unlimited rounds with a registered Stream Key).
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => openAuthModal("login")}
+          className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm tracking-wide shadow-lg cursor-pointer transition-all inline-flex items-center justify-center gap-2"
+        >
+          <LogIn className="w-4 h-4" />
+          <span>Sign In</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openAuthModal("register")}
+          className="w-full py-3 px-4 rounded-xl bg-[#26143d] hover:bg-[#331b52] border border-amber-400/55 text-amber-200 font-extrabold text-sm tracking-wide cursor-pointer transition-all inline-flex items-center justify-center gap-2"
+        >
+          <UserPlus className="w-4 h-4" />
+          <span>Create Free Account</span>
+        </button>
+      </div>
+
+      <div className="mt-6 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
+        <Link
+          to="/interactive-games"
+          className="text-slate-200 hover:text-amber-300 font-semibold underline"
+        >
+          ← Back to Interactive Games
+        </Link>
+        <Link
+          to="/"
+          className="text-amber-300 hover:text-amber-200 font-semibold underline"
+        >
+          Return Home
+        </Link>
+      </div>
+    </div>
+  );
 
   const renderKeyCard = (isLimitReachedMode: boolean) => (
     <div
@@ -408,10 +518,13 @@ function InteractiveStreamGateInner({
     </div>
   );
 
+  const isBlockingScreenActive =
+    !authReady || !isRegisteredSignedIn || (showLimitWall && !activeStreamer);
+
   return (
     <div
       className={`${
-        compactMobileHeader && !(showLimitWall && !activeStreamer)
+        compactMobileHeader && !isBlockingScreenActive
           ? "h-dvh overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible"
           : "min-h-screen"
       } flex flex-col bg-[#f7f3fc] text-[#2b0938] dark:bg-[#08090f] dark:text-slate-100 transition-colors`}
@@ -478,115 +591,149 @@ function InteractiveStreamGateInner({
               : "flex-wrap gap-2"
           }`}
         >
-          {activeStreamer ? (
-            <div
-              className={`inline-flex items-center rounded-lg bg-emerald-100 border border-emerald-600/35 text-emerald-900 dark:bg-[#0c2e24] dark:border-emerald-400/50 dark:text-emerald-200 ${
-                compactMobileHeader ? "gap-1 px-1.5 py-0.5 sm:gap-2 sm:px-2.5 sm:py-1" : "gap-2 px-2.5 py-1"
-              }`}
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shrink-0" />
-              <span className={`font-mono font-bold ${compactMobileHeader ? "max-w-[72px] sm:max-w-none truncate" : ""}`}>
-                {activeStreamer.username}
-              </span>
-              <span
-                className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 ${
-                  compactMobileHeader ? "hidden sm:inline" : ""
-                }`}
-              >
-                Unlimited
-              </span>
+          {!isRegisteredSignedIn ? (
+            <>
               <button
                 type="button"
-                onClick={() => clearActiveInteractiveStreamerSession()}
-                className="ml-0.5 sm:ml-1 text-[10px] sm:text-[11px] font-bold text-rose-700 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200 underline cursor-pointer whitespace-nowrap"
+                onClick={() => openAuthModal("login")}
+                className={`inline-flex items-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  compactMobileHeader ? "px-2.5 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-xs" : "px-3 py-1.5"
+                }`}
               >
-                {compactMobileHeader ? (
-                  <>
-                    <span className="sm:hidden">Key</span>
-                    <span className="hidden sm:inline">Switch Key</span>
-                  </>
-                ) : (
-                  "Switch Key"
-                )}
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => openAuthModal("register")}
+                className={`inline-flex items-center gap-1.5 rounded-lg bg-[#f0e6fb] hover:bg-[#e4d3f7] dark:bg-[#26143d] dark:hover:bg-[#331b52] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  compactMobileHeader ? "px-2.5 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-xs" : "px-3 py-1.5"
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Register Free</span>
+              </button>
+            </>
           ) : (
             <>
-              <span
-                className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap ${
-                  compactMobileHeader ? "px-1.5 py-1 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs" : "px-2.5 py-1"
-                } ${
-                  dailyLimit.remaining > 0
-                    ? "bg-amber-100 border-amber-600/35 text-amber-900 dark:bg-[#2b1f0d] dark:border-amber-400/50 dark:text-amber-200"
-                    : "bg-rose-100 border-rose-600/35 text-rose-900 dark:bg-[#331019] dark:border-rose-400/50 dark:text-rose-200"
-                }`}
-                title={`Free users can play up to ${MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} rounds per game per day. Stream Key holders get unlimited usage.`}
-              >
-                {compactMobileHeader ? (
-                  <>
-                    <span className="sm:hidden font-mono tabular-nums">
-                      {dailyLimit.remaining}/{dailyLimit.limit}
-                    </span>
-                    <span className="hidden sm:inline">
-                      {dailyLimit.remaining > 0
-                        ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
-                        : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
-                    </span>
-                  </>
-                ) : (
-                  <span>
-                    {dailyLimit.remaining > 0
-                      ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
-                      : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+              {activeStreamer ? (
+                <div
+                  className={`inline-flex items-center rounded-lg bg-emerald-100 border border-emerald-600/35 text-emerald-900 dark:bg-[#0c2e24] dark:border-emerald-400/50 dark:text-emerald-200 ${
+                    compactMobileHeader ? "gap-1 px-1.5 py-0.5 sm:gap-2 sm:px-2.5 sm:py-1" : "gap-2 px-2.5 py-1"
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shrink-0" />
+                  <span className={`font-mono font-bold ${compactMobileHeader ? "max-w-[72px] sm:max-w-none truncate" : ""}`}>
+                    {activeStreamer.username}
                   </span>
-                )}
-              </span>
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 ${
+                      compactMobileHeader ? "hidden sm:inline" : ""
+                    }`}
+                  >
+                    Unlimited
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => clearActiveInteractiveStreamerSession()}
+                    className="ml-0.5 sm:ml-1 text-[10px] sm:text-[11px] font-bold text-rose-700 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200 underline cursor-pointer whitespace-nowrap"
+                  >
+                    {compactMobileHeader ? (
+                      <>
+                        <span className="sm:hidden">Key</span>
+                        <span className="hidden sm:inline">Switch Key</span>
+                      </>
+                    ) : (
+                      "Switch Key"
+                    )}
+                  </button>
+                </div>
+              ) : dailyLimit.isUnlimited ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 border border-emerald-600/35 text-emerald-900 dark:bg-[#0c2e24] dark:border-emerald-400/50 dark:text-emerald-200 font-bold whitespace-nowrap ${
+                    compactMobileHeader ? "px-1.5 py-1 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs" : "px-2.5 py-1"
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
+                  <span>Test Bypass · Unlimited</span>
+                </span>
+              ) : (
+                <>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap ${
+                      compactMobileHeader ? "px-1.5 py-1 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs" : "px-2.5 py-1"
+                    } ${
+                      dailyLimit.remaining > 0
+                        ? "bg-amber-100 border-amber-600/35 text-amber-900 dark:bg-[#2b1f0d] dark:border-amber-400/50 dark:text-amber-200"
+                        : "bg-rose-100 border-rose-600/35 text-rose-900 dark:bg-[#331019] dark:border-rose-400/50 dark:text-rose-200"
+                    }`}
+                    title={`Registered free players can play up to ${MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} rounds per game per day. Stream Key holders get unlimited usage.`}
+                  >
+                    {compactMobileHeader ? (
+                      <>
+                        <span className="sm:hidden font-mono tabular-nums">
+                          {dailyLimit.remaining}/{dailyLimit.limit}
+                        </span>
+                        <span className="hidden sm:inline">
+                          {dailyLimit.remaining > 0
+                            ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
+                            : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+                        </span>
+                      </>
+                    ) : (
+                      <span>
+                        {dailyLimit.remaining > 0
+                          ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
+                          : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setShowKeyModal(true);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg bg-amber-400/25 hover:bg-amber-400/40 dark:bg-amber-400/20 dark:hover:bg-amber-400/30 border border-amber-600/45 dark:border-amber-400/60 text-amber-950 dark:text-amber-200 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      compactMobileHeader ? "px-2 py-1 text-[11px] sm:px-2.5 sm:py-1.5 sm:text-xs" : "px-2.5 py-1.5"
+                    }`}
+                  >
+                    {compactMobileHeader ? (
+                      <>
+                        <span className="sm:hidden">🔑 Key</span>
+                        <span className="hidden sm:inline">🔑 Enter Stream Key</span>
+                      </>
+                    ) : (
+                      "🔑 Enter Stream Key"
+                    )}
+                  </button>
+                </>
+              )}
+
               <button
                 type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setShowKeyModal(true);
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg bg-amber-400/25 hover:bg-amber-400/40 dark:bg-amber-400/20 dark:hover:bg-amber-400/30 border border-amber-600/45 dark:border-amber-400/60 text-amber-950 dark:text-amber-200 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  compactMobileHeader ? "px-2 py-1 text-[11px] sm:px-2.5 sm:py-1.5 sm:text-xs" : "px-2.5 py-1.5"
+                onClick={() => openAuthModal("login")}
+                title="Account & Link TikTok @"
+                className={`inline-flex items-center gap-1.5 rounded-lg bg-[#f0e6fb] hover:bg-[#e4d3f7] dark:bg-[#26143d] dark:hover:bg-[#331b52] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  compactMobileHeader ? "px-2 py-1 sm:px-2.5 sm:py-1.5" : "px-2.5 py-1.5"
                 }`}
               >
-                {compactMobileHeader ? (
-                  <>
-                    <span className="sm:hidden">🔑 Key</span>
-                    <span className="hidden sm:inline">🔑 Enter Stream Key</span>
-                  </>
-                ) : (
-                  "🔑 Enter Stream Key"
+                <span>👤</span>
+                <span className={compactMobileHeader ? "hidden sm:inline" : ""}>
+                  {`${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : " · Link TikTok @"}`}
+                </span>
+                {profileScores && profileScores.totalPoints > 0 && (
+                  <span
+                    className={`ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px] ${
+                      compactMobileHeader ? "hidden sm:inline" : ""
+                    }`}
+                  >
+                    {profileScores.totalPoints.toLocaleString()} pts
+                  </span>
                 )}
               </button>
             </>
           )}
-
-          <button
-            type="button"
-            onClick={() => setShowProfileModal(true)}
-            title="Account & Link TikTok @"
-            className={`inline-flex items-center gap-1.5 rounded-lg bg-[#f0e6fb] hover:bg-[#e4d3f7] dark:bg-[#26143d] dark:hover:bg-[#331b52] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              compactMobileHeader ? "px-2 py-1 sm:px-2.5 sm:py-1.5" : "px-2.5 py-1.5"
-            }`}
-          >
-            <span>👤</span>
-            <span className={compactMobileHeader ? "hidden sm:inline" : ""}>
-              {siteUser
-                ? `${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : " · Link TikTok @"}`
-                : "Account & Link TikTok @"}
-            </span>
-            {profileScores && profileScores.totalPoints > 0 && (
-              <span
-                className={`ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px] ${
-                  compactMobileHeader ? "hidden sm:inline" : ""
-                }`}
-              >
-                {profileScores.totalPoints.toLocaleString()} pts
-              </span>
-            )}
-          </button>
 
           <button
             type="button"
@@ -671,69 +818,103 @@ function InteractiveStreamGateInner({
                     </Link>
                   </div>
 
-                  {activeStreamer ? (
-                    <div className="rounded-xl bg-emerald-100 dark:bg-[#0c2e24] border border-emerald-600/35 dark:border-emerald-400/50 p-3 space-y-2 text-emerald-900 dark:text-emerald-200">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-mono font-bold truncate">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                          {activeStreamer.username}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-600/15 dark:bg-emerald-500/20">
-                          Unlimited
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearActiveInteractiveStreamerSession();
-                          setMobileMenuOpen(false);
-                        }}
-                        className="w-full py-1.5 rounded-lg bg-rose-600/15 text-rose-700 dark:text-rose-300 font-bold cursor-pointer"
-                      >
-                        Switch Stream Key
-                      </button>
-                    </div>
-                  ) : (
+                  {!isRegisteredSignedIn ? (
                     <div className="rounded-xl bg-amber-100/80 dark:bg-[#2b1f0d] border border-amber-600/35 dark:border-amber-400/50 p-3 space-y-2">
                       <div className="font-bold text-amber-900 dark:text-amber-200">
-                        {dailyLimit.remaining > 0
-                          ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
-                          : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+                        Sign in or register to unlock 3 free rounds/day
                       </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            openAuthModal("login");
+                          }}
+                          className="w-full py-2 rounded-lg bg-amber-400 text-slate-950 font-extrabold cursor-pointer"
+                        >
+                          Sign In
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            openAuthModal("register");
+                          }}
+                          className="w-full py-2 rounded-lg bg-[#26143d] text-amber-200 border border-amber-400/50 font-extrabold cursor-pointer"
+                        >
+                          Register
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {activeStreamer ? (
+                        <div className="rounded-xl bg-emerald-100 dark:bg-[#0c2e24] border border-emerald-600/35 dark:border-emerald-400/50 p-3 space-y-2 text-emerald-900 dark:text-emerald-200">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-mono font-bold truncate">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                              {activeStreamer.username}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-600/15 dark:bg-emerald-500/20">
+                              Unlimited
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearActiveInteractiveStreamerSession();
+                              setMobileMenuOpen(false);
+                            }}
+                            className="w-full py-1.5 rounded-lg bg-rose-600/15 text-rose-700 dark:text-rose-300 font-bold cursor-pointer"
+                          >
+                            Switch Stream Key
+                          </button>
+                        </div>
+                      ) : dailyLimit.isUnlimited ? (
+                        <div className="rounded-xl bg-emerald-100 dark:bg-[#0c2e24] border border-emerald-600/35 dark:border-emerald-400/50 p-3 text-emerald-900 dark:text-emerald-200 font-bold">
+                          Test Bypass Active · Unlimited Rounds
+                        </div>
+                      ) : (
+                        <div className="rounded-xl bg-amber-100/80 dark:bg-[#2b1f0d] border border-amber-600/35 dark:border-amber-400/50 p-3 space-y-2">
+                          <div className="font-bold text-amber-900 dark:text-amber-200">
+                            {dailyLimit.remaining > 0
+                              ? `Free Play: ${dailyLimit.remaining}/${dailyLimit.limit} rounds left today`
+                              : `Daily Limit Reached (0/${dailyLimit.limit} left)`}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileMenuOpen(false);
+                              setErrorMsg(null);
+                              setShowKeyModal(true);
+                            }}
+                            className="w-full py-2 rounded-lg bg-amber-400 text-slate-950 font-extrabold cursor-pointer"
+                          >
+                            🔑 Enter Stream Key
+                          </button>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => {
                           setMobileMenuOpen(false);
-                          setErrorMsg(null);
-                          setShowKeyModal(true);
+                          openAuthModal("login");
                         }}
-                        className="w-full py-2 rounded-lg bg-amber-400 text-slate-950 font-extrabold cursor-pointer"
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold cursor-pointer"
                       >
-                        🔑 Enter Stream Key
+                        <span className="truncate">
+                          👤{" "}
+                          {`${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : ""}`}
+                        </span>
+                        {profileScores && profileScores.totalPoints > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px] shrink-0">
+                            {profileScores.totalPoints.toLocaleString()} pts
+                          </span>
+                        )}
                       </button>
-                    </div>
+                    </>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setShowProfileModal(true);
-                    }}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold cursor-pointer"
-                  >
-                    <span className="truncate">
-                      👤{" "}
-                      {siteUser
-                        ? `${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : ""}`
-                        : "Account & Link TikTok @"}
-                    </span>
-                    {profileScores && profileScores.totalPoints > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px] shrink-0">
-                        {profileScores.totalPoints.toLocaleString()} pts
-                      </span>
-                    )}
-                  </button>
 
                   <button
                     type="button"
@@ -758,7 +939,7 @@ function InteractiveStreamGateInner({
       )}
 
       {/* Docked Stream Gate footer inside the unified MobileHeaderDrawer when a child game has its own header */}
-      {!hideMobileMenuButton && hasChildManagedHeader && unifiedDrawerOpen && (
+      {isRegisteredSignedIn && !hideMobileMenuButton && hasChildManagedHeader && unifiedDrawerOpen && (
         <div className="md:hidden fixed bottom-0 right-0 w-[min(340px,88vw)] h-[132px] z-[46] border-t border-[#D4A437]/35 bg-[#faf7ff] dark:bg-[#160524] px-3 py-2.5 flex flex-col justify-between gap-2 text-[11px] shadow-[0_-6px_20px_rgba(0,0,0,0.25)]">
           <div className="flex items-center justify-between gap-2">
             {activeStreamer ? (
@@ -814,11 +995,11 @@ function InteractiveStreamGateInner({
               type="button"
               onClick={() => {
                 window.dispatchEvent(new Event("close-mp-mobile-header-drawer"));
-                setShowProfileModal(true);
+                openAuthModal("login");
               }}
               className="px-2 py-1.5 rounded-lg bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/25 dark:border-purple-400/40 text-[#2b0938] dark:text-purple-100 font-bold truncate cursor-pointer"
             >
-              👤 {siteUser ? siteUser.displayName : "Account"}
+              👤 {siteUser.displayName}
             </button>
             <button
               type="button"
@@ -832,8 +1013,25 @@ function InteractiveStreamGateInner({
         </div>
       )}
 
-      {/* Game Area or Daily Limit Wall */}
-      {showLimitWall && !activeStreamer ? (
+      {/* Account Gate, Daily Limit Wall, or Game Area */}
+      {!authReady ? (
+        <div className="flex-1 flex items-center justify-center p-6 bg-radial from-purple-200/40 via-[#f7f3fc] to-[#f7f3fc] dark:from-purple-950/40 dark:via-[#08090f] dark:to-[#08090f]">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <img
+              src="/brand-logo.png"
+              alt="The Missing Piece"
+              className="w-12 h-12 rounded-xl border border-amber-400/60 object-cover animate-pulse"
+            />
+            <p className="text-sm font-bold text-[#2b0938] dark:text-amber-300">
+              Checking your account…
+            </p>
+          </div>
+        </div>
+      ) : !isRegisteredSignedIn ? (
+        <div className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-radial from-purple-200/50 via-[#f7f3fc] to-[#f7f3fc] dark:from-purple-950/40 dark:via-[#08090f] dark:to-[#08090f]">
+          {renderAuthRequiredCard()}
+        </div>
+      ) : showLimitWall && !activeStreamer ? (
         <div className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-radial from-purple-200/50 via-[#f7f3fc] to-[#f7f3fc] dark:from-purple-950/40 dark:via-[#08090f] dark:to-[#08090f]">
           {renderKeyCard(true)}
         </div>
@@ -847,8 +1045,8 @@ function InteractiveStreamGateInner({
         </div>
       )}
 
-      {/* Optional Stream Key Modal for non-key users who want to unlock unlimited play early */}
-      {showKeyModal && !activeStreamer && !showLimitWall && (
+      {/* Optional Stream Key Modal for signed-in non-key users who want to unlock unlimited play early */}
+      {isRegisteredSignedIn && showKeyModal && !activeStreamer && !showLimitWall && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
           {renderKeyCard(false)}
         </div>
@@ -861,6 +1059,8 @@ function InteractiveStreamGateInner({
       <UnifiedAuthModal
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}
+        initialTab="account"
+        initialAuthMode={authModalMode}
         user={siteUser}
       />
     </div>

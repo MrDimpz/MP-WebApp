@@ -94,7 +94,10 @@ export interface GwIntLastActionViewer {
   tone: BannerTone;
 }
 
+export type GwIntLeaderboardPopupPage = 'session' | 'alltime';
+
 export interface GwIntHofEntry {
+  key?: string;
   name: string;
   wins: number;
   avatarUrl?: string;
@@ -120,13 +123,17 @@ export interface GwIntOverlaySnapshot {
   winner: GwIntWinnerInfo | null;
   topViewers: Array<{
     key: string;
+    username?: string;
     nickname: string;
     avatarUrl?: string;
     roundBank: number;
     totalBank: number;
     roundsWon: number;
+    lettersFound?: number;
   }>;
   hofTop3: GwIntHofEntry[];
+  hofTop10?: GwIntHofEntry[];
+  leaderboardPopupPage?: GwIntLeaderboardPopupPage | null;
   recentFeed: ChatFeedItem[];
   likeProgress: number;
   likeGoal: number;

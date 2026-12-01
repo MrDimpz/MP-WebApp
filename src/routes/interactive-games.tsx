@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, LogOut, Mail, User, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Lock, LogIn, LogOut, Mail, User, UserPlus, Users } from 'lucide-react';
 import {
   clearActiveInteractiveStreamerSession,
   useInteractiveAuthStore,
@@ -15,6 +15,7 @@ import {
   useAllInteractiveDailyLimits,
 } from '@/lib/interactive-daily-limits';
 import {
+  isVerifiedRegisteredUser,
   normalizeTikTokHandle,
   setLinkedTikTokHandle,
   useInteractiveProfileScores,
@@ -29,11 +30,32 @@ import { SeoGuideSection } from '@/components/seo-guide-section';
 
 export function InteractiveGamesPage() {
   const { activeStreamer } = useInteractiveAuthStore();
-  const { user: siteUser } = useUnifiedAuth();
-  const profileScores = useInteractiveProfileScores(siteUser?.uid);
+  const { user: siteUser, authReady } = useUnifiedAuth();
+  const isRegisteredSignedIn = authReady && isVerifiedRegisteredUser(siteUser);
+  const profileScores = useInteractiveProfileScores(isRegisteredSignedIn ? siteUser?.uid : undefined);
   const dailyLimits = useAllInteractiveDailyLimits();
 
+  const [usernameInput, setUsernameInput] = useState('');
+  const [streamKeyInput, setStreamKeyInput] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+
+  const openAuthModal = (mode: 'login' | 'register' = 'login') => {
+    setAuthModalMode(mode);
+    setShowProfileModal(true);
+  };
+
   const renderLimitBadge = (slug: InteractiveGameSlug) => {
+    if (!isRegisteredSignedIn) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/20 border border-amber-400/45 text-amber-200 text-[10px] font-bold uppercase tracking-wider">
+          <Lock size={10} /> Sign in · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY}/day
+        </span>
+      );
+    }
     const info = dailyLimits[slug];
     if (info.isUnlimited) {
       return (
@@ -57,16 +79,14 @@ export function InteractiveGamesPage() {
     );
   };
 
-  const [usernameInput, setUsernameInput] = useState('');
-  const [streamKeyInput, setStreamKeyInput] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [showAdminModal, setShowAdminModal] = useState(false);
-  const [showAdminPanel, setShowAdminPanel] = useState(false);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-
   const handleUnifiedKeySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    if (!isRegisteredSignedIn || !siteUser) {
+      setAuthError('You must be registered and signed in before activating a Stream Key.');
+      openAuthModal('login');
+      return;
+    }
     const res = validateInteractiveStreamerKey(usernameInput, streamKeyInput);
     if (!res.valid || !res.streamer) {
       setAuthError(
@@ -74,7 +94,7 @@ export function InteractiveGamesPage() {
       );
       return;
     }
-    if (siteUser && !siteUser.linkedTikTokHandle) {
+    if (!siteUser.linkedTikTokHandle) {
       setLinkedTikTokHandle(
         siteUser.uid,
         siteUser.displayName || 'Player',
@@ -111,7 +131,27 @@ export function InteractiveGamesPage() {
                 className="w-11 h-11 rounded-full object-contain shrink-0 drop-shadow"
               />
               <div>
-                {activeStreamer ? (
+                {!isRegisteredSignedIn ? (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-[#F6C915] font-bold">
+                      <Lock size={13} />
+                      <span>ACCOUNT REQUIRED · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} FREE ROUNDS PER GAME DAILY</span>
+                    </div>
+                    <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
+                      Sign in or register a free account to play all 12 interactive games
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1 leading-relaxed">
+                      A registered Missing Piece account is required to access any interactive game
+                      — including the{' '}
+                      <strong className="text-white">
+                        {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game daily trial
+                      </strong>
+                      . Sign in or create a free account in seconds, or pair your account with a{' '}
+                      <code className="text-[#F6C915] font-mono">LIVE-xxxx-xxxx</code> Stream Key
+                      for <strong className="text-emerald-300">unlimited rounds</strong>.
+                    </p>
+                  </>
+                ) : activeStreamer ? (
                   <>
                     <div className="flex items-center gap-2 text-xs font-mono text-emerald-300 font-bold">
                       <CheckCircle2 size={14} />
@@ -121,24 +161,24 @@ export function InteractiveGamesPage() {
                       Streamer {activeStreamer.displayHandle}
                     </div>
                     <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5">
-                      Unlimited rounds unlocked across all 10 interactive games. Scores for linked
+                      Unlimited rounds unlocked across all 12 interactive games. Scores for linked
                       TikTok @ accounts sync automatically to their website profile.
                     </p>
                   </>
                 ) : (
                   <>
                     <div className="text-xs font-mono uppercase tracking-widest text-[#F6C915] font-bold">
-                      OPEN TO EVERYONE · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} FREE ROUNDS PER GAME DAILY
+                      SIGNED IN · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} FREE ROUNDS PER GAME DAILY
                     </div>
                     <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
                       Play up to {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} rounds per game each day — or unlock unlimited with a Stream Key
                     </div>
                     <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1 leading-relaxed">
-                      Anyone can jump straight into all 10 interactive games with{' '}
+                      Your registered account has{' '}
                       <strong className="text-white">
                         {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game per day
                       </strong>{' '}
-                      — no key required. Streamers with a registered{' '}
+                      across all 12 interactive games. Streamers with a registered{' '}
                       <code className="text-[#F6C915] font-mono">LIVE-xxxx-xxxx</code> Stream Key
                       get <strong className="text-emerald-300">unlimited usage</strong> across
                       every interactive game.
@@ -149,26 +189,47 @@ export function InteractiveGamesPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full md:w-auto">
-              <button
-                type="button"
-                onClick={() => setShowProfileModal(true)}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/40 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
-              >
-                <User size={15} />
-                <span>
-                  {siteUser?.linkedTikTokHandle
-                    ? `Linked ${normalizeTikTokHandle(siteUser.linkedTikTokHandle)}`
-                    : 'Link TikTok @ in Profile'}
-                  {profileScores && profileScores.totalPoints > 0
-                    ? ` (${profileScores.totalPoints.toLocaleString()} pts)`
-                    : ''}
-                </span>
-              </button>
+              {!isRegisteredSignedIn ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('login')}
+                    className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs transition-all cursor-pointer shadow-md"
+                  >
+                    <LogIn size={15} />
+                    <span>Sign In</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('register')}
+                    className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
+                  >
+                    <UserPlus size={15} />
+                    <span>Create Free Account</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('login')}
+                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/40 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
+                >
+                  <User size={15} />
+                  <span>
+                    {siteUser.linkedTikTokHandle
+                      ? `Linked ${normalizeTikTokHandle(siteUser.linkedTikTokHandle)}`
+                      : 'Link TikTok @ in Profile'}
+                    {profileScores && profileScores.totalPoints > 0
+                      ? ` (${profileScores.totalPoints.toLocaleString()} pts)`
+                      : ''}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => setShowAdminModal(true)}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-bold text-xs transition-all cursor-pointer"
+                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915]/20 hover:bg-[#F6C915]/30 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
               >
                 <KeyRound size={15} />
                 <span>Admin Portal (Register Keys)</span>
@@ -183,7 +244,7 @@ export function InteractiveGamesPage() {
                 <span>Admin Panel</span>
               </button>
 
-              {activeStreamer && (
+              {isRegisteredSignedIn && activeStreamer && (
                 <button
                   type="button"
                   onClick={() => clearActiveInteractiveStreamerSession()}
@@ -238,7 +299,7 @@ export function InteractiveGamesPage() {
             </div>
           </div>
 
-          {!activeStreamer && (
+          {isRegisteredSignedIn && !activeStreamer && (
             <form
               onSubmit={handleUnifiedKeySubmit}
               className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 border-t border-white/10"
@@ -316,6 +377,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -360,6 +422,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -404,6 +467,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -448,6 +512,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -492,6 +557,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -536,6 +602,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="920 × 640 or 1080 × 1920"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -580,6 +647,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="640 × 720 or 1080 × 1920"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -624,6 +692,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="620 × 900 or 1080 × 1920"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -669,6 +738,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -714,6 +784,7 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -759,6 +830,53 @@ export function InteractiveGamesPage() {
                 streamerHandle={activeStreamer?.username}
                 recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
                 label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+              />
+            </div>
+          </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('feudint')}
+                <span className="card-number">12 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/feud"
+              className="game-art game-art-thumb"
+              aria-label="Play Feud Live interactive TikTok survey game show"
+            >
+              <img
+                className="game-thumbnail"
+                src="/feudint-website-thumbnail.svg"
+                alt="Preview of Feud Live classic 2-column gold-bezel survey board, 85% fuzzy matching, Red X strike indicators, and 9:16 TikTok LIVE broadcast overlay"
+              />
+            </Link>
+            <h3>Feud Live</h3>
+            <p>
+              Host classic TV survey battles live with TikTok chat, simulated bots, or local
+              contestants across 20 classic surveys and custom questions! Features 3 timed tries
+              with Red X strikes, 85% fuzzy &amp; synonym matching, Top 10 Finalists vs. The Chat
+              showdowns, Hall of Fame pop-ups, and a synced 9:16 LIVE Overlay.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/feud">
+                Play Feud Live{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <LiveOverlayButton
+                gameTitle="Feud Live"
+                gameSlug="feud"
+                streamerHandle={activeStreamer?.username}
+                recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
             </div>
           </article>
@@ -800,6 +918,7 @@ export function InteractiveGamesPage() {
           onClose={() => setShowProfileModal(false)}
           user={siteUser}
           initialTab="account"
+          initialAuthMode={authModalMode}
         />
       </section>
     </main>
