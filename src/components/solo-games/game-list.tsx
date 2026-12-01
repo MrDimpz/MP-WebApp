@@ -396,7 +396,7 @@ export function SoloGameList() {
         <article className="game-card is-featured">
           <div className="card-top">
             <span className="category-label">
-              <span className="status-dot" /> CENTERPIECE · 200×200 CROSSWORD ATLAS
+              <span className="status-dot" /> CENTERPIECE · UP TO 280×280 CROSSWORD ATLAS
             </span>
             <span className="card-number">11 /</span>
           </div>
@@ -404,12 +404,12 @@ export function SoloGameList() {
             <Link
               to="/solo-games/mpcolossal"
               className="game-art game-art-thumb"
-              aria-label="Open MP Colossal 200×200 Giant Crossword Atlas"
+              aria-label="Open MP Colossal Giant Crossword Atlas"
             >
               <img
                 className="game-thumbnail"
                 src="/mpcolossal-website-thumbnail.svg"
-                alt="MP Colossal — 200×200 Giant Crossword Atlas website thumbnail"
+                alt="MP Colossal — Giant Crossword Atlas website thumbnail"
                 referrerPolicy="no-referrer"
               />
             </Link>
