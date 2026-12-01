@@ -145,6 +145,7 @@ export interface CustomGameRules {
 export interface Player {
   id: string;
   username: string;
+  tiktokHandle?: string;
   avatarUrl?: string;
   color: string;
   accentColor: string;
@@ -169,6 +170,8 @@ export interface HallOfFameEntry {
 
 export interface ChatMessagePayload {
   username: string;
+  nickname?: string;
+  handle?: string;
   avatarUrl?: string;
   comment: string;
   isBot?: boolean;

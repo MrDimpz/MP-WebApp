@@ -113,9 +113,79 @@ export interface MysqlRegisteredUserRow {
   displayName: string;
   tiktokConnected: boolean;
   linkedTikTokHandle: string;
+  avatarUrl?: string;
   authProvider: "email" | "google" | "site";
   createdAt: number;
   updatedAt: number;
+}
+
+function sanitizeAvatarUrl(raw: unknown, linkedTikTokHandle?: string): string {
+  const cleanHandle = sanitizeTikTokHandle(linkedTikTokHandle);
+  if (cleanHandle) {
+    return `/api/tiktok/avatar/${encodeURIComponent(cleanHandle.replace(/^@+/, ""))}`;
+  }
+  const s = String(raw || "").trim().slice(0, 512);
+  if (!s) return "";
+  if (s.startsWith("https://") && !s.includes(" ")) return s;
+  if (/^\/api\/tiktok\/avatar\/[a-z0-9_.-]+$/i.test(s)) return s;
+  return "";
+}
+
+export async function getMysqlTikTokAvatar(
+  cleanUsername: string,
+): Promise<{ username: string; contentType: string; dataUrl: string; updatedAt: number } | null> {
+  const pool = getMysqlPool();
+  if (!pool || !cleanUsername) return null;
+  try {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT username, content_type, data_url, updated_at
+       FROM tiktok_avatars
+       WHERE username = ?
+       LIMIT 1`,
+      [cleanUsername],
+    );
+    if (rows.length === 0) return null;
+    const r = rows[0];
+    if (typeof r.data_url !== "string" || !r.data_url.startsWith("data:image/")) {
+      return null;
+    }
+    return {
+      username: `@${cleanUsername}`,
+      contentType: String(r.content_type || "image/jpeg"),
+      dataUrl: r.data_url,
+      updatedAt: Number(r.updated_at) || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveMysqlTikTokAvatar(record: {
+  cleanUsername: string;
+  contentType: string;
+  dataUrl: string;
+  updatedAt: number;
+}): Promise<void> {
+  const pool = getMysqlPool();
+  if (!pool || !record.cleanUsername || !record.dataUrl.startsWith("data:image/")) return;
+  try {
+    await pool.execute(
+      `INSERT INTO tiktok_avatars (username, content_type, data_url, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         content_type = VALUES(content_type),
+         data_url = VALUES(data_url),
+         updated_at = VALUES(updated_at)`,
+      [
+        record.cleanUsername.slice(0, 40),
+        record.contentType.slice(0, 64),
+        record.dataUrl,
+        record.updatedAt,
+      ],
+    );
+  } catch {
+    // Ignore MySQL write errors when falling back
+  }
 }
 
 export async function getMysqlRegisteredUsersForAdmin(): Promise<
@@ -125,23 +195,27 @@ export async function getMysqlRegisteredUsersForAdmin(): Promise<
   if (!pool) return null;
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
-      `SELECT user_id, display_name, tiktok_connected, linked_tiktok_handle, auth_provider, created_at, updated_at
+      `SELECT user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, created_at, updated_at
        FROM registered_users
        ORDER BY updated_at DESC
        LIMIT 1000`,
     );
-    return rows.map((r) => ({
-      uid: String(r.user_id),
-      displayName: sanitizeDisplayName(r.display_name),
-      tiktokConnected: Boolean(r.tiktok_connected),
-      linkedTikTokHandle: sanitizeTikTokHandle(r.linked_tiktok_handle),
-      authProvider: sanitizeProvider(r.auth_provider, "email") as
-        | "email"
-        | "google"
-        | "site",
-      createdAt: Number(r.created_at) || Date.now(),
-      updatedAt: Number(r.updated_at) || Date.now(),
-    }));
+    return rows.map((r) => {
+      const handle = sanitizeTikTokHandle(r.linked_tiktok_handle);
+      return {
+        uid: String(r.user_id),
+        displayName: sanitizeDisplayName(r.display_name),
+        tiktokConnected: Boolean(r.tiktok_connected || handle),
+        linkedTikTokHandle: handle,
+        avatarUrl: sanitizeAvatarUrl(r.avatar_url, handle),
+        authProvider: sanitizeProvider(r.auth_provider, "email") as
+          | "email"
+          | "google"
+          | "site",
+        createdAt: Number(r.created_at) || Date.now(),
+        updatedAt: Number(r.updated_at) || Date.now(),
+      };
+    });
   } catch {
     return null;
   }
@@ -171,7 +245,7 @@ export function registerMysqlRoutes(app: Express): void {
 
     try {
       const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at
+        `SELECT user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at, updated_at
          FROM users
          WHERE user_id = ?
          LIMIT 1`,
@@ -182,12 +256,14 @@ export function registerMysqlRoutes(app: Express): void {
         return;
       }
       const r = rows[0];
+      const handle = sanitizeTikTokHandle(r.linked_tiktok_handle);
       res.json({
         ok: true,
         profile: {
           userId: String(r.user_id),
           displayName: sanitizeDisplayName(r.display_name),
-          linkedTikTokHandle: sanitizeTikTokHandle(r.linked_tiktok_handle),
+          linkedTikTokHandle: handle,
+          avatarUrl: sanitizeAvatarUrl(r.avatar_url, handle),
           preferredLanguage: sanitizeLanguage(r.preferred_language),
           darkMode: Boolean(r.dark_mode),
           createdAt: Number(r.created_at),
@@ -214,7 +290,7 @@ export function registerMysqlRoutes(app: Express): void {
 
     try {
       const [existingRows] = await pool.execute<RowDataPacket[]>(
-        `SELECT user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at
+        `SELECT user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at
          FROM users
          WHERE user_id = ?
          LIMIT 1`,
@@ -226,16 +302,18 @@ export function registerMysqlRoutes(app: Express): void {
           body.displayName ?? authUser.name ?? authUser.email?.split("@")[0],
         );
         const linkedTikTokHandle = sanitizeTikTokHandle(body.linkedTikTokHandle);
+        const avatarUrl = sanitizeAvatarUrl(body.avatarUrl, linkedTikTokHandle);
         const preferredLanguage = sanitizeLanguage(body.preferredLanguage);
         const darkMode = typeof body.darkMode === "boolean" ? body.darkMode : true;
 
         await pool.execute(
-          `INSERT INTO users (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO users (user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             authUser.uid,
             displayName,
             linkedTikTokHandle,
+            avatarUrl,
             preferredLanguage,
             darkMode ? 1 : 0,
             now,
@@ -248,6 +326,7 @@ export function registerMysqlRoutes(app: Express): void {
             userId: authUser.uid,
             displayName,
             linkedTikTokHandle,
+            avatarUrl,
             preferredLanguage,
             darkMode,
             createdAt: now,
@@ -266,6 +345,10 @@ export function registerMysqlRoutes(app: Express): void {
         body.linkedTikTokHandle !== undefined
           ? sanitizeTikTokHandle(body.linkedTikTokHandle)
           : sanitizeTikTokHandle(prev.linked_tiktok_handle);
+      const avatarUrl =
+        body.avatarUrl !== undefined || body.linkedTikTokHandle !== undefined
+          ? sanitizeAvatarUrl(body.avatarUrl ?? prev.avatar_url, linkedTikTokHandle)
+          : sanitizeAvatarUrl(prev.avatar_url, linkedTikTokHandle);
       const preferredLanguage =
         body.preferredLanguage !== undefined
           ? sanitizeLanguage(body.preferredLanguage)
@@ -275,11 +358,12 @@ export function registerMysqlRoutes(app: Express): void {
 
       await pool.execute(
         `UPDATE users
-         SET display_name = ?, linked_tiktok_handle = ?, preferred_language = ?, dark_mode = ?, updated_at = ?
+         SET display_name = ?, linked_tiktok_handle = ?, avatar_url = ?, preferred_language = ?, dark_mode = ?, updated_at = ?
          WHERE user_id = ?`,
         [
           displayName,
           linkedTikTokHandle,
+          avatarUrl,
           preferredLanguage,
           darkMode ? 1 : 0,
           now,
@@ -293,6 +377,7 @@ export function registerMysqlRoutes(app: Express): void {
           userId: authUser.uid,
           displayName,
           linkedTikTokHandle,
+          avatarUrl,
           preferredLanguage,
           darkMode,
           createdAt: Number(prev.created_at),
@@ -728,19 +813,21 @@ export function registerMysqlRoutes(app: Express): void {
 
     try {
       const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT display_name, linked_tiktok_handle, auth_provider FROM registered_users WHERE user_id = ? LIMIT 1`,
+        `SELECT display_name, linked_tiktok_handle, avatar_url, auth_provider FROM registered_users WHERE user_id = ? LIMIT 1`,
         [authUser.uid],
       );
       if (rows.length === 0) {
+        const finalAvatar = sanitizeAvatarUrl(body.avatarUrl, incomingHandle);
         await pool.execute(
           `INSERT INTO registered_users
-             (user_id, display_name, tiktok_connected, linked_tiktok_handle, auth_provider, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+             (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             authUser.uid,
             incomingName,
             incomingHandle ? 1 : 0,
             incomingHandle,
+            finalAvatar,
             incomingProvider,
             now,
             now,
@@ -756,6 +843,10 @@ export function registerMysqlRoutes(app: Express): void {
         const isGeneric =
           incomingName === "Player" || incomingName === "Puzzle Seeker";
         const finalName = isGeneric && prevName !== "Player" ? prevName : incomingName;
+        const finalAvatar = sanitizeAvatarUrl(
+          body.avatarUrl ?? prev.avatar_url,
+          finalHandle,
+        );
         const finalProvider =
           incomingProvider !== "site"
             ? incomingProvider
@@ -763,12 +854,13 @@ export function registerMysqlRoutes(app: Express): void {
 
         await pool.execute(
           `UPDATE registered_users
-           SET display_name = ?, tiktok_connected = ?, linked_tiktok_handle = ?, auth_provider = ?, updated_at = ?
+           SET display_name = ?, tiktok_connected = ?, linked_tiktok_handle = ?, avatar_url = ?, auth_provider = ?, updated_at = ?
            WHERE user_id = ?`,
           [
             finalName,
             finalHandle ? 1 : 0,
             finalHandle,
+            finalAvatar,
             finalProvider,
             now,
             authUser.uid,

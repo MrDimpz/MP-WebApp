@@ -118,7 +118,10 @@ function makePlayerId(username: string): string {
 function makeInitials(username: string): string {
   const clean = username.replace(/^@/, '').replace(/[^a-zA-Z0-9]/g, '');
   if (clean.length >= 2) return clean.slice(0, 2).toUpperCase();
-  return (clean || 'PL').toUpperCase();
+  if (clean.length === 1) return clean.toUpperCase();
+  const unicodeChars = Array.from(username.replace(/^@/, '').trim()).filter((c) => c.trim().length > 0);
+  if (unicodeChars.length > 0) return unicodeChars.slice(0, 2).join('').toUpperCase();
+  return 'PL';
 }
 
 function hashColor(username: string): string {
@@ -419,11 +422,12 @@ export default function App() {
   const processChatMessage = useCallback(
     (payload: ChatMessagePayload) => {
       if (isOverlay) return;
-      const rawUser = (payload.username || '').trim().replace(/^@/, '');
+      const displayName = (payload.nickname || payload.username || '').trim().replace(/^@/, '');
+      const rawHandle = (payload.handle || payload.username || displayName).trim().replace(/^@/, '');
       const rawComment = (payload.comment || '').trim();
-      if (!rawUser || !rawComment) return;
+      if (!displayName || !rawComment) return;
 
-      const playerId = makePlayerId(rawUser);
+      const playerId = makePlayerId(rawHandle || displayName);
       const currentPhase = phaseRef.current;
       const rules = customRulesRef.current;
       const myTestId = makePlayerId(testUsernameRef.current);
@@ -434,15 +438,17 @@ export default function App() {
       // Helper to spawn a new player into the arena
       const spawnPlayer = (): Player | null => {
         if (currentPlayers.length >= rules.maxPlayers) return null;
-        const color = hashColor(rawUser);
+        const identityKey = rawHandle || displayName;
+        const color = hashColor(identityKey);
         const isMyTestUser = playerId === myTestId;
         const newPlayer: Player = {
           id: playerId,
-          username: rawUser,
-          avatarUrl: payload.avatarUrl || generateProfilePicture(rawUser),
+          username: displayName,
+          tiktokHandle: rawHandle,
+          avatarUrl: payload.avatarUrl || generateProfilePicture(identityKey),
           color,
           accentColor: color,
-          initials: makeInitials(rawUser),
+          initials: makeInitials(displayName),
           alive: true,
           safe: false,
           isBot: payload.isBot ?? false,
@@ -464,8 +470,14 @@ export default function App() {
         if (!existingPlayer) {
           const spawned = spawnPlayer();
           if (spawned) {
-            pushChatLog(rawUser, rawComment, 'JOINED');
+            pushChatLog(displayName, rawComment, 'JOINED');
           }
+        } else if (existingPlayer.username !== displayName) {
+          const updated = playersRef.current.map((p) =>
+            p.id === playerId ? { ...p, username: displayName, initials: makeInitials(displayName) } : p
+          );
+          playersRef.current = updated;
+          setPlayers(updated);
         }
         return;
       }
@@ -504,7 +516,7 @@ export default function App() {
           playerId,
           timestamp: Date.now() + Math.random(),
         });
-        pushChatLog(rawUser, firstToken, 'INVALID');
+        pushChatLog(displayName, firstToken, 'INVALID');
         return;
       }
 
@@ -518,7 +530,7 @@ export default function App() {
           text: `NO "${bannedHit}"!`,
           timestamp: Date.now() + Math.random(),
         });
-        pushChatLog(rawUser, cleanWord, 'BANNED');
+        pushChatLog(displayName, cleanWord, 'BANNED');
         return;
       }
 
@@ -530,7 +542,7 @@ export default function App() {
           playerId,
           timestamp: Date.now() + Math.random(),
         });
-        pushChatLog(rawUser, cleanWord, 'TAKEN');
+        pushChatLog(displayName, cleanWord, 'TAKEN');
         return;
       }
 
@@ -545,7 +557,7 @@ export default function App() {
           playerId,
           timestamp: Date.now() + Math.random(),
         });
-        pushChatLog(rawUser, cleanWord, 'INVALID');
+        pushChatLog(displayName, cleanWord, 'INVALID');
         return;
       }
 
@@ -558,6 +570,8 @@ export default function App() {
         p.id === playerId
           ? {
               ...p,
+              username: displayName,
+              tiktokHandle: p.tiktokHandle || rawHandle,
               safe: true,
               lastWord: cleanWord,
               lastWordTimestamp: Date.now(),
@@ -579,7 +593,7 @@ export default function App() {
 
       // Flash used word across the entire arena in 2 columns (10 simultaneous slots for busy games)
       const flashedAvatar =
-        existingPlayer.avatarUrl || payload.avatarUrl || generateProfilePicture(rawUser);
+        existingPlayer.avatarUrl || payload.avatarUrl || generateProfilePicture(rawHandle || displayName);
       const flashId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const nowMs = Date.now();
       setWordFlashes((prev) => {
@@ -611,7 +625,7 @@ export default function App() {
           id: flashId,
           slot: chosenSlot,
           word: cleanWord,
-          username: rawUser,
+          username: displayName,
           avatarUrl: flashedAvatar,
           color: existingPlayer.color,
           timestamp: nowMs,
@@ -624,13 +638,13 @@ export default function App() {
       }, 2200);
       wordFlashTimersRef.current.set(flashId, tid);
 
-      pushChatLog(rawUser, cleanWord, 'SAFE');
+      pushChatLog(displayName, cleanWord, 'SAFE');
 
       // Award Fuse Coins + credit linked Missing Piece website account for real viewers
       if (!payload.isBot) {
         setCoins((c) => c + 15);
         creditInteractiveScoreByTikTokHandle({
-          tiktokUsername: rawUser,
+          tiktokUsername: existingPlayer.tiktokHandle || rawHandle,
           gameId: 'wbr',
           pointsEarned: 25,
           reason: `Short Fuse safe word (${cleanWord})`,
@@ -673,11 +687,14 @@ export default function App() {
       onChat: (ev) => {
         touchActiveInteractiveStreamerSession();
         setWsMessageCount((c) => c + 1);
+        const nickname = (ev.nickname || ev.uniqueId || '').trim();
         const handle = (ev.uniqueId || ev.nickname || '').trim();
         const comment = (ev.comment || '').trim();
-        if (!handle || !comment) return;
+        if (!nickname || !comment) return;
         processChatMessage({
-          username: handle,
+          username: nickname,
+          nickname,
+          handle,
           avatarUrl: ev.profilePictureUrl || undefined,
           comment,
           isBot: false,
@@ -887,7 +904,7 @@ export default function App() {
       // Credit winner's linked Missing Piece account if real viewer
       if (!winner.isBot) {
         creditInteractiveScoreByTikTokHandle({
-          tiktokUsername: winner.username,
+          tiktokUsername: winner.tiktokHandle || winner.username,
           gameId: 'wbr',
           pointsEarned: 150,
           reason: `Short Fuse Champion (Wave ${waveRef.current})`,

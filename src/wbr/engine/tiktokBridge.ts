@@ -16,7 +16,7 @@ type StatusCallback = (state: WsConnectionState, errorMessage?: string) => void;
 
 /**
  * Parses TikFinity, EulerStream, TikTok-Live-Connector, or custom flat JSON chat payloads.
- * Prefers display nickname over @uniqueId handle.
+ * Prefers display nickname over @uniqueId handle while keeping handle for account matching.
  */
 function parseBridgePayload(raw: unknown): ChatMessagePayload | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -25,8 +25,11 @@ function parseBridgePayload(raw: unknown): ChatMessagePayload | null {
   // Format 1: TikFinity / TikTok-Live-Connector { event: 'chat', data: { nickname, uniqueId, profilePictureUrl, comment } }
   if (obj.event === 'chat' && obj.data && typeof obj.data === 'object') {
     const data = obj.data as Record<string, unknown>;
-    const username = String(
+    const nickname = String(
       data.nickname || data.uniqueId || data.username || ''
+    ).trim();
+    const handle = String(
+      data.uniqueId || data.username || data.nickname || ''
     ).trim();
     const comment = String(data.comment || data.text || data.message || '').trim();
     const avatarUrl =
@@ -35,22 +38,23 @@ function parseBridgePayload(raw: unknown): ChatMessagePayload | null {
         : typeof data.avatarUrl === 'string'
           ? data.avatarUrl
           : undefined;
-    if (username && comment) {
-      return { username, avatarUrl, comment, isBot: false };
+    if (nickname && comment) {
+      return { username: nickname, nickname, handle, avatarUrl, comment, isBot: false };
     }
   }
 
-  // Format 2: Flat JSON { nickname, username, avatarUrl, comment }
-  const username = String(obj.nickname || obj.username || obj.uniqueId || '').trim();
+  // Format 2: Flat JSON { nickname, username, uniqueId, avatarUrl, comment }
+  const nickname = String(obj.nickname || obj.username || obj.uniqueId || '').trim();
+  const handle = String(obj.uniqueId || obj.username || obj.nickname || '').trim();
   const comment = String(obj.comment || obj.text || obj.message || '').trim();
-  if (username && comment) {
+  if (nickname && comment) {
     const avatarUrl =
       typeof obj.avatarUrl === 'string'
         ? obj.avatarUrl
         : typeof obj.profilePictureUrl === 'string'
           ? obj.profilePictureUrl
           : undefined;
-    return { username, avatarUrl, comment, isBot: false };
+    return { username: nickname, nickname, handle, avatarUrl, comment, isBot: false };
   }
 
   return null;
@@ -68,12 +72,16 @@ export class TikTokBridgeClient {
 
   public attachWindowHook(): () => void {
     window.onTikTokChatMessage = (payload) => {
-      const displayName = (payload?.nickname || payload?.username || '').trim();
-      if (!payload || !displayName || !payload.comment) return;
+      const ext = payload as { nickname?: string; uniqueId?: string; username?: string; avatarUrl?: string; comment: string } | undefined;
+      const displayName = (ext?.nickname || ext?.username || ext?.uniqueId || '').trim();
+      const handle = (ext?.uniqueId || ext?.username || ext?.nickname || '').trim();
+      if (!ext || !displayName || !ext.comment) return;
       this.onMessage({
         username: displayName,
-        avatarUrl: payload.avatarUrl,
-        comment: payload.comment.trim(),
+        nickname: displayName,
+        handle,
+        avatarUrl: ext.avatarUrl,
+        comment: ext.comment.trim(),
         isBot: false,
       });
     };

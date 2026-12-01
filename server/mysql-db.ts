@@ -41,6 +41,7 @@ const SCHEMA_STATEMENTS = [
     user_id VARCHAR(128) NOT NULL,
     display_name VARCHAR(60) NOT NULL DEFAULT 'Player',
     linked_tiktok_handle VARCHAR(40) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
     preferred_language VARCHAR(8) NOT NULL DEFAULT 'en',
     dark_mode TINYINT(1) NOT NULL DEFAULT 1,
     created_at BIGINT NOT NULL,
@@ -67,12 +68,22 @@ const SCHEMA_STATEMENTS = [
     display_name VARCHAR(60) NOT NULL DEFAULT 'Player',
     tiktok_connected TINYINT(1) NOT NULL DEFAULT 0,
     linked_tiktok_handle VARCHAR(40) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
     auth_provider VARCHAR(16) NOT NULL DEFAULT 'email',
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     PRIMARY KEY (user_id),
     KEY idx_registered_users_updated_at (updated_at),
     KEY idx_registered_users_tiktok (linked_tiktok_handle)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS tiktok_avatars (
+    username VARCHAR(40) NOT NULL,
+    content_type VARCHAR(64) NOT NULL DEFAULT 'image/jpeg',
+    data_url MEDIUMTEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (username),
+    KEY idx_tiktok_avatars_updated_at (updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
   `CREATE TABLE IF NOT EXISTS leaderboard (
@@ -331,6 +342,17 @@ export async function initMysqlDatabase(force = false): Promise<boolean> {
         await conn.ping();
         for (const sql of SCHEMA_STATEMENTS) {
           await conn.execute(sql);
+        }
+        // Safe idempotent column migration for existing MySQL databases
+        for (const alterSql of [
+          `ALTER TABLE users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
+          `ALTER TABLE registered_users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
+        ]) {
+          try {
+            await conn.execute(alterSql);
+          } catch {
+            // Column already exists
+          }
         }
       } finally {
         conn.release();

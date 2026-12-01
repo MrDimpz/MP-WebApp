@@ -18,6 +18,13 @@
           "minLength": 1,
           "maxLength": 60
         },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional public profile picture URL (/api/tiktok/avatar/<handle> or https:// URL).",
+          "minLength": 0,
+          "maxLength": 512,
+          "pattern": "^($|https://[^ ]+|/api/tiktok/avatar/[a-z0-9_.-]+)$"
+        },
         "gameId": {
           "type": "string",
           "description": "Identifier of the solo game.",
@@ -179,6 +186,13 @@
           "maxLength": 40,
           "pattern": "^(@[a-zA-Z0-9_.-]+)?$"
         },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional public profile picture URL (/api/tiktok/avatar/<handle> or https:// URL).",
+          "minLength": 0,
+          "maxLength": 512,
+          "pattern": "^($|https://[^ ]+|/api/tiktok/avatar/[a-z0-9_.-]+)$"
+        },
         "authProvider": {
           "type": "string",
           "description": "Authentication method used by the account.",
@@ -294,6 +308,13 @@
           "minLength": 0,
           "maxLength": 40,
           "pattern": "^(@[a-zA-Z0-9_.-]+)?$"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional profile picture URL (/api/tiktok/avatar/<handle> or https:// URL).",
+          "minLength": 0,
+          "maxLength": 512,
+          "pattern": "^($|https://[^ ]+|/api/tiktok/avatar/[a-z0-9_.-]+)$"
         },
         "preferredLanguage": {
           "type": "string",

@@ -17,7 +17,9 @@ import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
 import { getMysqlStatus } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
+  getMysqlTikTokAvatar,
   registerMysqlRoutes,
+  saveMysqlTikTokAvatar,
 } from "./server/mysql-routes.ts";
 import {
   renderSeoHeadHtml,
@@ -132,6 +134,7 @@ interface ServerRegisteredUser {
   displayName: string;
   tiktokConnected: boolean;
   linkedTikTokHandle: string;
+  avatarUrl?: string;
   tiktokAvatarUrl?: string;
   authProvider: "email" | "google" | "site";
   createdAt: number;
@@ -149,6 +152,19 @@ interface CachedTikTokAvatar {
 }
 
 const avatarFetchInFlight = new Map<string, Promise<CachedTikTokAvatar | null>>();
+const liveAvatarCaptureLastAttempt = new Map<string, number>();
+
+function cleanTikTokHandleForAvatar(rawUsername: unknown): string {
+  return String(rawUsername || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, "");
+}
+
+function buildTikTokAvatarEndpoint(cleanUsername: string): string {
+  return cleanUsername ? `/api/tiktok/avatar/${encodeURIComponent(cleanUsername)}` : "";
+}
 
 function getCachedTikTokAvatarFromDisk(cleanUsername: string): CachedTikTokAvatar | null {
   try {
@@ -165,15 +181,103 @@ function getCachedTikTokAvatarFromDisk(cleanUsername: string): CachedTikTokAvata
   return null;
 }
 
+function persistTikTokAvatarToDisk(cleanUsername: string, record: CachedTikTokAvatar, buf?: Buffer) {
+  try {
+    if (!fs.existsSync(AVATARS_DIR)) {
+      fs.mkdirSync(AVATARS_DIR, { recursive: true });
+    }
+    fs.writeFileSync(
+      path.join(AVATARS_DIR, `${cleanUsername}.json`),
+      JSON.stringify(record),
+      "utf8",
+    );
+    if (buf) {
+      fs.writeFileSync(path.join(AVATARS_DIR, `${cleanUsername}.jpg`), buf);
+    } else if (record.dataUrl.includes(",")) {
+      const rawB64 = record.dataUrl.slice(record.dataUrl.indexOf(",") + 1);
+      fs.writeFileSync(path.join(AVATARS_DIR, `${cleanUsername}.jpg`), Buffer.from(rawB64, "base64"));
+    }
+  } catch {
+    // ignore disk write error
+  }
+}
+
+async function fetchImageAsCachedAvatar(
+  cleanUsername: string,
+  candidateUrl: string,
+): Promise<CachedTikTokAvatar | null> {
+  if (!candidateUrl || !candidateUrl.startsWith("http")) return null;
+  try {
+    const imgRes = await fetch(candidateUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Referer: "https://www.tiktok.com/",
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+      },
+    });
+    if (!imgRes.ok) return null;
+    const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
+    if (!ct.startsWith("image/")) return null;
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    if (buf.length < 200 || buf.length > 2 * 1024 * 1024) return null;
+
+    const dataUrl = `data:${ct};base64,${buf.toString("base64")}`;
+    const record: CachedTikTokAvatar = {
+      username: `@${cleanUsername}`,
+      contentType: ct,
+      dataUrl,
+      updatedAt: Date.now(),
+    };
+
+    persistTikTokAvatarToDisk(cleanUsername, record, buf);
+    void saveMysqlTikTokAvatar({
+      cleanUsername,
+      contentType: ct,
+      dataUrl,
+      updatedAt: record.updatedAt,
+    });
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Automatically captures and permanently caches a viewer's real TikTok CDN
+ * profile picture whenever they appear in TikTok LIVE chat/likes/gifts/webhooks.
+ */
+function cacheTikTokAvatarFromLiveUrl(rawUsername: unknown, profilePictureUrl: unknown): void {
+  const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
+  const url = cleanUrl(profilePictureUrl);
+  if (!cleanUsername || !url) return;
+  if (url.includes("pravatar.cc") || url.includes("dicebear.com") || url.includes("ui-avatars.com")) {
+    return;
+  }
+  const now = Date.now();
+  const lastTry = liveAvatarCaptureLastAttempt.get(cleanUsername) || 0;
+  if (now - lastTry < 6 * 60 * 60 * 1000) return;
+
+  const existing = getCachedTikTokAvatarFromDisk(cleanUsername);
+  if (existing && now - (existing.updatedAt || 0) < 24 * 60 * 60 * 1000) {
+    liveAvatarCaptureLastAttempt.set(cleanUsername, now);
+    return;
+  }
+
+  liveAvatarCaptureLastAttempt.set(cleanUsername, now);
+  if (liveAvatarCaptureLastAttempt.size > 2000) {
+    const oldestKeys = Array.from(liveAvatarCaptureLastAttempt.keys()).slice(0, 500);
+    for (const k of oldestKeys) liveAvatarCaptureLastAttempt.delete(k);
+  }
+
+  void fetchImageAsCachedAvatar(cleanUsername, url);
+}
+
 async function downloadTikTokProfileAvatar(
   rawUsername: unknown,
   forceRefresh = false,
 ): Promise<CachedTikTokAvatar | null> {
-  const cleanUsername = String(rawUsername || "")
-    .trim()
-    .replace(/^@+/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9_.-]/g, "");
+  const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
   if (!cleanUsername) return null;
 
   if (!forceRefresh) {
@@ -182,6 +286,12 @@ async function downloadTikTokProfileAvatar(
     if (existing && Date.now() - (existing.updatedAt || 0) < 7 * 24 * 60 * 60 * 1000) {
       return existing;
     }
+    // Check MySQL persistent avatar cache (survives container restarts)
+    const dbCached = await getMysqlTikTokAvatar(cleanUsername);
+    if (dbCached && Date.now() - (dbCached.updatedAt || 0) < 7 * 24 * 60 * 60 * 1000) {
+      persistTikTokAvatarToDisk(cleanUsername, dbCached);
+      return dbCached;
+    }
   }
 
   const inflight = avatarFetchInFlight.get(cleanUsername);
@@ -189,7 +299,7 @@ async function downloadTikTokProfileAvatar(
 
   const task = (async (): Promise<CachedTikTokAvatar | null> => {
     try {
-      let imageSourceUrl = "";
+      const urlsToTry: string[] = [];
 
       // 1. Scrape TikTok profile page for avatarThumb / avatarMedium / avatarLarger
       try {
@@ -203,6 +313,7 @@ async function downloadTikTokProfileAvatar(
         });
         if (pageRes.ok) {
           const html = await pageRes.text();
+          let imageSourceUrl = "";
           const thumbMatch =
             html.match(/"avatarThumb"\s*:\s*"([^"]+)"/) ||
             html.match(/"avatarMedium"\s*:\s*"([^"]+)"/) ||
@@ -220,64 +331,48 @@ async function downloadTikTokProfileAvatar(
               imageSourceUrl = ogMatch[1].replace(/&amp;/g, "&");
             }
           }
+          if (imageSourceUrl) urlsToTry.push(imageSourceUrl);
         }
       } catch {
         // Fallback below
       }
 
-      // 2. Download the image bytes from TikTok CDN (or fallback to unavatar.io/tiktok)
-      const urlsToTry: string[] = [];
-      if (imageSourceUrl) urlsToTry.push(imageSourceUrl);
+      // 2. Fallback: TikWM public user info endpoint (handles cloud IPs where tiktok.com returns a challenge)
+      if (urlsToTry.length === 0) {
+        try {
+          const tikwmRes = await fetch(
+            `https://www.tikwm.com/api/user/info?unique_id=${encodeURIComponent(cleanUsername)}`,
+            {
+              headers: {
+                "User-Agent":
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                Accept: "application/json",
+              },
+            },
+          );
+          if (tikwmRes.ok) {
+            const data: any = await tikwmRes.json();
+            const u = data?.data?.user;
+            const tikwmUrl = cleanUrl(u?.avatarThumb || u?.avatarMedium || u?.avatarLarger);
+            if (tikwmUrl) urlsToTry.push(tikwmUrl);
+          }
+        } catch {
+          // Fallback below
+        }
+      }
+
+      // 3. Final fallback: unavatar.io/tiktok
       urlsToTry.push(`https://unavatar.io/tiktok/${encodeURIComponent(cleanUsername)}?fallback=false`);
 
       for (const candidateUrl of urlsToTry) {
-        try {
-          const imgRes = await fetch(candidateUrl, {
-            headers: {
-              "User-Agent":
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-              Referer: "https://www.tiktok.com/",
-              Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-            },
-          });
-          if (!imgRes.ok) continue;
-          const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
-          if (!ct.startsWith("image/")) continue;
-          const buf = Buffer.from(await imgRes.arrayBuffer());
-          if (buf.length < 200 || buf.length > 2 * 1024 * 1024) continue;
-
-          const dataUrl = `data:${ct};base64,${buf.toString("base64")}`;
-          const record: CachedTikTokAvatar = {
-            username: `@${cleanUsername}`,
-            contentType: ct,
-            dataUrl,
-            updatedAt: Date.now(),
-          };
-
-          try {
-            if (!fs.existsSync(AVATARS_DIR)) {
-              fs.mkdirSync(AVATARS_DIR, { recursive: true });
-            }
-            fs.writeFileSync(
-              path.join(AVATARS_DIR, `${cleanUsername}.json`),
-              JSON.stringify(record),
-              "utf8",
-            );
-            fs.writeFileSync(path.join(AVATARS_DIR, `${cleanUsername}.jpg`), buf);
-          } catch {
-            // ignore disk write error
-          }
-
-          return record;
-        } catch {
-          // try next candidate
-        }
+        const saved = await fetchImageAsCachedAvatar(cleanUsername, candidateUrl);
+        if (saved) return saved;
       }
     } finally {
       avatarFetchInFlight.delete(cleanUsername);
     }
 
-    return getCachedTikTokAvatarFromDisk(cleanUsername);
+    return getCachedTikTokAvatarFromDisk(cleanUsername) || (await getMysqlTikTokAvatar(cleanUsername));
   })();
 
   avatarFetchInFlight.set(cleanUsername, task);
@@ -302,11 +397,27 @@ function sanitizeServerDisplayName(raw: unknown): string {
   return text.slice(0, 40);
 }
 
+function sanitizeServerAvatarUrl(raw: unknown, linkedTikTokHandle: string): string {
+  const cleanHandle = cleanTikTokHandleForAvatar(linkedTikTokHandle);
+  if (cleanHandle) {
+    return buildTikTokAvatarEndpoint(cleanHandle);
+  }
+  const s = String(raw || "").trim().slice(0, 512);
+  if (!s) return "";
+  if (s.startsWith("https://") && !s.includes(" ")) return s;
+  if (/^\/api\/tiktok\/avatar\/[a-z0-9_.-]+$/i.test(s)) return s;
+  return "";
+}
+
 function sanitizeRegisteredUserPayload(raw: any): ServerRegisteredUser | null {
   if (!raw || typeof raw !== "object") return null;
   const uid = String(raw.uid || "").trim().slice(0, 128);
   if (!uid) return null;
   const linkedTikTokHandle = normalizeServerTikTokHandle(raw.linkedTikTokHandle);
+  const avatarUrl = sanitizeServerAvatarUrl(
+    raw.avatarUrl || raw.tiktokAvatarUrl,
+    linkedTikTokHandle,
+  );
   const authProvider =
     raw.authProvider === "google" || raw.authProvider === "email"
       ? raw.authProvider
@@ -317,6 +428,8 @@ function sanitizeRegisteredUserPayload(raw: any): ServerRegisteredUser | null {
     displayName: sanitizeServerDisplayName(raw.displayName),
     tiktokConnected: Boolean(linkedTikTokHandle),
     linkedTikTokHandle,
+    avatarUrl,
+    tiktokAvatarUrl: linkedTikTokHandle ? avatarUrl : "",
     authProvider,
     createdAt: Number(raw.createdAt) > 0 ? Number(raw.createdAt) : now,
     updatedAt: Number(raw.updatedAt) > 0 ? Number(raw.updatedAt) : now,
@@ -367,11 +480,17 @@ function upsertServerRegisteredUsers(
   for (const item of incoming) {
     const prev = map.get(item.uid);
     if (!prev) {
+      const resolvedAvatar = sanitizeServerAvatarUrl(
+        item.avatarUrl || item.tiktokAvatarUrl,
+        item.linkedTikTokHandle,
+      );
       map.set(item.uid, {
         uid: item.uid,
         displayName: item.displayName,
         linkedTikTokHandle: item.linkedTikTokHandle,
         tiktokConnected: Boolean(item.linkedTikTokHandle),
+        avatarUrl: resolvedAvatar,
+        tiktokAvatarUrl: item.linkedTikTokHandle ? resolvedAvatar : "",
         authProvider: item.authProvider,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
@@ -389,11 +508,17 @@ function upsertServerRegisteredUsers(
         !isGenericIncoming && (useIncoming || prev.displayName === "Player")
           ? item.displayName
           : prev.displayName || item.displayName;
+      const mergedAvatar = sanitizeServerAvatarUrl(
+        item.avatarUrl || item.tiktokAvatarUrl || prev.avatarUrl || prev.tiktokAvatarUrl,
+        mergedHandle,
+      );
       map.set(item.uid, {
         uid: item.uid,
         displayName: mergedName,
         linkedTikTokHandle: mergedHandle,
         tiktokConnected: Boolean(mergedHandle),
+        avatarUrl: mergedAvatar,
+        tiktokAvatarUrl: mergedHandle ? mergedAvatar : "",
         authProvider:
           item.authProvider !== "site" ? item.authProvider : prev.authProvider,
         createdAt: Math.min(prev.createdAt, item.createdAt),
@@ -1115,14 +1240,17 @@ async function startServer() {
         hasActiveListeners: () => hasActiveClientForSession(session),
         onChat: (chatPayload) => {
           if (session.explicitlyDisconnected || session.isTestMode) return;
+          cacheTikTokAvatarFromLiveUrl(chatPayload.uniqueId, chatPayload.profilePictureUrl);
           pushAndEmitToSession(session, "chat-message", chatPayload);
         },
         onLike: (likePayload) => {
           if (session.explicitlyDisconnected || session.isTestMode) return;
+          cacheTikTokAvatarFromLiveUrl(likePayload.uniqueId, likePayload.profilePictureUrl);
           pushAndEmitToSession(session, "like-event", likePayload);
         },
         onGift: (giftPayload) => {
           if (session.explicitlyDisconnected || session.isTestMode) return;
+          cacheTikTokAvatarFromLiveUrl(giftPayload.uniqueId, giftPayload.profilePictureUrl);
           pushAndEmitToSession(session, "gift-event", giftPayload);
         },
         onStatus: (nextSnap) => {
@@ -1196,9 +1324,13 @@ async function startServer() {
           ? cleanedNick
           : cleanedUnique || "viewer";
     const nickname = cleanedNick || uniqueId || "Viewer";
+    const extractedWebhookPfp =
+      extractProfilePicture(payload) || extractProfilePicture(user);
+    if (extractedWebhookPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+      cacheTikTokAvatarFromLiveUrl(uniqueId, extractedWebhookPfp);
+    }
     const profilePictureUrl =
-      extractProfilePicture(payload) ||
-      extractProfilePicture(user) ||
+      extractedWebhookPfp ||
       `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
 
     const eventType = String(
@@ -1762,6 +1894,10 @@ async function startServer() {
       const handle = normalizeServerTikTokHandle(
         u.linkedTikTokHandle || prev?.linkedTikTokHandle || "",
       );
+      const resolvedAvatar = sanitizeServerAvatarUrl(
+        u.avatarUrl || (u as ServerRegisteredUser).tiktokAvatarUrl || prev?.avatarUrl,
+        handle,
+      );
       byUid.set(u.uid, {
         uid: u.uid,
         displayName:
@@ -1770,6 +1906,8 @@ async function startServer() {
             : prev?.displayName || u.displayName || "Player",
         tiktokConnected: Boolean(handle),
         linkedTikTokHandle: handle,
+        avatarUrl: resolvedAvatar,
+        tiktokAvatarUrl: handle ? resolvedAvatar : "",
         authProvider:
           u.authProvider !== "site"
             ? u.authProvider
@@ -1788,11 +1926,14 @@ async function startServer() {
         const uid = `streamer_${handle.replace(/^@+/, "")}`;
         if (!byUid.has(uid)) {
           const ts = Number(st.createdAt) > 0 ? Number(st.createdAt) : Date.now();
+          const avatarUrl = sanitizeServerAvatarUrl("", handle);
           byUid.set(uid, {
             uid,
             displayName: sanitizeServerDisplayName(st.label || st.username || handle.replace(/^@+/, "")),
             tiktokConnected: true,
             linkedTikTokHandle: handle,
+            avatarUrl,
+            tiktokAvatarUrl: avatarUrl,
             authProvider: "site",
             createdAt: ts,
             updatedAt: ts,
@@ -1804,6 +1945,15 @@ async function startServer() {
     const combined = Array.from(byUid.values()).sort(
       (a, b) => b.updatedAt - a.updatedAt,
     );
+    // Warm avatar cache in background for registered users who linked a TikTok handle
+    for (const u of combined) {
+      if (u.linkedTikTokHandle) {
+        const clean = cleanTikTokHandleForAvatar(u.linkedTikTokHandle);
+        if (clean && !getCachedTikTokAvatarFromDisk(clean)) {
+          void downloadTikTokProfileAvatar(clean, false);
+        }
+      }
+    }
     res.json({ ok: true, users: combined });
   });
 
@@ -1906,23 +2056,20 @@ async function startServer() {
   });
 
   app.get("/api/tiktok/avatar/:username", async (req, res) => {
-    const clean = String(req.params.username || "")
-      .trim()
-      .replace(/^@+/, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9_.-]/g, "");
+    const clean = cleanTikTokHandleForAvatar(req.params.username);
+    const force = req.query.force === "1" || req.query.refresh === "1" || req.query.force === "true";
     if (!clean) {
       res.status(404).end();
       return;
     }
-    const downloaded = await downloadTikTokProfileAvatar(clean, false);
+    const downloaded = await downloadTikTokProfileAvatar(clean, force);
     if (downloaded && downloaded.dataUrl) {
       const commaIdx = downloaded.dataUrl.indexOf(",");
       if (commaIdx > 0) {
         const base64 = downloaded.dataUrl.slice(commaIdx + 1);
         const buf = Buffer.from(base64, "base64");
         res.setHeader("Content-Type", downloaded.contentType || "image/jpeg");
-        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("Cache-Control", force ? "no-store" : "public, max-age=3600");
         res.send(buf);
         return;
       }

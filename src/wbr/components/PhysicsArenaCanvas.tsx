@@ -165,7 +165,7 @@ export function PhysicsArenaCanvas({
         />
         <div className="min-w-0 text-left leading-tight">
           <div className="text-[9px] font-bold text-purple-200/90 truncate">
-            @{flash.username.replace(/^@/, '')}
+            {flash.username.replace(/^@/, '')}
           </div>
           <div className="font-display font-black text-xs sm:text-sm leading-tight tracking-wide text-[#F6C915] uppercase truncate">
             {flash.word}
@@ -322,7 +322,7 @@ export function PhysicsArenaCanvas({
                     <span
                       className={`font-bold text-rose-100/95 truncate min-w-0 ${memorialLayout.nameClass}`}
                     >
-                      @{p.username.replace(/^@/, '')}
+                      {p.username.replace(/^@/, '')}
                     </span>
                   </div>
                 ) : (
@@ -346,7 +346,7 @@ export function PhysicsArenaCanvas({
                     <span
                       className={`font-bold text-rose-100/95 truncate max-w-full ${memorialLayout.nameClass}`}
                     >
-                      @{p.username.replace(/^@/, '')}
+                      {p.username.replace(/^@/, '')}
                     </span>
                   </div>
                 )

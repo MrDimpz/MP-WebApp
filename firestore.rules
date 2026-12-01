@@ -36,8 +36,14 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
+    function isValidAvatarUrl(val) {
+      return val is string
+        && val.size() <= 512
+        && val.matches('^($|https://[^ ]+|/api/tiktok/avatar/[a-z0-9_.-]+)$');
+    }
+
     function isValidLeaderboardShape(data) {
-      let keys = [
+      let requiredKeys = [
         'userId',
         'displayName',
         'gameId',
@@ -49,10 +55,24 @@ service cloud.firestore {
         'createdAt',
         'updatedAt'
       ];
-      return data.keys().hasAll(keys)
-        && data.keys().hasOnly(keys)
+      let allowedKeys = [
+        'userId',
+        'displayName',
+        'avatarUrl',
+        'gameId',
+        'puzzleId',
+        'puzzleTitle',
+        'score',
+        'metricLabel',
+        'subMetricLabel',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 64 && data.userId.matches('^[a-zA-Z0-9_-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
         && data.gameId is string && data.gameId in ['crossword', 'rebus', 'squared', 'thematix', 'destack', 'unolingo', 'wikirec', 'wikicon', 'mpsearch', 'mpdifference', 'mpcolossal', 'tekscodle', 'wordhunt', 'goingdeep', 'wordlock', 'crossjig', 'grandwheel']
         && data.puzzleId is string && data.puzzleId.size() >= 1 && data.puzzleId.size() <= 64 && data.puzzleId.matches('^[a-zA-Z0-9_-]+$')
         && data.puzzleTitle is string && data.puzzleTitle.size() >= 1 && data.puzzleTitle.size() <= 100
@@ -94,7 +114,7 @@ service cloud.firestore {
     }
 
     function isValidRegisteredUserShape(data) {
-      let keys = [
+      let requiredKeys = [
         'userId',
         'displayName',
         'tiktokConnected',
@@ -103,12 +123,23 @@ service cloud.firestore {
         'createdAt',
         'updatedAt'
       ];
-      return data.keys().hasAll(keys)
-        && data.keys().hasOnly(keys)
+      let allowedKeys = [
+        'userId',
+        'displayName',
+        'tiktokConnected',
+        'linkedTikTokHandle',
+        'avatarUrl',
+        'authProvider',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && data.tiktokConnected is bool
         && data.linkedTikTokHandle is string && data.linkedTikTokHandle.size() <= 40 && data.linkedTikTokHandle.matches('^(@[a-zA-Z0-9_.-]+)?$')
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
         && data.authProvider is string && data.authProvider in ['email', 'google', 'site']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -138,7 +169,7 @@ service cloud.firestore {
     }
 
     function isValidUserProfileShape(data) {
-      let keys = [
+      let requiredKeys = [
         'userId',
         'displayName',
         'linkedTikTokHandle',
@@ -147,11 +178,22 @@ service cloud.firestore {
         'createdAt',
         'updatedAt'
       ];
-      return data.keys().hasAll(keys)
-        && data.keys().hasOnly(keys)
+      let allowedKeys = [
+        'userId',
+        'displayName',
+        'linkedTikTokHandle',
+        'avatarUrl',
+        'preferredLanguage',
+        'darkMode',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && data.linkedTikTokHandle is string && data.linkedTikTokHandle.size() <= 40 && data.linkedTikTokHandle.matches('^(@[a-zA-Z0-9_.-]+)?$')
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
         && data.preferredLanguage is string && data.preferredLanguage in ['en', 'es', 'fr', 'de', 'it', 'pt', 'tl']
         && data.darkMode is bool
         && data.createdAt is timestamp
@@ -217,6 +259,7 @@ service cloud.firestore {
         && incoming().score >= existing().score
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName',
+          'avatarUrl',
           'puzzleTitle',
           'score',
           'metricLabel',
@@ -264,7 +307,7 @@ service cloud.firestore {
         && (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // Non-PII Registered Users Directory (stores only public displayName & TikTok connection state; zero email/PII)
+    // Non-PII Registered Users Directory (stores only public displayName, avatarUrl & TikTok connection state; zero email/PII)
     match /registeredUsers/{userId} {
       allow get: if true;
       allow list: if true;
@@ -289,6 +332,7 @@ service cloud.firestore {
           'displayName',
           'tiktokConnected',
           'linkedTikTokHandle',
+          'avatarUrl',
           'authProvider',
           'updatedAt'
         ]);
@@ -321,6 +365,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName',
           'linkedTikTokHandle',
+          'avatarUrl',
           'preferredLanguage',
           'darkMode',
           'updatedAt'
