@@ -3,11 +3,26 @@ import {
   countCombinedAcceptedWords,
   isInExpandedEnglishDictionary,
 } from '@/lib/expanded-english-dictionary';
+import {
+  CATEGORY_COUNTRIES_PLACES_RAW,
+  CATEGORY_SPORTS_FITNESS_RAW,
+  CATEGORY_MOVIES_TV_RAW,
+  CATEGORY_MUSIC_ARTS_RAW,
+  CATEGORY_SCIENCE_SPACE_RAW,
+  CATEGORY_BODY_HEALTH_RAW,
+} from './extraCategoriesPart1';
+import {
+  CATEGORY_FASHION_CLOTHES_RAW,
+  CATEGORY_HOME_OBJECTS_RAW,
+  CATEGORY_JOBS_PEOPLE_RAW,
+  CATEGORY_FANTASY_MYTH_RAW,
+  CATEGORY_VEHICLES_TRAVEL_RAW,
+} from './extraCategoriesPart2';
 
 /**
  * Short Fuse dictionary:
- * - Curated 10,150+ common English words (3–12 letters) powering category modes
- *   (Animals & Nature, Food & Drink, Tech & Gaming, Actions) and natural bot submissions.
+ * - Curated common English words (3–15 letters) powering 15 themed category modes
+ *   plus natural bot submissions.
  * - Full 274,000+ word English dictionary backing general ("ALL") accepted word validation
  *   plus morphological inflection checks so valid US/UK English words are always accepted.
  */
@@ -955,6 +970,17 @@ const ANIMALS_LIST = parseWordList(CATEGORY_ANIMALS_NATURE_RAW);
 const FOOD_LIST = parseWordList(CATEGORY_FOOD_DRINK_RAW);
 const TECH_LIST = parseWordList(CATEGORY_TECH_GAMING_RAW);
 const ACTIONS_LIST = parseWordList(CATEGORY_ACTIONS_RAW);
+const COUNTRIES_PLACES_LIST = parseWordList(CATEGORY_COUNTRIES_PLACES_RAW);
+const SPORTS_FITNESS_LIST = parseWordList(CATEGORY_SPORTS_FITNESS_RAW);
+const MOVIES_TV_LIST = parseWordList(CATEGORY_MOVIES_TV_RAW);
+const MUSIC_ARTS_LIST = parseWordList(CATEGORY_MUSIC_ARTS_RAW);
+const SCIENCE_SPACE_LIST = parseWordList(CATEGORY_SCIENCE_SPACE_RAW);
+const BODY_HEALTH_LIST = parseWordList(CATEGORY_BODY_HEALTH_RAW);
+const FASHION_CLOTHES_LIST = parseWordList(CATEGORY_FASHION_CLOTHES_RAW);
+const HOME_OBJECTS_LIST = parseWordList(CATEGORY_HOME_OBJECTS_RAW);
+const JOBS_PEOPLE_LIST = parseWordList(CATEGORY_JOBS_PEOPLE_RAW);
+const FANTASY_MYTH_LIST = parseWordList(CATEGORY_FANTASY_MYTH_RAW);
+const VEHICLES_TRAVEL_LIST = parseWordList(CATEGORY_VEHICLES_TRAVEL_RAW);
 const GENERAL_LIST = parseWordList(GENERAL_CORE_WORDS_RAW);
 
 export const CATEGORY_SETS: Record<Exclude<GlobalWordCategory, 'ALL'>, Set<string>> = {
@@ -962,6 +988,17 @@ export const CATEGORY_SETS: Record<Exclude<GlobalWordCategory, 'ALL'>, Set<strin
   FOOD_DRINK: new Set(FOOD_LIST),
   TECH_GAMING: new Set(TECH_LIST),
   ACTIONS: new Set(ACTIONS_LIST),
+  COUNTRIES_PLACES: new Set(COUNTRIES_PLACES_LIST),
+  SPORTS_FITNESS: new Set(SPORTS_FITNESS_LIST),
+  MOVIES_TV: new Set(MOVIES_TV_LIST),
+  MUSIC_ARTS: new Set(MUSIC_ARTS_LIST),
+  SCIENCE_SPACE: new Set(SCIENCE_SPACE_LIST),
+  BODY_HEALTH: new Set(BODY_HEALTH_LIST),
+  FASHION_CLOTHES: new Set(FASHION_CLOTHES_LIST),
+  HOME_OBJECTS: new Set(HOME_OBJECTS_LIST),
+  JOBS_PEOPLE: new Set(JOBS_PEOPLE_LIST),
+  FANTASY_MYTH: new Set(FANTASY_MYTH_LIST),
+  VEHICLES_TRAVEL: new Set(VEHICLES_TRAVEL_LIST),
 };
 
 export const CATEGORY_ARRAYS: Record<Exclude<GlobalWordCategory, 'ALL'>, string[]> = {
@@ -969,14 +1006,36 @@ export const CATEGORY_ARRAYS: Record<Exclude<GlobalWordCategory, 'ALL'>, string[
   FOOD_DRINK: Array.from(CATEGORY_SETS.FOOD_DRINK),
   TECH_GAMING: Array.from(CATEGORY_SETS.TECH_GAMING),
   ACTIONS: Array.from(CATEGORY_SETS.ACTIONS),
+  COUNTRIES_PLACES: Array.from(CATEGORY_SETS.COUNTRIES_PLACES),
+  SPORTS_FITNESS: Array.from(CATEGORY_SETS.SPORTS_FITNESS),
+  MOVIES_TV: Array.from(CATEGORY_SETS.MOVIES_TV),
+  MUSIC_ARTS: Array.from(CATEGORY_SETS.MUSIC_ARTS),
+  SCIENCE_SPACE: Array.from(CATEGORY_SETS.SCIENCE_SPACE),
+  BODY_HEALTH: Array.from(CATEGORY_SETS.BODY_HEALTH),
+  FASHION_CLOTHES: Array.from(CATEGORY_SETS.FASHION_CLOTHES),
+  HOME_OBJECTS: Array.from(CATEGORY_SETS.HOME_OBJECTS),
+  JOBS_PEOPLE: Array.from(CATEGORY_SETS.JOBS_PEOPLE),
+  FANTASY_MYTH: Array.from(CATEGORY_SETS.FANTASY_MYTH),
+  VEHICLES_TRAVEL: Array.from(CATEGORY_SETS.VEHICLES_TRAVEL),
 };
 
-// Master dictionary Set & Array (4,500+ unique verified English words)
+// Master dictionary Set & Array
 export const DICTIONARY_SET: Set<string> = new Set([
   ...ANIMALS_LIST,
   ...FOOD_LIST,
   ...TECH_LIST,
   ...ACTIONS_LIST,
+  ...COUNTRIES_PLACES_LIST,
+  ...SPORTS_FITNESS_LIST,
+  ...MOVIES_TV_LIST,
+  ...MUSIC_ARTS_LIST,
+  ...SCIENCE_SPACE_LIST,
+  ...BODY_HEALTH_LIST,
+  ...FASHION_CLOTHES_LIST,
+  ...HOME_OBJECTS_LIST,
+  ...JOBS_PEOPLE_LIST,
+  ...FANTASY_MYTH_LIST,
+  ...VEHICLES_TRAVEL_LIST,
   ...GENERAL_LIST,
 ]);
 
@@ -1083,4 +1142,15 @@ export const CATEGORY_LABELS: Record<GlobalWordCategory, string> = {
   FOOD_DRINK: 'Food & Drink',
   TECH_GAMING: 'Tech & Gaming',
   ACTIONS: 'Actions & Verbs',
+  COUNTRIES_PLACES: 'Places & Geography',
+  SPORTS_FITNESS: 'Sports & Fitness',
+  MOVIES_TV: 'Movies & TV',
+  MUSIC_ARTS: 'Music & Arts',
+  SCIENCE_SPACE: 'Science & Space',
+  BODY_HEALTH: 'Body & Health',
+  FASHION_CLOTHES: 'Fashion & Clothes',
+  HOME_OBJECTS: 'Home & Objects',
+  JOBS_PEOPLE: 'Jobs & People',
+  FANTASY_MYTH: 'Fantasy & Myth',
+  VEHICLES_TRAVEL: 'Vehicles & Travel',
 };

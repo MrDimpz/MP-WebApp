@@ -712,8 +712,13 @@ export function HostDrawer({
 
               {/* Global Word Category Filter */}
               <div className="rounded-xl bg-[#26083B] border border-white/10 p-3 space-y-2">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-white">
-                  Global Word Category Lock
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-white">
+                    Global Word Category Lock
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    {Object.keys(CATEGORY_LABELS).length} modes
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(Object.keys(CATEGORY_LABELS) as GlobalWordCategory[]).map((cat) => {
@@ -725,7 +730,7 @@ export function HostDrawer({
                         onClick={() =>
                           onUpdateCustomRules({ ...customRules, globalCategory: cat })
                         }
-                        className={`px-2.5 py-2 rounded-lg text-[11px] font-bold text-left transition-colors cursor-pointer border ${
+                        className={`px-2.5 py-2 rounded-lg text-[11px] font-bold text-left truncate transition-colors cursor-pointer border ${
                           active
                             ? 'bg-[#F6C915]/15 border-[#F6C915] text-[#F6C915]'
                             : 'bg-[#140421] border-white/8 text-slate-300 hover:border-white/20'

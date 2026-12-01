@@ -57,7 +57,18 @@ export type GlobalWordCategory =
   | 'ANIMALS_NATURE'
   | 'FOOD_DRINK'
   | 'TECH_GAMING'
-  | 'ACTIONS';
+  | 'ACTIONS'
+  | 'COUNTRIES_PLACES'
+  | 'SPORTS_FITNESS'
+  | 'MOVIES_TV'
+  | 'MUSIC_ARTS'
+  | 'SCIENCE_SPACE'
+  | 'BODY_HEALTH'
+  | 'FASHION_CLOTHES'
+  | 'HOME_OBJECTS'
+  | 'JOBS_PEOPLE'
+  | 'FANTASY_MYTH'
+  | 'VEHICLES_TRAVEL';
 
 export interface PromptRule {
   id: string;
