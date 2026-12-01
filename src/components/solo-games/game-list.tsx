@@ -396,7 +396,7 @@ export function SoloGameList() {
         <article className="game-card is-featured">
           <div className="card-top">
             <span className="category-label">
-              <span className="status-dot" /> CENTERPIECE · UP TO 280×280 CROSSWORD ATLAS
+              <span className="status-dot" /> CENTERPIECE · UP TO 320×320 CROSSWORD ATLAS
             </span>
             <span className="card-number">11 /</span>
           </div>
@@ -408,8 +408,8 @@ export function SoloGameList() {
             >
               <img
                 className="game-thumbnail"
-                src="/mpcolossal-website-thumbnail.svg"
-                alt="MP Colossal — Giant Crossword Atlas website thumbnail"
+                src="/mpcolossal-website-thumbnail.svg?v=320"
+                alt="MP Colossal — Giant 320×320 Crossword Atlas with Popular Culture Expansion thumbnail"
                 referrerPolicy="no-referrer"
               />
             </Link>
@@ -418,20 +418,21 @@ export function SoloGameList() {
                 MP <span className="text-[#F6C915]">Colossal</span> — Giant Atlas
               </h3>
               <p>
-                Navigate a seamless pan-and-zoom crossword atlas spanning up to 78,400 squares,
-                49 themed knowledge sectors, and over 8,000 unique standard and cryptic clues.
-                Choose REALLY Colossal (280×280), Colossal (200×200), Grand (120×120), or
+                Navigate a seamless pan-and-zoom crossword atlas spanning up to 102,400 squares,
+                64 themed sectors, and over 10,000 strictly unique clues—including 15 new outer
+                Popular Culture sectors packed with music, movies, books, TV, gaming, and comics.
+                Choose REALLY Colossal (320×320), Colossal (200×200), Grand (120×120), or
                 District (60×60) scales, embark on Expedition Quests, jump instantly with the
                 Atlas Radar minimap, or switch on 12×12 Stream Layout.
               </p>
               <div className="featured-meta">
-                <span>Up to 78,400 Squares</span>
+                <span>Up to 102,400 Squares</span>
                 <span aria-hidden="true">·</span>
-                <span>49 Quest Sectors</span>
+                <span>64 Quest Sectors</span>
                 <span aria-hidden="true">·</span>
-                <span>Atlas Radar</span>
+                <span>10,000+ Unique Clues</span>
                 <span aria-hidden="true">·</span>
-                <span>3-Tier Hints</span>
+                <span>Pop Culture Wing</span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
                 <Link className="game-link flex-1" to="/solo-games/mpcolossal">

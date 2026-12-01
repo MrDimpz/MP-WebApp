@@ -5,6 +5,10 @@ import {
   COLOSSAL2_EXTRA_VOCAB,
   CRYPTIC_CLUE_UPGRADES,
 } from '../data/colossal2WordBank';
+import {
+  COLOSSAL2_POP_CULTURE_SECTORS,
+  POP_CULTURE_EXPANSION_VOCAB,
+} from '../data/popCultureExpansionBank';
 
 export type Direction = 'across' | 'down';
 export type GridScale = 'colossal2' | 'colossal' | 'grand' | 'district';
@@ -70,11 +74,11 @@ export const SCALE_CONFIG: Record<GridScale, {
   badge: string;
 }> = {
   colossal2: {
-    size: 280,
-    label: 'REALLY Colossal (280 × 280)',
-    sublabel: '78,400 Squares · 49 Sectors · 8,000+ Unique Clues',
-    sectorsPerSide: 7,
-    badge: '2X BIGGER THAN COLOSSAL ATLAS'
+    size: 320,
+    label: 'REALLY Colossal (320 × 320)',
+    sublabel: '102,400 Squares · 64 Sectors · 10,000+ Unique Clues',
+    sectorsPerSide: 8,
+    badge: '2.5× BIGGER THAN COLOSSAL ATLAS'
   },
   colossal: {
     size: 200,
@@ -247,13 +251,56 @@ const SECRET_SECTORS: SectorInfo[] = [
 
 function generateColossal2Puzzle(): CrosswordPuzzle {
   const config = SCALE_CONFIG.colossal2;
-  const size = config.size; // 280
-  const sectorsPerSide = config.sectorsPerSide; // 7
+  const size = config.size; // 320
+  const baseSize = 280; // Preserved original 280×280 core (7×7 sectors)
+  const sectorsPerSide = config.sectorsPerSide; // 8
+  const baseSectorsPerSide = 7;
   const sectorSpan = Math.floor(size / sectorsPerSide); // 40
-  const totalSectors = sectorsPerSide * sectorsPerSide; // 49
-  const activeSectors: SectorInfo[] = [...SECTORS, ...COLOSSAL2_EXTRA_SECTORS].slice(0, totalSectors);
+  const totalSectors = sectorsPerSide * sectorsPerSide; // 64
 
-  const rng = createRng(size * 9973 + 2026);
+  // Map original 49 sectors into the top-left 7×7 (sRow 0..6, sCol 0..6) and the 15 new
+  // Popular Culture sectors into the outer East (sCol === 7) and South (sRow === 7) wings.
+  const base49 = [...SECTORS, ...COLOSSAL2_EXTRA_SECTORS].slice(0, 49);
+  const activeSectors: SectorInfo[] = [];
+  let eastIdx = 0; // indices 0..6 in COLOSSAL2_POP_CULTURE_SECTORS
+  let southIdx = 7; // indices 7..13 in COLOSSAL2_POP_CULTURE_SECTORS
+  for (let sRow = 0; sRow < sectorsPerSide; sRow++) {
+    for (let sCol = 0; sCol < sectorsPerSide; sCol++) {
+      const id = sRow * sectorsPerSide + sCol;
+      if (sRow < baseSectorsPerSide && sCol < baseSectorsPerSide) {
+        const origIdx = sRow * baseSectorsPerSide + sCol;
+        const orig = base49[origIdx];
+        const cleanName = orig.name.replace(/^\d+\.\s*/, '');
+        activeSectors.push({
+          ...orig,
+          id,
+          name: `${id + 1}. ${cleanName}`,
+          ...(origIdx === 48
+            ? {
+                subtitle: 'Inner summit of the classic 280×280 core',
+                questTitle: 'Crown of the Core',
+                questDescription: 'Conquer the inner summit bordering the Popular Culture expansion.',
+              }
+            : {}),
+        });
+      } else {
+        const popSrc =
+          sRow === sectorsPerSide - 1 && sCol === sectorsPerSide - 1
+            ? COLOSSAL2_POP_CULTURE_SECTORS[14]
+            : sCol === sectorsPerSide - 1
+              ? COLOSSAL2_POP_CULTURE_SECTORS[eastIdx++]
+              : COLOSSAL2_POP_CULTURE_SECTORS[southIdx++];
+        activeSectors.push({
+          ...popSrc,
+          id,
+          name: `${id + 1}. ${popSrc.name}`,
+        });
+      }
+    }
+  }
+
+  // Exact original PRNG seed so the 280×280 core stays 100% compatible with existing player saves
+  const rng = createRng(baseSize * 9973 + 2026);
 
   // Combine full unique vocabulary and apply verified cryptic clue upgrades from MrDimpz Crossword & WordNet
   const uniqueMap = new Map<string, VocabEntry>();
@@ -310,7 +357,8 @@ function generateColossal2Puzzle(): CrosswordPuzzle {
     row: number,
     col: number,
     direction: Direction,
-    requireIntersection: boolean
+    requireIntersection: boolean,
+    maxBound = baseSize
   ): number {
     if (usedWords.has(word)) return -1;
     const len = word.length;
@@ -318,7 +366,7 @@ function generateColossal2Puzzle(): CrosswordPuzzle {
     const dc = direction === 'across' ? 1 : 0;
 
     if (row < 0 || col < 0) return -1;
-    if (row + dr * (len - 1) >= size || col + dc * (len - 1) >= size) return -1;
+    if (row + dr * (len - 1) >= maxBound || col + dc * (len - 1) >= maxBound) return -1;
 
     const beforeR = row - dr;
     const beforeC = col - dc;
@@ -326,7 +374,7 @@ function generateColossal2Puzzle(): CrosswordPuzzle {
 
     const afterR = row + dr * len;
     const afterC = col + dc * len;
-    if (afterR < size && afterC < size && charGrid[afterR][afterC] !== '') return -1;
+    if (afterR < maxBound && afterC < maxBound && charGrid[afterR][afterC] !== '') return -1;
 
     let intersections = 0;
     for (let i = 0; i < len; i++) {
@@ -341,10 +389,10 @@ function generateColossal2Puzzle(): CrosswordPuzzle {
       } else {
         if (direction === 'across') {
           if (r > 0 && charGrid[r - 1][c] !== '') return -1;
-          if (r < size - 1 && charGrid[r + 1][c] !== '') return -1;
+          if (r < maxBound - 1 && charGrid[r + 1][c] !== '') return -1;
         } else {
           if (c > 0 && charGrid[r][c - 1] !== '') return -1;
-          if (c < size - 1 && charGrid[r][c + 1] !== '') return -1;
+          if (c < maxBound - 1 && charGrid[r][c + 1] !== '') return -1;
         }
       }
     }
@@ -450,25 +498,25 @@ function generateColossal2Puzzle(): CrosswordPuzzle {
     }
   }
 
-  // Step 1: Seed center of the 280x280 atlas with a strong 8-10 letter anchor word
+  // Step 1: Seed center of the preserved 280x280 core with a strong 8-10 letter anchor word
   const centerSeed =
     vocabList.find((v) => v.word.length >= 8 && v.word.length <= 10 && Boolean(v.crypticClue)) ||
     vocabList[0];
-  const centerRow = Math.floor(size / 2);
-  const centerCol = Math.floor(size / 2) - Math.floor(centerSeed.word.length / 2);
+  const centerRow = Math.floor(baseSize / 2);
+  const centerCol = Math.floor(baseSize / 2) - Math.floor(centerSeed.word.length / 2);
   commitUniqueWord(centerSeed, centerRow, centerCol, 'across');
 
-  // Step 2: Primary BFS frontier expansion across all 49 sectors
+  // Step 2: Primary BFS frontier expansion across the preserved 280x280 core (49 sectors)
   let frontierHead = expandFrontier(0, 40, false);
 
-  // Step 3: Density sweeps to fill every sector densely with strictly unique interlocking answers
+  // Step 3: Density sweeps to fill every core sector densely with strictly unique interlocking answers
   for (let pass = 0; pass < 3; pass++) {
     compactWordsByChar();
     let addedInPass = 0;
     const preferShorter = pass >= 1;
     const checks = pass === 0 ? 32 : pass === 1 ? 42 : 52;
-    for (let r = 1; r < size - 1; r++) {
-      for (let c = 1; c < size - 1; c++) {
+    for (let r = 1; r < baseSize - 1; r++) {
+      for (let c = 1; c < baseSize - 1; c++) {
         const ch = charGrid[r][c];
         if (!ch) continue;
         const needAcross = !hasAcross[r][c];
@@ -488,6 +536,249 @@ function generateColossal2Puzzle(): CrosswordPuzzle {
       }
     }
     frontierHead = expandFrontier(frontierHead, checks, preferShorter);
+    if (addedInPass === 0) break;
+  }
+
+  // Step 3B: Popular Culture Expansion (cols 280..319 & rows 280..319 — 15 new outer sectors, 24,000 new squares)
+  // Every single brand-new clue placed in this expansion comes exclusively from POP_CULTURE_EXPANSION_VOCAB.
+  const popRng = createRng(size * 104729 + 2026);
+  const popVocabList = POP_CULTURE_EXPANSION_VOCAB.filter((entry) => !usedWords.has(entry.word));
+  for (let i = popVocabList.length - 1; i > 0; i--) {
+    const j = Math.floor(popRng() * (i + 1));
+    const tmp = popVocabList[i];
+    popVocabList[i] = popVocabList[j];
+    popVocabList[j] = tmp;
+  }
+
+  const popWordsByChar: Record<string, Array<{ entry: VocabEntry; charIdx: number }>> = {};
+  for (let c = 65; c <= 90; c++) {
+    popWordsByChar[String.fromCharCode(c)] = [];
+  }
+  for (const entry of popVocabList) {
+    for (let i = 0; i < entry.word.length; i++) {
+      const ch = entry.word[i];
+      if (popWordsByChar[ch]) {
+        popWordsByChar[ch].push({ entry, charIdx: i });
+      }
+    }
+  }
+
+  const popFrontier: Array<{ r: number; c: number }> = [];
+
+  function canPlacePopWord(
+    word: string,
+    row: number,
+    col: number,
+    direction: Direction,
+    requireIntersection: boolean
+  ): number {
+    const len = word.length;
+    const dr = direction === 'down' ? 1 : 0;
+    const dc = direction === 'across' ? 1 : 0;
+    const endR = row + dr * (len - 1);
+    const endC = col + dc * (len - 1);
+
+    // Must extend into the new 320×320 expansion wing (cols 280..319 or rows 280..319)
+    if (endR < baseSize && endC < baseSize) return -1;
+
+    // Never intrude deep into the preserved 280×280 core; only bridge cleanly off the seam
+    if (direction === 'across' && row < baseSize && col < baseSize - 5) return -1;
+    if (direction === 'down' && col < baseSize && row < baseSize - 5) return -1;
+
+    // Do not alter empty cells inside the preserved 280×280 core unless directly bridging the outer seam
+    const intersections = canPlaceUniqueWord(word, row, col, direction, requireIntersection, size);
+    if (intersections < 0) return -1;
+
+    // Ensure at least half of the word (or >= 3 letters) lies inside the new expansion wing
+    let expansionLetters = 0;
+    for (let i = 0; i < len; i++) {
+      const r = row + dr * i;
+      const c = col + dc * i;
+      if (r >= baseSize || c >= baseSize) expansionLetters++;
+    }
+    if (expansionLetters < Math.min(3, len)) return -1;
+
+    return intersections;
+  }
+
+  function commitPopWord(entry: VocabEntry, row: number, col: number, direction: Direction) {
+    const word = entry.word;
+    const len = word.length;
+    const dr = direction === 'down' ? 1 : 0;
+    const dc = direction === 'across' ? 1 : 0;
+
+    for (let i = 0; i < len; i++) {
+      const r = row + dr * i;
+      const c = col + dc * i;
+      charGrid[r][c] = word[i];
+      if (direction === 'across') hasAcross[r][c] = true;
+      else hasDown[r][c] = true;
+      if (r >= baseSize - 4 || c >= baseSize - 4) {
+        popFrontier.push({ r, c });
+      }
+    }
+
+    usedWords.add(word);
+    rawPlacements.push({ entry, row, col, direction });
+  }
+
+  function pickBestPopCandidate(
+    r: number,
+    c: number,
+    targetDir: Direction,
+    startOffset: number,
+    maxChecks: number,
+    preferShorter: boolean
+  ): { entry: VocabEntry; startR: number; startC: number; score: number } | null {
+    const ch = charGrid[r][c];
+    const candidates = popWordsByChar[ch];
+    if (!candidates || candidates.length === 0) return null;
+
+    const total = candidates.length;
+    const stride = total > 7 ? 7 : 1;
+    let best: { entry: VocabEntry; startR: number; startC: number; score: number } | null = null;
+    let checked = 0;
+
+    for (let step = 0; step < total && checked < maxChecks; step++) {
+      const idx = (startOffset + step * stride) % total;
+      const cand = candidates[idx];
+      if (usedWords.has(cand.entry.word)) continue;
+      checked++;
+
+      const startR = targetDir === 'down' ? r - cand.charIdx : r;
+      const startC = targetDir === 'across' ? c - cand.charIdx : c;
+      const intersections = canPlacePopWord(cand.entry.word, startR, startC, targetDir, true);
+      if (intersections > 0) {
+        const len = cand.entry.word.length;
+        const lenBonus = preferShorter
+          ? len <= 6 ? 18 : len <= 8 ? 12 : 4
+          : len >= 6 && len <= 9 ? 16 : len <= 11 ? 11 : 7;
+        const score = intersections * 30 + lenBonus;
+        if (!best || score > best.score) {
+          best = { entry: cand.entry, startR, startC, score };
+          if (intersections >= 2 && score >= 74) break;
+        }
+      }
+    }
+    return best;
+  }
+
+  function expandPopFrontier(startHead: number, maxChecks: number, preferShorter: boolean): number {
+    let head = startHead;
+    while (head < popFrontier.length) {
+      const remaining = popFrontier.length - head;
+      if (remaining > 1) {
+        const pick = head + Math.floor(popRng() * Math.min(remaining, 32));
+        const tmp = popFrontier[head];
+        popFrontier[head] = popFrontier[pick];
+        popFrontier[pick] = tmp;
+      }
+      const { r, c } = popFrontier[head++];
+      const ch = charGrid[r][c];
+      if (!ch) continue;
+      const needAcross = !hasAcross[r][c];
+      const needDown = !hasDown[r][c];
+      if (!needAcross && !needDown) continue;
+
+      const targetDir: Direction = needAcross ? 'across' : 'down';
+      const candidates = popWordsByChar[ch];
+      if (!candidates || candidates.length === 0) continue;
+
+      const startOffset = Math.floor(popRng() * candidates.length);
+      const best = pickBestPopCandidate(r, c, targetDir, startOffset, maxChecks, preferShorter);
+      if (best) {
+        commitPopWord(best.entry, best.startR, best.startC, targetDir);
+      }
+    }
+    return head;
+  }
+
+  function compactPopWordsByChar() {
+    for (let c = 65; c <= 90; c++) {
+      const ch = String.fromCharCode(c);
+      popWordsByChar[ch] = popWordsByChar[ch].filter((item) => !usedWords.has(item.entry.word));
+    }
+  }
+
+  // Seed Pop Culture frontier along the eastern (cols 275..279) and southern (rows 275..279) edges of the 280×280 core
+  for (let r = 0; r < baseSize; r++) {
+    for (let c = baseSize - 5; c < baseSize; c++) {
+      if (charGrid[r][c] !== '') popFrontier.push({ r, c });
+    }
+  }
+  for (let r = baseSize - 5; r < baseSize; r++) {
+    for (let c = 0; c < baseSize - 5; c++) {
+      if (charGrid[r][c] !== '') popFrontier.push({ r, c });
+    }
+  }
+
+  let popHead = expandPopFrontier(0, 96, false);
+
+  // Ensure every one of the 15 outer Pop Culture sectors is richly seeded even if a border segment was sparse
+  for (let sRow = 0; sRow < sectorsPerSide; sRow++) {
+    for (let sCol = 0; sCol < sectorsPerSide; sCol++) {
+      if (sRow < baseSectorsPerSide && sCol < baseSectorsPerSide) continue;
+      const rStart = sRow * sectorSpan;
+      const cStart = sCol * sectorSpan;
+      let filledCells = 0;
+      for (let r = rStart; r < rStart + sectorSpan; r++) {
+        for (let c = cStart; c < cStart + sectorSpan; c++) {
+          if (charGrid[r][c] !== '') filledCells++;
+        }
+      }
+      if (filledCells < 120) {
+        const anchor = popVocabList.find(
+          (v) => !usedWords.has(v.word) && v.word.length >= 6 && v.word.length <= 10
+        );
+        if (anchor) {
+          const tryOffsets = [0, 6, -6, 12, -12];
+          let placedAnchor = false;
+          for (const off of tryOffsets) {
+            const ar = rStart + Math.floor(sectorSpan / 2) + off;
+            const ac = cStart + Math.floor((sectorSpan - anchor.word.length) / 2);
+            if (canPlacePopWord(anchor.word, ar, ac, 'across', false) >= 0) {
+              commitPopWord(anchor, ar, ac, 'across');
+              placedAnchor = true;
+              break;
+            }
+          }
+          if (placedAnchor) {
+            popHead = expandPopFrontier(popHead, 100, false);
+          }
+        }
+      }
+    }
+  }
+
+  // Multi-pass Pop Culture density sweeps across all 15 outer sectors
+  for (let pass = 0; pass < 4; pass++) {
+    compactPopWordsByChar();
+    let addedInPass = 0;
+    const preferShorter = pass >= 1;
+    const checks = pass === 0 ? 80 : pass === 1 ? 110 : pass === 2 ? 140 : 180;
+
+    for (let r = 1; r < size - 1; r++) {
+      const cBegin = r >= baseSize - 4 ? 1 : baseSize - 4;
+      for (let c = cBegin; c < size - 1; c++) {
+        const ch = charGrid[r][c];
+        if (!ch) continue;
+        const needAcross = !hasAcross[r][c];
+        const needDown = !hasDown[r][c];
+        if (!needAcross && !needDown) continue;
+
+        const targetDir: Direction = needAcross ? 'across' : 'down';
+        const candidates = popWordsByChar[ch];
+        if (!candidates || candidates.length === 0) continue;
+
+        const startOffset = (r * 53 + c * 37 + pass * 191) % candidates.length;
+        const best = pickBestPopCandidate(r, c, targetDir, startOffset, checks, preferShorter);
+        if (best) {
+          commitPopWord(best.entry, best.startR, best.startC, targetDir);
+          addedInPass++;
+        }
+      }
+    }
+    popHead = expandPopFrontier(popHead, checks, preferShorter);
     if (addedInPass === 0) break;
   }
 

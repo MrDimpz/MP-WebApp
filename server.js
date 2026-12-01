@@ -1,15 +1,638 @@
 // server.ts
+import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
-import fs4 from "fs";
-import path4 from "path";
-import { fileURLToPath } from "url";
+import fs6 from "fs";
+import path6 from "path";
+import { fileURLToPath as fileURLToPath3 } from "url";
 import {
-  TikTokLiveConnection as TikTokLiveConnection2,
-  WebcastEvent as WebcastEvent2,
-  ControlEvent as ControlEvent2
+  TikTokLiveConnection as TikTokLiveConnection2
 } from "tiktok-live-connector";
+
+// server/tiktok-live-pool.ts
+import {
+  ControlEvent,
+  SignConfig,
+  SignatureRateLimitError,
+  TikTokLiveConnection,
+  UserOfflineError,
+  WebcastEvent
+} from "tiktok-live-connector";
+var PASSIVE_LINGER_MS = 2e4;
+var FORCE_RECONNECT_MIN_INTERVAL_MS = 4e3;
+function cleanUrl(val) {
+  if (!val || typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s || s === "undefined" || s === "null") return "";
+  if (s.startsWith("//")) return "https:" + s;
+  if (s.startsWith("http://") || s.startsWith("https://")) return s;
+  return "";
+}
+function extractTikTokProfilePicture(data) {
+  if (!data || typeof data !== "object") return "";
+  const directPfp = cleanUrl(
+    data.profilePictureUrl || data.avatarUrl || data.avatar || data.pfp
+  );
+  if (directPfp) return directPfp;
+  const user = data.user || data.userDetails || data.author || data.sender || data;
+  const userPfp = cleanUrl(
+    user?.profilePictureUrl || user?.avatarUrl || user?.avatar || user?.pfp
+  );
+  if (userPfp) return userPfp;
+  const candidates = [
+    user?.profilePicture?.urls?.[0],
+    user?.profilePicture?.urlList?.[0],
+    user?.profilePicture?.mUrls?.[0],
+    user?.profile_picture?.urls?.[0],
+    user?.profile_picture?.url_list?.[0],
+    user?.avatarThumb?.urls?.[0],
+    user?.avatarThumb?.urlList?.[0],
+    user?.avatarThumb?.mUrls?.[0],
+    user?.avatarMedium?.urls?.[0],
+    user?.avatarMedium?.urlList?.[0],
+    user?.avatarLarge?.urls?.[0],
+    user?.avatarLarge?.urlList?.[0],
+    user?.profilePictureUrlList?.[0]
+  ];
+  for (const url of candidates) {
+    const cleaned = cleanUrl(url);
+    if (cleaned) return cleaned;
+  }
+  return "";
+}
+function resolveTikTokSignConfig() {
+  const apiKey = (process.env.SIGN_API_KEY || process.env.EULER_API_KEY || process.env.EULERSTREAM_API_KEY || process.env.TIKTOK_SIGN_API_KEY || "").trim() || void 0;
+  const signServerUrl = (process.env.SIGN_API_URL || process.env.EULER_API_URL || process.env.TIKTOK_SIGN_SERVER_URL || SignConfig.basePath || "https://api.eulerstream.com").trim();
+  if (apiKey && SignConfig.apiKey !== apiKey) {
+    SignConfig.apiKey = apiKey;
+  }
+  if (signServerUrl && SignConfig.basePath !== signServerUrl) {
+    SignConfig.basePath = signServerUrl;
+  }
+  const sessionConfigured = Boolean(
+    process.env.TIKTOK_SESSION_ID && process.env.TIKTOK_TT_TARGET_IDC
+  );
+  return {
+    apiKey,
+    apiKeyConfigured: Boolean(apiKey),
+    signServerUrl,
+    sessionConfigured
+  };
+}
+function createConfiguredTikTokConnection(cleanUsername) {
+  const cfg = resolveTikTokSignConfig();
+  const options = {
+    processInitialData: false,
+    enableExtendedGiftInfo: false,
+    fetchRoomInfoOnConnect: true
+  };
+  if (cfg.apiKey) {
+    options.signApiKey = cfg.apiKey;
+  }
+  if (cfg.sessionConfigured) {
+    options.session = {
+      cookie: {
+        sessionId: String(process.env.TIKTOK_SESSION_ID).trim(),
+        ttTargetIdc: String(process.env.TIKTOK_TT_TARGET_IDC).trim()
+      }
+    };
+  }
+  return new TikTokLiveConnection(cleanUsername, options);
+}
+function classifyTikTokConnectError(err, cleanUsername) {
+  const cfg = resolveTikTokSignConfig();
+  const rawMessage = err instanceof Error ? err.message : String(err || "Unknown error");
+  const lower = rawMessage.toLowerCase();
+  const isRateLimited = err instanceof SignatureRateLimitError || lower.includes("rate limit") || lower.includes("rate_limit") || lower.includes("too many connections") || lower.includes("status 429") || lower.includes("429");
+  if (isRateLimited) {
+    let retryAfterMs = cfg.apiKeyConfigured ? 12e4 : 10 * 60 * 1e3;
+    const anyErr = err;
+    const resetSec = Number(anyErr?.retryAfter);
+    if (Number.isFinite(resetSec) && resetSec > 0) {
+      retryAfterMs = Math.min(15 * 60 * 1e3, Math.max(6e4, resetSec * 1e3));
+    }
+    const friendlyMessage = cfg.apiKeyConfigured ? "TikTok sign server rate limit reached \u2014 retrying automatically after cooldown. TikFinity / BetterTok webhooks remain active." : "Direct TikTok LIVE is rate-limited on this server IP (EulerStream free quota). Add a free SIGN_API_KEY from eulerstream.com to your server environment variables, or use TikFinity / BetterTok webhooks.";
+    return {
+      kind: "rate_limited",
+      rateLimited: true,
+      retryAfterMs,
+      friendlyMessage,
+      rawMessage
+    };
+  }
+  const isOffline = err instanceof UserOfflineError || lower.includes("isn't online") || lower.includes("is not online") || lower.includes("user offline") || lower.includes("offline") || lower.includes("room_id") && lower.includes("not live");
+  if (isOffline) {
+    return {
+      kind: "offline",
+      rateLimited: false,
+      retryAfterMs: 45e3,
+      friendlyMessage: `@${cleanUsername} is not currently live on TikTok \u2014 listening in relay mode and checking again automatically.`,
+      rawMessage
+    };
+  }
+  const isSignError = lower.includes("sign") || lower.includes("euler") || lower.includes("permission") || lower.includes("401") || lower.includes("402") || lower.includes("403");
+  if (isSignError) {
+    const friendlyMessage = cfg.apiKeyConfigured ? "TikTok sign server rejected the request \u2014 verify your SIGN_API_KEY or use TikFinity / BetterTok webhooks." : "TikTok sign server blocked this server IP \u2014 add a free SIGN_API_KEY from eulerstream.com in your server environment variables, or use TikFinity / BetterTok webhooks.";
+    return {
+      kind: "sign_error",
+      rateLimited: false,
+      retryAfterMs: 12e4,
+      friendlyMessage,
+      rawMessage
+    };
+  }
+  return {
+    kind: "connect_error",
+    rateLimited: false,
+    retryAfterMs: 3e4,
+    friendlyMessage: `Direct TikTok connection unavailable for @${cleanUsername} \u2014 webhook relay active (${rawMessage.split("\n")[0].slice(0, 140)}).`,
+    rawMessage
+  };
+}
+var SharedTikTokLivePool = class {
+  constructor() {
+    this.rooms = /* @__PURE__ */ new Map();
+    this.globalRateLimitUntil = 0;
+    this.globalLastRateLimitMessage = "";
+    this.totalDirectConnects = 0;
+    this.totalRateLimitHits = 0;
+    resolveTikTokSignConfig();
+  }
+  getSnapshot(room) {
+    return {
+      username: room.displayUsername,
+      directConnected: room.directConnected,
+      reconnecting: room.reconnecting,
+      roomId: room.roomId,
+      viewerCount: room.viewerCount,
+      errorKind: room.errorKind,
+      rateLimited: room.rateLimited,
+      rateLimitResetAt: room.rateLimitResetAt || void 0,
+      notice: room.notice || void 0
+    };
+  }
+  notifySubscribers(room) {
+    const snap = this.getSnapshot(room);
+    for (const sub of room.subscribers.values()) {
+      try {
+        sub.onStatus(snap);
+      } catch {
+      }
+    }
+  }
+  hasAnyActiveListener(room) {
+    if (room.subscribers.size === 0) return false;
+    for (const sub of room.subscribers.values()) {
+      try {
+        if (sub.hasActiveListeners()) return true;
+      } catch {
+      }
+    }
+    return false;
+  }
+  clearRoomTimers(room) {
+    if (room.retryTimer) {
+      clearTimeout(room.retryTimer);
+      room.retryTimer = null;
+    }
+    if (room.lingerTimer) {
+      clearTimeout(room.lingerTimer);
+      room.lingerTimer = null;
+    }
+  }
+  closeRoomConnection(room) {
+    if (room.retryTimer) {
+      clearTimeout(room.retryTimer);
+      room.retryTimer = null;
+    }
+    if (room.conn) {
+      const old = room.conn;
+      room.conn = null;
+      try {
+        old.removeAllListeners?.();
+      } catch {
+      }
+      try {
+        old.disconnect();
+      } catch {
+      }
+    }
+    room.directConnected = false;
+  }
+  attachListeners(room, activeConn) {
+    activeConn.on(WebcastEvent.CHAT, (data) => {
+      if (room.conn !== activeConn) return;
+      const userObj = data?.user || data?.userDetails || data?.author || data?.sender || {};
+      const nicknameRaw = String(
+        userObj?.nickname || data?.nickname || data?.displayName || ""
+      ).trim().replace(/^@+/, "");
+      const idRaw = String(
+        userObj?.uniqueId || userObj?.displayId || userObj?.username || userObj?.userId || userObj?.id || data?.uniqueId || data?.username || data?.userId || ""
+      ).trim().replace(/^@+/, "");
+      const uniqueId = idRaw && idRaw.toLowerCase() !== "viewer" ? idRaw : nicknameRaw && nicknameRaw.toLowerCase() !== "viewer" ? nicknameRaw : idRaw || "viewer";
+      const nickname = nicknameRaw || uniqueId || "Viewer";
+      const comment = String(data?.comment || data?.content || "").trim();
+      if (!comment) return;
+      const profilePictureUrl = extractTikTokProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+      const chatPayload = {
+        id: data?.msgId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        userId: uniqueId,
+        uniqueId,
+        username: uniqueId,
+        nickname,
+        comment,
+        text: comment,
+        avatar: profilePictureUrl,
+        profilePictureUrl,
+        timestamp: Date.now()
+      };
+      for (const sub of room.subscribers.values()) {
+        try {
+          sub.onChat(chatPayload);
+        } catch {
+        }
+      }
+    });
+    activeConn.on(WebcastEvent.LIKE, (data) => {
+      if (room.conn !== activeConn) return;
+      const uniqueId = String(
+        data?.user?.uniqueId || data?.uniqueId || "viewer"
+      ).trim().replace(/^@+/, "");
+      const nickname = String(
+        data?.user?.nickname || data?.nickname || uniqueId || "Viewer"
+      ).trim().replace(/^@+/, "");
+      const profilePictureUrl = extractTikTokProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+      const likeCount = Number(data?.likeCount) || 1;
+      const totalLikeCount = Number(data?.totalLikeCount) || likeCount;
+      const likePayload = {
+        userId: uniqueId,
+        uniqueId,
+        username: uniqueId,
+        nickname,
+        profilePictureUrl,
+        avatar: profilePictureUrl,
+        likeCount,
+        totalLikeCount,
+        timestamp: Date.now()
+      };
+      for (const sub of room.subscribers.values()) {
+        try {
+          sub.onLike(likePayload);
+        } catch {
+        }
+      }
+    });
+    activeConn.on(WebcastEvent.GIFT, (data) => {
+      if (room.conn !== activeConn) return;
+      if (data?.giftType === 1 && !data?.repeatEnd) return;
+      const uniqueId = String(
+        data?.user?.uniqueId || data?.uniqueId || "viewer"
+      ).trim().replace(/^@+/, "");
+      const nickname = String(
+        data?.user?.nickname || data?.nickname || uniqueId || "Viewer"
+      ).trim().replace(/^@+/, "");
+      const profilePictureUrl = extractTikTokProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+      const repeatCount = Number(data?.repeatCount) || 1;
+      const diamondCount = Number(data?.diamondCount) || 1;
+      const giftPayload = {
+        userId: uniqueId,
+        uniqueId,
+        username: uniqueId,
+        nickname,
+        giftName: String(data?.giftName || data?.gift?.name || "Gift"),
+        giftId: data?.giftId || 0,
+        repeatCount,
+        diamondCount: diamondCount * repeatCount,
+        repeatEnd: true,
+        profilePictureUrl,
+        avatar: profilePictureUrl,
+        timestamp: Date.now()
+      };
+      for (const sub of room.subscribers.values()) {
+        try {
+          sub.onGift(giftPayload);
+        } catch {
+        }
+      }
+    });
+    activeConn.on(WebcastEvent.ROOM_USER, (data) => {
+      if (room.conn !== activeConn) return;
+      if (typeof data?.viewerCount === "number") {
+        room.viewerCount = data.viewerCount;
+        for (const sub of room.subscribers.values()) {
+          try {
+            sub.onViewerCount?.(room.viewerCount);
+          } catch {
+          }
+        }
+      }
+    });
+    activeConn.on(WebcastEvent.STREAM_END, () => {
+      if (room.conn !== activeConn) return;
+      this.closeRoomConnection(room);
+      room.reconnecting = false;
+      room.roomId = "LIVE_RELAY";
+      room.errorKind = "offline";
+      room.notice = `@${room.displayUsername}'s TikTok LIVE stream ended.`;
+      for (const sub of room.subscribers.values()) {
+        try {
+          sub.onStreamEnd?.();
+        } catch {
+        }
+      }
+      this.notifySubscribers(room);
+    });
+    activeConn.on(ControlEvent.DISCONNECTED, () => {
+      if (room.conn !== activeConn) return;
+      room.conn = null;
+      room.directConnected = false;
+      room.roomId = "LIVE_RELAY";
+      if (room.subscribers.size === 0 || !this.hasAnyActiveListener(room)) {
+        room.reconnecting = false;
+        this.clearRoomTimers(room);
+        if (room.subscribers.size === 0) {
+          this.rooms.delete(room.key);
+        }
+        return;
+      }
+      room.reconnecting = true;
+      room.notice = "TikTok stream hiccup \u2014 auto-reconnecting\u2026";
+      this.notifySubscribers(room);
+      this.scheduleRetry(room, "connect_error", 1e4);
+    });
+    activeConn.on(ControlEvent.ERROR, (err) => {
+      console.warn(
+        `[TikTokPool] @${room.displayUsername} stream notice:`,
+        err?.info || err?.message || err
+      );
+    });
+  }
+  scheduleLingerCleanup(room) {
+    if (room.lingerTimer) {
+      clearTimeout(room.lingerTimer);
+      room.lingerTimer = null;
+    }
+    room.lingerTimer = setTimeout(() => {
+      room.lingerTimer = null;
+      if (room.subscribers.size === 0) {
+        this.clearRoomTimers(room);
+        this.closeRoomConnection(room);
+        this.rooms.delete(room.key);
+        console.log(
+          `[TikTokPool] Closed idle upstream stream @${room.displayUsername} after grace window`
+        );
+      }
+    }, PASSIVE_LINGER_MS);
+    room.lingerTimer.unref?.();
+  }
+  scheduleRetry(room, kind, baseDelayMs) {
+    if (room.retryTimer) {
+      clearTimeout(room.retryTimer);
+      room.retryTimer = null;
+    }
+    if (room.subscribers.size === 0 || !this.hasAnyActiveListener(room)) {
+      room.reconnecting = false;
+      return;
+    }
+    const maxRetries = kind === "rate_limited" ? 2 : kind === "offline" ? 6 : 5;
+    if (room.retryCount >= maxRetries) {
+      room.reconnecting = false;
+      this.notifySubscribers(room);
+      return;
+    }
+    const backoffMultiplier = kind === "rate_limited" ? 1 : Math.min(4, Math.pow(1.8, room.retryCount));
+    const delayMs = Math.round(baseDelayMs * backoffMultiplier);
+    room.retryCount += 1;
+    room.retryTimer = setTimeout(() => {
+      room.retryTimer = null;
+      if (room.subscribers.size === 0 || !this.hasAnyActiveListener(room) || room.directConnected || room.connectingPromise) {
+        return;
+      }
+      void this.attemptDirectConnect(room, false);
+    }, delayMs);
+    room.retryTimer.unref?.();
+  }
+  async attemptDirectConnect(room, forceReconnect) {
+    const now = Date.now();
+    if (!forceReconnect && this.globalRateLimitUntil > now) {
+      room.directConnected = false;
+      room.reconnecting = false;
+      room.roomId = "LIVE_RELAY";
+      room.errorKind = "rate_limited";
+      room.rateLimited = true;
+      room.rateLimitResetAt = this.globalRateLimitUntil;
+      room.notice = this.globalLastRateLimitMessage || "Direct TikTok LIVE is temporarily rate-limited on this server IP. Add a free SIGN_API_KEY from eulerstream.com, or use TikFinity / BetterTok webhooks.";
+      this.notifySubscribers(room);
+      return this.getSnapshot(room);
+    }
+    const isConnHealthy = Boolean(
+      room.conn && (typeof room.conn.isConnected !== "boolean" || room.conn.isConnected === true)
+    );
+    if (isConnHealthy && room.directConnected && (!forceReconnect || now - room.lastAttemptAt < FORCE_RECONNECT_MIN_INTERVAL_MS)) {
+      return this.getSnapshot(room);
+    }
+    if (room.connectingPromise && (!forceReconnect || now - room.lastAttemptAt < FORCE_RECONNECT_MIN_INTERVAL_MS)) {
+      return room.connectingPromise;
+    }
+    if (forceReconnect) {
+      this.closeRoomConnection(room);
+    }
+    room.lastAttemptAt = now;
+    room.reconnecting = true;
+    const connectTask = (async () => {
+      try {
+        const conn = createConfiguredTikTokConnection(room.displayUsername);
+        room.conn = conn;
+        const state = await conn.connect();
+        if (room.conn !== conn || room.subscribers.size === 0) {
+          try {
+            conn.disconnect();
+          } catch {
+          }
+          if (room.conn === conn) {
+            room.conn = null;
+          }
+          room.directConnected = false;
+          room.reconnecting = false;
+          if (room.subscribers.size === 0) {
+            this.clearRoomTimers(room);
+            this.rooms.delete(room.key);
+          }
+          return this.getSnapshot(room);
+        }
+        this.globalRateLimitUntil = 0;
+        this.totalDirectConnects += 1;
+        room.retryCount = 0;
+        room.directConnected = true;
+        room.reconnecting = false;
+        room.errorKind = "none";
+        room.rateLimited = false;
+        room.rateLimitResetAt = 0;
+        room.notice = "";
+        room.roomId = state?.roomId ? String(state.roomId) : `LIVE_${room.displayUsername}`;
+        const initialViewers = Number(
+          state?.roomInfo?.user_count
+        );
+        if (Number.isFinite(initialViewers) && initialViewers > 0) {
+          room.viewerCount = initialViewers;
+        }
+        this.attachListeners(room, conn);
+        console.log(
+          `[TikTokPool] Connected directly to @${room.displayUsername} (roomId=${room.roomId}, subscribers=${room.subscribers.size})`
+        );
+        this.notifySubscribers(room);
+        return this.getSnapshot(room);
+      } catch (err) {
+        if (room.conn) {
+          try {
+            room.conn.disconnect();
+          } catch {
+          }
+          room.conn = null;
+        }
+        const classified = classifyTikTokConnectError(
+          err,
+          room.displayUsername
+        );
+        room.directConnected = false;
+        room.reconnecting = false;
+        room.roomId = "LIVE_RELAY";
+        room.errorKind = classified.kind;
+        room.rateLimited = classified.rateLimited;
+        room.notice = classified.friendlyMessage;
+        if (classified.rateLimited) {
+          this.totalRateLimitHits += 1;
+          const resetAt = Date.now() + classified.retryAfterMs;
+          room.rateLimitResetAt = resetAt;
+          this.globalRateLimitUntil = Math.max(
+            this.globalRateLimitUntil,
+            resetAt
+          );
+          this.globalLastRateLimitMessage = classified.friendlyMessage;
+          console.warn(
+            `[TikTokPool] Rate-limited connecting to @${room.displayUsername} (cooldown ${Math.round(classified.retryAfterMs / 1e3)}s, signKeyConfigured=${resolveTikTokSignConfig().apiKeyConfigured})`
+          );
+        } else {
+          room.rateLimitResetAt = 0;
+          console.warn(
+            `[TikTokPool] Direct connect fallback (${classified.kind}) for @${room.displayUsername}: ${classified.rawMessage.split("\n")[0]}`
+          );
+        }
+        this.notifySubscribers(room);
+        this.scheduleRetry(room, classified.kind, classified.retryAfterMs);
+        return this.getSnapshot(room);
+      } finally {
+        room.connectingPromise = null;
+      }
+    })();
+    room.connectingPromise = connectTask;
+    return connectTask;
+  }
+  async subscribe(rawUsername, subscriber, options = {}) {
+    const cleanUsername = String(rawUsername || "").trim().replace(/^@+/, "");
+    const key = cleanUsername.toLowerCase();
+    for (const [existingKey, existingRoom] of this.rooms.entries()) {
+      if (existingKey !== key && existingRoom.subscribers.has(subscriber.id)) {
+        this.unsubscribe(existingKey, subscriber.id, { immediate: true });
+      }
+    }
+    let room = this.rooms.get(key);
+    if (!room) {
+      room = {
+        key,
+        displayUsername: cleanUsername,
+        conn: null,
+        connectingPromise: null,
+        retryTimer: null,
+        lingerTimer: null,
+        retryCount: 0,
+        lastAttemptAt: 0,
+        directConnected: false,
+        reconnecting: false,
+        roomId: `LIVE_${cleanUsername}`,
+        viewerCount: 0,
+        errorKind: "none",
+        rateLimited: false,
+        rateLimitResetAt: 0,
+        notice: "",
+        subscribers: /* @__PURE__ */ new Map()
+      };
+      this.rooms.set(key, room);
+    } else if (room.lingerTimer) {
+      clearTimeout(room.lingerTimer);
+      room.lingerTimer = null;
+    }
+    room.subscribers.set(subscriber.id, subscriber);
+    return this.attemptDirectConnect(room, Boolean(options.forceReconnect));
+  }
+  unsubscribe(rawUsername, subscriberId, options = {}) {
+    const key = String(rawUsername || "").trim().replace(/^@+/, "").toLowerCase();
+    const room = this.rooms.get(key);
+    if (!room) return;
+    room.subscribers.delete(subscriberId);
+    if (room.subscribers.size === 0) {
+      if (room.retryTimer) {
+        clearTimeout(room.retryTimer);
+        room.retryTimer = null;
+      }
+      if (!options.immediate && room.directConnected && room.conn) {
+        this.scheduleLingerCleanup(room);
+      } else {
+        const wasDirect = Boolean(room.directConnected || room.conn);
+        this.clearRoomTimers(room);
+        this.closeRoomConnection(room);
+        this.rooms.delete(key);
+        if (wasDirect) {
+          console.log(
+            `[TikTokPool] Immediately disconnected @${room.displayUsername} (0 subscribers)`
+          );
+        }
+      }
+    }
+  }
+  unsubscribeEverywhere(subscriberId, options = {}) {
+    for (const [key, room] of this.rooms.entries()) {
+      if (room.subscribers.has(subscriberId)) {
+        this.unsubscribe(key, subscriberId, options);
+      }
+    }
+  }
+  disconnectAll() {
+    for (const [key, room] of this.rooms.entries()) {
+      this.clearRoomTimers(room);
+      this.closeRoomConnection(room);
+      room.subscribers.clear();
+      this.rooms.delete(key);
+    }
+  }
+  getDiagnostics() {
+    const cfg = resolveTikTokSignConfig();
+    const now = Date.now();
+    const roomsSummary = Array.from(this.rooms.values()).map((r) => ({
+      username: r.displayUsername,
+      directConnected: r.directConnected,
+      roomId: r.roomId,
+      subscribers: r.subscribers.size,
+      errorKind: r.errorKind,
+      rateLimited: r.rateLimited,
+      notice: r.notice || void 0
+    }));
+    return {
+      signApiKeyConfigured: cfg.apiKeyConfigured,
+      signServerUrl: cfg.signServerUrl,
+      sessionConfigured: cfg.sessionConfigured,
+      activeUpstreamRooms: this.rooms.size,
+      directConnectedRooms: roomsSummary.filter((r) => r.directConnected).length,
+      globalRateLimited: this.globalRateLimitUntil > now,
+      globalRateLimitResetAt: this.globalRateLimitUntil > now ? this.globalRateLimitUntil : null,
+      totalDirectConnects: this.totalDirectConnects,
+      totalRateLimitHits: this.totalRateLimitHits,
+      rooms: roomsSummary
+    };
+  }
+};
+var tiktokLivePool = new SharedTikTokLivePool();
 
 // server/inkstream/mountInkStream.ts
 import crypto3 from "node:crypto";
@@ -10035,44 +10658,13 @@ function handleLogout(req, res) {
 import crypto2 from "node:crypto";
 
 // server/inkstream/tiktokManager.ts
-import {
-  ControlEvent,
-  TikTokLiveConnection,
-  WebcastEvent
-} from "tiktok-live-connector";
-function cleanUrl(val) {
+var nextInkStreamBridgeId = 0;
+function cleanUrl2(val) {
   if (!val || typeof val !== "string") return "";
   const s = val.trim();
   if (!s || s === "undefined" || s === "null") return "";
   if (s.startsWith("//")) return `https:${s}`;
   if (s.startsWith("http://") || s.startsWith("https://")) return s;
-  return "";
-}
-function extractTikTokProfilePicture(data) {
-  if (!data || typeof data !== "object") return "";
-  const raw = data;
-  const direct = cleanUrl(
-    raw.profilePictureUrl || raw.avatarUrl || raw.avatar || raw.pfp
-  );
-  if (direct) return direct;
-  const user = raw.user || raw.userDetails || raw.author || raw.sender || raw;
-  const userDirect = cleanUrl(
-    user?.profilePictureUrl || user?.avatarUrl || user?.avatar || user?.pfp
-  );
-  if (userDirect) return userDirect;
-  const nestedLists = [
-    user?.profilePicture?.urls?.[0],
-    user?.profilePicture?.urlList?.[0],
-    user?.profilePicture?.mUrls?.[0],
-    user?.avatarThumb?.urls?.[0],
-    user?.avatarThumb?.urlList?.[0],
-    user?.avatarMedium?.urls?.[0],
-    user?.avatarLarge?.urls?.[0]
-  ];
-  for (const candidate of nestedLists) {
-    const cleaned = cleanUrl(candidate);
-    if (cleaned) return cleaned;
-  }
   return "";
 }
 function sanitizeTikTokUsername(raw) {
@@ -10081,9 +10673,7 @@ function sanitizeTikTokUsername(raw) {
 }
 var TikTokRoomBridge = class {
   constructor(callbacks) {
-    this.conn = null;
-    this.reconnectTimer = null;
-    this.reconnectAttempts = 0;
+    this.subscribedUsername = null;
     this.disposed = false;
     this.status = {
       connected: false,
@@ -10098,6 +10688,7 @@ var TikTokRoomBridge = class {
       lastError: null
     };
     this.callbacks = callbacks;
+    this.subscriberId = `inkstream:${++nextInkStreamBridgeId}:${Date.now().toString(36)}`;
   }
   getStatus() {
     return { ...this.status };
@@ -10117,7 +10708,6 @@ var TikTokRoomBridge = class {
     }
     this.disconnect(false);
     this.disposed = false;
-    this.reconnectAttempts = 0;
     if (isTestMode) {
       this.status = {
         connected: true,
@@ -10134,90 +10724,89 @@ var TikTokRoomBridge = class {
       this.callbacks.onStatusChange(this.getStatus());
       return { ok: true, status: this.getStatus() };
     }
-    return this.connectLiveInternal(clean);
+    return this.connectLivePooled(clean);
   }
-  async connectLiveInternal(cleanUsername) {
-    try {
-      const activeConn = new TikTokLiveConnection(cleanUsername, {
-        processInitialData: false,
-        enableExtendedGiftInfo: false
-      });
-      this.conn = activeConn;
-      activeConn.on(WebcastEvent.CHAT, (data) => {
-        const raw = data && typeof data === "object" ? data : {};
-        const userObj = raw.user || raw.userDetails || raw.author || raw.sender || {};
-        const uniqueId = sanitizeTikTokUsername(
-          userObj.uniqueId || raw.uniqueId || userObj.displayId || raw.userId || "viewer"
-        ) || "viewer";
-        const nickname = String(
-          userObj.nickname || raw.nickname || raw.displayName || uniqueId || "TikTok Viewer"
-        ).trim().slice(0, 32);
-        const comment = String(raw.comment || raw.text || "").trim().slice(0, 160);
-        if (!comment) return;
-        this.status.chatEventsProcessed += 1;
-        this.callbacks.onChat({
-          uniqueId,
-          nickname,
-          profilePictureUrl: extractTikTokProfilePicture(raw),
-          comment
-        });
-      });
-      activeConn.on(WebcastEvent.LIKE, (data) => {
-        const raw = data && typeof data === "object" ? data : {};
-        const count = Number(raw.likeCount) || 1;
-        this.status.likesCount += count;
-        this.callbacks.onStatusChange(this.getStatus());
-      });
-      activeConn.on(WebcastEvent.GIFT, (data) => {
-        const raw = data && typeof data === "object" ? data : {};
-        if (raw.giftType === 1 && !raw.repeatEnd) return;
-        const diamonds = (Number(raw.diamondCount) || 1) * (Number(raw.repeatCount) || 1);
-        this.status.giftsDiamonds += diamonds;
-        this.callbacks.onStatusChange(this.getStatus());
-      });
-      activeConn.on(WebcastEvent.ROOM_USER, (data) => {
-        const raw = data && typeof data === "object" ? data : {};
-        if (typeof raw.viewerCount === "number") {
-          this.status.viewerCount = raw.viewerCount;
-          this.callbacks.onStatusChange(this.getStatus());
-        }
-      });
-      activeConn.on(WebcastEvent.STREAM_END, () => {
-        this.status.connected = false;
-        this.status.mode = "disconnected";
-        this.status.lastError = `@${cleanUsername}'s TikTok LIVE stream ended.`;
-        this.callbacks.onStatusChange(this.getStatus());
-      });
-      activeConn.on(ControlEvent.DISCONNECTED, () => {
-        if (this.disposed || this.conn !== activeConn) return;
-        this.status.connected = false;
-        this.callbacks.onStatusChange(this.getStatus());
-        this.scheduleReconnect(cleanUsername);
-      });
-      const state = await activeConn.connect();
-      if (this.disposed || this.conn !== activeConn) {
-        try {
-          activeConn.disconnect();
-        } catch {
-        }
-        return { ok: false, status: this.getStatus(), error: "Connection superseded." };
-      }
-      this.reconnectAttempts = 0;
-      const roomInfo = state;
+  applyUpstreamSnapshot(cleanUsername, snap) {
+    if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+    if (snap.directConnected) {
       this.status = {
         ...this.status,
         connected: true,
         mode: "live",
         username: cleanUsername,
-        roomId: roomInfo?.roomId ? String(roomInfo.roomId) : `LIVE_${cleanUsername}`,
-        viewerCount: Number(roomInfo?.roomInfo?.user_count) || 1,
+        roomId: snap.roomId || `LIVE_${cleanUsername}`,
+        viewerCount: snap.viewerCount > 0 ? snap.viewerCount : this.status.viewerCount || 1,
         lastError: null
       };
       this.callbacks.onStatusChange(this.getStatus());
-      return { ok: true, status: this.getStatus() };
-    } catch (err) {
-      const rawMessage = err instanceof Error ? err.message : "Unable to connect to TikTok LIVE.";
-      const friendly = rawMessage.toLowerCase().includes("offline") ? `@${cleanUsername} is currently offline on TikTok LIVE. Switch to Test Simulator to test chat answers now.` : `Could not connect to @${cleanUsername}: ${rawMessage}`;
+      return;
+    }
+    if (snap.reconnecting) {
+      this.status = {
+        ...this.status,
+        connected: false,
+        lastError: snap.notice || "TikTok stream hiccup \u2014 auto-reconnecting\u2026"
+      };
+      this.callbacks.onStatusChange(this.getStatus());
+    }
+  }
+  async connectLivePooled(cleanUsername) {
+    this.subscribedUsername = cleanUsername;
+    const snap = await tiktokLivePool.subscribe(cleanUsername, {
+      id: this.subscriberId,
+      hasActiveListeners: () => !this.disposed && this.subscribedUsername === cleanUsername,
+      onChat: (chat) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        const comment = String(chat.comment || "").trim().slice(0, 160);
+        if (!comment) return;
+        this.status.chatEventsProcessed += 1;
+        this.callbacks.onChat({
+          uniqueId: sanitizeTikTokUsername(chat.uniqueId || chat.username || "viewer") || "viewer",
+          nickname: String(chat.nickname || chat.uniqueId || "TikTok Viewer").trim().slice(0, 32),
+          profilePictureUrl: cleanUrl2(chat.profilePictureUrl || chat.avatar),
+          comment
+        });
+      },
+      onLike: (like) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.status.likesCount += Number(like.likeCount) || 1;
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onGift: (gift) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.status.giftsDiamonds += Number(gift.diamondCount) || 1;
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onViewerCount: (viewerCount) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.status.viewerCount = viewerCount;
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onStreamEnd: () => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.subscribedUsername = null;
+        tiktokLivePool.unsubscribe(cleanUsername, this.subscriberId, { immediate: true });
+        this.status = {
+          ...this.status,
+          connected: false,
+          mode: "disconnected",
+          roomId: null,
+          lastError: `@${cleanUsername}'s TikTok LIVE stream ended.`
+        };
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onStatus: (nextSnap) => {
+        this.applyUpstreamSnapshot(cleanUsername, nextSnap);
+      }
+    });
+    if (this.disposed || this.subscribedUsername !== cleanUsername) {
+      tiktokLivePool.unsubscribe(cleanUsername, this.subscriberId, { immediate: true });
+      return { ok: false, status: this.getStatus(), error: "Connection superseded." };
+    }
+    if (!snap.directConnected) {
+      this.subscribedUsername = null;
+      tiktokLivePool.unsubscribe(cleanUsername, this.subscriberId, { immediate: true });
+      const friendly = snap.errorKind === "offline" ? `@${cleanUsername} is currently offline on TikTok LIVE. Switch to Test Simulator to test chat answers now.` : snap.notice || `Could not connect directly to @${cleanUsername} on TikTok LIVE.`;
       this.status = {
         ...this.status,
         connected: false,
@@ -10229,15 +10818,17 @@ var TikTokRoomBridge = class {
       this.callbacks.onStatusChange(this.getStatus());
       return { ok: false, status: this.getStatus(), error: friendly };
     }
-  }
-  scheduleReconnect(cleanUsername) {
-    if (this.disposed || this.reconnectAttempts >= 3) return;
-    this.reconnectAttempts += 1;
-    const delayMs = this.reconnectAttempts * 3e3;
-    this.reconnectTimer = setTimeout(() => {
-      if (this.disposed) return;
-      void this.connectLiveInternal(cleanUsername);
-    }, delayMs);
+    this.status = {
+      ...this.status,
+      connected: true,
+      mode: "live",
+      username: cleanUsername,
+      roomId: snap.roomId || `LIVE_${cleanUsername}`,
+      viewerCount: snap.viewerCount > 0 ? snap.viewerCount : 1,
+      lastError: null
+    };
+    this.callbacks.onStatusChange(this.getStatus());
+    return { ok: true, status: this.getStatus() };
   }
   injectChat(input) {
     const comment = String(input.comment || "").trim().slice(0, 160);
@@ -10248,23 +10839,19 @@ var TikTokRoomBridge = class {
     this.callbacks.onChat({
       uniqueId,
       nickname,
-      profilePictureUrl: cleanUrl(input.profilePictureUrl),
+      profilePictureUrl: cleanUrl2(input.profilePictureUrl),
       comment
     });
   }
   disconnect(notify = true) {
     this.disposed = true;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
+    if (this.subscribedUsername) {
+      tiktokLivePool.unsubscribe(this.subscribedUsername, this.subscriberId, {
+        immediate: true
+      });
+      this.subscribedUsername = null;
     }
-    if (this.conn) {
-      try {
-        this.conn.disconnect();
-      } catch {
-      }
-      this.conn = null;
-    }
+    tiktokLivePool.unsubscribeEverywhere(this.subscriberId, { immediate: true });
     this.status = {
       connected: false,
       mode: "disconnected",
@@ -11606,14 +12193,14 @@ var GameManager = class {
     }
   }
   pickWordOptions(room) {
-    let pool = [];
+    let pool2 = [];
     if (room.settings.customWordsOnly && room.settings.customWords.length >= 2) {
-      pool = [...room.settings.customWords];
+      pool2 = [...room.settings.customWords];
     } else {
-      pool = [...getInkStreamWords(room.settings.language), ...room.settings.customWords];
+      pool2 = [...getInkStreamWords(room.settings.language), ...room.settings.customWords];
     }
-    const fresh = pool.filter((w) => !room.usedWords.has(w.toLowerCase()));
-    const source = fresh.length >= room.settings.wordChoices ? fresh : pool;
+    const fresh = pool2.filter((w) => !room.usedWords.has(w.toLowerCase()));
+    const source = fresh.length >= room.settings.wordChoices ? fresh : pool2;
     const shuffled = [...source].sort(() => Math.random() - 0.5);
     const unique = [];
     for (const w of shuffled) {
@@ -12689,14 +13276,14 @@ function seededIndices(seedStr, count, poolLength) {
 }
 function pickTargetWords(mode, lang = "en", dailyDate) {
   const count = mode === "classic" ? 1 : mode === "dual" ? 2 : 4;
-  const pool = getLanguageDictionary(lang).targetWords;
+  const pool2 = getLanguageDictionary(lang).targetWords;
   if (dailyDate) {
     const indices = seededIndices(
       `mpwh-daily:${lang}:${dailyDate}:${mode}`,
       count,
-      pool.length
+      pool2.length
     );
-    const wordsPicked = indices.map((i) => pool[i]);
+    const wordsPicked = indices.map((i) => pool2[i]);
     if (mode === "dual") {
       wordsPicked.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
     }
@@ -12707,8 +13294,8 @@ function pickTargetWords(mode, lang = "en", dailyDate) {
   let attempts = 0;
   while (picked.length < count && attempts < 240) {
     attempts++;
-    const idx = crypto4.randomInt(0, pool.length);
-    const candidate = pool[idx];
+    const idx = crypto4.randomInt(0, pool2.length);
+    const candidate = pool2[idx];
     if (used.has(candidate)) continue;
     if (mode === "dual" && picked.length === 1) {
       if (candidate.slice(0, 2) === picked[0].slice(0, 2)) continue;
@@ -12939,6 +13526,7 @@ function applyGuess(set, rawWord, guessedBy, targetBoardIndex, tiktokHandle, ava
   }
   const now = Date.now();
   const bufferMatchedWords = [];
+  let addedNewBufferWinner = false;
   for (const board of set.boards) {
     for (const target of board.targets) {
       if (isTargetBufferActive(target, now) && target.word === word) {
@@ -12954,6 +13542,7 @@ function applyGuess(set, rawWord, guessedBy, targetBoardIndex, tiktokHandle, ava
             isFirst: false,
             word: target.word
           });
+          addedNewBufferWinner = true;
         }
         bufferMatchedWords.push(target.word);
       }
@@ -12965,15 +13554,16 @@ function applyGuess(set, rawWord, guessedBy, targetBoardIndex, tiktokHandle, ava
       word,
       firstSolvedWords: [],
       bufferMatchedWords,
+      duplicateBufferWinner: !addedNewBufferWinner,
       newBufferEndsAt: null
     };
   }
-  const candidateBoards = set.mode === "quad" && typeof targetBoardIndex === "number" && targetBoardIndex >= 0 && targetBoardIndex < 4 ? [set.boards[targetBoardIndex]] : set.boards.filter((b) => !isBoardAllFound(b));
-  const activeUnsolvedBoards = candidateBoards.filter((b) => !isBoardAllFound(b));
+  const candidateBoards = set.mode === "quad" && typeof targetBoardIndex === "number" && targetBoardIndex >= 0 && targetBoardIndex < 4 ? [set.boards[targetBoardIndex]] : set.boards.filter((b) => !isBoardLockedSolved(b, now));
+  const activeUnsolvedBoards = candidateBoards.filter((b) => !isBoardLockedSolved(b, now));
   if (activeUnsolvedBoards.length === 0) {
     return {
       accepted: false,
-      reason: "All words found \u2014 finishing 4-second lag window...",
+      reason: "Round is complete.",
       word,
       firstSolvedWords: [],
       bufferMatchedWords: [],
@@ -12997,7 +13587,6 @@ function applyGuess(set, rawWord, guessedBy, targetBoardIndex, tiktokHandle, ava
   let newBufferEndsAt = null;
   for (const board of boardsNeedingWord) {
     board.guessWordSet.add(word);
-    board.lastGuessWord = word;
     let matchedTarget = false;
     for (const target of board.targets) {
       if (!target.solved && target.word === word) {
@@ -13019,6 +13608,7 @@ function applyGuess(set, rawWord, guessedBy, targetBoardIndex, tiktokHandle, ava
       }
     }
     if (!matchedTarget) {
+      board.lastGuessWord = word;
       board.guesses.push({
         word,
         order: set.totalGuesses,
@@ -13057,7 +13647,13 @@ function applyHint(set, hintType, boardIndex, targetIndex, requestedBy) {
     return { accepted: false, reason: "Invalid board." };
   }
   const target = board.targets[targetIndex];
-  if (!target || target.solved) {
+  if (!target) {
+    return { accepted: false, reason: "Invalid target." };
+  }
+  if (target.solved) {
+    if (isTargetBufferActive(target, Date.now())) {
+      return { accepted: false, reason: "Checking latest guesses..." };
+    }
     return { accepted: false, reason: "That word is already found." };
   }
   if (hintType === "clue") {
@@ -13159,44 +13755,45 @@ function calculateWinnerScore(mode, guesses, hintsUsed, durationMs, wordsFoundCo
 function toBoardView(board, revealAll, language = "en", now = Date.now()) {
   const targets = board.targets.map((t, idx) => {
     const { closestBefore, closestAfter } = getClosestBoundsForTarget(board, idx, now);
-    const bufferActive = isTargetBufferActive(t, now);
-    const revealed = revealAll || t.solved;
+    const publiclySolved = isTargetLockedSolved(t, now);
+    const revealed = revealAll || publiclySolved;
     const sharedPrefix = getLongestCommonPrefix(
       closestBefore?.word ?? null,
       closestAfter?.word ?? null
     );
     return {
       index: t.index,
-      solved: t.solved,
-      bufferActive,
-      bufferEndsAt: bufferActive ? t.bufferEndsAt : null,
+      solved: publiclySolved,
+      bufferActive: false,
+      bufferEndsAt: null,
       word: revealed ? t.word : null,
       revealedLength: t.word.length,
       revealedPrefix: revealed ? t.word : t.clueLevel > 0 ? t.word.slice(0, t.clueLevel) : null,
       sharedPrefix,
-      solvedAtGuess: t.solvedAtGuess,
-      winners: t.winners.map((w) => ({
+      solvedAtGuess: publiclySolved ? t.solvedAtGuess : null,
+      winners: revealed ? t.winners.map((w) => ({
         ...w,
-        word: revealed ? w.word : ""
-      })),
+        word: w.word
+      })) : [],
       closestBefore,
       closestAfter,
       proximityPct: computeProximityPct(
         t.word,
         closestBefore?.word ?? null,
         closestAfter?.word ?? null,
-        t.solved,
+        publiclySolved,
         language
       )
     };
   });
+  const lockedSolved = isBoardLockedSolved(board, now);
   return {
     boardIndex: board.boardIndex,
     label: board.label,
     targets,
-    solved: isBoardAllFound(board),
-    lockedSolved: isBoardLockedSolved(board, now),
-    guessCount: board.guesses.length + board.targets.filter((t) => t.solved).length,
+    solved: lockedSolved,
+    lockedSolved,
+    guessCount: board.guesses.length + board.targets.filter((t) => isTargetLockedSolved(t, now)).length,
     lastGuessWord: board.lastGuessWord
   };
 }
@@ -13609,6 +14206,7 @@ var MpwhManager = class {
         roundWinners: [],
         recentActivity: [],
         guessFeed: [],
+        pendingSolvedFeeds: /* @__PURE__ */ new Map(),
         bufferTimers: /* @__PURE__ */ new Set(),
         nextRoundTimer: null,
         autoNextRound: true,
@@ -13813,14 +14411,54 @@ var MpwhManager = class {
     }
     this.broadcastGameState(sess);
   }
+  queuePendingSolvedFeed(sess, word, entry) {
+    const existing = sess.pendingSolvedFeeds.get(word) ?? [];
+    existing.push(entry);
+    sess.pendingSolvedFeeds.set(word, existing);
+  }
+  flushPendingSolvedFeeds(sess, words) {
+    const keys = words ?? Array.from(sess.pendingSolvedFeeds.keys());
+    for (const word of keys) {
+      const queued = sess.pendingSolvedFeeds.get(word);
+      if (!queued || queued.length === 0) continue;
+      for (const entry of queued) {
+        this.pushGuessFeed(sess, entry);
+      }
+      sess.pendingSolvedFeeds.delete(word);
+    }
+  }
   scheduleBufferExpiry(sess, roundId, solvedWords, delayMs) {
     const timer = setTimeout(() => {
       sess.bufferTimers.delete(timer);
       if (!sess.ladderSet || sess.roundId !== roundId) return;
       if (sess.ladderSet.status !== "playing") return;
       const now = Date.now();
+      this.flushPendingSolvedFeeds(sess, solvedWords);
       for (const word of solvedWords) {
-        this.pushActivity(sess, `Word revealed: ${word.toUpperCase()}`, "solve");
+        const winnerNames = [];
+        for (const board of sess.ladderSet.boards) {
+          for (const target of board.targets) {
+            if (target.word === word) {
+              board.lastGuessWord = word;
+              for (const w of target.winners) {
+                if (!winnerNames.includes(w.name)) {
+                  winnerNames.push(w.name);
+                }
+              }
+            }
+          }
+        }
+        if (winnerNames.length > 0) {
+          const shown = winnerNames.slice(0, 3).join(", ");
+          const extra = winnerNames.length > 3 ? ` +${winnerNames.length - 3} more` : "";
+          this.pushActivity(
+            sess,
+            `${shown}${extra} found ${word.toUpperCase()}!`,
+            "solve"
+          );
+        } else {
+          this.pushActivity(sess, `Word revealed: ${word.toUpperCase()}`, "solve");
+        }
       }
       const finalized = checkAndFinalizeRound(sess.ladderSet, now);
       if (finalized) {
@@ -13850,6 +14488,7 @@ var MpwhManager = class {
     sess.roundWinners = [];
     sess.recentActivity = [];
     sess.guessFeed = [];
+    sess.pendingSolvedFeeds.clear();
     const modeLabel = sess.mode === "classic" ? "Classic (1 Word)" : sess.mode === "dual" ? "Dual Ladder (2 Words)" : "Quad Hunt (4 Boards)";
     this.pushActivity(
       sess,
@@ -13922,50 +14561,43 @@ var MpwhManager = class {
       };
     }
     if (result.firstSolvedWords.length > 0) {
-      this.pushGuessFeed(sess, {
-        playerName: cleanName,
-        tiktokHandle,
-        avatarUrl: cleanAvatar,
-        word: result.word,
-        alreadyGuessed: false,
-        status: "solved"
-      });
-      const countLabel = result.firstSolvedWords.length > 1 ? `${result.firstSolvedWords.length} secret words` : "a secret word";
-      this.pushActivity(
-        sess,
-        `${cleanName} found ${countLabel}! 4s stream-lag buffer open...`,
-        "buffer"
-      );
+      for (const solvedWord of result.firstSolvedWords) {
+        this.queuePendingSolvedFeed(sess, solvedWord, {
+          playerName: cleanName,
+          tiktokHandle,
+          avatarUrl: cleanAvatar,
+          word: result.word,
+          alreadyGuessed: false,
+          status: "solved"
+        });
+      }
       const delayMs = result.newBufferEndsAt ? Math.max(100, result.newBufferEndsAt - Date.now() + 40) : STREAM_LAG_BUFFER_MS + 40;
       this.scheduleBufferExpiry(sess, sess.roundId, result.firstSolvedWords, delayMs);
-      this.broadcastGameState(sess);
       return {
         accepted: true,
         word: result.word,
-        matchedWords: result.firstSolvedWords,
+        matchedWords: [],
         wasLagBufferHit: false
       };
     }
     if (result.bufferMatchedWords.length > 0) {
-      this.pushGuessFeed(sess, {
-        playerName: cleanName,
-        tiktokHandle,
-        avatarUrl: cleanAvatar,
-        word: result.word,
-        alreadyGuessed: false,
-        status: "buffer"
-      });
-      this.pushActivity(
-        sess,
-        `${cleanName} also got it during the 4s lag buffer!`,
-        "solve"
-      );
-      this.broadcastGameState(sess);
+      if (!result.duplicateBufferWinner) {
+        for (const matchedWord of result.bufferMatchedWords) {
+          this.queuePendingSolvedFeed(sess, matchedWord, {
+            playerName: cleanName,
+            tiktokHandle,
+            avatarUrl: cleanAvatar,
+            word: result.word,
+            alreadyGuessed: false,
+            status: "solved"
+          });
+        }
+      }
       return {
         accepted: true,
         word: result.word,
-        matchedWords: result.bufferMatchedWords,
-        wasLagBufferHit: true
+        matchedWords: [],
+        wasLagBufferHit: false
       };
     }
     this.pushGuessFeed(sess, {
@@ -14012,6 +14644,7 @@ var MpwhManager = class {
     const sess = this.getOrCreateChannel(rawChannel);
     if (!sess.ladderSet || sess.ladderSet.status !== "playing") return;
     this.clearChannelTimers(sess);
+    this.flushPendingSolvedFeeds(sess);
     const now = Date.now();
     sess.ladderSet.status = "gave_up";
     sess.ladderSet.finishedAt = now;
@@ -14234,6 +14867,1427 @@ function mountMpwh(app, io) {
     });
   });
   return { manager };
+}
+
+// server/mysql-db.ts
+import dotenv from "dotenv";
+import fs4 from "fs";
+import path4 from "path";
+import { fileURLToPath } from "url";
+import mysql from "mysql2/promise";
+try {
+  const currentDir = path4.dirname(fileURLToPath(import.meta.url));
+  const candidateEnvPaths = [
+    path4.resolve(process.cwd(), ".env"),
+    path4.resolve(currentDir, ".env"),
+    path4.resolve(currentDir, "..", ".env")
+  ];
+  for (const envPath of candidateEnvPaths) {
+    if (fs4.existsSync(envPath)) {
+      dotenv.config({ path: envPath, override: false });
+    }
+  }
+} catch {
+}
+var SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(60) NOT NULL DEFAULT 'Player',
+    linked_tiktok_handle VARCHAR(40) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    preferred_language VARCHAR(8) NOT NULL DEFAULT 'en',
+    dark_mode TINYINT(1) NOT NULL DEFAULT 1,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id),
+    KEY idx_users_updated_at (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS user_progress (
+    user_id VARCHAR(128) NOT NULL,
+    bucket_id VARCHAR(40) NOT NULL,
+    payload_json LONGTEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, bucket_id),
+    KEY idx_user_progress_updated_at (updated_at),
+    CONSTRAINT fk_user_progress_user
+      FOREIGN KEY (user_id) REFERENCES users (user_id)
+      ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS registered_users (
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(60) NOT NULL DEFAULT 'Player',
+    tiktok_connected TINYINT(1) NOT NULL DEFAULT 0,
+    linked_tiktok_handle VARCHAR(40) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    auth_provider VARCHAR(16) NOT NULL DEFAULT 'email',
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id),
+    KEY idx_registered_users_updated_at (updated_at),
+    KEY idx_registered_users_tiktok (linked_tiktok_handle)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS tiktok_avatars (
+    username VARCHAR(40) NOT NULL,
+    content_type VARCHAR(64) NOT NULL DEFAULT 'image/jpeg',
+    data_url MEDIUMTEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (username),
+    KEY idx_tiktok_avatars_updated_at (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS leaderboard (
+    entry_id VARCHAR(128) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(60) NOT NULL DEFAULT 'Player',
+    game_id VARCHAR(32) NOT NULL,
+    puzzle_id VARCHAR(64) NOT NULL,
+    puzzle_title VARCHAR(100) NOT NULL,
+    score INT NOT NULL DEFAULT 0,
+    metric_label VARCHAR(60) NOT NULL,
+    sub_metric_label VARCHAR(80) NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (entry_id),
+    KEY idx_leaderboard_game_score (game_id, score DESC),
+    KEY idx_leaderboard_score (score DESC),
+    KEY idx_leaderboard_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS highscores (
+    score_id VARCHAR(128) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(60) NOT NULL DEFAULT 'Player',
+    puzzle_id VARCHAR(64) NOT NULL,
+    mode VARCHAR(32) NOT NULL,
+    score INT NOT NULL DEFAULT 0,
+    words_found INT NOT NULL DEFAULT 0,
+    total_words INT NOT NULL DEFAULT 1,
+    bonus_words_count INT NOT NULL DEFAULT 0,
+    found_featured TINYINT(1) NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (score_id),
+    KEY idx_highscores_user_score (user_id, score DESC),
+    KEY idx_highscores_score (score DESC)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+];
+var pool = null;
+var initPromise = null;
+var isConnected = false;
+var lastError = null;
+var nextRetryAt = 0;
+var lastLoggedError = null;
+var RETRY_COOLDOWN_MS = 6e4;
+function readEnvTrimmed(key) {
+  const raw = String(process.env[key] || "").trim();
+  if (raw.length >= 2 && (raw.startsWith('"') && raw.endsWith('"') || raw.startsWith("'") && raw.endsWith("'"))) {
+    return raw.slice(1, -1).trim();
+  }
+  return raw;
+}
+function readFirstEnv(keys) {
+  for (const key of keys) {
+    const val = readEnvTrimmed(key);
+    if (val) return val;
+  }
+  return "";
+}
+function readFirstRawEnv(keys) {
+  for (const key of keys) {
+    const raw = process.env[key];
+    if (typeof raw === "string" && raw.length > 0) {
+      return raw;
+    }
+  }
+  return "";
+}
+function getMissingMysqlEnvVars() {
+  const mysqlUrl = readFirstEnv(["MYSQL_URL", "DATABASE_URL"]);
+  if (mysqlUrl && /^mysql2?:\/\//i.test(mysqlUrl)) {
+    return [];
+  }
+  const missing = [];
+  if (!readFirstEnv(["MYSQL_HOST", "DB_HOST", "HOSTINGER_MYSQL_HOST"])) {
+    missing.push("MYSQL_HOST");
+  }
+  if (!readFirstEnv(["MYSQL_USER", "MYSQL_USERNAME", "DB_USER", "DB_USERNAME"])) {
+    missing.push("MYSQL_USER");
+  }
+  if (!readFirstEnv(["MYSQL_DATABASE", "MYSQL_DB", "MYSQL_NAME", "DB_DATABASE", "DB_NAME"])) {
+    missing.push("MYSQL_DATABASE");
+  }
+  if (!readFirstRawEnv(["MYSQL_PASSWORD", "MYSQL_PASS", "DB_PASSWORD", "DB_PASS"])) {
+    missing.push("MYSQL_PASSWORD");
+  }
+  return missing;
+}
+function isLoopbackHost(host) {
+  const normalized = host.trim().toLowerCase();
+  return normalized === "localhost" || normalized === "127.0.0.1" || normalized === "::1" || normalized === "[::1]" || normalized === "0.0.0.0";
+}
+function formatSafeMysqlError(err, targetHost, targetPort) {
+  const errObj = err;
+  const code = String(errObj?.code || "").toUpperCase();
+  const rawMsg = String(errObj?.message || "");
+  const isRefused = code === "ECONNREFUSED" || rawMsg.includes("ECONNREFUSED");
+  if (isRefused && isLoopbackHost(targetHost)) {
+    return `Cannot reach MySQL at localhost:${targetPort} from this preview server (Firestore fallback is active). Keep MYSQL_HOST=localhost when deploying on Hostinger, or set MYSQL_HOST to Hostinger's Remote MySQL hostname (and enable Remote MySQL in Hostinger) to connect from preview.`;
+  }
+  if (isRefused) {
+    return `MySQL server refused the connection on port ${targetPort} (Firestore fallback is active). Verify your MySQL host, port, and Remote MySQL access settings.`;
+  }
+  if (code === "ETIMEDOUT" || code === "ECONNRESET" || code === "ENOTFOUND") {
+    return `MySQL server is unreachable (${code}; Firestore fallback is active). Verify MYSQL_HOST and Remote MySQL permissions in Hostinger.`;
+  }
+  if (code === "ER_ACCESS_DENIED_ERROR") {
+    return "MySQL authentication failed (access denied; Firestore fallback is active). Check MYSQL_USER, MYSQL_PASSWORD, and Remote MySQL host permissions.";
+  }
+  if (code === "ER_BAD_DB_ERROR") {
+    return "MySQL database name was not found (Firestore fallback is active). Verify MYSQL_DATABASE matches your Hostinger database name.";
+  }
+  const sanitized = rawMsg.replace(/mysql2?:\/\/[^\s]+/gi, "mysql://***").trim();
+  return sanitized || "MySQL connection unavailable (Firestore fallback is active).";
+}
+function buildPoolConfig() {
+  const mysqlUrl = readFirstEnv(["MYSQL_URL", "DATABASE_URL"]);
+  const useSsl = readFirstEnv(["MYSQL_SSL", "DB_SSL"]).toLowerCase() === "true";
+  if (mysqlUrl && /^mysql2?:\/\//i.test(mysqlUrl)) {
+    let targetHost = "mysql";
+    let targetPort = 3306;
+    try {
+      const parsed = new URL(mysqlUrl);
+      targetHost = parsed.hostname || "mysql";
+      const parsedPort = Number(parsed.port || 3306);
+      targetPort = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3306;
+    } catch {
+    }
+    return {
+      targetHost,
+      targetPort,
+      options: {
+        uri: mysqlUrl,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        connectTimeout: 8e3,
+        ...useSsl ? { ssl: { rejectUnauthorized: false } } : {}
+      }
+    };
+  }
+  let host = readFirstEnv(["MYSQL_HOST", "DB_HOST", "HOSTINGER_MYSQL_HOST"]);
+  const user = readFirstEnv(["MYSQL_USER", "MYSQL_USERNAME", "DB_USER", "DB_USERNAME"]);
+  const database = readFirstEnv([
+    "MYSQL_DATABASE",
+    "MYSQL_DB",
+    "MYSQL_NAME",
+    "DB_DATABASE",
+    "DB_NAME"
+  ]);
+  const password = readFirstRawEnv(["MYSQL_PASSWORD", "MYSQL_PASS", "DB_PASSWORD", "DB_PASS"]);
+  const portEnv = readFirstEnv(["MYSQL_PORT", "DB_PORT"]);
+  let port = Number(portEnv || 3306);
+  if (!host && user && database) {
+    host = "localhost";
+  }
+  if (host && host.includes(":") && !host.startsWith("[")) {
+    const colonIdx = host.lastIndexOf(":");
+    const maybePort = Number(host.slice(colonIdx + 1));
+    if (Number.isFinite(maybePort) && maybePort > 0 && maybePort <= 65535) {
+      host = host.slice(0, colonIdx).trim();
+      if (!portEnv) {
+        port = maybePort;
+      }
+    }
+  }
+  if (!host || !user || !database) {
+    return null;
+  }
+  const resolvedPort = Number.isFinite(port) && port > 0 ? port : 3306;
+  return {
+    targetHost: host,
+    targetPort: resolvedPort,
+    options: {
+      host,
+      port: resolvedPort,
+      user,
+      password,
+      database,
+      charset: "utf8mb4",
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      connectTimeout: 8e3,
+      ...useSsl ? { ssl: { rejectUnauthorized: false } } : {}
+    }
+  };
+}
+function isMysqlConfigured() {
+  return buildPoolConfig() !== null;
+}
+async function initMysqlDatabase(force = false) {
+  if (isConnected && pool) return true;
+  if (initPromise) return initPromise;
+  const resolved = buildPoolConfig();
+  if (!resolved) {
+    isConnected = false;
+    lastError = null;
+    nextRetryAt = 0;
+    return false;
+  }
+  if (!force && nextRetryAt > Date.now()) {
+    return false;
+  }
+  initPromise = (async () => {
+    let nextPool = null;
+    try {
+      nextPool = mysql.createPool(resolved.options);
+      const conn = await nextPool.getConnection();
+      try {
+        await conn.ping();
+        for (const sql of SCHEMA_STATEMENTS) {
+          await conn.execute(sql);
+        }
+        for (const alterSql of [
+          `ALTER TABLE users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
+          `ALTER TABLE registered_users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`
+        ]) {
+          try {
+            await conn.execute(alterSql);
+          } catch {
+          }
+        }
+      } finally {
+        conn.release();
+      }
+      pool = nextPool;
+      isConnected = true;
+      lastError = null;
+      nextRetryAt = 0;
+      lastLoggedError = null;
+      console.log("[MySQL] Connected to Hostinger MySQL and verified schema.");
+      return true;
+    } catch (err) {
+      if (nextPool) {
+        void nextPool.end().catch(() => {
+        });
+      }
+      isConnected = false;
+      pool = null;
+      nextRetryAt = Date.now() + RETRY_COOLDOWN_MS;
+      const friendlyError = formatSafeMysqlError(
+        err,
+        resolved.targetHost,
+        resolved.targetPort
+      );
+      lastError = friendlyError;
+      if (lastLoggedError !== friendlyError) {
+        lastLoggedError = friendlyError;
+        console.warn("[MySQL] Fallback to Firestore:", friendlyError);
+      }
+      return false;
+    } finally {
+      initPromise = null;
+    }
+  })();
+  return initPromise;
+}
+function getMysqlPool() {
+  return isConnected ? pool : null;
+}
+async function getMysqlStatus(includeCounts = false) {
+  const configured = isMysqlConfigured();
+  if (!configured) {
+    return {
+      configured: false,
+      connected: false,
+      mode: "firestore-fallback",
+      error: null,
+      missingEnvVars: getMissingMysqlEnvVars(),
+      tables: null
+    };
+  }
+  if (!isConnected && !pool) {
+    await initMysqlDatabase(includeCounts);
+  }
+  if (!isConnected || !pool) {
+    return {
+      configured: true,
+      connected: false,
+      mode: "firestore-fallback",
+      error: lastError || "Could not connect to MySQL database.",
+      tables: null
+    };
+  }
+  if (!includeCounts) {
+    return {
+      configured: true,
+      connected: true,
+      mode: "mysql",
+      error: null,
+      tables: null
+    };
+  }
+  try {
+    const [
+      [uRows],
+      [pRows],
+      [rRows],
+      [lRows],
+      [hRows]
+    ] = await Promise.all([
+      pool.query("SELECT COUNT(*) AS cnt FROM users"),
+      pool.query("SELECT COUNT(*) AS cnt FROM user_progress"),
+      pool.query("SELECT COUNT(*) AS cnt FROM registered_users"),
+      pool.query("SELECT COUNT(*) AS cnt FROM leaderboard"),
+      pool.query("SELECT COUNT(*) AS cnt FROM highscores")
+    ]);
+    const readCnt = (rows) => Number(Array.isArray(rows) && rows[0]?.cnt || 0);
+    return {
+      configured: true,
+      connected: true,
+      mode: "mysql",
+      error: null,
+      tables: {
+        users: readCnt(uRows),
+        user_progress: readCnt(pRows),
+        registered_users: readCnt(rRows),
+        leaderboard: readCnt(lRows),
+        highscores: readCnt(hRows)
+      }
+    };
+  } catch (err) {
+    const resolved = buildPoolConfig();
+    return {
+      configured: true,
+      connected: false,
+      mode: "firestore-fallback",
+      error: formatSafeMysqlError(
+        err,
+        resolved?.targetHost || "mysql",
+        resolved?.targetPort || 3306
+      ),
+      tables: null
+    };
+  }
+}
+
+// server/firebase-token.ts
+import fs5 from "fs";
+import path5 from "path";
+import { fileURLToPath as fileURLToPath2 } from "url";
+import { getApps, getApp, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+var __filename = fileURLToPath2(import.meta.url);
+var __dirname = path5.dirname(__filename);
+var ADMIN_EMAILS = /* @__PURE__ */ new Set(["phreakfrog@gmail.com"]);
+var cachedProjectId;
+var cachedAdminApp;
+function readFirebaseProjectId() {
+  if (cachedProjectId !== void 0) return cachedProjectId;
+  const envId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+  if (envId && envId !== "remixed-project-id") {
+    cachedProjectId = envId;
+    return cachedProjectId;
+  }
+  const candidates = [
+    path5.resolve(__dirname, "..", "firebase-applet-config.json"),
+    path5.resolve(process.cwd(), "firebase-applet-config.json")
+  ];
+  for (const cfgPath of candidates) {
+    try {
+      if (!fs5.existsSync(cfgPath)) continue;
+      const raw = JSON.parse(fs5.readFileSync(cfgPath, "utf8"));
+      const pid = String(raw?.projectId || "").trim();
+      if (pid && pid !== "remixed-project-id") {
+        cachedProjectId = pid;
+        return cachedProjectId;
+      }
+    } catch {
+    }
+  }
+  cachedProjectId = null;
+  return null;
+}
+function getFirebaseVerifyApp() {
+  if (cachedAdminApp !== void 0) return cachedAdminApp;
+  const projectId = readFirebaseProjectId();
+  if (!projectId) {
+    cachedAdminApp = null;
+    return null;
+  }
+  try {
+    cachedAdminApp = getApps().length ? getApp() : initializeApp({ projectId });
+    return cachedAdminApp;
+  } catch (err) {
+    console.error("[FirebaseAuth] Failed to initialize token verifier:", err);
+    cachedAdminApp = null;
+    return null;
+  }
+}
+async function verifyFirebaseBearerToken(req) {
+  const authHeader = String(req.headers.authorization || "").trim();
+  if (!authHeader.toLowerCase().startsWith("bearer ")) {
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token || token.length > 8192) {
+    return null;
+  }
+  const app = getFirebaseVerifyApp();
+  if (!app) {
+    return null;
+  }
+  try {
+    const decoded = await getAuth(app).verifyIdToken(token);
+    if (!decoded?.uid) return null;
+    return {
+      uid: decoded.uid,
+      email: typeof decoded.email === "string" ? decoded.email : null,
+      emailVerified: Boolean(decoded.email_verified),
+      name: typeof decoded.name === "string" ? decoded.name : null,
+      signInProvider: typeof decoded.firebase?.sign_in_provider === "string" ? decoded.firebase.sign_in_provider : null
+    };
+  } catch {
+    return null;
+  }
+}
+function isVerifiedAdminUser(user) {
+  if (!user || !user.emailVerified || !user.email) return false;
+  return ADMIN_EMAILS.has(user.email.trim().toLowerCase());
+}
+
+// server/mysql-routes.ts
+var ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+var TIKTOK_HANDLE_REGEX = /^(@[a-zA-Z0-9_.-]+)?$/;
+var ALLOWED_LANGUAGES = /* @__PURE__ */ new Set(["en", "es", "fr", "de", "it", "pt", "tl"]);
+var ALLOWED_PROVIDERS = /* @__PURE__ */ new Set(["email", "google", "site"]);
+var ALLOWED_SQUARED_MODES = /* @__PURE__ */ new Set(["express-3x3", "daily-4x4", "royal-5x5"]);
+var ALLOWED_LEADERBOARD_GAMES = /* @__PURE__ */ new Set([
+  "crossword",
+  "rebus",
+  "squared",
+  "thematix",
+  "destack",
+  "unolingo",
+  "wikirec",
+  "wikicon",
+  "mpsearch",
+  "mpdifference",
+  "mpcolossal",
+  "tekscodle",
+  "wordhunt",
+  "goingdeep"
+]);
+var ALLOWED_PROGRESS_BUCKETS = /* @__PURE__ */ new Set([
+  "daily_streaks",
+  "interactive_scores",
+  "crossword",
+  "rebus",
+  "squared",
+  "thematix",
+  "destack",
+  "unolingo",
+  "mpsearch",
+  "mpdifference",
+  "mpcolossal",
+  "tekscodle",
+  "wordhunt",
+  "goingdeep"
+]);
+function isValidId(val, maxLen = 128) {
+  return typeof val === "string" && val.length >= 1 && val.length <= maxLen && ID_REGEX.test(val);
+}
+function sanitizeDisplayName(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "Player";
+  if (trimmed.toLowerCase().includes("phreakfrog")) {
+    return "Missing Piece Host";
+  }
+  const clean = trimmed.includes("@") ? trimmed.split("@")[0] || "Player" : trimmed;
+  return clean.slice(0, 60) || "Player";
+}
+function sanitizeTikTokHandle2(raw) {
+  const cleaned = String(raw || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!cleaned) return "";
+  const formatted = `@${cleaned}`;
+  if (formatted.length > 40 || !TIKTOK_HANDLE_REGEX.test(formatted)) return "";
+  return formatted;
+}
+function sanitizeLanguage(raw) {
+  const code = String(raw || "en").trim().toLowerCase();
+  return ALLOWED_LANGUAGES.has(code) ? code : "en";
+}
+function sanitizeProvider(raw, fallback = "email") {
+  const p = String(raw || fallback).trim().toLowerCase();
+  return ALLOWED_PROVIDERS.has(p) ? p : fallback;
+}
+function toSafeTimestamp(raw, fallback = Date.now()) {
+  const num = Number(raw);
+  if (Number.isFinite(num) && num > 0) return Math.floor(num);
+  return fallback;
+}
+async function requireAuthUser(req, res) {
+  const authUser = await verifyFirebaseBearerToken(req);
+  if (!authUser || !isValidId(authUser.uid, 128)) {
+    res.status(401).json({ ok: false, error: "Valid Firebase sign-in token required." });
+    return null;
+  }
+  return authUser;
+}
+function sanitizeAvatarUrl(raw, linkedTikTokHandle) {
+  const cleanHandle = sanitizeTikTokHandle2(linkedTikTokHandle);
+  if (cleanHandle) {
+    return `/api/tiktok/avatar/${encodeURIComponent(cleanHandle.replace(/^@+/, ""))}`;
+  }
+  const s = String(raw || "").trim().slice(0, 512);
+  if (!s) return "";
+  if (s.startsWith("https://") && !s.includes(" ")) return s;
+  if (/^\/api\/tiktok\/avatar\/[a-z0-9_.-]+$/i.test(s)) return s;
+  return "";
+}
+async function getMysqlTikTokAvatar(cleanUsername) {
+  const pool2 = getMysqlPool();
+  if (!pool2 || !cleanUsername) return null;
+  try {
+    const [rows] = await pool2.execute(
+      `SELECT username, content_type, data_url, updated_at
+       FROM tiktok_avatars
+       WHERE username = ?
+       LIMIT 1`,
+      [cleanUsername]
+    );
+    if (rows.length === 0) return null;
+    const r = rows[0];
+    if (typeof r.data_url !== "string" || !r.data_url.startsWith("data:image/")) {
+      return null;
+    }
+    return {
+      username: `@${cleanUsername}`,
+      contentType: String(r.content_type || "image/jpeg"),
+      dataUrl: r.data_url,
+      updatedAt: Number(r.updated_at) || Date.now()
+    };
+  } catch {
+    return null;
+  }
+}
+async function saveMysqlTikTokAvatar(record) {
+  const pool2 = getMysqlPool();
+  if (!pool2 || !record.cleanUsername || !record.dataUrl.startsWith("data:image/")) return;
+  try {
+    await pool2.execute(
+      `INSERT INTO tiktok_avatars (username, content_type, data_url, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         content_type = VALUES(content_type),
+         data_url = VALUES(data_url),
+         updated_at = VALUES(updated_at)`,
+      [
+        record.cleanUsername.slice(0, 40),
+        record.contentType.slice(0, 64),
+        record.dataUrl,
+        record.updatedAt
+      ]
+    );
+  } catch {
+  }
+}
+async function getMysqlRegisteredUsersForAdmin() {
+  const pool2 = getMysqlPool();
+  if (!pool2) return null;
+  try {
+    const [rows] = await pool2.query(
+      `SELECT user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, created_at, updated_at
+       FROM registered_users
+       ORDER BY updated_at DESC
+       LIMIT 1000`
+    );
+    return rows.map((r) => {
+      const handle = sanitizeTikTokHandle2(r.linked_tiktok_handle);
+      return {
+        uid: String(r.user_id),
+        displayName: sanitizeDisplayName(r.display_name),
+        tiktokConnected: Boolean(r.tiktok_connected || handle),
+        linkedTikTokHandle: handle,
+        avatarUrl: sanitizeAvatarUrl(r.avatar_url, handle),
+        authProvider: sanitizeProvider(r.auth_provider, "email"),
+        createdAt: Number(r.created_at) || Date.now(),
+        updatedAt: Number(r.updated_at) || Date.now()
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+function registerMysqlRoutes(app) {
+  void initMysqlDatabase();
+  app.get("/api/db/status", async (req, res) => {
+    const includeCounts = req.query.counts === "1" || req.query.counts === "true";
+    const status = await getMysqlStatus(includeCounts);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...status });
+  });
+  app.get("/api/db/me/profile", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    try {
+      const [rows] = await pool2.execute(
+        `SELECT user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at, updated_at
+         FROM users
+         WHERE user_id = ?
+         LIMIT 1`,
+        [authUser.uid]
+      );
+      if (rows.length === 0) {
+        res.json({ ok: true, profile: null });
+        return;
+      }
+      const r = rows[0];
+      const handle = sanitizeTikTokHandle2(r.linked_tiktok_handle);
+      res.json({
+        ok: true,
+        profile: {
+          userId: String(r.user_id),
+          displayName: sanitizeDisplayName(r.display_name),
+          linkedTikTokHandle: handle,
+          avatarUrl: sanitizeAvatarUrl(r.avatar_url, handle),
+          preferredLanguage: sanitizeLanguage(r.preferred_language),
+          darkMode: Boolean(r.dark_mode),
+          createdAt: Number(r.created_at),
+          updatedAt: Number(r.updated_at)
+        }
+      });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/me/profile error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load user profile." });
+    }
+  });
+  app.put("/api/db/me/profile", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const now = Date.now();
+    try {
+      const [existingRows] = await pool2.execute(
+        `SELECT user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at
+         FROM users
+         WHERE user_id = ?
+         LIMIT 1`,
+        [authUser.uid]
+      );
+      if (existingRows.length === 0) {
+        const displayName2 = sanitizeDisplayName(
+          body.displayName ?? authUser.name ?? authUser.email?.split("@")[0]
+        );
+        const linkedTikTokHandle2 = sanitizeTikTokHandle2(body.linkedTikTokHandle);
+        const avatarUrl2 = sanitizeAvatarUrl(body.avatarUrl, linkedTikTokHandle2);
+        const preferredLanguage2 = sanitizeLanguage(body.preferredLanguage);
+        const darkMode2 = typeof body.darkMode === "boolean" ? body.darkMode : true;
+        await pool2.execute(
+          `INSERT INTO users (user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            authUser.uid,
+            displayName2,
+            linkedTikTokHandle2,
+            avatarUrl2,
+            preferredLanguage2,
+            darkMode2 ? 1 : 0,
+            now,
+            now
+          ]
+        );
+        res.json({
+          ok: true,
+          profile: {
+            userId: authUser.uid,
+            displayName: displayName2,
+            linkedTikTokHandle: linkedTikTokHandle2,
+            avatarUrl: avatarUrl2,
+            preferredLanguage: preferredLanguage2,
+            darkMode: darkMode2,
+            createdAt: now,
+            updatedAt: now
+          }
+        });
+        return;
+      }
+      const prev = existingRows[0];
+      const displayName = body.displayName !== void 0 ? sanitizeDisplayName(body.displayName) : sanitizeDisplayName(prev.display_name);
+      const linkedTikTokHandle = body.linkedTikTokHandle !== void 0 ? sanitizeTikTokHandle2(body.linkedTikTokHandle) : sanitizeTikTokHandle2(prev.linked_tiktok_handle);
+      const avatarUrl = body.avatarUrl !== void 0 || body.linkedTikTokHandle !== void 0 ? sanitizeAvatarUrl(body.avatarUrl ?? prev.avatar_url, linkedTikTokHandle) : sanitizeAvatarUrl(prev.avatar_url, linkedTikTokHandle);
+      const preferredLanguage = body.preferredLanguage !== void 0 ? sanitizeLanguage(body.preferredLanguage) : sanitizeLanguage(prev.preferred_language);
+      const darkMode = typeof body.darkMode === "boolean" ? body.darkMode : Boolean(prev.dark_mode);
+      await pool2.execute(
+        `UPDATE users
+         SET display_name = ?, linked_tiktok_handle = ?, avatar_url = ?, preferred_language = ?, dark_mode = ?, updated_at = ?
+         WHERE user_id = ?`,
+        [
+          displayName,
+          linkedTikTokHandle,
+          avatarUrl,
+          preferredLanguage,
+          darkMode ? 1 : 0,
+          now,
+          authUser.uid
+        ]
+      );
+      res.json({
+        ok: true,
+        profile: {
+          userId: authUser.uid,
+          displayName,
+          linkedTikTokHandle,
+          avatarUrl,
+          preferredLanguage,
+          darkMode,
+          createdAt: Number(prev.created_at),
+          updatedAt: now
+        }
+      });
+    } catch (err) {
+      console.error("[MySQL] PUT /api/db/me/profile error:", err);
+      res.status(500).json({ ok: false, error: "Failed to save user profile." });
+    }
+  });
+  app.get("/api/db/me/progress", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    try {
+      const [rows] = await pool2.execute(
+        `SELECT bucket_id, payload_json, created_at, updated_at
+         FROM user_progress
+         WHERE user_id = ?`,
+        [authUser.uid]
+      );
+      const buckets = {};
+      for (const r of rows) {
+        const bId = String(r.bucket_id);
+        if (!ALLOWED_PROGRESS_BUCKETS.has(bId)) continue;
+        try {
+          const parsed = typeof r.payload_json === "string" ? JSON.parse(r.payload_json) : r.payload_json;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            buckets[bId] = parsed;
+          }
+        } catch {
+        }
+      }
+      res.json({ ok: true, buckets });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/me/progress error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load saved progress." });
+    }
+  });
+  app.put("/api/db/me/progress/:bucketId", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    const bucketId = String(req.params.bucketId || "").trim();
+    if (!ALLOWED_PROGRESS_BUCKETS.has(bucketId)) {
+      res.status(400).json({ ok: false, error: "Invalid progress bucket ID." });
+      return;
+    }
+    const payload = req.body?.payload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      res.status(400).json({ ok: false, error: "Valid JSON object payload required." });
+      return;
+    }
+    let serialized = "";
+    try {
+      serialized = JSON.stringify(payload);
+    } catch {
+      res.status(400).json({ ok: false, error: "Payload is not JSON serializable." });
+      return;
+    }
+    if (serialized.length > 1024 * 1024) {
+      res.status(413).json({ ok: false, error: "Progress payload exceeds 1 MB limit." });
+      return;
+    }
+    const now = Date.now();
+    try {
+      const fallbackName = sanitizeDisplayName(
+        authUser.name ?? authUser.email?.split("@")[0]
+      );
+      await pool2.execute(
+        `INSERT IGNORE INTO users (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
+         VALUES (?, ?, '', 'en', 1, ?, ?)`,
+        [authUser.uid, fallbackName, now, now]
+      );
+      await pool2.execute(
+        `INSERT INTO user_progress (user_id, bucket_id, payload_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           payload_json = VALUES(payload_json),
+           updated_at = VALUES(updated_at)`,
+        [authUser.uid, bucketId, serialized, now, now]
+      );
+      res.json({ ok: true, bucketId, updatedAt: now });
+    } catch (err) {
+      console.error("[MySQL] PUT /api/db/me/progress error:", err);
+      res.status(500).json({ ok: false, error: "Failed to save progress bucket." });
+    }
+  });
+  app.get("/api/db/leaderboard", async (_req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    try {
+      const [rows] = await pool2.query(
+        `SELECT entry_id, user_id, display_name, game_id, puzzle_id, puzzle_title, score, metric_label, sub_metric_label, created_at, updated_at
+         FROM leaderboard
+         ORDER BY score DESC
+         LIMIT 500`
+      );
+      res.json({
+        ok: true,
+        entries: rows.map((r) => ({
+          id: String(r.entry_id),
+          userId: String(r.user_id),
+          displayName: sanitizeDisplayName(r.display_name),
+          gameId: String(r.game_id),
+          puzzleId: String(r.puzzle_id),
+          puzzleTitle: String(r.puzzle_title),
+          score: Number(r.score) || 0,
+          metricLabel: String(r.metric_label),
+          subMetricLabel: String(r.sub_metric_label),
+          createdAt: Number(r.created_at) || Date.now(),
+          updatedAt: Number(r.updated_at) || Date.now()
+        }))
+      });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/leaderboard error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load leaderboard." });
+    }
+  });
+  app.post("/api/db/leaderboard", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const gameId = String(body.gameId || "").trim().toLowerCase();
+    if (!ALLOWED_LEADERBOARD_GAMES.has(gameId)) {
+      res.status(400).json({ ok: false, error: "Invalid gameId." });
+      return;
+    }
+    const safeUid = authUser.uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    const puzzleId = String(body.puzzleId || gameId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    const entryId = isValidId(body.entryId, 128) ? body.entryId : `${gameId}_${safeUid}`.slice(0, 128);
+    if (!entryId.endsWith(`_${safeUid}`)) {
+      res.status(403).json({ ok: false, error: "Entry ID must belong to signed-in user." });
+      return;
+    }
+    const displayName = sanitizeDisplayName(body.displayName ?? authUser.name);
+    const puzzleTitle = String(body.puzzleTitle || gameId).trim().slice(0, 100) || gameId;
+    const score = Math.max(0, Math.min(1e6, Math.round(Number(body.score) || 0)));
+    const metricLabel = String(body.metricLabel || `${score} pts`).trim().slice(0, 60);
+    const subMetricLabel = String(body.subMetricLabel || metricLabel).trim().slice(0, 80);
+    const now = Date.now();
+    try {
+      const [existing] = await pool2.execute(
+        `SELECT user_id, score FROM leaderboard WHERE entry_id = ? LIMIT 1`,
+        [entryId]
+      );
+      if (existing.length > 0) {
+        if (String(existing[0].user_id) !== authUser.uid) {
+          res.status(403).json({ ok: false, error: "Cannot modify another player's score." });
+          return;
+        }
+        const prevScore = Number(existing[0].score) || 0;
+        if (score >= prevScore) {
+          await pool2.execute(
+            `UPDATE leaderboard
+             SET display_name = ?, puzzle_title = ?, score = ?, metric_label = ?, sub_metric_label = ?, updated_at = ?
+             WHERE entry_id = ? AND user_id = ?`,
+            [
+              displayName,
+              puzzleTitle,
+              score,
+              metricLabel,
+              subMetricLabel,
+              now,
+              entryId,
+              authUser.uid
+            ]
+          );
+        }
+      } else {
+        await pool2.execute(
+          `INSERT INTO leaderboard
+             (entry_id, user_id, display_name, game_id, puzzle_id, puzzle_title, score, metric_label, sub_metric_label, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            entryId,
+            authUser.uid,
+            displayName,
+            gameId,
+            puzzleId || gameId,
+            puzzleTitle,
+            score,
+            metricLabel,
+            subMetricLabel,
+            now,
+            now
+          ]
+        );
+      }
+      res.json({ ok: true, entryId, score });
+    } catch (err) {
+      console.error("[MySQL] POST /api/db/leaderboard error:", err);
+      res.status(500).json({ ok: false, error: "Failed to save leaderboard score." });
+    }
+  });
+  app.get("/api/db/highscores", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const rawUserId = typeof req.query.userId === "string" ? req.query.userId.trim() : "";
+    if (rawUserId && !isValidId(rawUserId, 128)) {
+      res.status(400).json({ ok: false, error: "Invalid userId filter." });
+      return;
+    }
+    try {
+      const [rows] = rawUserId ? await pool2.execute(
+        `SELECT score_id, user_id, display_name, puzzle_id, mode, score, words_found, total_words, bonus_words_count, found_featured, created_at, updated_at
+             FROM highscores
+             WHERE user_id = ?
+             ORDER BY score DESC
+             LIMIT 500`,
+        [rawUserId]
+      ) : await pool2.query(
+        `SELECT score_id, user_id, display_name, puzzle_id, mode, score, words_found, total_words, bonus_words_count, found_featured, created_at, updated_at
+             FROM highscores
+             ORDER BY score DESC
+             LIMIT 500`
+      );
+      res.json({
+        ok: true,
+        scores: rows.map((r) => ({
+          id: String(r.score_id),
+          userId: String(r.user_id),
+          displayName: sanitizeDisplayName(r.display_name),
+          puzzleId: String(r.puzzle_id),
+          mode: String(r.mode),
+          score: Number(r.score) || 0,
+          wordsFound: Number(r.words_found) || 0,
+          totalWords: Number(r.total_words) || 1,
+          bonusWordsCount: Number(r.bonus_words_count) || 0,
+          foundFeatured: Boolean(r.found_featured),
+          createdAt: Number(r.created_at) || Date.now(),
+          updatedAt: Number(r.updated_at) || Date.now()
+        }))
+      });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/highscores error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load high scores." });
+    }
+  });
+  app.post("/api/db/highscores", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const mode = String(body.mode || "").trim();
+    if (!ALLOWED_SQUARED_MODES.has(mode)) {
+      res.status(400).json({ ok: false, error: "Invalid Squared mode." });
+      return;
+    }
+    const safeUid = authUser.uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
+    const safePuzzleId = String(body.puzzleId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    if (!safePuzzleId) {
+      res.status(400).json({ ok: false, error: "Valid puzzleId required." });
+      return;
+    }
+    const scoreId = `${safeUid}_${safePuzzleId}`.slice(0, 128);
+    const displayName = sanitizeDisplayName(body.displayName ?? authUser.name);
+    const score = Math.max(0, Math.min(1e5, Math.floor(Number(body.score) || 0)));
+    const totalWords = Math.max(1, Math.min(500, Math.floor(Number(body.totalWords) || 1)));
+    const wordsFound = Math.max(
+      0,
+      Math.min(totalWords, Math.floor(Number(body.wordsFound) || 0))
+    );
+    const bonusWordsCount = Math.max(
+      0,
+      Math.min(500, Math.floor(Number(body.bonusWordsCount) || 0))
+    );
+    const foundFeatured = Boolean(body.foundFeatured);
+    const now = Date.now();
+    try {
+      const [existing] = await pool2.execute(
+        `SELECT user_id, score, words_found, bonus_words_count, found_featured FROM highscores WHERE score_id = ? LIMIT 1`,
+        [scoreId]
+      );
+      if (existing.length > 0) {
+        if (String(existing[0].user_id) !== authUser.uid) {
+          res.status(403).json({ ok: false, error: "Cannot modify another player's high score." });
+          return;
+        }
+        const prevScore = Number(existing[0].score) || 0;
+        const prevWords = Number(existing[0].words_found) || 0;
+        const prevBonus = Number(existing[0].bonus_words_count) || 0;
+        const prevFeatured = Boolean(existing[0].found_featured);
+        if (score >= prevScore && (score > prevScore || wordsFound > prevWords || bonusWordsCount > prevBonus || foundFeatured && !prevFeatured)) {
+          await pool2.execute(
+            `UPDATE highscores
+             SET display_name = ?, score = ?, words_found = ?, bonus_words_count = ?, found_featured = ?, updated_at = ?
+             WHERE score_id = ? AND user_id = ?`,
+            [
+              displayName,
+              score,
+              wordsFound,
+              bonusWordsCount,
+              foundFeatured || prevFeatured ? 1 : 0,
+              now,
+              scoreId,
+              authUser.uid
+            ]
+          );
+        }
+      } else {
+        await pool2.execute(
+          `INSERT INTO highscores
+             (score_id, user_id, display_name, puzzle_id, mode, score, words_found, total_words, bonus_words_count, found_featured, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            scoreId,
+            authUser.uid,
+            displayName,
+            safePuzzleId,
+            mode,
+            score,
+            wordsFound,
+            totalWords,
+            bonusWordsCount,
+            foundFeatured ? 1 : 0,
+            now,
+            now
+          ]
+        );
+      }
+      res.json({ ok: true, scoreId, score });
+    } catch (err) {
+      console.error("[MySQL] POST /api/db/highscores error:", err);
+      res.status(500).json({ ok: false, error: "Failed to save high score." });
+    }
+  });
+  app.get("/api/db/registered-users", async (_req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    try {
+      const users = await getMysqlRegisteredUsersForAdmin();
+      res.json({ ok: true, users: users || [] });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/registered-users error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load registered users." });
+    }
+  });
+  app.post("/api/db/registered-users", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const explicitTikTokUpdate = Boolean(body.explicitTikTokUpdate);
+    const incomingName = sanitizeDisplayName(body.displayName ?? authUser.name);
+    const incomingHandle = sanitizeTikTokHandle2(body.linkedTikTokHandle);
+    const defaultProvider = authUser.signInProvider === "google.com" ? "google" : "email";
+    const incomingProvider = sanitizeProvider(body.authProvider, defaultProvider);
+    const now = Date.now();
+    try {
+      const [rows] = await pool2.execute(
+        `SELECT display_name, linked_tiktok_handle, avatar_url, auth_provider FROM registered_users WHERE user_id = ? LIMIT 1`,
+        [authUser.uid]
+      );
+      if (rows.length === 0) {
+        const finalAvatar = sanitizeAvatarUrl(body.avatarUrl, incomingHandle);
+        await pool2.execute(
+          `INSERT INTO registered_users
+             (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            authUser.uid,
+            incomingName,
+            incomingHandle ? 1 : 0,
+            incomingHandle,
+            finalAvatar,
+            incomingProvider,
+            now,
+            now
+          ]
+        );
+      } else {
+        const prev = rows[0];
+        const prevHandle = sanitizeTikTokHandle2(prev.linked_tiktok_handle);
+        const finalHandle = explicitTikTokUpdate ? incomingHandle : incomingHandle || prevHandle;
+        const prevName = sanitizeDisplayName(prev.display_name);
+        const isGeneric = incomingName === "Player" || incomingName === "Puzzle Seeker";
+        const finalName = isGeneric && prevName !== "Player" ? prevName : incomingName;
+        const finalAvatar = sanitizeAvatarUrl(
+          body.avatarUrl ?? prev.avatar_url,
+          finalHandle
+        );
+        const finalProvider = incomingProvider !== "site" ? incomingProvider : sanitizeProvider(prev.auth_provider, "site");
+        await pool2.execute(
+          `UPDATE registered_users
+           SET display_name = ?, tiktok_connected = ?, linked_tiktok_handle = ?, avatar_url = ?, auth_provider = ?, updated_at = ?
+           WHERE user_id = ?`,
+          [
+            finalName,
+            finalHandle ? 1 : 0,
+            finalHandle,
+            finalAvatar,
+            finalProvider,
+            now,
+            authUser.uid
+          ]
+        );
+      }
+      res.json({ ok: true, uid: authUser.uid });
+    } catch (err) {
+      console.error("[MySQL] POST /api/db/registered-users error:", err);
+      res.status(500).json({ ok: false, error: "Failed to sync registered user." });
+    }
+  });
+  app.post("/api/db/admin/import", async (req, res) => {
+    const pool2 = getMysqlPool();
+    if (!pool2) {
+      res.status(503).json({
+        ok: false,
+        error: "Hostinger MySQL is not connected yet. Set MYSQL_* environment variables first."
+      });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    if (!isVerifiedAdminUser(authUser)) {
+      res.status(403).json({
+        ok: false,
+        error: "Verified Firebase Admin account required for direct database import."
+      });
+      return;
+    }
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const usersList = Array.isArray(body.users) ? body.users : [];
+    const progressList = Array.isArray(body.userProgress) ? body.userProgress : [];
+    const registeredList = Array.isArray(body.registeredUsers) ? body.registeredUsers : [];
+    const leaderboardList = Array.isArray(body.leaderboard) ? body.leaderboard : [];
+    const highscoresList = Array.isArray(body.highscores) ? body.highscores : [];
+    const now = Date.now();
+    const counts = {
+      users: 0,
+      userProgress: 0,
+      registeredUsers: 0,
+      leaderboard: 0,
+      highscores: 0
+    };
+    const conn = await pool2.getConnection();
+    try {
+      await conn.beginTransaction();
+      for (const raw of usersList) {
+        const uid = String(raw?.userId || raw?.uid || "").trim();
+        if (!isValidId(uid, 128)) continue;
+        await conn.execute(
+          `INSERT INTO users
+             (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             display_name = VALUES(display_name),
+             linked_tiktok_handle = IF(VALUES(linked_tiktok_handle) != '', VALUES(linked_tiktok_handle), linked_tiktok_handle),
+             preferred_language = VALUES(preferred_language),
+             dark_mode = VALUES(dark_mode),
+             updated_at = GREATEST(updated_at, VALUES(updated_at))`,
+          [
+            uid,
+            sanitizeDisplayName(raw?.displayName),
+            sanitizeTikTokHandle2(raw?.linkedTikTokHandle),
+            sanitizeLanguage(raw?.preferredLanguage),
+            raw?.darkMode === false ? 0 : 1,
+            toSafeTimestamp(raw?.createdAt, now),
+            toSafeTimestamp(raw?.updatedAt, now)
+          ]
+        );
+        counts.users += 1;
+      }
+      for (const raw of progressList) {
+        const uid = String(raw?.userId || "").trim();
+        const bucketId = String(raw?.bucketId || "").trim();
+        if (!isValidId(uid, 128) || !ALLOWED_PROGRESS_BUCKETS.has(bucketId)) continue;
+        if (!raw?.payload || typeof raw.payload !== "object") continue;
+        let payloadJson = "";
+        try {
+          payloadJson = JSON.stringify(raw.payload);
+        } catch {
+          continue;
+        }
+        const createdAt = toSafeTimestamp(raw?.createdAt, now);
+        const updatedAt = toSafeTimestamp(raw?.updatedAt, now);
+        await conn.execute(
+          `INSERT IGNORE INTO users (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
+           VALUES (?, 'Player', '', 'en', 1, ?, ?)`,
+          [uid, createdAt, updatedAt]
+        );
+        await conn.execute(
+          `INSERT INTO user_progress (user_id, bucket_id, payload_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             payload_json = IF(VALUES(updated_at) >= updated_at, VALUES(payload_json), payload_json),
+             updated_at = GREATEST(updated_at, VALUES(updated_at))`,
+          [uid, bucketId, payloadJson, createdAt, updatedAt]
+        );
+        counts.userProgress += 1;
+      }
+      for (const raw of registeredList) {
+        const uid = String(raw?.userId || raw?.uid || "").trim();
+        if (!isValidId(uid, 128)) continue;
+        const handle = sanitizeTikTokHandle2(raw?.linkedTikTokHandle);
+        await conn.execute(
+          `INSERT INTO registered_users
+             (user_id, display_name, tiktok_connected, linked_tiktok_handle, auth_provider, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             display_name = VALUES(display_name),
+             tiktok_connected = IF(VALUES(linked_tiktok_handle) != '', 1, tiktok_connected),
+             linked_tiktok_handle = IF(VALUES(linked_tiktok_handle) != '', VALUES(linked_tiktok_handle), linked_tiktok_handle),
+             auth_provider = VALUES(auth_provider),
+             updated_at = GREATEST(updated_at, VALUES(updated_at))`,
+          [
+            uid,
+            sanitizeDisplayName(raw?.displayName),
+            handle ? 1 : 0,
+            handle,
+            sanitizeProvider(raw?.authProvider, "email"),
+            toSafeTimestamp(raw?.createdAt, now),
+            toSafeTimestamp(raw?.updatedAt, now)
+          ]
+        );
+        counts.registeredUsers += 1;
+      }
+      for (const raw of leaderboardList) {
+        const entryId = String(raw?.entryId || raw?.id || "").trim();
+        const uid = String(raw?.userId || "").trim();
+        const gameId = String(raw?.gameId || "").trim().toLowerCase();
+        if (!isValidId(entryId, 128) || !isValidId(uid, 128) || !ALLOWED_LEADERBOARD_GAMES.has(gameId)) {
+          continue;
+        }
+        const score = Math.max(0, Math.min(1e6, Math.round(Number(raw?.score) || 0)));
+        await conn.execute(
+          `INSERT INTO leaderboard
+             (entry_id, user_id, display_name, game_id, puzzle_id, puzzle_title, score, metric_label, sub_metric_label, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             display_name = IF(VALUES(score) >= score, VALUES(display_name), display_name),
+             puzzle_title = IF(VALUES(score) >= score, VALUES(puzzle_title), puzzle_title),
+             metric_label = IF(VALUES(score) >= score, VALUES(metric_label), metric_label),
+             sub_metric_label = IF(VALUES(score) >= score, VALUES(sub_metric_label), sub_metric_label),
+             score = GREATEST(score, VALUES(score)),
+             updated_at = GREATEST(updated_at, VALUES(updated_at))`,
+          [
+            entryId,
+            uid,
+            sanitizeDisplayName(raw?.displayName),
+            gameId,
+            String(raw?.puzzleId || gameId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || gameId,
+            String(raw?.puzzleTitle || gameId).slice(0, 100),
+            score,
+            String(raw?.metricLabel || `${score} pts`).slice(0, 60),
+            String(raw?.subMetricLabel || "").slice(0, 80),
+            toSafeTimestamp(raw?.createdAt, now),
+            toSafeTimestamp(raw?.updatedAt, now)
+          ]
+        );
+        counts.leaderboard += 1;
+      }
+      for (const raw of highscoresList) {
+        const scoreId = String(raw?.scoreId || raw?.id || "").trim();
+        const uid = String(raw?.userId || "").trim();
+        const mode = String(raw?.mode || "").trim();
+        if (!isValidId(scoreId, 128) || !isValidId(uid, 128) || !ALLOWED_SQUARED_MODES.has(mode)) {
+          continue;
+        }
+        const score = Math.max(0, Math.min(1e5, Math.floor(Number(raw?.score) || 0)));
+        const totalWords = Math.max(1, Math.min(500, Math.floor(Number(raw?.totalWords) || 1)));
+        const wordsFound = Math.max(
+          0,
+          Math.min(totalWords, Math.floor(Number(raw?.wordsFound) || 0))
+        );
+        const bonusWordsCount = Math.max(
+          0,
+          Math.min(500, Math.floor(Number(raw?.bonusWordsCount) || 0))
+        );
+        const foundFeatured = raw?.foundFeatured ? 1 : 0;
+        await conn.execute(
+          `INSERT INTO highscores
+             (score_id, user_id, display_name, puzzle_id, mode, score, words_found, total_words, bonus_words_count, found_featured, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             display_name = IF(VALUES(score) >= score, VALUES(display_name), display_name),
+             words_found = GREATEST(words_found, VALUES(words_found)),
+             bonus_words_count = GREATEST(bonus_words_count, VALUES(bonus_words_count)),
+             found_featured = GREATEST(found_featured, VALUES(found_featured)),
+             score = GREATEST(score, VALUES(score)),
+             updated_at = GREATEST(updated_at, VALUES(updated_at))`,
+          [
+            scoreId,
+            uid,
+            sanitizeDisplayName(raw?.displayName),
+            String(raw?.puzzleId || "daily").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "daily",
+            mode,
+            score,
+            wordsFound,
+            totalWords,
+            bonusWordsCount,
+            foundFeatured,
+            toSafeTimestamp(raw?.createdAt, now),
+            toSafeTimestamp(raw?.updatedAt, now)
+          ]
+        );
+        counts.highscores += 1;
+      }
+      await conn.commit();
+      res.json({ ok: true, imported: counts });
+    } catch (err) {
+      await conn.rollback();
+      console.error("[MySQL] POST /api/db/admin/import error:", err);
+      res.status(500).json({ ok: false, error: "Failed to import snapshot into MySQL." });
+    } finally {
+      conn.release();
+    }
+  });
 }
 
 // src/lib/seo-catalog.ts
@@ -14521,15 +16575,15 @@ var SEO_ROUTES = {
       { name: "Word Hunt Extreme", path: "/interactive-games/mpwh" }
     ]
   },
-  "/interactive-games/wbr": {
-    canonicalPath: "/interactive-games/wbr",
-    title: "Word Bomb Royale \u2014 TikTok LIVE Physics Word Elimination Game",
-    description: "Host Word Bomb Royale live on TikTok! Viewers drop physics avatars into the arena and race to type unique words matching escalating wave rules before the bomb fuse detonates.",
-    keywords: "word bomb royale, tiktok live word game, interactive word elimination, tiktok chat game, physics avatar word battle",
+  "/interactive-games/short-fuse": {
+    canonicalPath: "/interactive-games/short-fuse",
+    title: "Short Fuse \u2014 TikTok LIVE Physics Word Elimination Game",
+    description: "Host Short Fuse live on TikTok! Viewers drop physics avatars into the arena and race to type unique words matching escalating wave rules before the fuse detonates.",
+    keywords: "short fuse, tiktok live word game, interactive word elimination, tiktok chat game, physics avatar word battle",
     ogImagePath: DEFAULT_OG_IMAGE_PATH,
-    ogImageAlt: "Word Bomb Royale 9:16 TikTok LIVE physics word elimination game show",
+    ogImageAlt: "Short Fuse 9:16 TikTok LIVE physics word elimination game show",
     robots: DEFAULT_ROBOTS,
-    heading: "Word Bomb Royale \u2014 TikTok LIVE Word Elimination Arena",
+    heading: "Short Fuse \u2014 TikTok LIVE Word Elimination Arena",
     summary: "9:16 vertical interactive TikTok LIVE word elimination game show with real-time 2D physics avatars, escalating wave rules, cosmetics, bot simulator, and live chat bridge.",
     gameGenre: "Word Game",
     isInteractive: true,
@@ -14537,7 +16591,7 @@ var SEO_ROUTES = {
     breadcrumbs: [
       { name: "Home", path: "/" },
       { name: "TikTok Interactive Games", path: "/interactive-games" },
-      { name: "Word Bomb Royale", path: "/interactive-games/wbr" }
+      { name: "Short Fuse", path: "/interactive-games/short-fuse" }
     ]
   },
   "/interactive-games/tow": {
@@ -14557,6 +16611,25 @@ var SEO_ROUTES = {
       { name: "Home", path: "/" },
       { name: "TikTok Interactive Games", path: "/interactive-games" },
       { name: "Tug of Words", path: "/interactive-games/tow" }
+    ]
+  },
+  "/interactive-games/grandwheel": {
+    canonicalPath: "/interactive-games/grandwheel",
+    title: "Grand Wheel Live \u2014 TikTok LIVE Spinning Prize Wheel Word Game",
+    description: "Host Grand Wheel Live on TikTok! Spin a 24-wedge studio prize wheel across 560 puzzles in 8 categories while chat viewers call letters, trigger !spin, unlock free letters via likes & gifts, and race to solve the 4x14 flipping board.",
+    keywords: "grand wheel live, wheel of fortune tiktok live, tiktok live word wheel game, interactive prize wheel stream game, live chat phrase puzzle",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Grand Wheel Live TikTok interactive 24-wedge prize wheel and 4x14 flipping puzzle board",
+    robots: DEFAULT_ROBOTS,
+    heading: "Grand Wheel Live \u2014 TikTok LIVE Prize Wheel Word Show",
+    summary: "Interactive TikTok LIVE spinning prize wheel game show with 560 puzzles across 8 categories, 3D flipping tiles, Host Custom Puzzles, Hall of Fame, and synced 9:16 transparent LIVE Studio overlay.",
+    gameGenre: "Word Game",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "TikTok Interactive Games", path: "/interactive-games" },
+      { name: "Grand Wheel Live", path: "/interactive-games/grandwheel" }
     ]
   },
   "/solo-games/mpcolossal": {
@@ -14786,12 +16859,108 @@ var SEO_ROUTES = {
       { name: "Solo Word Games", path: "/solo-games" },
       { name: "Word Hunt", path: "/solo-games/wordhunt" }
     ]
+  },
+  "/solo-games/goingdeep": {
+    canonicalPath: "/solo-games/goingdeep",
+    title: "Going Deep \u2014 Free 4-in-1 Layered Daily Word Puzzle",
+    description: "Unlock hidden board words via LetterLock, Anagram, Mini Crossword, and Word Search mini-games to solve four thematic layers in Going Deep across Standard, Hard, and Expert modes.",
+    keywords: "going deep puzzle, layered connections game, 4-in-1 daily word game, letterlock anagram crossword wordsearch, free browser word puzzle",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Going Deep 4-in-1 layered daily word puzzle game",
+    robots: DEFAULT_ROBOTS,
+    heading: "Going Deep \u2014 4-in-1 Layered Word Puzzle",
+    summary: "Solve LetterLock, Anagram, Mini Crossword, and Word Search key puzzles to uncover hidden tiles and sort a 16-word board into four thematic layers.",
+    gameGenre: "Word & Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Going Deep", path: "/solo-games/goingdeep" }
+    ]
+  },
+  "/solo-games/wordlock": {
+    canonicalPath: "/solo-games/wordlock",
+    title: "WORDLOCK \u2014 Free 3D Mechanical Conveyor Vault Word Puzzle",
+    description: "Rotate four interconnected 3D mechanical conveyor tracks until every horizontal row forms a valid 4-letter English word and the center Master Key locks in. Play Easy, Standard, Hard & Master modes with a 6-month daily archive.",
+    keywords: "wordlock, 3d word puzzle, mechanical vault word game, daily 4-letter word puzzle, master key deduction game, free browser word game",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "WORDLOCK 3D mechanical conveyor vault daily word puzzle",
+    robots: DEFAULT_ROBOTS,
+    heading: "WORDLOCK \u2014 3D Mechanical Vault Word Puzzle",
+    summary: "Spin four vertical 3D conveyor tracks to align 5 or 7 valid 4-letter English words while cracking the hidden center Master Key within your click budget.",
+    gameGenre: "Word & Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "WORDLOCK", path: "/solo-games/wordlock" }
+    ]
+  },
+  "/solo-games/crossjig": {
+    canonicalPath: "/solo-games/crossjig",
+    title: "CrossJig \u2014 Free Tactile 3\xD73 Crossword Jigsaw Puzzle",
+    description: "Swap 3\xD73 crossword fragments to reconstruct a seamless grid where every horizontal and vertical word is valid. Play Daily, Mini (3\xD73), Classic (3\xD74), and Master (3\xD75) jigsaw crosswords.",
+    keywords: "crossjig, crossword jigsaw, 3x3 crossword tile puzzle, daily crossword jigsaw, word jigsaw game, free browser crossword game",
+    ogImagePath: "/crossjig-website-thumbnail.svg",
+    ogImageAlt: "CrossJig tactile 3\xD73 crossword jigsaw puzzle",
+    robots: DEFAULT_ROBOTS,
+    heading: "CrossJig \u2014 Tactile 3\xD73 Crossword Jigsaw",
+    summary: "Drag or tap to swap 3\xD73 crossword tiles until every word spanning across fragment seams forms a valid dictionary entry.",
+    gameGenre: "Word & Crossword Jigsaw Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "CrossJig", path: "/solo-games/crossjig" }
+    ]
+  },
+  "/solo-games/grandwheel": {
+    canonicalPath: "/solo-games/grandwheel",
+    title: "Grand Wheel \u2014 Free Studio Prize Wheel Word Game",
+    description: "Spin the interactive 24-wedge studio wheel up to \xA32,500, reveal letters on the 3D flipping puzzle board, buy vowels, and solve phrases in Solo, 2\u20133 Player Pass & Play, or Custom Host Mode.",
+    keywords: "grand wheel, wheel of fortune style word game, spinning wheel phrase puzzle, free browser word wheel game, pass and play phrase game, custom host word game",
+    ogImagePath: "/grandwheel-website-thumbnail.svg",
+    ogImageAlt: "Grand Wheel studio prize wheel word game",
+    robots: DEFAULT_ROBOTS,
+    heading: "Grand Wheel \u2014 Studio Prize Wheel",
+    summary: "Spin or flick the 24-wedge prize wheel, flip 3D letters on the studio board, collect Free Spins, and solve phrases across 5 categories or host custom puzzles.",
+    gameGenre: "Word & Game Show Puzzle",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Grand Wheel", path: "/solo-games/grandwheel" }
+    ]
+  },
+  "/solo-games/lexicube": {
+    canonicalPath: "/solo-games/lexicube",
+    title: "LexiCube \u2014 Free Interactive 3D Word Cube Puzzle",
+    description: "Twist and solve a 3D Rubik's-style word cube across 3\xD73, 4\xD74, and 5\xD75 sizes in LexiCube. Align all 6 color-coded faces upright with drag-to-turn slices, 3D arrow hints, undo/redo, and curated word sets.",
+    keywords: "lexicube, 3d word cube, rubiks word puzzle, 3d rubiks cube word game, 3x3 4x4 5x5 word cube, free browser 3d word game",
+    ogImagePath: "/lexicube-website-thumbnail.svg",
+    ogImageAlt: "LexiCube interactive 3D Rubik's-style word cube puzzle",
+    robots: DEFAULT_ROBOTS,
+    heading: "LexiCube \u2014 Interactive 3D Word Cube",
+    summary: "Drag slices directly on a tactile 3D word cube across 3\xD73, 4\xD74, and 5\xD75 modes to align all 6 color-coded faces upright with smart 3D arrow hints and cloud leaderboards.",
+    gameGenre: "3D Word & Spatial Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "LexiCube", path: "/solo-games/lexicube" }
+    ]
   }
 };
 var ALIAS_TO_CANONICAL = {
   "/interactive-games/squaredint": "/interactive-games/squared",
   "/interactive-games/destackint": "/interactive-games/destack",
-  "/interactive-games/mpsearchint": "/interactive-games/mpsearch"
+  "/interactive-games/mpsearchint": "/interactive-games/mpsearch",
+  "/interactive-games/wbr": "/interactive-games/short-fuse"
 };
 function normalizePathname(rawPath) {
   const clean = (rawPath || "/").split("?")[0].split("#")[0].replace(/\/+$/, "");
@@ -14905,8 +17074,9 @@ function buildStructuredData(meta, origin = SITE_ORIGIN) {
           { "@type": "ListItem", position: 7, name: "MP Search Interactive", url: `${origin}/interactive-games/mpsearch` },
           { "@type": "ListItem", position: 8, name: "InkStream", url: `${origin}/interactive-games/inkstream` },
           { "@type": "ListItem", position: 9, name: "Word Hunt Extreme", url: `${origin}/interactive-games/mpwh` },
-          { "@type": "ListItem", position: 10, name: "Word Bomb Royale", url: `${origin}/interactive-games/wbr` },
-          { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` }
+          { "@type": "ListItem", position: 10, name: "Short Fuse", url: `${origin}/interactive-games/short-fuse` },
+          { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` },
+          { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` }
         ]
       }
     });
@@ -14931,7 +17101,12 @@ function buildStructuredData(meta, origin = SITE_ORIGIN) {
           { "@type": "ListItem", position: 9, name: "MP Search Word Search", url: `${origin}/solo-games/mpsearch` },
           { "@type": "ListItem", position: 10, name: "MP Difference", url: `${origin}/solo-games/mpdifference` },
           { "@type": "ListItem", position: 11, name: "TEKSCOdle", url: `${origin}/solo-games/tekscodle` },
-          { "@type": "ListItem", position: 12, name: "Word Hunt", url: `${origin}/solo-games/wordhunt` }
+          { "@type": "ListItem", position: 12, name: "Word Hunt", url: `${origin}/solo-games/wordhunt` },
+          { "@type": "ListItem", position: 13, name: "Going Deep", url: `${origin}/solo-games/goingdeep` },
+          { "@type": "ListItem", position: 14, name: "WORDLOCK", url: `${origin}/solo-games/wordlock` },
+          { "@type": "ListItem", position: 15, name: "CrossJig", url: `${origin}/solo-games/crossjig` },
+          { "@type": "ListItem", position: 16, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
+          { "@type": "ListItem", position: 17, name: "LexiCube", url: `${origin}/solo-games/lexicube` }
         ]
       }
     });
@@ -15030,10 +17205,10 @@ function renderSeoNoscriptHtml(rawPath, origin = SITE_ORIGIN) {
 }
 
 // server.ts
-var __filename = fileURLToPath(import.meta.url);
-var __dirname = path4.dirname(__filename);
+var __filename2 = fileURLToPath3(import.meta.url);
+var __dirname2 = path6.dirname(__filename2);
 var WebcastPushConnection = TikTokLiveConnection2;
-function cleanUrl2(val) {
+function cleanUrl3(val) {
   if (!val || typeof val !== "string") return "";
   const s = val.trim();
   if (!s || s === "undefined" || s === "null") return "";
@@ -15043,12 +17218,12 @@ function cleanUrl2(val) {
 }
 function extractProfilePicture(data) {
   if (!data || typeof data !== "object") return "";
-  const directPfp = cleanUrl2(
+  const directPfp = cleanUrl3(
     data.profilePictureUrl || data.avatarUrl || data.avatar || data.pfp
   );
   if (directPfp) return directPfp;
   const user = data.user || data.userDetails || data.author || data.sender || data;
-  const userPfp = cleanUrl2(
+  const userPfp = cleanUrl3(
     user?.profilePictureUrl || user?.avatarUrl || user?.avatar || user?.pfp
   );
   if (userPfp) return userPfp;
@@ -15068,13 +17243,13 @@ function extractProfilePicture(data) {
     user?.profilePictureUrlList?.[0]
   ];
   for (const url of candidates) {
-    const cleaned = cleanUrl2(url);
+    const cleaned = cleanUrl3(url);
     if (cleaned) return cleaned;
   }
   return "";
 }
-var DATA_DIR3 = path4.join(__dirname, ".relay_data");
-var STREAMERS_FILE = path4.join(DATA_DIR3, "authorized_streamers.json");
+var DATA_DIR3 = path6.join(__dirname2, ".relay_data");
+var STREAMERS_FILE = path6.join(DATA_DIR3, "authorized_streamers.json");
 var DEFAULT_SERVER_STREAMERS = [
   {
     id: "user-mrdimpz",
@@ -15097,8 +17272,8 @@ var DEFAULT_SERVER_STREAMERS = [
 ];
 function loadServerStreamers() {
   try {
-    if (fs4.existsSync(STREAMERS_FILE)) {
-      const raw = fs4.readFileSync(STREAMERS_FILE, "utf8");
+    if (fs6.existsSync(STREAMERS_FILE)) {
+      const raw = fs6.readFileSync(STREAMERS_FILE, "utf8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed;
@@ -15110,21 +17285,28 @@ function loadServerStreamers() {
 }
 function saveServerStreamers(list) {
   try {
-    if (!fs4.existsSync(DATA_DIR3)) {
-      fs4.mkdirSync(DATA_DIR3, { recursive: true });
+    if (!fs6.existsSync(DATA_DIR3)) {
+      fs6.mkdirSync(DATA_DIR3, { recursive: true });
     }
-    fs4.writeFileSync(STREAMERS_FILE, JSON.stringify(list, null, 2), "utf8");
+    fs6.writeFileSync(STREAMERS_FILE, JSON.stringify(list, null, 2), "utf8");
   } catch {
   }
 }
-var REGISTERED_USERS_FILE = path4.join(DATA_DIR3, "registered_users.json");
-var AVATARS_DIR = path4.join(DATA_DIR3, "tiktok_avatars");
+var REGISTERED_USERS_FILE = path6.join(DATA_DIR3, "registered_users.json");
+var AVATARS_DIR = path6.join(DATA_DIR3, "tiktok_avatars");
 var avatarFetchInFlight = /* @__PURE__ */ new Map();
+var liveAvatarCaptureLastAttempt = /* @__PURE__ */ new Map();
+function cleanTikTokHandleForAvatar(rawUsername) {
+  return String(rawUsername || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+}
+function buildTikTokAvatarEndpoint(cleanUsername) {
+  return cleanUsername ? `/api/tiktok/avatar/${encodeURIComponent(cleanUsername)}` : "";
+}
 function getCachedTikTokAvatarFromDisk(cleanUsername) {
   try {
-    const file = path4.join(AVATARS_DIR, `${cleanUsername}.json`);
-    if (fs4.existsSync(file)) {
-      const parsed = JSON.parse(fs4.readFileSync(file, "utf8"));
+    const file = path6.join(AVATARS_DIR, `${cleanUsername}.json`);
+    if (fs6.existsSync(file)) {
+      const parsed = JSON.parse(fs6.readFileSync(file, "utf8"));
       if (parsed && typeof parsed.dataUrl === "string" && parsed.dataUrl.startsWith("data:image/")) {
         return parsed;
       }
@@ -15133,20 +17315,100 @@ function getCachedTikTokAvatarFromDisk(cleanUsername) {
   }
   return null;
 }
+function persistTikTokAvatarToDisk(cleanUsername, record, buf) {
+  try {
+    if (!fs6.existsSync(AVATARS_DIR)) {
+      fs6.mkdirSync(AVATARS_DIR, { recursive: true });
+    }
+    fs6.writeFileSync(
+      path6.join(AVATARS_DIR, `${cleanUsername}.json`),
+      JSON.stringify(record),
+      "utf8"
+    );
+    if (buf) {
+      fs6.writeFileSync(path6.join(AVATARS_DIR, `${cleanUsername}.jpg`), buf);
+    } else if (record.dataUrl.includes(",")) {
+      const rawB64 = record.dataUrl.slice(record.dataUrl.indexOf(",") + 1);
+      fs6.writeFileSync(path6.join(AVATARS_DIR, `${cleanUsername}.jpg`), Buffer.from(rawB64, "base64"));
+    }
+  } catch {
+  }
+}
+async function fetchImageAsCachedAvatar(cleanUsername, candidateUrl) {
+  if (!candidateUrl || !candidateUrl.startsWith("http")) return null;
+  try {
+    const imgRes = await fetch(candidateUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Referer: "https://www.tiktok.com/",
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+      }
+    });
+    if (!imgRes.ok) return null;
+    const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
+    if (!ct.startsWith("image/")) return null;
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    if (buf.length < 200 || buf.length > 2 * 1024 * 1024) return null;
+    const dataUrl = `data:${ct};base64,${buf.toString("base64")}`;
+    const record = {
+      username: `@${cleanUsername}`,
+      contentType: ct,
+      dataUrl,
+      updatedAt: Date.now()
+    };
+    persistTikTokAvatarToDisk(cleanUsername, record, buf);
+    void saveMysqlTikTokAvatar({
+      cleanUsername,
+      contentType: ct,
+      dataUrl,
+      updatedAt: record.updatedAt
+    });
+    return record;
+  } catch {
+    return null;
+  }
+}
+function cacheTikTokAvatarFromLiveUrl(rawUsername, profilePictureUrl) {
+  const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
+  const url = cleanUrl3(profilePictureUrl);
+  if (!cleanUsername || !url) return;
+  if (url.includes("pravatar.cc") || url.includes("dicebear.com") || url.includes("ui-avatars.com")) {
+    return;
+  }
+  const now = Date.now();
+  const lastTry = liveAvatarCaptureLastAttempt.get(cleanUsername) || 0;
+  if (now - lastTry < 6 * 60 * 60 * 1e3) return;
+  const existing = getCachedTikTokAvatarFromDisk(cleanUsername);
+  if (existing && now - (existing.updatedAt || 0) < 24 * 60 * 60 * 1e3) {
+    liveAvatarCaptureLastAttempt.set(cleanUsername, now);
+    return;
+  }
+  liveAvatarCaptureLastAttempt.set(cleanUsername, now);
+  if (liveAvatarCaptureLastAttempt.size > 2e3) {
+    const oldestKeys = Array.from(liveAvatarCaptureLastAttempt.keys()).slice(0, 500);
+    for (const k of oldestKeys) liveAvatarCaptureLastAttempt.delete(k);
+  }
+  void fetchImageAsCachedAvatar(cleanUsername, url);
+}
 async function downloadTikTokProfileAvatar(rawUsername, forceRefresh = false) {
-  const cleanUsername = String(rawUsername || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+  const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
   if (!cleanUsername) return null;
   if (!forceRefresh) {
     const existing = getCachedTikTokAvatarFromDisk(cleanUsername);
     if (existing && Date.now() - (existing.updatedAt || 0) < 7 * 24 * 60 * 60 * 1e3) {
       return existing;
     }
+    const dbCached = await getMysqlTikTokAvatar(cleanUsername);
+    if (dbCached && Date.now() - (dbCached.updatedAt || 0) < 7 * 24 * 60 * 60 * 1e3) {
+      persistTikTokAvatarToDisk(cleanUsername, dbCached);
+      return dbCached;
+    }
   }
   const inflight = avatarFetchInFlight.get(cleanUsername);
   if (inflight) return inflight;
   const task = (async () => {
     try {
-      let imageSourceUrl = "";
+      const urlsToTry = [];
       try {
         const pageRes = await fetch(`https://www.tiktok.com/@${encodeURIComponent(cleanUsername)}`, {
           headers: {
@@ -15157,6 +17419,7 @@ async function downloadTikTokProfileAvatar(rawUsername, forceRefresh = false) {
         });
         if (pageRes.ok) {
           const html = await pageRes.text();
+          let imageSourceUrl = "";
           const thumbMatch = html.match(/"avatarThumb"\s*:\s*"([^"]+)"/) || html.match(/"avatarMedium"\s*:\s*"([^"]+)"/) || html.match(/"avatarLarger"\s*:\s*"([^"]+)"/);
           if (thumbMatch && thumbMatch[1]) {
             try {
@@ -15171,53 +17434,39 @@ async function downloadTikTokProfileAvatar(rawUsername, forceRefresh = false) {
               imageSourceUrl = ogMatch[1].replace(/&amp;/g, "&");
             }
           }
+          if (imageSourceUrl) urlsToTry.push(imageSourceUrl);
         }
       } catch {
       }
-      const urlsToTry = [];
-      if (imageSourceUrl) urlsToTry.push(imageSourceUrl);
-      urlsToTry.push(`https://unavatar.io/tiktok/${encodeURIComponent(cleanUsername)}?fallback=false`);
-      for (const candidateUrl of urlsToTry) {
+      if (urlsToTry.length === 0) {
         try {
-          const imgRes = await fetch(candidateUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-              Referer: "https://www.tiktok.com/",
-              Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+          const tikwmRes = await fetch(
+            `https://www.tikwm.com/api/user/info?unique_id=${encodeURIComponent(cleanUsername)}`,
+            {
+              headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                Accept: "application/json"
+              }
             }
-          });
-          if (!imgRes.ok) continue;
-          const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
-          if (!ct.startsWith("image/")) continue;
-          const buf = Buffer.from(await imgRes.arrayBuffer());
-          if (buf.length < 200 || buf.length > 2 * 1024 * 1024) continue;
-          const dataUrl = `data:${ct};base64,${buf.toString("base64")}`;
-          const record = {
-            username: `@${cleanUsername}`,
-            contentType: ct,
-            dataUrl,
-            updatedAt: Date.now()
-          };
-          try {
-            if (!fs4.existsSync(AVATARS_DIR)) {
-              fs4.mkdirSync(AVATARS_DIR, { recursive: true });
-            }
-            fs4.writeFileSync(
-              path4.join(AVATARS_DIR, `${cleanUsername}.json`),
-              JSON.stringify(record),
-              "utf8"
-            );
-            fs4.writeFileSync(path4.join(AVATARS_DIR, `${cleanUsername}.jpg`), buf);
-          } catch {
+          );
+          if (tikwmRes.ok) {
+            const data = await tikwmRes.json();
+            const u = data?.data?.user;
+            const tikwmUrl = cleanUrl3(u?.avatarThumb || u?.avatarMedium || u?.avatarLarger);
+            if (tikwmUrl) urlsToTry.push(tikwmUrl);
           }
-          return record;
         } catch {
         }
+      }
+      urlsToTry.push(`https://unavatar.io/tiktok/${encodeURIComponent(cleanUsername)}?fallback=false`);
+      for (const candidateUrl of urlsToTry) {
+        const saved = await fetchImageAsCachedAvatar(cleanUsername, candidateUrl);
+        if (saved) return saved;
       }
     } finally {
       avatarFetchInFlight.delete(cleanUsername);
     }
-    return getCachedTikTokAvatarFromDisk(cleanUsername);
+    return getCachedTikTokAvatarFromDisk(cleanUsername) || await getMysqlTikTokAvatar(cleanUsername);
   })();
   avatarFetchInFlight.set(cleanUsername, task);
   return task;
@@ -15235,11 +17484,26 @@ function sanitizeServerDisplayName(raw) {
   }
   return text.slice(0, 40);
 }
+function sanitizeServerAvatarUrl(raw, linkedTikTokHandle) {
+  const cleanHandle = cleanTikTokHandleForAvatar(linkedTikTokHandle);
+  if (cleanHandle) {
+    return buildTikTokAvatarEndpoint(cleanHandle);
+  }
+  const s = String(raw || "").trim().slice(0, 512);
+  if (!s) return "";
+  if (s.startsWith("https://") && !s.includes(" ")) return s;
+  if (/^\/api\/tiktok\/avatar\/[a-z0-9_.-]+$/i.test(s)) return s;
+  return "";
+}
 function sanitizeRegisteredUserPayload(raw) {
   if (!raw || typeof raw !== "object") return null;
   const uid = String(raw.uid || "").trim().slice(0, 128);
   if (!uid) return null;
   const linkedTikTokHandle = normalizeServerTikTokHandle(raw.linkedTikTokHandle);
+  const avatarUrl = sanitizeServerAvatarUrl(
+    raw.avatarUrl || raw.tiktokAvatarUrl,
+    linkedTikTokHandle
+  );
   const authProvider = raw.authProvider === "google" || raw.authProvider === "email" ? raw.authProvider : "site";
   const now = Date.now();
   return {
@@ -15247,6 +17511,8 @@ function sanitizeRegisteredUserPayload(raw) {
     displayName: sanitizeServerDisplayName(raw.displayName),
     tiktokConnected: Boolean(linkedTikTokHandle),
     linkedTikTokHandle,
+    avatarUrl,
+    tiktokAvatarUrl: linkedTikTokHandle ? avatarUrl : "",
     authProvider,
     createdAt: Number(raw.createdAt) > 0 ? Number(raw.createdAt) : now,
     updatedAt: Number(raw.updatedAt) > 0 ? Number(raw.updatedAt) : now
@@ -15254,8 +17520,8 @@ function sanitizeRegisteredUserPayload(raw) {
 }
 function loadServerRegisteredUsers() {
   try {
-    if (fs4.existsSync(REGISTERED_USERS_FILE)) {
-      const raw = fs4.readFileSync(REGISTERED_USERS_FILE, "utf8");
+    if (fs6.existsSync(REGISTERED_USERS_FILE)) {
+      const raw = fs6.readFileSync(REGISTERED_USERS_FILE, "utf8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         return parsed.map(sanitizeRegisteredUserPayload).filter((u) => Boolean(u)).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -15267,10 +17533,10 @@ function loadServerRegisteredUsers() {
 }
 function saveServerRegisteredUsers(list) {
   try {
-    if (!fs4.existsSync(DATA_DIR3)) {
-      fs4.mkdirSync(DATA_DIR3, { recursive: true });
+    if (!fs6.existsSync(DATA_DIR3)) {
+      fs6.mkdirSync(DATA_DIR3, { recursive: true });
     }
-    fs4.writeFileSync(
+    fs6.writeFileSync(
       REGISTERED_USERS_FILE,
       JSON.stringify(list, null, 2),
       "utf8"
@@ -15287,11 +17553,17 @@ function upsertServerRegisteredUsers(incoming) {
   for (const item of incoming) {
     const prev = map.get(item.uid);
     if (!prev) {
+      const resolvedAvatar = sanitizeServerAvatarUrl(
+        item.avatarUrl || item.tiktokAvatarUrl,
+        item.linkedTikTokHandle
+      );
       map.set(item.uid, {
         uid: item.uid,
         displayName: item.displayName,
         linkedTikTokHandle: item.linkedTikTokHandle,
         tiktokConnected: Boolean(item.linkedTikTokHandle),
+        avatarUrl: resolvedAvatar,
+        tiktokAvatarUrl: item.linkedTikTokHandle ? resolvedAvatar : "",
         authProvider: item.authProvider,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt
@@ -15301,11 +17573,17 @@ function upsertServerRegisteredUsers(incoming) {
       const mergedHandle = item.explicitTikTokUpdate ? item.linkedTikTokHandle : item.linkedTikTokHandle || prev.linkedTikTokHandle;
       const isGenericIncoming = !item.displayName || item.displayName === "Player" || item.displayName === "Puzzle Seeker";
       const mergedName = !isGenericIncoming && (useIncoming || prev.displayName === "Player") ? item.displayName : prev.displayName || item.displayName;
+      const mergedAvatar = sanitizeServerAvatarUrl(
+        item.avatarUrl || item.tiktokAvatarUrl || prev.avatarUrl || prev.tiktokAvatarUrl,
+        mergedHandle
+      );
       map.set(item.uid, {
         uid: item.uid,
         displayName: mergedName,
         linkedTikTokHandle: mergedHandle,
         tiktokConnected: Boolean(mergedHandle),
+        avatarUrl: mergedAvatar,
+        tiktokAvatarUrl: mergedHandle ? mergedAvatar : "",
         authProvider: item.authProvider !== "site" ? item.authProvider : prev.authProvider,
         createdAt: Math.min(prev.createdAt, item.createdAt),
         updatedAt: Math.max(prev.updatedAt, item.updatedAt)
@@ -15338,8 +17616,25 @@ async function startServer() {
     }
   });
   app.use((req, res, next) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    const isDbApi = req.path.startsWith("/api/db/");
+    if (isDbApi) {
+      const origin = String(req.headers.origin || "").trim();
+      const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").trim();
+      if (origin && host) {
+        try {
+          const parsedOrigin = new URL(origin);
+          if (parsedOrigin.host === host) {
+            res.setHeader("Access-Control-Allow-Origin", origin);
+            res.setHeader("Vary", "Origin");
+          }
+        } catch {
+        }
+      }
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+    } else {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    }
     res.setHeader(
       "Access-Control-Allow-Headers",
       "Content-Type, Authorization, X-Requested-With"
@@ -15350,8 +17645,22 @@ async function startServer() {
     }
     next();
   });
-  app.use(express.json({ limit: "8mb" }));
+  app.use(express.json({ limit: "12mb" }));
   app.use(express.urlencoded({ extended: true }));
+  app.use(express.text({ type: "text/plain", limit: "1mb" }));
+  function parseRequestBody(req) {
+    if (typeof req.body === "string") {
+      try {
+        const parsed = JSON.parse(req.body);
+        if (parsed && typeof parsed === "object") return parsed;
+      } catch {
+        return {};
+      }
+      return {};
+    }
+    return req.body && typeof req.body === "object" ? req.body : {};
+  }
+  registerMysqlRoutes(app);
   const inkstream = mountInkStream(app, io);
   const mpwh = mountMpwh(app, io);
   const sessions = /* @__PURE__ */ new Map();
@@ -15576,10 +17885,22 @@ async function startServer() {
     return "";
   }
   function resolveSessionKey(rawSessionId, rawGameId) {
-    const baseSessionId = normalizeSessionKey(rawSessionId);
+    let baseSessionId = normalizeSessionKey(rawSessionId);
     const gameId = normalizeGameId(rawGameId);
+    if (gameId && baseSessionId.toLowerCase().endsWith(`__${gameId}`)) {
+      baseSessionId = baseSessionId.slice(0, -(gameId.length + 2)) || baseSessionId;
+    }
     const sessionKey = gameId ? `${baseSessionId}::${gameId}` : baseSessionId;
     return { sessionKey, baseSessionId, gameId };
+  }
+  function matchesSessionBase(sess, rawSid) {
+    if (!rawSid || !sess) return false;
+    if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) return true;
+    const lowerRaw = rawSid.toLowerCase();
+    if (sess.gameId && lowerRaw === `${String(sess.baseSessionId || "").toLowerCase()}__${sess.gameId}`) {
+      return true;
+    }
+    return false;
   }
   function getOrCreateSession(rawSessionId, rawGameId) {
     const { sessionKey, baseSessionId, gameId } = resolveSessionKey(
@@ -15592,92 +17913,103 @@ async function startServer() {
         sessionId: sessionKey,
         baseSessionId,
         gameId,
-        tiktokConn: null,
-        connectingPromise: null,
-        retryTimer: null,
-        retryCount: 0,
         explicitlyDisconnected: false,
         connectedUsername: null,
         connectedRoomId: null,
+        directConnected: false,
+        reconnecting: false,
+        rateLimited: false,
+        rateLimitResetAt: 0,
+        lastNotice: "",
         isTestMode: false,
         provider: "tikfinity",
         connectedGames: new Set(gameId ? [gameId] : []),
         eventSeq: 0,
         recentEvents: [],
-        lastActiveAt: Date.now()
+        orphanTimer: null,
+        lastActiveAt: Date.now(),
+        lastPollAt: Date.now()
       };
       sessions.set(sessionKey, state);
     }
     state.lastActiveAt = Date.now();
     return state;
   }
-  function clearSessionRetryTimer(session) {
-    if (session.retryTimer) {
-      clearTimeout(session.retryTimer);
-      session.retryTimer = null;
+  function hasActiveSocketForSession(session) {
+    const room = io.sockets.adapter.rooms.get(`session:${session.sessionId}`);
+    return Boolean(room && room.size > 0);
+  }
+  function hasActiveClientForSession(session) {
+    if (hasActiveSocketForSession(session)) return true;
+    return Date.now() - (Number(session.lastPollAt) || 0) < 45e3;
+  }
+  function clearSessionOrphanTimer(session) {
+    if (session?.orphanTimer) {
+      clearTimeout(session.orphanTimer);
+      session.orphanTimer = null;
     }
   }
-  function closeSessionTikTokConnOnly(session) {
-    clearSessionRetryTimer(session);
-    if (session.tiktokConn) {
-      try {
-        session.tiktokConn.disconnect();
-      } catch {
-      }
-      session.tiktokConn = null;
+  function unsubscribeSessionFromPool(session, immediate = false) {
+    if (session.connectedUsername) {
+      tiktokLivePool.unsubscribe(session.connectedUsername, session.sessionId, {
+        immediate
+      });
+    } else {
+      tiktokLivePool.unsubscribeEverywhere(session.sessionId, { immediate });
     }
+    session.directConnected = false;
+    session.reconnecting = false;
+  }
+  function scheduleSessionOrphanCleanup(session) {
+    if (!session || !session.connectedUsername || session.isTestMode) return;
+    if (hasActiveSocketForSession(session)) return;
+    clearSessionOrphanTimer(session);
+    session.orphanTimer = setTimeout(() => {
+      session.orphanTimer = null;
+      if (hasActiveSocketForSession(session)) return;
+      if (Date.now() - (Number(session.lastPollAt) || 0) < 25e3) return;
+      if (!session.connectedUsername) return;
+      unsubscribeSessionFromPool(session, true);
+      session.connectedUsername = null;
+      session.connectedRoomId = null;
+      session.directConnected = false;
+      session.reconnecting = false;
+      session.rateLimited = false;
+      session.rateLimitResetAt = 0;
+      session.lastNotice = "";
+    }, 25e3);
+    session.orphanTimer.unref?.();
   }
   function disconnectSessionTikTok(session) {
+    clearSessionOrphanTimer(session);
     session.explicitlyDisconnected = true;
-    session.retryCount = 0;
-    closeSessionTikTokConnOnly(session);
-    session.connectingPromise = null;
+    unsubscribeSessionFromPool(session, true);
     session.connectedUsername = null;
     session.connectedRoomId = null;
+    session.directConnected = false;
+    session.reconnecting = false;
+    session.rateLimited = false;
+    session.rateLimitResetAt = 0;
+    session.lastNotice = "";
     session.isTestMode = false;
     session.connectedGames.clear();
   }
   const sessionCleanupTimer = setInterval(() => {
-    const cutoff = Date.now() - 4 * 60 * 60 * 1e3;
+    const cutoff = Date.now() - 15 * 60 * 1e3;
     for (const [key, sess] of sessions.entries()) {
-      const room = io.sockets.adapter.rooms.get(`session:${sess.sessionId}`);
-      const hasSockets = Boolean(room && room.size > 0);
-      if (!hasSockets && sess.lastActiveAt < cutoff) {
+      const hasListeners = hasActiveClientForSession(sess);
+      if (!hasListeners && sess.connectedUsername && !sess.isTestMode) {
+        unsubscribeSessionFromPool(sess, true);
+        sess.connectedUsername = null;
+        sess.connectedRoomId = null;
+      }
+      if (!hasListeners && sess.lastActiveAt < cutoff) {
         disconnectSessionTikTok(sess);
         sessions.delete(key);
       }
     }
-  }, 10 * 60 * 1e3);
+  }, 2 * 60 * 1e3);
   sessionCleanupTimer.unref();
-  const tiktokLivenessWatchdog = setInterval(() => {
-    const now = Date.now();
-    for (const sess of sessions.values()) {
-      if (!sess.connectedUsername || sess.isTestMode || sess.explicitlyDisconnected || sess.connectingPromise || sess.retryTimer) {
-        continue;
-      }
-      const room = io.sockets.adapter.rooms.get(`session:${sess.sessionId}`);
-      const hasSockets = Boolean(room && room.size > 0);
-      if (!hasSockets && now - sess.lastActiveAt > 4 * 60 * 60 * 1e3) {
-        continue;
-      }
-      const conn = sess.tiktokConn;
-      const isAlive = Boolean(
-        conn && (typeof conn.isConnected !== "boolean" || conn.isConnected === true)
-      );
-      if (!isAlive) {
-        if (conn) {
-          try {
-            conn.disconnect();
-          } catch {
-          }
-          sess.tiktokConn = null;
-        }
-        sess.connectedRoomId = "LIVE_RELAY";
-        scheduleBackgroundTikTokRetry(sess, sess.connectedUsername);
-      }
-    }
-  }, 3e4);
-  tiktokLivenessWatchdog.unref();
   function pushAndEmitToSession(session, type, payload) {
     session.eventSeq += 1;
     session.lastActiveAt = Date.now();
@@ -15698,171 +18030,55 @@ async function startServer() {
     }
     io.to(`session:${session.sessionId}`).emit(type, enriched);
   }
-  function emitConnectedState(session, gameId) {
-    const cleanUsername = session.connectedUsername || "streamer";
-    const roomId = session.connectedRoomId || `LIVE_${cleanUsername}`;
+  function buildSessionStatusPayload(session, gameId) {
+    const cleanUsername = session.connectedUsername || "";
+    const isConnected2 = Boolean(cleanUsername);
     const resolvedGameId = gameId || session.gameId || void 0;
-    const connPayload = {
+    const connectionMode = session.isTestMode ? "test" : session.directConnected ? "direct" : "relay";
+    return {
+      connected: isConnected2,
+      reconnecting: Boolean(session.reconnecting),
+      directConnected: Boolean(session.directConnected),
+      connectionMode,
+      rateLimited: Boolean(session.rateLimited),
+      rateLimitResetAt: session.rateLimitResetAt || void 0,
+      notice: session.lastNotice || void 0,
       username: cleanUsername,
-      roomId,
+      roomId: isConnected2 ? session.connectedRoomId || `LIVE_${cleanUsername}` : "",
       gameId: resolvedGameId,
       isTestMode: Boolean(session.isTestMode),
       provider: session.provider || "tikfinity"
     };
-    const statusPayload = {
-      connected: true,
-      username: cleanUsername,
-      roomId,
-      gameId: resolvedGameId,
-      isTestMode: Boolean(session.isTestMode),
-      provider: session.provider || "tikfinity"
+  }
+  function emitConnectedState(session, gameId) {
+    const statusPayload = buildSessionStatusPayload(session, gameId);
+    const connPayload = {
+      username: statusPayload.username,
+      roomId: statusPayload.roomId,
+      gameId: statusPayload.gameId,
+      isTestMode: statusPayload.isTestMode,
+      provider: statusPayload.provider,
+      directConnected: statusPayload.directConnected,
+      connectionMode: statusPayload.connectionMode,
+      rateLimited: statusPayload.rateLimited,
+      notice: statusPayload.notice
     };
     io.to(`session:${session.sessionId}`).emit("tiktok-connected", connPayload);
     io.to(`session:${session.sessionId}`).emit("tiktok-status", statusPayload);
   }
-  function attachTikTokConnListeners(session, activeConn, cleanUsername) {
-    activeConn.on(WebcastEvent2.CHAT, (data) => {
-      const userObj = data?.user || data?.userDetails || data?.author || data?.sender || {};
-      const nicknameRaw = String(
-        userObj?.nickname || data?.nickname || data?.displayName || ""
-      ).trim().replace(/^@+/, "");
-      const idRaw = String(
-        userObj?.uniqueId || userObj?.displayId || userObj?.username || userObj?.userId || userObj?.id || data?.uniqueId || data?.username || data?.userId || ""
-      ).trim().replace(/^@+/, "");
-      const uniqueId = idRaw && idRaw.toLowerCase() !== "viewer" ? idRaw : nicknameRaw && nicknameRaw.toLowerCase() !== "viewer" ? nicknameRaw : idRaw || "viewer";
-      const nickname = nicknameRaw || uniqueId || "Viewer";
-      const comment = String(data?.comment || data?.content || "").trim();
-      if (!comment) return;
-      const profilePictureUrl = extractProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
-      const chatPayload = {
-        id: data?.msgId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        userId: uniqueId,
-        uniqueId,
-        username: uniqueId,
-        nickname,
-        comment,
-        text: comment,
-        avatar: profilePictureUrl,
-        profilePictureUrl,
-        timestamp: Date.now()
-      };
-      pushAndEmitToSession(session, "chat-message", chatPayload);
-    });
-    activeConn.on(WebcastEvent2.LIKE, (data) => {
-      const uniqueId = String(
-        data?.user?.uniqueId || data?.uniqueId || "viewer"
-      ).trim().replace(/^@+/, "");
-      const nickname = String(
-        data?.user?.nickname || data?.nickname || uniqueId || "Viewer"
-      ).trim().replace(/^@+/, "");
-      const profilePictureUrl = extractProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
-      const likeCount = Number(data?.likeCount) || 1;
-      const totalLikeCount = Number(data?.totalLikeCount) || likeCount;
-      const likePayload = {
-        userId: uniqueId,
-        uniqueId,
-        username: uniqueId,
-        nickname,
-        profilePictureUrl,
-        avatar: profilePictureUrl,
-        likeCount,
-        totalLikeCount,
-        timestamp: Date.now()
-      };
-      pushAndEmitToSession(session, "like-event", likePayload);
-    });
-    activeConn.on(WebcastEvent2.GIFT, (data) => {
-      if (data?.giftType === 1 && !data?.repeatEnd) return;
-      const uniqueId = String(
-        data?.user?.uniqueId || data?.uniqueId || "viewer"
-      ).trim().replace(/^@+/, "");
-      const nickname = String(
-        data?.user?.nickname || data?.nickname || uniqueId || "Viewer"
-      ).trim().replace(/^@+/, "");
-      const profilePictureUrl = extractProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
-      const repeatCount = Number(data?.repeatCount) || 1;
-      const diamondCount = Number(data?.diamondCount) || 1;
-      const giftPayload = {
-        userId: uniqueId,
-        uniqueId,
-        username: uniqueId,
-        nickname,
-        giftName: String(data?.giftName || data?.gift?.name || "Gift"),
-        giftId: data?.giftId || 0,
-        repeatCount,
-        diamondCount: diamondCount * repeatCount,
-        repeatEnd: true,
-        profilePictureUrl,
-        avatar: profilePictureUrl,
-        timestamp: Date.now()
-      };
-      pushAndEmitToSession(session, "gift-event", giftPayload);
-    });
-    activeConn.on(ControlEvent2.DISCONNECTED, () => {
-      if (session.tiktokConn === activeConn) {
-        session.tiktokConn = null;
-        if (!session.explicitlyDisconnected && session.connectedUsername === cleanUsername && !session.isTestMode) {
-          session.connectedRoomId = "LIVE_RELAY";
-          io.to(`session:${session.sessionId}`).emit("tiktok-status", {
-            connected: true,
-            reconnecting: true,
-            username: cleanUsername,
-            roomId: "LIVE_RELAY",
-            gameId: session.gameId || void 0,
-            notice: "TikTok stream hiccup \u2014 auto-reconnecting\u2026"
-          });
-          scheduleBackgroundTikTokRetry(session, cleanUsername);
-        }
-      }
-    });
-    activeConn.on(ControlEvent2.ERROR, (err) => {
-      console.warn("TikTok connection notice:", err?.info || err?.message || err);
-    });
-  }
-  function scheduleBackgroundTikTokRetry(session, cleanUsername) {
-    clearSessionRetryTimer(session);
-    if (session.explicitlyDisconnected || session.isTestMode || !session.connectedUsername || session.connectedUsername !== cleanUsername) {
+  function applyUpstreamSnapshotToSession(session, snap, gameId) {
+    if (session.explicitlyDisconnected || session.isTestMode) return;
+    if (!session.connectedUsername || session.connectedUsername.toLowerCase() !== snap.username.toLowerCase()) {
       return;
     }
-    const backoffScheduleMs = [3e3, 5e3, 8e3, 12e3, 15e3];
-    const attemptIdx = Math.min(
-      Math.max(0, Number(session.retryCount) || 0),
-      backoffScheduleMs.length - 1
-    );
-    const delayMs = backoffScheduleMs[attemptIdx];
-    session.retryCount = (Number(session.retryCount) || 0) + 1;
-    session.retryTimer = setTimeout(async () => {
-      session.retryTimer = null;
-      if (session.explicitlyDisconnected || !session.connectedUsername || session.connectedUsername !== cleanUsername || session.tiktokConn || session.isTestMode) {
-        return;
-      }
-      try {
-        const conn = new TikTokLiveConnection2(cleanUsername, {
-          processInitialData: false,
-          enableExtendedGiftInfo: false
-        });
-        const state = await conn.connect();
-        if (session.explicitlyDisconnected || session.connectedUsername !== cleanUsername) {
-          try {
-            conn.disconnect();
-          } catch {
-          }
-          return;
-        }
-        session.tiktokConn = conn;
-        session.retryCount = 0;
-        session.connectedRoomId = state?.roomId || `LIVE_${cleanUsername}`;
-        session.lastActiveAt = Date.now();
-        attachTikTokConnListeners(session, conn, cleanUsername);
-        emitConnectedState(session, void 0);
-      } catch {
-        const room = io.sockets.adapter.rooms.get(`session:${session.sessionId}`);
-        const hasSockets = Boolean(room && room.size > 0);
-        if (!session.explicitlyDisconnected && session.connectedUsername === cleanUsername && (hasSockets || Date.now() - session.lastActiveAt < 4 * 60 * 60 * 1e3)) {
-          scheduleBackgroundTikTokRetry(session, cleanUsername);
-        }
-      }
-    }, delayMs);
+    session.directConnected = snap.directConnected;
+    session.reconnecting = snap.reconnecting;
+    session.connectedRoomId = snap.roomId || `LIVE_${session.connectedUsername}`;
+    session.rateLimited = snap.rateLimited;
+    session.rateLimitResetAt = snap.rateLimitResetAt || 0;
+    session.lastNotice = snap.notice || "";
+    session.lastActiveAt = Date.now();
+    emitConnectedState(session, gameId);
   }
   async function connectSessionTikTokStream(session, rawUsername, gameId, options = {}) {
     const cleanUsername = String(rawUsername || "").trim().replace(/^@+/, "");
@@ -15876,109 +18092,66 @@ async function startServer() {
       session.connectedGames.add(gameId);
     }
     session.provider = provider;
+    session.lastActiveAt = Date.now();
+    session.lastPollAt = Date.now();
+    clearSessionOrphanTimer(session);
     if (isTestMode) {
-      closeSessionTikTokConnOnly(session);
+      unsubscribeSessionFromPool(session, true);
+      session.explicitlyDisconnected = false;
       session.isTestMode = true;
+      session.directConnected = false;
+      session.reconnecting = false;
+      session.rateLimited = false;
+      session.rateLimitResetAt = 0;
+      session.lastNotice = "";
       session.connectedUsername = cleanUsername;
       session.connectedRoomId = "TEST_SIMULATION_ROOM";
       emitConnectedState(session, gameId);
       return {
         ok: true,
-        connected: true,
-        username: cleanUsername,
-        roomId: session.connectedRoomId,
-        isTestMode: true,
-        provider
+        ...buildSessionStatusPayload(session, gameId)
       };
     }
-    const hasHealthyLiveConn = Boolean(
-      session.tiktokConn && (typeof session.tiktokConn.isConnected !== "boolean" || session.tiktokConn.isConnected === true)
-    );
-    if (!forceReconnect && hasHealthyLiveConn && session.connectedUsername && session.connectedUsername.toLowerCase() === cleanUsername.toLowerCase() && !session.isTestMode) {
-      session.explicitlyDisconnected = false;
-      session.lastActiveAt = Date.now();
-      emitConnectedState(session, gameId);
-      return {
-        ok: true,
-        connected: true,
-        username: session.connectedUsername,
-        roomId: session.connectedRoomId || `LIVE_${cleanUsername}`,
-        provider
-      };
+    if (session.connectedUsername && session.connectedUsername.toLowerCase() !== cleanUsername.toLowerCase()) {
+      unsubscribeSessionFromPool(session, true);
     }
-    if (!forceReconnect && session.connectingPromise && session.connectedUsername && session.connectedUsername.toLowerCase() === cleanUsername.toLowerCase()) {
-      session.explicitlyDisconnected = false;
-      emitConnectedState(session, gameId);
-      return session.connectingPromise;
-    }
-    closeSessionTikTokConnOnly(session);
     session.explicitlyDisconnected = false;
-    session.retryCount = 0;
     session.isTestMode = false;
     session.connectedUsername = cleanUsername;
-    session.connectedRoomId = `LIVE_${cleanUsername}`;
-    session.lastActiveAt = Date.now();
-    emitConnectedState(session, gameId);
-    const connectTask = (async () => {
-      try {
-        const conn = new TikTokLiveConnection2(cleanUsername, {
-          processInitialData: false,
-          enableExtendedGiftInfo: false
-        });
-        session.tiktokConn = conn;
-        const state = await conn.connect();
-        if (session.tiktokConn !== conn || session.explicitlyDisconnected) {
-          try {
-            conn.disconnect();
-          } catch {
-          }
-          return {
-            ok: true,
-            connected: Boolean(session.connectedUsername),
-            username: session.connectedUsername || cleanUsername,
-            roomId: session.connectedRoomId || `LIVE_${cleanUsername}`
-          };
+    if (!session.directConnected) {
+      session.connectedRoomId = `LIVE_${cleanUsername}`;
+    }
+    const snap = await tiktokLivePool.subscribe(
+      cleanUsername,
+      {
+        id: session.sessionId,
+        hasActiveListeners: () => hasActiveClientForSession(session),
+        onChat: (chatPayload) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          cacheTikTokAvatarFromLiveUrl(chatPayload.uniqueId, chatPayload.profilePictureUrl);
+          pushAndEmitToSession(session, "chat-message", chatPayload);
+        },
+        onLike: (likePayload) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          cacheTikTokAvatarFromLiveUrl(likePayload.uniqueId, likePayload.profilePictureUrl);
+          pushAndEmitToSession(session, "like-event", likePayload);
+        },
+        onGift: (giftPayload) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          cacheTikTokAvatarFromLiveUrl(giftPayload.uniqueId, giftPayload.profilePictureUrl);
+          pushAndEmitToSession(session, "gift-event", giftPayload);
+        },
+        onStatus: (nextSnap) => {
+          applyUpstreamSnapshotToSession(session, nextSnap, gameId);
         }
-        session.retryCount = 0;
-        session.connectedUsername = cleanUsername;
-        session.connectedRoomId = state?.roomId || `LIVE_${cleanUsername}`;
-        if (gameId) {
-          session.connectedGames.add(gameId);
-        }
-        attachTikTokConnListeners(session, conn, cleanUsername);
-        emitConnectedState(session, gameId);
-        return {
-          ok: true,
-          connected: true,
-          username: cleanUsername,
-          roomId: session.connectedRoomId,
-          provider
-        };
-      } catch (err) {
-        if (session.connectedUsername === cleanUsername) {
-          session.tiktokConn = null;
-          session.connectedRoomId = "LIVE_RELAY";
-          if (gameId) {
-            session.connectedGames.add(gameId);
-          }
-          emitConnectedState(session, gameId);
-          scheduleBackgroundTikTokRetry(session, cleanUsername);
-        }
-        const errMsg = err instanceof Error ? err.message : "Live relay active (awaiting live broadcast or webhook events)";
-        return {
-          ok: true,
-          connected: true,
-          username: cleanUsername,
-          roomId: "LIVE_RELAY",
-          provider,
-          notice: errMsg
-        };
-      } finally {
-        session.connectingPromise = null;
-      }
-    })();
-    session.connectingPromise = connectTask;
-    return connectTask;
+      },
+      { forceReconnect }
+    );
+    applyUpstreamSnapshotToSession(session, snap, gameId);
+    return {
+      ok: true,
+      ...buildSessionStatusPayload(session, gameId)
+    };
   }
   function ingestWebhookPayload(rawPayload, providerName = "tiktok") {
     let payload = rawPayload && typeof rawPayload === "object" ? { ...rawPayload } : {};
@@ -16003,7 +18176,11 @@ async function startServer() {
     const cleanedUnique = String(rawUnique).trim().replace(/^@+/, "");
     const uniqueId = cleanedUnique && cleanedUnique.toLowerCase() !== "viewer" ? cleanedUnique : cleanedNick && cleanedNick.toLowerCase() !== "viewer" ? cleanedNick : cleanedUnique || "viewer";
     const nickname = cleanedNick || uniqueId || "Viewer";
-    const profilePictureUrl = extractProfilePicture(payload) || extractProfilePicture(user) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+    const extractedWebhookPfp = extractProfilePicture(payload) || extractProfilePicture(user);
+    if (extractedWebhookPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+      cacheTikTokAvatarFromLiveUrl(uniqueId, extractedWebhookPfp);
+    }
+    const profilePictureUrl = extractedWebhookPfp || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
     const eventType = String(
       payload.type || payload.event || payload.eventType || payload.event_type || ""
     ).toLowerCase();
@@ -16119,22 +18296,29 @@ async function startServer() {
       if (targetSessionId) {
         if (targetGameId) {
           const exactSess = getOrCreateSession(targetSessionId, targetGameId);
-          pushAndEmitToSession(exactSess, normType, normData);
+          if (!exactSess.explicitlyDisconnected) {
+            pushAndEmitToSession(exactSess, normType, normData);
+          }
         } else {
           let matchedAny = false;
           for (const sess of sessions.values()) {
-            if (sess.baseSessionId === targetSessionId || sess.sessionId === targetSessionId) {
-              pushAndEmitToSession(sess, normType, normData);
+            if (matchesSessionBase(sess, targetSessionId)) {
+              if (!sess.explicitlyDisconnected) {
+                pushAndEmitToSession(sess, normType, normData);
+              }
               matchedAny = true;
             }
           }
           if (!matchedAny) {
             const defSess = getOrCreateSession(targetSessionId);
-            pushAndEmitToSession(defSess, normType, normData);
+            if (!defSess.explicitlyDisconnected) {
+              pushAndEmitToSession(defSess, normType, normData);
+            }
           }
         }
       } else if (cleanStreamerHint) {
         for (const sess of sessions.values()) {
+          if (sess.explicitlyDisconnected) continue;
           if (targetGameId && sess.gameId && sess.gameId !== targetGameId) {
             continue;
           }
@@ -16143,11 +18327,10 @@ async function startServer() {
           }
         }
       } else if (sessions.has("default_isolated_session")) {
-        pushAndEmitToSession(
-          sessions.get("default_isolated_session"),
-          normType,
-          normData
-        );
+        const defSess = sessions.get("default_isolated_session");
+        if (!defSess.explicitlyDisconnected) {
+          pushAndEmitToSession(defSess, normType, normData);
+        }
       }
     }
     return { type: normType, payload: normData, provider: providerName };
@@ -16155,15 +18338,12 @@ async function startServer() {
   app.get("/api/tiktok/status", (req, res) => {
     const gameId = normalizeGameId(req.query.gameId) || void 0;
     const session = getOrCreateSession(req.query.sessionId, gameId);
-    const isGameConnected = Boolean(session.connectedUsername);
+    session.lastPollAt = Date.now();
+    clearSessionOrphanTimer(session);
     res.json({
       ok: true,
-      connected: isGameConnected,
-      username: isGameConnected ? session.connectedUsername || "" : "",
-      roomId: session.connectedRoomId || "",
-      provider: session.provider || "tikfinity",
+      ...buildSessionStatusPayload(session, gameId),
       seq: session.eventSeq,
-      gameId,
       lastWebhookTime,
       lastWebhookProvider,
       totalWebhooksReceived: globalWebhookCount
@@ -16172,14 +18352,13 @@ async function startServer() {
   app.get("/api/tiktok/events", (req, res) => {
     const gameId = normalizeGameId(req.query.gameId) || void 0;
     const session = getOrCreateSession(req.query.sessionId, gameId);
+    session.lastPollAt = Date.now();
+    clearSessionOrphanTimer(session);
     const since = Number(req.query.since) || 0;
     const events = session.recentEvents.filter((e) => e.seq > since);
     res.json({
       ok: true,
-      connected: Boolean(session.connectedUsername),
-      username: session.connectedUsername || "",
-      roomId: session.connectedRoomId || "",
-      gameId,
+      ...buildSessionStatusPayload(session, gameId),
       seq: session.eventSeq,
       events
     });
@@ -16189,14 +18368,12 @@ async function startServer() {
     const session = getOrCreateSession(req.query.sessionId, gameId);
     res.json({
       ok: true,
-      connected: Boolean(session.connectedUsername),
-      username: session.connectedUsername || "",
-      roomId: session.connectedRoomId || "",
-      provider: session.provider || "tikfinity",
+      ...buildSessionStatusPayload(session, gameId),
       lastWebhookTime,
       lastWebhookProvider,
       totalWebhooksReceived: globalWebhookCount,
       activeSessions: sessions.size,
+      pool: tiktokLivePool.getDiagnostics(),
       recentEvents: session.recentEvents.slice(-10),
       serverTime: Date.now()
     });
@@ -16220,75 +18397,67 @@ async function startServer() {
     });
   });
   app.post("/api/tiktok/connect", async (req, res) => {
-    const gameId = normalizeGameId(req.body?.gameId || req.query.gameId) || void 0;
+    const body = parseRequestBody(req);
+    const gameId = normalizeGameId(body.gameId || req.query.gameId) || void 0;
     const session = getOrCreateSession(
-      req.body?.sessionId || req.query.sessionId,
+      body.sessionId || req.query.sessionId,
       gameId
     );
     const result = await connectSessionTikTokStream(
       session,
-      req.body?.username || "",
+      body.username || "",
       gameId,
       {
-        isTestMode: Boolean(req.body?.isTestMode),
-        provider: req.body?.provider,
-        forceReconnect: Boolean(req.body?.forceReconnect)
+        isTestMode: Boolean(body.isTestMode),
+        provider: body.provider,
+        forceReconnect: Boolean(body.forceReconnect)
       }
     );
     res.json({ ...result, gameId });
   });
   app.post("/api/tiktok/disconnect", (req, res) => {
-    const gameId = normalizeGameId(req.body?.gameId || req.query.gameId) || void 0;
-    const session = getOrCreateSession(
-      req.body?.sessionId || req.query.sessionId,
-      gameId
-    );
-    disconnectSessionTikTok(session);
-    io.to(`session:${session.sessionId}`).emit("tiktok-status", {
-      connected: false,
-      username: "",
-      roomId: "",
-      gameId
-    });
-    io.to(`session:${session.sessionId}`).emit(
-      "tiktok-disconnected",
-      gameId ? { gameId } : void 0
-    );
+    const body = parseRequestBody(req);
+    const gameId = normalizeGameId(body.gameId || req.query.gameId) || void 0;
+    const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
+    const primarySession = getOrCreateSession(rawSid, gameId);
+    const targets = /* @__PURE__ */ new Set([primarySession]);
+    for (const sess of sessions.values()) {
+      if (gameId && sess.gameId !== gameId) continue;
+      if (matchesSessionBase(sess, rawSid) || sess.baseSessionId === primarySession.baseSessionId) {
+        targets.add(sess);
+      }
+    }
+    for (const sess of targets) {
+      disconnectSessionTikTok(sess);
+      const statusPayload = buildSessionStatusPayload(
+        sess,
+        gameId || sess.gameId || void 0
+      );
+      io.to(`session:${sess.sessionId}`).emit("tiktok-status", statusPayload);
+      io.to(`session:${sess.sessionId}`).emit(
+        "tiktok-disconnected",
+        gameId || sess.gameId ? { gameId: gameId || sess.gameId } : void 0
+      );
+    }
     res.json({ ok: true, connected: false, gameId });
   });
-  app.post("/api/tiktok/event", (req, res) => {
+  const handleWebhookIngest = (providerName) => (req, res) => {
     const result = ingestWebhookPayload(
-      { ...req.query, ...req.body },
-      "tiktok"
+      { ...req.query, ...parseRequestBody(req) },
+      providerName
     );
     if (result) {
       res.json({ ok: true, ...result });
       return;
     }
     res.json({ ok: true, status: "ready" });
-  });
-  app.post("/api/tikfinity/event", (req, res) => {
-    const result = ingestWebhookPayload(
-      { ...req.query, ...req.body },
-      "tikfinity"
-    );
-    if (result) {
-      res.json({ ok: true, ...result });
-      return;
-    }
-    res.json({ ok: true, status: "ready" });
-  });
-  app.post("/api/bettertok/event", (req, res) => {
-    const result = ingestWebhookPayload(
-      { ...req.query, ...req.body },
-      "bettertok"
-    );
-    if (result) {
-      res.json({ ok: true, ...result });
-      return;
-    }
-    res.json({ ok: true, status: "ready" });
-  });
+  };
+  app.post("/api/tiktok/event", handleWebhookIngest("tiktok"));
+  app.post("/api/tiktok/webhook", handleWebhookIngest("tiktok"));
+  app.post("/api/tikfinity/event", handleWebhookIngest("tikfinity"));
+  app.post("/api/tikfinity/webhook", handleWebhookIngest("tikfinity"));
+  app.post("/api/bettertok/event", handleWebhookIngest("bettertok"));
+  app.post("/api/bettertok/webhook", handleWebhookIngest("bettertok"));
   app.post("/api/tiktok/simulate", (req, res) => {
     const gameId = normalizeGameId(
       req.body?.gameId || req.body?.payload?.gameId || req.query.gameId
@@ -16312,7 +18481,7 @@ async function startServer() {
         const comment = String(
           enrichedPayload.comment || enrichedPayload.text || ""
         ).trim();
-        const pfp = cleanUrl2(
+        const pfp = cleanUrl3(
           enrichedPayload.profilePictureUrl || enrichedPayload.avatar || nestedUser.profilePictureUrl || nestedUser.avatar || ""
         ) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uId || nick)}`;
         enrichedPayload.userId = uId;
@@ -16331,30 +18500,26 @@ async function startServer() {
     }
   });
   app.post("/api/auth/streamer-activity", (req, res) => {
-    const rawSid = normalizeSessionKey(
-      req.body?.sessionId || req.query.sessionId
-    );
+    const body = parseRequestBody(req);
+    const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
     const now = Date.now();
     for (const sess of sessions.values()) {
-      if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
+      if (matchesSessionBase(sess, rawSid)) {
         sess.lastActiveAt = now;
       }
     }
     res.json({ ok: true });
   });
   app.post("/api/auth/streamer-logout", (req, res) => {
-    const rawSid = normalizeSessionKey(
-      req.body?.sessionId || req.query.sessionId
-    );
+    const body = parseRequestBody(req);
+    const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
     for (const sess of sessions.values()) {
-      if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
+      if (matchesSessionBase(sess, rawSid)) {
         disconnectSessionTikTok(sess);
-        io.to(`session:${sess.sessionId}`).emit("tiktok-status", {
-          connected: false,
-          username: "",
-          roomId: "",
-          gameId: sess.gameId || void 0
-        });
+        io.to(`session:${sess.sessionId}`).emit(
+          "tiktok-status",
+          buildSessionStatusPayload(sess, sess.gameId || void 0)
+        );
         io.to(`session:${sess.sessionId}`).emit(
           "tiktok-disconnected",
           sess.gameId ? { gameId: sess.gameId } : void 0
@@ -16426,15 +18591,34 @@ async function startServer() {
     }
     res.status(401).json({ ok: false, error: "Invalid admin credentials" });
   });
-  app.get("/api/admin/registered-users", (_req, res) => {
+  app.get("/api/admin/registered-users", async (_req, res) => {
     const registered = loadServerRegisteredUsers();
+    const mysqlUsers = await getMysqlRegisteredUsersForAdmin() || [];
     const streamers = loadServerStreamers();
     const byUid = /* @__PURE__ */ new Map();
     const handlesPresent = /* @__PURE__ */ new Set();
-    for (const u of registered) {
-      byUid.set(u.uid, u);
-      if (u.linkedTikTokHandle) {
-        handlesPresent.add(normalizeServerTikTokHandle(u.linkedTikTokHandle));
+    for (const u of [...registered, ...mysqlUsers]) {
+      const prev = byUid.get(u.uid);
+      const handle = normalizeServerTikTokHandle(
+        u.linkedTikTokHandle || prev?.linkedTikTokHandle || ""
+      );
+      const resolvedAvatar = sanitizeServerAvatarUrl(
+        u.avatarUrl || u.tiktokAvatarUrl || prev?.avatarUrl,
+        handle
+      );
+      byUid.set(u.uid, {
+        uid: u.uid,
+        displayName: u.displayName && u.displayName !== "Player" ? u.displayName : prev?.displayName || u.displayName || "Player",
+        tiktokConnected: Boolean(handle),
+        linkedTikTokHandle: handle,
+        avatarUrl: resolvedAvatar,
+        tiktokAvatarUrl: handle ? resolvedAvatar : "",
+        authProvider: u.authProvider !== "site" ? u.authProvider : prev?.authProvider || u.authProvider,
+        createdAt: Math.min(prev?.createdAt || u.createdAt, u.createdAt),
+        updatedAt: Math.max(prev?.updatedAt || 0, u.updatedAt)
+      });
+      if (handle) {
+        handlesPresent.add(handle);
       }
     }
     for (const st of streamers) {
@@ -16443,11 +18627,14 @@ async function startServer() {
         const uid = `streamer_${handle.replace(/^@+/, "")}`;
         if (!byUid.has(uid)) {
           const ts = Number(st.createdAt) > 0 ? Number(st.createdAt) : Date.now();
+          const avatarUrl = sanitizeServerAvatarUrl("", handle);
           byUid.set(uid, {
             uid,
             displayName: sanitizeServerDisplayName(st.label || st.username || handle.replace(/^@+/, "")),
             tiktokConnected: true,
             linkedTikTokHandle: handle,
+            avatarUrl,
+            tiktokAvatarUrl: avatarUrl,
             authProvider: "site",
             createdAt: ts,
             updatedAt: ts
@@ -16458,6 +18645,14 @@ async function startServer() {
     const combined = Array.from(byUid.values()).sort(
       (a, b) => b.updatedAt - a.updatedAt
     );
+    for (const u of combined) {
+      if (u.linkedTikTokHandle) {
+        const clean = cleanTikTokHandleForAvatar(u.linkedTikTokHandle);
+        if (clean && !getCachedTikTokAvatarFromDisk(clean)) {
+          void downloadTikTokProfileAvatar(clean, false);
+        }
+      }
+    }
     res.json({ ok: true, users: combined });
   });
   app.post("/api/registered-users/sync", (req, res) => {
@@ -16547,19 +18742,20 @@ async function startServer() {
     });
   });
   app.get("/api/tiktok/avatar/:username", async (req, res) => {
-    const clean = String(req.params.username || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+    const clean = cleanTikTokHandleForAvatar(req.params.username);
+    const force = req.query.force === "1" || req.query.refresh === "1" || req.query.force === "true";
     if (!clean) {
       res.status(404).end();
       return;
     }
-    const downloaded = await downloadTikTokProfileAvatar(clean, false);
+    const downloaded = await downloadTikTokProfileAvatar(clean, force);
     if (downloaded && downloaded.dataUrl) {
       const commaIdx = downloaded.dataUrl.indexOf(",");
       if (commaIdx > 0) {
         const base64 = downloaded.dataUrl.slice(commaIdx + 1);
         const buf = Buffer.from(base64, "base64");
         res.setHeader("Content-Type", downloaded.contentType || "image/jpeg");
-        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("Cache-Control", force ? "no-store" : "public, max-age=3600");
         res.send(buf);
         return;
       }
@@ -16570,24 +18766,26 @@ async function startServer() {
     const handshakeSessionId = typeof socket.handshake.query?.sessionId === "string" && socket.handshake.query.sessionId.trim() ? socket.handshake.query.sessionId.trim() : socket.id;
     let socketGameId = normalizeGameId(socket.handshake.query?.gameId);
     let activeSession = getOrCreateSession(handshakeSessionId, socketGameId);
+    clearSessionOrphanTimer(activeSession);
     socket.join(`session:${activeSession.sessionId}`);
     if (activeSession.connectedUsername) {
-      socket.emit("tiktok-status", {
-        connected: true,
-        username: activeSession.connectedUsername,
-        roomId: activeSession.connectedRoomId || "",
-        gameId: socketGameId || void 0
-      });
+      socket.emit(
+        "tiktok-status",
+        buildSessionStatusPayload(activeSession, socketGameId || void 0)
+      );
     }
     const switchSocketSession = (nextSessionId, nextGameId) => {
       const targetSid = typeof nextSessionId === "string" && nextSessionId.trim() ? nextSessionId.trim() : activeSession.baseSessionId;
       const targetGid = nextGameId !== void 0 ? normalizeGameId(nextGameId) : socketGameId;
       socketGameId = targetGid;
       const nextSession = getOrCreateSession(targetSid, targetGid);
+      clearSessionOrphanTimer(nextSession);
       if (nextSession.sessionId !== activeSession.sessionId) {
-        socket.leave(`session:${activeSession.sessionId}`);
+        const prevSession = activeSession;
+        socket.leave(`session:${prevSession.sessionId}`);
         activeSession = nextSession;
         socket.join(`session:${activeSession.sessionId}`);
+        scheduleSessionOrphanCleanup(prevSession);
       } else {
         activeSession = nextSession;
       }
@@ -16606,21 +18804,10 @@ async function startServer() {
       }
       if (nextSid || nextGid !== void 0) {
         const switched = switchSocketSession(nextSid, nextGid);
-        if (switched.connectedUsername) {
-          socket.emit("tiktok-status", {
-            connected: true,
-            username: switched.connectedUsername,
-            roomId: switched.connectedRoomId || "",
-            gameId: socketGameId || void 0
-          });
-        } else {
-          socket.emit("tiktok-status", {
-            connected: false,
-            username: "",
-            roomId: "",
-            gameId: socketGameId || void 0
-          });
-        }
+        socket.emit(
+          "tiktok-status",
+          buildSessionStatusPayload(switched, socketGameId || void 0)
+        );
       }
     });
     socket.on("register-streamer", (payload, ack) => {
@@ -16682,30 +18869,59 @@ async function startServer() {
     });
     socket.on("disconnect-tiktok", (payload) => {
       let targetGameId = socketGameId;
+      let rawSid = activeSession.baseSessionId;
       if (payload && typeof payload === "object") {
         if (typeof payload.gameId === "string" && payload.gameId.trim()) {
           targetGameId = normalizeGameId(payload.gameId);
         }
         if (typeof payload.sessionId === "string" && payload.sessionId.trim()) {
+          rawSid = normalizeSessionKey(payload.sessionId);
           switchSocketSession(payload.sessionId, targetGameId);
         } else if (targetGameId && targetGameId !== socketGameId) {
           switchSocketSession(activeSession.baseSessionId, targetGameId);
         }
       }
-      disconnectSessionTikTok(activeSession);
-      io.to(`session:${activeSession.sessionId}`).emit("tiktok-status", {
-        connected: false,
-        username: "",
-        roomId: "",
-        gameId: targetGameId || void 0
-      });
-      io.to(`session:${activeSession.sessionId}`).emit(
-        "tiktok-disconnected",
-        targetGameId ? { gameId: targetGameId } : void 0
-      );
+      const targets = /* @__PURE__ */ new Set([activeSession]);
+      for (const sess of sessions.values()) {
+        if (targetGameId && sess.gameId !== targetGameId) continue;
+        if (matchesSessionBase(sess, rawSid) || sess.baseSessionId === activeSession.baseSessionId) {
+          targets.add(sess);
+        }
+      }
+      for (const sess of targets) {
+        disconnectSessionTikTok(sess);
+        io.to(`session:${sess.sessionId}`).emit(
+          "tiktok-status",
+          buildSessionStatusPayload(
+            sess,
+            targetGameId || sess.gameId || void 0
+          )
+        );
+        io.to(`session:${sess.sessionId}`).emit(
+          "tiktok-disconnected",
+          targetGameId || sess.gameId ? { gameId: targetGameId || sess.gameId } : void 0
+        );
+      }
+    });
+    socket.on("streamer-auth-logout", (payload) => {
+      const rawSid = payload && typeof payload === "object" && typeof payload.sessionId === "string" ? normalizeSessionKey(payload.sessionId) : activeSession.baseSessionId;
+      for (const sess of sessions.values()) {
+        if (matchesSessionBase(sess, rawSid)) {
+          disconnectSessionTikTok(sess);
+          io.to(`session:${sess.sessionId}`).emit(
+            "tiktok-status",
+            buildSessionStatusPayload(sess, sess.gameId || void 0)
+          );
+          io.to(`session:${sess.sessionId}`).emit(
+            "tiktok-disconnected",
+            sess.gameId ? { gameId: sess.gameId } : void 0
+          );
+        }
+      }
     });
     socket.on("tiktok-keepalive", (payload) => {
       activeSession.lastActiveAt = Date.now();
+      clearSessionOrphanTimer(activeSession);
       if (payload && typeof payload === "object" && typeof payload.username === "string" && payload.username.trim() && !activeSession.connectedUsername && !activeSession.explicitlyDisconnected) {
         const cleanUser = payload.username.trim().replace(/^@+/, "");
         void connectSessionTikTokStream(
@@ -16733,7 +18949,7 @@ async function startServer() {
           chatPayload.comment || chatPayload.text || ""
         ).trim();
         if (!comment) return;
-        const profilePictureUrl = cleanUrl2(
+        const profilePictureUrl = cleanUrl3(
           chatPayload.profilePictureUrl || chatPayload.avatar || nestedUser.profilePictureUrl || nestedUser.avatar || ""
         ) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
         const payload = {
@@ -16804,6 +19020,9 @@ async function startServer() {
     });
     socket.on("disconnecting", () => {
     });
+    socket.on("disconnect", () => {
+      scheduleSessionOrphanCleanup(activeSession);
+    });
     socket.on("join-overlay", (payload) => {
       if (!payload || typeof payload !== "object") return;
       const gameId = String(payload.gameId || "").trim().toLowerCase();
@@ -16861,37 +19080,50 @@ async function startServer() {
     });
   });
   app.get("/favicon.ico", (_req, res) => {
-    const icoPath = path4.join(__dirname, "public", "favicon.ico");
-    if (fs4.existsSync(icoPath)) {
+    const icoPath = path6.join(__dirname2, "public", "favicon.ico");
+    if (fs6.existsSync(icoPath)) {
       res.setHeader("Content-Type", "image/x-icon");
       res.setHeader("Cache-Control", "no-cache, must-revalidate");
       res.sendFile(icoPath);
       return;
     }
-    const pngPath = path4.join(__dirname, "public", "favicon.png");
+    const pngPath = path6.join(__dirname2, "public", "favicon.png");
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Cache-Control", "no-cache, must-revalidate");
     res.sendFile(pngPath);
   });
   const candidateDistDirs = [
-    path4.join(__dirname, "dist"),
-    path4.resolve(process.cwd(), "dist")
+    path6.join(__dirname2, "dist"),
+    path6.resolve(process.cwd(), "dist")
   ];
   const distPath = candidateDistDirs.find(
-    (dir) => fs4.existsSync(path4.join(dir, "index.html"))
+    (dir) => fs6.existsSync(path6.join(dir, "index.html"))
   ) || candidateDistDirs[0];
-  const hasBuiltDist = fs4.existsSync(path4.join(distPath, "index.html"));
-  const isDevLifecycle = process.env.npm_lifecycle_event === "dev" || __filename.endsWith(".ts") && process.env.npm_lifecycle_event !== "start" && process.env.NODE_ENV === "development";
-  const useProdStatic = hasBuiltDist && (__filename.endsWith(".js") || process.env.npm_lifecycle_event === "start" || process.env.NODE_ENV === "production" || !isDevLifecycle);
+  const hasBuiltDist = fs6.existsSync(path6.join(distPath, "index.html"));
+  const isDevLifecycle = process.env.npm_lifecycle_event === "dev" || __filename2.endsWith(".ts") && process.env.npm_lifecycle_event !== "start" && process.env.NODE_ENV === "development";
+  const useProdStatic = hasBuiltDist && (__filename2.endsWith(".js") || process.env.npm_lifecycle_event === "start" || process.env.NODE_ENV === "production" || !isDevLifecycle);
   let viteReady = useProdStatic;
-  app.get("/api/health", (_req, res) => {
+  app.get("/api/health", async (_req, res) => {
+    const dbStatus = await getMysqlStatus(false);
+    const poolDiag = tiktokLivePool.getDiagnostics();
     res.json({
       ok: true,
       mode: useProdStatic ? "production" : "development",
       bootId: serverBootId,
       distReady: hasBuiltDist,
       viteReady,
-      uptimeSec: Math.round(process.uptime())
+      uptimeSec: Math.round(process.uptime()),
+      database: {
+        mode: dbStatus.mode,
+        configured: dbStatus.configured,
+        connected: dbStatus.connected
+      },
+      tiktok: {
+        signApiKeyConfigured: poolDiag.signApiKeyConfigured,
+        activeUpstreamRooms: poolDiag.activeUpstreamRooms,
+        directConnectedRooms: poolDiag.directConnectedRooms,
+        globalRateLimited: poolDiag.globalRateLimited
+      }
     });
   });
   if (!useProdStatic) {
@@ -16926,7 +19158,7 @@ async function startServer() {
     let cachedIndexHtml = null;
     const readBuiltIndexHtml = () => {
       if (cachedIndexHtml) return cachedIndexHtml;
-      cachedIndexHtml = fs4.readFileSync(path4.join(distPath, "index.html"), "utf8");
+      cachedIndexHtml = fs6.readFileSync(path6.join(distPath, "index.html"), "utf8");
       return cachedIndexHtml;
     };
     const injectSeoIntoHtml = (template, rawPath, origin) => {
@@ -16950,7 +19182,7 @@ async function startServer() {
               "Cache-Control",
               "no-store, no-cache, must-revalidate, max-age=0"
             );
-          } else if (filePath.includes(`${path4.sep}assets${path4.sep}`) || /\.(webp|png|jpg|jpeg|svg|woff2?|mp4|webm|ico)$/i.test(filePath)) {
+          } else if (filePath.includes(`${path6.sep}assets${path6.sep}`) || /\.(webp|png|jpg|jpeg|svg|woff2?|mp4|webm|ico)$/i.test(filePath)) {
             res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           }
         }
@@ -16974,7 +19206,7 @@ async function startServer() {
         const html = injectSeoIntoHtml(readBuiltIndexHtml(), req.path, origin);
         res.status(200).type("html").send(html);
       } catch {
-        res.sendFile(path4.join(distPath, "index.html"));
+        res.sendFile(path6.join(distPath, "index.html"));
       }
     });
   }
@@ -16989,6 +19221,7 @@ async function startServer() {
   });
   const shutdown = (signal) => {
     console.log(`[Server] Received ${signal}, shutting down cleanly...`);
+    tiktokLivePool.disconnectAll();
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2e3).unref();
   };

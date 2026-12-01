@@ -318,7 +318,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
               <p className="text-sm text-slate-600 dark:text-purple-100/85 leading-relaxed max-w-lg">
                 {selectedScale === 'colossal2'
-                  ? 'Twice the area of the original Colossal Atlas on a monumental 280×280 broadsheet canvas—49 sectors, 8,000+ strictly unique answers, and an expanded bank of standard and cryptic clues.'
+                  ? 'Over 2.5× the area of the original Colossal Atlas on a towering 320×320 broadsheet canvas—102,400 squares, 64 sectors, and 10,000+ strictly unique answers, featuring 15 new outer Popular Culture sectors packed with music, movies, books, TV, gaming, and comics.'
                   : 'A monumental interlocking word puzzle built on a 200×200 broadsheet canvas—4× the area of a 100×100 giant crossword, packed with Cinema, Pop Music, TV, Gaming, and World Lore.'}
               </p>
             </div>

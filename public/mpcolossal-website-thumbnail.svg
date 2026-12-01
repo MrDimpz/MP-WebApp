@@ -53,11 +53,11 @@
     <circle cx="136" cy="65" r="14" fill="#3b0d47" stroke="#F6C915" stroke-width="1.8" />
     <text x="136" y="69.5" text-anchor="middle" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="900">11</text>
     <text x="160" y="70" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="16" font-weight="900">MP <tspan fill="#F6C915">Colossal</tspan></text>
-    <text x="275" y="69" fill="#c084fc" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700">· <tspan fill="#F6C915">200×200</tspan> · 01. Silver Screen &amp; Cinema</text>
+    <text x="275" y="69" fill="#c084fc" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700">· <tspan fill="#F6C915">320×320</tspan> · 16. Silver Screen Boulevard</text>
 
     <!-- Header Center Telemetry Pill -->
-    <rect x="536" y="49" width="290" height="32" rx="9" fill="#240938" stroke="#6b21a8" stroke-opacity="0.75" stroke-width="1" />
-    <text x="681" y="69" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700">Words: <tspan fill="#ffffff">142</tspan>/4,100 · Quests: <tspan fill="#34d399">3</tspan>/25 · Score: <tspan fill="#F6C915">18,450</tspan></text>
+    <rect x="536" y="49" width="302" height="32" rx="9" fill="#240938" stroke="#6b21a8" stroke-opacity="0.75" stroke-width="1" />
+    <text x="687" y="69" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans Mono, monospace" font-size="10.8" font-weight="700">Words: <tspan fill="#ffffff">1,420</tspan>/10,091 · Quests: <tspan fill="#34d399">12</tspan>/64 · Score: <tspan fill="#F6C915">84,500</tspan></text>
 
     <!-- Header Right Controls -->
     <rect x="850" y="51" width="76" height="28" rx="7" fill="#11031A" stroke="#581c87" stroke-width="1" />
@@ -92,7 +92,7 @@
 
       <!-- Atlas Board Frame & Sector Watermark -->
       <rect x="34" y="20" width="836" height="486" rx="14" fill="#180526" stroke="#F6C915" stroke-opacity="0.45" stroke-width="2" />
-      <text x="54" y="46" fill="#F6C915" fill-opacity="0.72" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800" letter-spacing="1.4">SECTOR 01 · SILVER SCREEN &amp; CINEMA · 200×200 ATLAS</text>
+      <text x="54" y="46" fill="#F6C915" fill-opacity="0.82" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800" letter-spacing="1.4">SECTOR 16 · SILVER SCREEN BOULEVARD · 320×320 POP CULTURE WING</text>
 
       <!-- Crossword Matrix (14 cols x 8 rows of 50px cells centered) -->
       <g transform="translate(88, 66)" filter="url(#mpColShadow)">
@@ -270,36 +270,53 @@
         <rect x="0" y="0" width="192" height="226" rx="12" fill="#1a0624" stroke="#D4A437" stroke-width="1.6" />
         <rect x="0" y="0" width="192" height="32" rx="12" fill="#240938" />
         <rect x="0" y="20" width="192" height="12" fill="#240938" />
-        <text x="12" y="21" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="800">ATLAS RADAR · 200×200</text>
+        <text x="12" y="21" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="800">ATLAS RADAR · 320×320</text>
         <text x="176" y="21" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="700">×</text>
 
-        <!-- Radar Canvas -->
+        <!-- Radar Canvas (8x8 = 64 sectors, highlighting the 15 outer Pop Culture sectors) -->
         <rect x="12" y="40" width="168" height="156" rx="6" fill="#11031A" stroke="#4c1d6e" stroke-width="1" />
-        <!-- 5x5 sector hairlines -->
-        <line x1="45" y1="40" x2="45" y2="196" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="79" y1="40" x2="79" y2="196" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="112" y1="40" x2="112" y2="196" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="146" y1="40" x2="146" y2="196" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="12" y1="71" x2="180" y2="71" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="12" y1="102" x2="180" y2="102" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="12" y1="133" x2="180" y2="133" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
-        <line x1="12" y1="164" x2="180" y2="164" stroke="#7e22ce" stroke-opacity="0.3" stroke-width="0.7" />
+        <!-- Highlighted East & South 15-sector Pop Culture Expansion L-Wing -->
+        <rect x="159" y="40" width="21" height="156" fill="#ff2a85" fill-opacity="0.22" />
+        <rect x="12" y="176.5" width="147" height="19.5" fill="#ff2a85" fill-opacity="0.22" />
+        <!-- 8x8 sector hairlines -->
+        <line x1="33" y1="40" x2="33" y2="196" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="54" y1="40" x2="54" y2="196" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="75" y1="40" x2="75" y2="196" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="96" y1="40" x2="96" y2="196" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="117" y1="40" x2="117" y2="196" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="138" y1="40" x2="138" y2="196" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="159" y1="40" x2="159" y2="196" stroke="#ff2a85" stroke-opacity="0.65" stroke-width="1" />
+        <line x1="12" y1="59.5" x2="180" y2="59.5" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="12" y1="79" x2="180" y2="79" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="12" y1="98.5" x2="180" y2="98.5" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="12" y1="118" x2="180" y2="118" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="12" y1="137.5" x2="180" y2="137.5" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="12" y1="157" x2="180" y2="157" stroke="#7e22ce" stroke-opacity="0.28" stroke-width="0.6" />
+        <line x1="12" y1="176.5" x2="180" y2="176.5" stroke="#ff2a85" stroke-opacity="0.65" stroke-width="1" />
 
-        <!-- Solved emerald cluster + world dots -->
-        <rect x="24" y="48" width="16" height="12" fill="#34d399" fill-opacity="0.85" rx="1" />
-        <rect x="52" y="54" width="22" height="14" fill="#34d399" fill-opacity="0.7" rx="1" />
-        <rect x="86" y="46" width="18" height="10" fill="#a855f7" fill-opacity="0.55" rx="1" />
-        <rect x="30" y="78" width="24" height="16" fill="#a855f7" fill-opacity="0.55" rx="1" />
-        <rect x="92" y="82" width="26" height="18" fill="#34d399" fill-opacity="0.75" rx="1" />
-        <rect x="128" y="60" width="32" height="22" fill="#a855f7" fill-opacity="0.5" rx="1" />
-        <rect x="64" y="114" width="34" height="20" fill="#a855f7" fill-opacity="0.5" rx="1" />
-        <rect x="118" y="118" width="36" height="24" fill="#a855f7" fill-opacity="0.55" rx="1" />
-        <rect x="24" y="148" width="30" height="20" fill="#a855f7" fill-opacity="0.5" rx="1" />
-        <rect x="82" y="154" width="44" height="22" fill="#34d399" fill-opacity="0.65" rx="1" />
+        <!-- Solved emerald cluster + world dots + neon Pop Culture wing dots -->
+        <rect x="20" y="46" width="16" height="12" fill="#34d399" fill-opacity="0.85" rx="1" />
+        <rect x="46" y="52" width="22" height="14" fill="#34d399" fill-opacity="0.7" rx="1" />
+        <rect x="80" y="46" width="18" height="10" fill="#a855f7" fill-opacity="0.55" rx="1" />
+        <rect x="28" y="76" width="24" height="16" fill="#a855f7" fill-opacity="0.55" rx="1" />
+        <rect x="86" y="82" width="26" height="18" fill="#34d399" fill-opacity="0.75" rx="1" />
+        <rect x="122" y="60" width="28" height="22" fill="#a855f7" fill-opacity="0.5" rx="1" />
+        <rect x="60" y="114" width="34" height="20" fill="#a855f7" fill-opacity="0.5" rx="1" />
+        <rect x="112" y="118" width="36" height="24" fill="#a855f7" fill-opacity="0.55" rx="1" />
+        <rect x="24" y="144" width="30" height="20" fill="#a855f7" fill-opacity="0.5" rx="1" />
+        <rect x="80" y="150" width="44" height="18" fill="#34d399" fill-opacity="0.65" rx="1" />
+        <!-- Pop Culture Wing active markers -->
+        <rect x="163" y="45" width="13" height="12" fill="#fde047" fill-opacity="0.85" rx="1" />
+        <rect x="163" y="64" width="13" height="12" fill="#ff2a85" fill-opacity="0.85" rx="1" />
+        <rect x="163" y="102" width="13" height="14" fill="#00f5ff" fill-opacity="0.8" rx="1" />
+        <rect x="163" y="142" width="13" height="14" fill="#fde047" fill-opacity="0.8" rx="1" />
+        <rect x="22" y="180" width="26" height="11" fill="#00f5ff" fill-opacity="0.8" rx="1" />
+        <rect x="76" y="180" width="34" height="11" fill="#ff2a85" fill-opacity="0.85" rx="1" />
+        <rect x="162" y="180" width="14" height="11" fill="#39ff14" fill-opacity="0.9" rx="1" />
 
         <!-- Viewport Reticle -->
-        <rect x="20" y="45" width="36" height="24" fill="#F6C915" fill-opacity="0.18" stroke="#F6C915" stroke-width="1.6" />
-        <text x="96" y="213" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.5" font-weight="600">Tap any sector to pan viewport</text>
+        <rect x="155" y="59" width="25" height="22" fill="#F6C915" fill-opacity="0.22" stroke="#F6C915" stroke-width="1.6" />
+        <text x="96" y="213" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.5" font-weight="600">64 Sectors · Pink = Pop Culture Wing</text>
       </g>
     </g>
 
@@ -324,16 +341,16 @@
     <!-- Mode Tabs -->
     <rect x="918" y="106" width="268" height="36" rx="9" fill="#11031A" stroke="#4c1d6e" stroke-width="1" />
     <rect x="922" y="110" width="130" height="28" rx="7" fill="#F6C915" />
-    <text x="987" y="128" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800">Quest Mode (25)</text>
-    <text x="1118" y="128" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">Classic (4,100+)</text>
+    <text x="987" y="128" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800">Quest Mode (64)</text>
+    <text x="1118" y="128" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">Classic (10,000+)</text>
 
     <!-- Quest Card Header -->
     <rect x="918" y="154" width="268" height="84" rx="10" fill="#240938" stroke="#F6C915" stroke-opacity="0.45" stroke-width="1" />
-    <text x="932" y="174" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="800">QUEST 01 · DIRECTOR'S CUT</text>
-    <text x="932" y="194" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.5" font-weight="800">Silver Screen &amp; Cinema</text>
-    <text x="932" y="212" fill="#d8b4fe" font-family="DejaVu Sans Mono, monospace" font-size="10.5">4 / 7 Expedition Words Solved</text>
+    <text x="932" y="174" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="800">QUEST 16 · POP CULTURE WING</text>
+    <text x="932" y="194" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13.5" font-weight="800">Silver Screen Boulevard</text>
+    <text x="932" y="212" fill="#d8b4fe" font-family="DejaVu Sans Mono, monospace" font-size="10.5">4 / 8 Pop Culture Words Solved</text>
     <rect x="932" y="222" width="240" height="6" rx="3" fill="#11031A" />
-    <rect x="932" y="222" width="138" height="6" rx="3" fill="#34d399" />
+    <rect x="932" y="222" width="120" height="6" rx="3" fill="#34d399" />
 
     <!-- Quest Clue Items -->
     <!-- Item 1: Solved -->
@@ -364,8 +381,8 @@
 
     <!-- Sidebar Footer Stats -->
     <rect x="918" y="636" width="268" height="64" rx="10" fill="#11031A" stroke="#4c1d6e" stroke-width="1" />
-    <text x="934" y="660" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">49 THEMED SECTORS</text>
-    <text x="934" y="680" fill="#d8b4fe" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5">Up to 78,400 Squares · 4 Scales · Stream</text>
+    <text x="934" y="660" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">64 SECTORS · 10,000+ CLUES</text>
+    <text x="934" y="680" fill="#d8b4fe" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5">102,400 Squares · +2,000 Pop Culture</text>
 
     <!-- Slanted Street-Art Graffiti Tag over the word "Colossal" -->
     <g id="evenMoreColossalGraffiti">
@@ -460,6 +477,15 @@
         <!-- Crisp chalk/spray highlight flicks on letters -->
         <path d="M -112 -26 L -98 -28 M -24 -27 L -6 -27 M 74 -27 L 90 -26" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.85" />
         <path d="M -116 14 L -98 11 M -30 13 L -10 11 M 66 13 L 88 11" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+
+        <!-- Neon Pop Culture 320×320 Expansion Tag Sticker -->
+        <g transform="translate(8, 66) rotate(3)" filter="url(#graffitiDrop)">
+          <rect x="-152" y="0" width="316" height="36" rx="8" fill="#12021a" stroke="#fde047" stroke-width="2.4" />
+          <rect x="-148" y="4" width="92" height="28" rx="5" fill="#ff2a85" />
+          <text x="-102" y="23" text-anchor="middle" fill="#ffffff" font-family="'Impact', 'Arial Black', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="900" letter-spacing="0.8">320×320</text>
+          <text x="54" y="16" text-anchor="middle" fill="#fde047" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="900" letter-spacing="0.7">102,400 SQ · 10,000+ CLUES</text>
+          <text x="54" y="29" text-anchor="middle" fill="#00f5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.6">NEW: MUSIC · MOVIES · BOOKS · TV</text>
+        </g>
       </g>
     </g>
   </g>
