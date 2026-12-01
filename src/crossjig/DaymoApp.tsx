@@ -825,11 +825,16 @@ export default function CrossJigDaymoApp() {
 
     const unsubStatus = liveChatBridge.onStatus((st) => {
       if (st.gameId && st.gameId !== DAYMO_GAME_ID) return;
+      const statusNotice =
+        st.error ||
+        (st.rateLimited || (st.connectionMode === 'relay' && st.notice)
+          ? st.notice || 'Direct TikTok connection unavailable — webhook relay active.'
+          : null);
       setTiktokStatus((prev) => ({
         ...prev,
         connected: st.connected,
         username: st.username || prev.username,
-        lastError: st.error || null,
+        lastError: statusNotice,
       }));
     });
 

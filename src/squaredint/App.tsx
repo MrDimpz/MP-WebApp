@@ -80,6 +80,7 @@ import {
   emitResilientEvent,
   forceReconnectBridge,
   triggerResilientConnect,
+  triggerResilientDisconnect,
 } from '../lib/live-chat-bridge';
 import { useOverlayConfig, useOverlaySync } from '../lib/live-overlay';
 import { LiveOverlayButton } from '../components/interactive-games/live-overlay-button';
@@ -1007,15 +1008,7 @@ export default function App() {
 
   const handleDisconnectTikTok = useCallback(() => {
     const liveSessionId = getLiveConnectionSessionId('squaredint');
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'squaredint',
-      }),
-    }).catch(() => {});
-    socket?.emit('disconnect-tiktok', {
+    triggerResilientDisconnect(socket, {
       gameId: 'squaredint',
       sessionId: liveSessionId,
     });

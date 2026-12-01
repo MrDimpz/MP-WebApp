@@ -33,6 +33,7 @@ import type { FinderInfo } from './shared/types';
 import { LoggedInIndicator } from '@/components/logged-in-indicator';
 import {
   triggerResilientConnect,
+  triggerResilientDisconnect,
   forceReconnectBridge,
   emitResilientEvent,
   createEventDeduplicator,
@@ -352,23 +353,20 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
     } catch {}
 
     const liveSessionId = getLiveConnectionSessionId('wikirec');
+    triggerResilientDisconnect(socketRef.current, {
+      sessionId: liveSessionId,
+      gameId: 'wikirec',
+    });
     if (currentStreamer?.username) {
       fetch('/api/auth/streamer-logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
         body: JSON.stringify({
           username: currentStreamer.username,
           sessionId: liveSessionId,
         }),
       }).catch(() => {});
-    }
-
-    if (socketRef.current) {
-      socketRef.current.emit('disconnect-tiktok', {
-        username: currentStreamer?.username || null,
-        sessionId: liveSessionId,
-        gameId: 'wikirec',
-      });
     }
 
     if (reason === 'inactivity') {
@@ -509,17 +507,7 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
       connected: false,
       username: null,
     }));
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'wikirec',
-      }),
-    }).catch(() => {});
-    if (!socketRef.current) return;
-    socketRef.current.emit('disconnect-tiktok', {
-      username: authorizedStreamer?.username || inlineLiveHandle.trim().replace(/^@+/, ''),
+    triggerResilientDisconnect(socketRef.current, {
       sessionId: liveSessionId,
       gameId: 'wikirec',
     });
@@ -536,7 +524,10 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
           sessionId: tabSessionId,
         });
         if (navigator.sendBeacon) {
-          navigator.sendBeacon('/api/auth/streamer-logout', payload);
+          navigator.sendBeacon(
+            '/api/auth/streamer-logout',
+            new Blob([payload], { type: 'application/json' })
+          );
         } else {
           fetch('/api/auth/streamer-logout', {
             method: 'POST',

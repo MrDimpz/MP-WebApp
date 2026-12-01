@@ -5,6 +5,7 @@ import {
   forceReconnectBridge,
   normalizeIncomingChatPayload,
   triggerResilientConnect,
+  triggerResilientDisconnect,
 } from '@/lib/live-chat-bridge';
 import { getOverlayConfigFromLocation } from '@/lib/live-overlay';
 import { getLiveConnectionSessionId } from '@/lib/unified-game-auth';
@@ -296,22 +297,10 @@ export class TikTokIntegrationService {
 
   public async disconnect(): Promise<void> {
     const liveSessionId = getLiveConnectionSessionId('lexi');
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'lexi',
-      }),
-    }).catch(() => {});
-    if (this.socket) {
-      try {
-        this.socket.emit('disconnect-tiktok', {
-          sessionId: liveSessionId,
-          gameId: 'lexi',
-        });
-      } catch {}
-    }
+    triggerResilientDisconnect(this.socket, {
+      sessionId: liveSessionId,
+      gameId: 'lexi',
+    });
     this.status = 'DISCONNECTED';
     this.roomId = null;
     this.viewerCount = 0;

@@ -3,7 +3,10 @@ import { io, Socket } from 'socket.io-client';
 import { Eye, Gift, Heart, Radio, Send, Terminal, Wifi, WifiOff, AlertTriangle, X, Check } from 'lucide-react';
 import { LiveChatItem, PublicGameState, SearchWordSlot, TikTokConnectionStatus } from '../shared/types';
 import { getLiveConnectionSessionId } from '@/lib/unified-game-auth';
-import { triggerResilientConnect } from '@/lib/live-chat-bridge';
+import {
+  triggerResilientConnect,
+  triggerResilientDisconnect,
+} from '@/lib/live-chat-bridge';
 import { touchActiveInteractiveStreamerSession } from '@/lib/interactive-key-auth';
 
 export interface SocketChatEvent {
@@ -267,17 +270,11 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
 
   const handleDisconnect = () => {
     const liveSessionId = getLiveConnectionSessionId('wikirec');
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'wikirec',
-      }),
-    }).catch(() => {});
-    if (!socketRef.current) return;
-    socketRef.current.emit('disconnect-tiktok', {
-      username: authorizedStreamer?.username || username.trim(),
+    setConnState('disconnected');
+    setConnectedInfo(null);
+    setErrorMessage(null);
+    onConnChangeRef.current?.(false, null);
+    triggerResilientDisconnect(socketRef.current, {
       sessionId: liveSessionId,
       gameId: 'wikirec',
     });

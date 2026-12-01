@@ -1,8 +1,7 @@
 import {
-  ControlEvent,
-  TikTokLiveConnection,
-  WebcastEvent,
-} from 'tiktok-live-connector';
+  tiktokLivePool,
+  type UpstreamStatusSnapshot,
+} from '../tiktok-live-pool.ts';
 import type { TikTokStatus } from '../../src/inkstream/shared/types.ts';
 
 export interface IncomingTikTokChat {
@@ -17,52 +16,14 @@ export interface TikTokRoomBridgeCallbacks {
   onStatusChange: (status: TikTokStatus) => void;
 }
 
+let nextInkStreamBridgeId = 0;
+
 function cleanUrl(val: unknown): string {
   if (!val || typeof val !== 'string') return '';
   const s = val.trim();
   if (!s || s === 'undefined' || s === 'null') return '';
   if (s.startsWith('//')) return `https:${s}`;
   if (s.startsWith('http://') || s.startsWith('https://')) return s;
-  return '';
-}
-
-// Mirrors MP-WebApp deep TikTok profile picture extraction across v2 webcast payload shapes
-export function extractTikTokProfilePicture(data: unknown): string {
-  if (!data || typeof data !== 'object') return '';
-  const raw = data as Record<string, unknown>;
-  const direct = cleanUrl(
-    raw.profilePictureUrl || raw.avatarUrl || raw.avatar || raw.pfp
-  );
-  if (direct) return direct;
-
-  const user = (raw.user || raw.userDetails || raw.author || raw.sender || raw) as Record<
-    string,
-    unknown
-  >;
-  const userDirect = cleanUrl(
-    user?.profilePictureUrl || user?.avatarUrl || user?.avatar || user?.pfp
-  );
-  if (userDirect) return userDirect;
-
-  const nestedLists = [
-    (user?.profilePicture as { urls?: unknown[]; urlList?: unknown[]; mUrls?: unknown[] })
-      ?.urls?.[0],
-    (user?.profilePicture as { urls?: unknown[]; urlList?: unknown[]; mUrls?: unknown[] })
-      ?.urlList?.[0],
-    (user?.profilePicture as { urls?: unknown[]; urlList?: unknown[]; mUrls?: unknown[] })
-      ?.mUrls?.[0],
-    (user?.avatarThumb as { urls?: unknown[]; urlList?: unknown[]; mUrls?: unknown[] })
-      ?.urls?.[0],
-    (user?.avatarThumb as { urls?: unknown[]; urlList?: unknown[]; mUrls?: unknown[] })
-      ?.urlList?.[0],
-    (user?.avatarMedium as { urls?: unknown[]; urlList?: unknown[] })?.urls?.[0],
-    (user?.avatarLarge as { urls?: unknown[]; urlList?: unknown[] })?.urls?.[0],
-  ];
-
-  for (const candidate of nestedLists) {
-    const cleaned = cleanUrl(candidate);
-    if (cleaned) return cleaned;
-  }
   return '';
 }
 
@@ -78,9 +39,8 @@ export function sanitizeTikTokUsername(raw: unknown): string {
 
 export class TikTokRoomBridge {
   private callbacks: TikTokRoomBridgeCallbacks;
-  private conn: TikTokLiveConnection | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectAttempts = 0;
+  private readonly subscriberId: string;
+  private subscribedUsername: string | null = null;
   private disposed = false;
 
   private status: TikTokStatus = {
@@ -98,6 +58,7 @@ export class TikTokRoomBridge {
 
   constructor(callbacks: TikTokRoomBridgeCallbacks) {
     this.callbacks = callbacks;
+    this.subscriberId = `inkstream:${++nextInkStreamBridgeId}:${Date.now().toString(36)}`;
   }
 
   getStatus(): TikTokStatus {
@@ -124,7 +85,6 @@ export class TikTokRoomBridge {
 
     this.disconnect(false);
     this.disposed = false;
-    this.reconnectAttempts = 0;
 
     if (isTestMode) {
       this.status = {
@@ -143,111 +103,102 @@ export class TikTokRoomBridge {
       return { ok: true, status: this.getStatus() };
     }
 
-    return this.connectLiveInternal(clean);
+    return this.connectLivePooled(clean);
   }
 
-  private async connectLiveInternal(
-    cleanUsername: string
-  ): Promise<{ ok: boolean; status: TikTokStatus; error?: string }> {
-    try {
-      const activeConn = new TikTokLiveConnection(cleanUsername, {
-        processInitialData: false,
-        enableExtendedGiftInfo: false,
-      });
-      this.conn = activeConn;
-
-      activeConn.on(WebcastEvent.CHAT, (data: unknown) => {
-        const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-        const userObj = (raw.user || raw.userDetails || raw.author || raw.sender || {}) as Record<
-          string,
-          unknown
-        >;
-        const uniqueId = sanitizeTikTokUsername(
-          userObj.uniqueId || raw.uniqueId || userObj.displayId || raw.userId || 'viewer'
-        ) || 'viewer';
-        const nickname = String(
-          userObj.nickname || raw.nickname || raw.displayName || uniqueId || 'TikTok Viewer'
-        )
-          .trim()
-          .slice(0, 32);
-        const comment = String(raw.comment || raw.text || '').trim().slice(0, 160);
-        if (!comment) return;
-
-        this.status.chatEventsProcessed += 1;
-        this.callbacks.onChat({
-          uniqueId,
-          nickname,
-          profilePictureUrl: extractTikTokProfilePicture(raw),
-          comment,
-        });
-      });
-
-      activeConn.on(WebcastEvent.LIKE, (data: unknown) => {
-        const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-        const count = Number(raw.likeCount) || 1;
-        this.status.likesCount += count;
-        this.callbacks.onStatusChange(this.getStatus());
-      });
-
-      activeConn.on(WebcastEvent.GIFT, (data: unknown) => {
-        const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-        if (raw.giftType === 1 && !raw.repeatEnd) return;
-        const diamonds = (Number(raw.diamondCount) || 1) * (Number(raw.repeatCount) || 1);
-        this.status.giftsDiamonds += diamonds;
-        this.callbacks.onStatusChange(this.getStatus());
-      });
-
-      activeConn.on(WebcastEvent.ROOM_USER, (data: unknown) => {
-        const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-        if (typeof raw.viewerCount === 'number') {
-          this.status.viewerCount = raw.viewerCount;
-          this.callbacks.onStatusChange(this.getStatus());
-        }
-      });
-
-      activeConn.on(WebcastEvent.STREAM_END, () => {
-        this.status.connected = false;
-        this.status.mode = 'disconnected';
-        this.status.lastError = `@${cleanUsername}'s TikTok LIVE stream ended.`;
-        this.callbacks.onStatusChange(this.getStatus());
-      });
-
-      activeConn.on(ControlEvent.DISCONNECTED, () => {
-        if (this.disposed || this.conn !== activeConn) return;
-        this.status.connected = false;
-        this.callbacks.onStatusChange(this.getStatus());
-        this.scheduleReconnect(cleanUsername);
-      });
-
-      const state = await activeConn.connect();
-      if (this.disposed || this.conn !== activeConn) {
-        try {
-          activeConn.disconnect();
-        } catch {
-          // ignore
-        }
-        return { ok: false, status: this.getStatus(), error: 'Connection superseded.' };
-      }
-
-      this.reconnectAttempts = 0;
-      const roomInfo = (state as { roomId?: string; roomInfo?: { user_count?: number } } | null);
+  private applyUpstreamSnapshot(cleanUsername: string, snap: UpstreamStatusSnapshot): void {
+    if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+    if (snap.directConnected) {
       this.status = {
         ...this.status,
         connected: true,
         mode: 'live',
         username: cleanUsername,
-        roomId: roomInfo?.roomId ? String(roomInfo.roomId) : `LIVE_${cleanUsername}`,
-        viewerCount: Number(roomInfo?.roomInfo?.user_count) || 1,
+        roomId: snap.roomId || `LIVE_${cleanUsername}`,
+        viewerCount: snap.viewerCount > 0 ? snap.viewerCount : this.status.viewerCount || 1,
         lastError: null,
       };
       this.callbacks.onStatusChange(this.getStatus());
-      return { ok: true, status: this.getStatus() };
-    } catch (err: unknown) {
-      const rawMessage =
-        err instanceof Error ? err.message : 'Unable to connect to TikTok LIVE.';
-      const friendly = rawMessage.toLowerCase().includes('offline')
-        ? `@${cleanUsername} is currently offline on TikTok LIVE. Switch to Test Simulator to test chat answers now.`
-        : `Could not connect to @${cleanUsername}: ${rawMessage}`;
+      return;
+    }
+
+    if (snap.reconnecting) {
+      this.status = {
+        ...this.status,
+        connected: false,
+        lastError: snap.notice || 'TikTok stream hiccup — auto-reconnecting…',
+      };
+      this.callbacks.onStatusChange(this.getStatus());
+    }
+  }
+
+  private async connectLivePooled(
+    cleanUsername: string
+  ): Promise<{ ok: boolean; status: TikTokStatus; error?: string }> {
+    this.subscribedUsername = cleanUsername;
+
+    const snap = await tiktokLivePool.subscribe(cleanUsername, {
+      id: this.subscriberId,
+      hasActiveListeners: () => !this.disposed && this.subscribedUsername === cleanUsername,
+      onChat: (chat) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        const comment = String(chat.comment || '').trim().slice(0, 160);
+        if (!comment) return;
+        this.status.chatEventsProcessed += 1;
+        this.callbacks.onChat({
+          uniqueId: sanitizeTikTokUsername(chat.uniqueId || chat.username || 'viewer') || 'viewer',
+          nickname: String(chat.nickname || chat.uniqueId || 'TikTok Viewer').trim().slice(0, 32),
+          profilePictureUrl: cleanUrl(chat.profilePictureUrl || chat.avatar),
+          comment,
+        });
+      },
+      onLike: (like) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.status.likesCount += Number(like.likeCount) || 1;
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onGift: (gift) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.status.giftsDiamonds += Number(gift.diamondCount) || 1;
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onViewerCount: (viewerCount) => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.status.viewerCount = viewerCount;
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onStreamEnd: () => {
+        if (this.disposed || this.subscribedUsername !== cleanUsername) return;
+        this.subscribedUsername = null;
+        tiktokLivePool.unsubscribe(cleanUsername, this.subscriberId, { immediate: true });
+        this.status = {
+          ...this.status,
+          connected: false,
+          mode: 'disconnected',
+          roomId: null,
+          lastError: `@${cleanUsername}'s TikTok LIVE stream ended.`,
+        };
+        this.callbacks.onStatusChange(this.getStatus());
+      },
+      onStatus: (nextSnap) => {
+        this.applyUpstreamSnapshot(cleanUsername, nextSnap);
+      },
+    });
+
+    if (this.disposed || this.subscribedUsername !== cleanUsername) {
+      tiktokLivePool.unsubscribe(cleanUsername, this.subscriberId, { immediate: true });
+      return { ok: false, status: this.getStatus(), error: 'Connection superseded.' };
+    }
+
+    if (!snap.directConnected) {
+      // Do not leave a failed/offline/rate-limited InkStream request retrying in the pool
+      this.subscribedUsername = null;
+      tiktokLivePool.unsubscribe(cleanUsername, this.subscriberId, { immediate: true });
+      const friendly =
+        snap.errorKind === 'offline'
+          ? `@${cleanUsername} is currently offline on TikTok LIVE. Switch to Test Simulator to test chat answers now.`
+          : snap.notice ||
+            `Could not connect directly to @${cleanUsername} on TikTok LIVE.`;
       this.status = {
         ...this.status,
         connected: false,
@@ -259,16 +210,18 @@ export class TikTokRoomBridge {
       this.callbacks.onStatusChange(this.getStatus());
       return { ok: false, status: this.getStatus(), error: friendly };
     }
-  }
 
-  private scheduleReconnect(cleanUsername: string): void {
-    if (this.disposed || this.reconnectAttempts >= 3) return;
-    this.reconnectAttempts += 1;
-    const delayMs = this.reconnectAttempts * 3000;
-    this.reconnectTimer = setTimeout(() => {
-      if (this.disposed) return;
-      void this.connectLiveInternal(cleanUsername);
-    }, delayMs);
+    this.status = {
+      ...this.status,
+      connected: true,
+      mode: 'live',
+      username: cleanUsername,
+      roomId: snap.roomId || `LIVE_${cleanUsername}`,
+      viewerCount: snap.viewerCount > 0 ? snap.viewerCount : 1,
+      lastError: null,
+    };
+    this.callbacks.onStatusChange(this.getStatus());
+    return { ok: true, status: this.getStatus() };
   }
 
   injectChat(input: {
@@ -294,18 +247,13 @@ export class TikTokRoomBridge {
 
   disconnect(notify = true): void {
     this.disposed = true;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
+    if (this.subscribedUsername) {
+      tiktokLivePool.unsubscribe(this.subscribedUsername, this.subscriberId, {
+        immediate: true,
+      });
+      this.subscribedUsername = null;
     }
-    if (this.conn) {
-      try {
-        this.conn.disconnect();
-      } catch {
-        // ignore
-      }
-      this.conn = null;
-    }
+    tiktokLivePool.unsubscribeEverywhere(this.subscriberId, { immediate: true });
     this.status = {
       connected: false,
       mode: 'disconnected',

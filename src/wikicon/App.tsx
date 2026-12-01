@@ -25,6 +25,7 @@ import {
 } from '@/lib/interactive-daily-limits';
 import {
   triggerResilientConnect,
+  triggerResilientDisconnect,
   forceReconnectBridge,
   emitResilientEvent,
   createEventDeduplicator,
@@ -326,13 +327,13 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
   const performStreamerLogout = useCallback(
     (reason?: string) => {
       clearActiveInteractiveStreamerSession();
+      const liveSessionId = getLiveConnectionSessionId('wikicon');
+      triggerResilientDisconnect(socketRef.current, {
+        sessionId: liveSessionId,
+        gameId: 'wikicon',
+      });
       if (socketRef.current) {
-        const liveSessionId = getLiveConnectionSessionId('wikicon');
         socketRef.current.emit('streamer-auth-logout', {
-          sessionId: liveSessionId,
-          gameId: 'wikicon',
-        });
-        socketRef.current.emit('disconnect-tiktok', {
           sessionId: liveSessionId,
           gameId: 'wikicon',
         });
@@ -359,8 +360,19 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
     events.forEach((ev) => window.addEventListener(ev, onUserActivity, { passive: true }));
 
     const handleBeforeUnload = () => {
+      const liveSessionId = getLiveConnectionSessionId('wikicon');
+      const payload = JSON.stringify({ sessionId: liveSessionId });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(
+          '/api/auth/streamer-logout',
+          new Blob([payload], { type: 'application/json' })
+        );
+      }
       if (socketRef.current) {
-        socketRef.current.emit('streamer-auth-logout');
+        socketRef.current.emit('streamer-auth-logout', {
+          sessionId: liveSessionId,
+          gameId: 'wikicon',
+        });
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -963,16 +975,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
     setConnectedUsername(null);
     setConnectedRoomId(null);
     setTiktokError(null);
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'wikicon',
-      }),
-    }).catch(() => {});
-    if (!socketRef.current) return;
-    socketRef.current.emit('disconnect-tiktok', {
+    triggerResilientDisconnect(socketRef.current, {
       gameId: 'wikicon',
       sessionId: liveSessionId,
     });

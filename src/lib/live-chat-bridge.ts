@@ -45,6 +45,10 @@ export interface LiveGiftEvent {
 export interface LiveStatusEvent {
   connected: boolean;
   reconnecting?: boolean;
+  directConnected?: boolean;
+  connectionMode?: "direct" | "relay" | "test";
+  rateLimited?: boolean;
+  rateLimitResetAt?: number;
   username?: string;
   roomId?: string;
   gameId?: string;
@@ -172,15 +176,9 @@ export function triggerResilientConnect(
     liveChatBridge.setActiveGame(gameId);
   }
 
-  if (socket) {
-    socket.emit("connect-tiktok", {
-      username: clean,
-      sessionId,
-      gameId,
-      isTestMode,
-      provider: options.provider,
-      forceReconnect: Boolean(options.forceReconnect),
-    });
+  // Ensure any game-local socket joins the same session room without firing a duplicate connect-tiktok
+  if (socket && socket.connected) {
+    socket.emit("join-session", { sessionId, gameId });
   }
 
   void liveChatBridge
@@ -196,6 +194,18 @@ export function triggerResilientConnect(
           username: res.username || clean,
           roomId:
             res.roomId || (isTestMode ? "TEST_SIMULATION_ROOM" : `LIVE_${clean}`),
+        });
+      }
+    })
+    .catch(() => {
+      if (socket) {
+        socket.emit("connect-tiktok", {
+          username: clean,
+          sessionId,
+          gameId,
+          isTestMode,
+          provider: options.provider,
+          forceReconnect: Boolean(options.forceReconnect),
         });
       }
     });
@@ -218,6 +228,17 @@ export function forceReconnectBridge(
     { ...options, forceReconnect: true },
     onConnected,
   );
+}
+
+export function triggerResilientDisconnect(
+  _socket: Socket | null | undefined,
+  options: {
+    sessionId?: string;
+    gameId?: string;
+  } = {},
+) {
+  const sessionId = options.sessionId || getLiveConnectionSessionId();
+  void liveChatBridge.disconnectStream(options.gameId, sessionId);
 }
 
 export function emitResilientEvent(
@@ -354,10 +375,22 @@ class LiveChatBridge {
     const clean = gameId ? String(gameId).trim().toLowerCase() : undefined;
     if (clean === this.activeGameId) return;
     this.activeGameId = clean;
+    this.activeUsername = "";
+    this.activeIsTestMode = false;
+    this.explicitlyDisconnected = false;
     this.lastSeq = 0;
     this.seenSeqs.clear();
     this.currentStatus = { connected: false, gameId: clean };
     this.syncSocketMembership();
+  }
+
+  private hasActiveUiListeners(): boolean {
+    return (
+      this.statusListeners.size > 0 ||
+      this.chatListeners.size > 0 ||
+      this.likeListeners.size > 0 ||
+      this.giftListeners.size > 0
+    );
   }
 
   private syncSocketMembership(): void {
@@ -370,7 +403,13 @@ class LiveChatBridge {
   }
 
   private sendKeepaliveAndRecover(): void {
-    if (this.explicitlyDisconnected || !this.activeUsername) return;
+    if (
+      this.explicitlyDisconnected ||
+      !this.activeUsername ||
+      !this.hasActiveUiListeners()
+    ) {
+      return;
+    }
     touchActiveInteractiveStreamerSession();
     this.lastKeepaliveAt = Date.now();
     if (this.socket && this.socket.connected) {
@@ -443,8 +482,26 @@ class LiveChatBridge {
         if (status.connected && status.username) {
           this.activeUsername = status.username;
           this.explicitlyDisconnected = false;
+        } else if (status.connected === false) {
+          this.activeUsername = "";
+          this.explicitlyDisconnected = true;
         }
         this.updateStatus(status);
+      });
+
+      this.socket.on("tiktok-disconnected", (payload?: { gameId?: string }) => {
+        if (this.activeGameId && payload?.gameId && payload.gameId !== this.activeGameId) {
+          return;
+        }
+        this.activeUsername = "";
+        this.activeIsTestMode = false;
+        this.explicitlyDisconnected = true;
+        this.updateStatus({
+          connected: false,
+          username: "",
+          roomId: "",
+          gameId: this.activeGameId,
+        });
       });
 
       this.socket.on("chat-message", (data: LiveChatCommentEvent) => {
@@ -471,7 +528,7 @@ class LiveChatBridge {
         if (this.socket && this.socket.disconnected && !this.socket.active) {
           this.socket.connect();
         }
-        if (!this.explicitlyDisconnected && this.activeUsername) {
+        if (!this.explicitlyDisconnected && this.activeUsername && this.hasActiveUiListeners()) {
           this.sendKeepaliveAndRecover();
         }
       };
@@ -483,25 +540,29 @@ class LiveChatBridge {
       // Fallback to HTTP polling
     }
 
-    // Gentle fallback poll + 45s keepalive heartbeat to prevent idle drops
+    // Only poll HTTP when a stream is actually active; never waste requests when disconnected/idle
     this.pollTimer = setInterval(() => {
       const now = Date.now();
       const socketUp = Boolean(this.socket?.connected);
-      if (this.socket && this.socket.disconnected && !this.socket.active) {
+      const isStreamActive =
+        !this.explicitlyDisconnected &&
+        Boolean(this.activeUsername || this.currentStatus.connected) &&
+        this.hasActiveUiListeners();
+
+      if (this.socket && this.socket.disconnected && !this.socket.active && isStreamActive) {
         this.socket.connect();
       }
-      if (!this.explicitlyDisconnected && this.activeUsername && now - this.lastKeepaliveAt >= 45_000) {
+      if (isStreamActive && now - this.lastKeepaliveAt >= 45_000) {
         this.sendKeepaliveAndRecover();
       }
-      const minInterval = socketUp
-        ? 12000
-        : this.currentStatus.connected
-          ? 4000
-          : 15000;
+      if (!isStreamActive) {
+        return;
+      }
+      const minInterval = socketUp ? 30_000 : 3_000;
       if (now - this.lastPollAt >= minInterval) {
         void this.pollEvents();
       }
-    }, 2000);
+    }, 2500);
   }
 
   private shouldProcess(seq?: number): boolean {
@@ -564,18 +625,37 @@ class LiveChatBridge {
       this.httpCooldownUntil = 0;
       const data = await res.json();
 
-      if (
-        typeof data.connected === "boolean" &&
-        data.connected &&
-        (data.connected !== this.currentStatus.connected ||
-          data.username !== this.currentStatus.username)
-      ) {
-        this.updateStatus({
-          connected: data.connected,
-          username: data.username,
-          roomId: data.roomId,
-          gameId: this.activeGameId,
-        });
+      if (typeof data.connected === "boolean") {
+        if (
+          data.connected &&
+          (data.connected !== this.currentStatus.connected ||
+            data.username !== this.currentStatus.username ||
+            data.directConnected !== this.currentStatus.directConnected ||
+            data.rateLimited !== this.currentStatus.rateLimited ||
+            data.notice !== this.currentStatus.notice)
+        ) {
+          this.updateStatus({
+            connected: data.connected,
+            reconnecting: Boolean(data.reconnecting),
+            directConnected: Boolean(data.directConnected),
+            connectionMode: data.connectionMode,
+            rateLimited: Boolean(data.rateLimited),
+            rateLimitResetAt: data.rateLimitResetAt,
+            notice: data.notice,
+            username: data.username,
+            roomId: data.roomId,
+            gameId: this.activeGameId,
+          });
+        } else if (!data.connected && this.currentStatus.connected) {
+          this.activeUsername = "";
+          this.explicitlyDisconnected = true;
+          this.updateStatus({
+            connected: false,
+            username: "",
+            roomId: "",
+            gameId: this.activeGameId,
+          });
+        }
       }
 
       if (Array.isArray(data.events)) {
@@ -683,22 +763,36 @@ class LiveChatBridge {
 
   public async disconnectStream(gameId?: string, explicitSessionId?: string): Promise<void> {
     this.init();
+    const targetGameId = gameId || this.activeGameId;
     this.explicitlyDisconnected = true;
     this.activeUsername = "";
+    this.activeIsTestMode = false;
+    this.updateStatus({
+      connected: false,
+      username: "",
+      roomId: "",
+      gameId: targetGameId,
+    });
     const sessionId = explicitSessionId || this.getSessionId();
     try {
-      await fetch("/api/tiktok/disconnect", {
+      const res = await fetch("/api/tiktok/disconnect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, gameId: gameId || this.activeGameId }),
+        keepalive: true,
+        body: JSON.stringify({ sessionId, gameId: targetGameId }),
       });
+      if (!res.ok) {
+        this.socket?.emit("disconnect-tiktok", {
+          sessionId,
+          gameId: targetGameId,
+        });
+      }
     } catch {
       this.socket?.emit("disconnect-tiktok", {
         sessionId,
-        gameId: gameId || this.activeGameId,
+        gameId: targetGameId,
       });
     }
-    this.updateStatus({ connected: false, gameId: gameId || this.activeGameId });
   }
 
   public async reconnectNow(gameId?: string): Promise<LiveStatusEvent | null> {

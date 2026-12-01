@@ -42,6 +42,7 @@ import {
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import {
   triggerResilientConnect,
+  triggerResilientDisconnect,
   forceReconnectBridge,
   createEventDeduplicator,
   attachResilientChatListeners,
@@ -819,20 +820,10 @@ export default function CrowdleApp() {
 
   const handleDisconnectTikTok = () => {
     const liveSessionId = getLiveConnectionSessionId('crowdle');
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'crowdle',
-      }),
-    }).catch(() => {});
-    if (socketRef.current) {
-      socketRef.current.emit('disconnect-tiktok', {
-        gameId: 'crowdle',
-        sessionId: liveSessionId,
-      });
-    }
+    triggerResilientDisconnect(socketRef.current, {
+      gameId: 'crowdle',
+      sessionId: liveSessionId,
+    });
     setIsConnected(false);
     setIsConnecting(false);
   };

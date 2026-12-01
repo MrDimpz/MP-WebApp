@@ -7,9 +7,11 @@ import path from "path";
 import { fileURLToPath } from "url";
 import {
   TikTokLiveConnection,
-  WebcastEvent,
-  ControlEvent,
 } from "tiktok-live-connector";
+import {
+  tiktokLivePool,
+  type UpstreamStatusSnapshot,
+} from "./server/tiktok-live-pool.ts";
 import { mountInkStream } from "./server/inkstream/mountInkStream.ts";
 import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
 import { getMysqlStatus } from "./server/mysql-db.ts";
@@ -461,6 +463,20 @@ async function startServer() {
 
   app.use(express.json({ limit: "12mb" }));
   app.use(express.urlencoded({ extended: true }));
+  app.use(express.text({ type: "text/plain", limit: "1mb" }));
+
+  function parseRequestBody(req: express.Request): Record<string, any> {
+    if (typeof req.body === "string") {
+      try {
+        const parsed = JSON.parse(req.body);
+        if (parsed && typeof parsed === "object") return parsed;
+      } catch {
+        return {};
+      }
+      return {};
+    }
+    return req.body && typeof req.body === "object" ? req.body : {};
+  }
 
   // Mount Hostinger MySQL database API (/api/db/*) — uses Firebase Auth Bearer tokens
   registerMysqlRoutes(app);
@@ -811,19 +827,22 @@ async function startServer() {
         sessionId: sessionKey,
         baseSessionId,
         gameId,
-        tiktokConn: null,
-        connectingPromise: null,
-        retryTimer: null,
-        retryCount: 0,
         explicitlyDisconnected: false,
         connectedUsername: null,
         connectedRoomId: null,
+        directConnected: false,
+        reconnecting: false,
+        rateLimited: false,
+        rateLimitResetAt: 0,
+        lastNotice: "",
         isTestMode: false,
         provider: "tikfinity",
         connectedGames: new Set(gameId ? [gameId] : []),
         eventSeq: 0,
         recentEvents: [],
+        orphanTimer: null as ReturnType<typeof setTimeout> | null,
         lastActiveAt: Date.now(),
+        lastPollAt: Date.now(),
       };
       sessions.set(sessionKey, state);
     }
@@ -831,85 +850,90 @@ async function startServer() {
     return state;
   }
 
-  function clearSessionRetryTimer(session: any) {
-    if (session.retryTimer) {
-      clearTimeout(session.retryTimer);
-      session.retryTimer = null;
+  function hasActiveSocketForSession(session: any): boolean {
+    const room = io.sockets.adapter.rooms.get(`session:${session.sessionId}`);
+    return Boolean(room && room.size > 0);
+  }
+
+  function hasActiveClientForSession(session: any): boolean {
+    if (hasActiveSocketForSession(session)) return true;
+    // Also consider recent HTTP polling clients active (within 45s)
+    return Date.now() - (Number(session.lastPollAt) || 0) < 45_000;
+  }
+
+  function clearSessionOrphanTimer(session: any) {
+    if (session?.orphanTimer) {
+      clearTimeout(session.orphanTimer);
+      session.orphanTimer = null;
     }
   }
 
-  function closeSessionTikTokConnOnly(session: any) {
-    clearSessionRetryTimer(session);
-    if (session.tiktokConn) {
-      try {
-        session.tiktokConn.disconnect();
-      } catch {
-        // Ignore disconnect error
-      }
-      session.tiktokConn = null;
+  function unsubscribeSessionFromPool(session: any, immediate = false) {
+    if (session.connectedUsername) {
+      tiktokLivePool.unsubscribe(session.connectedUsername, session.sessionId, {
+        immediate,
+      });
+    } else {
+      tiktokLivePool.unsubscribeEverywhere(session.sessionId, { immediate });
     }
+    session.directConnected = false;
+    session.reconnecting = false;
+  }
+
+  function scheduleSessionOrphanCleanup(session: any) {
+    if (!session || !session.connectedUsername || session.isTestMode) return;
+    if (hasActiveSocketForSession(session)) return;
+    clearSessionOrphanTimer(session);
+    // Give 25s grace for page reloads / network blips before releasing upstream TikTok connection
+    session.orphanTimer = setTimeout(() => {
+      session.orphanTimer = null;
+      if (hasActiveSocketForSession(session)) return;
+      if (Date.now() - (Number(session.lastPollAt) || 0) < 25_000) return;
+      if (!session.connectedUsername) return;
+      unsubscribeSessionFromPool(session, true);
+      session.connectedUsername = null;
+      session.connectedRoomId = null;
+      session.directConnected = false;
+      session.reconnecting = false;
+      session.rateLimited = false;
+      session.rateLimitResetAt = 0;
+      session.lastNotice = "";
+    }, 25_000);
+    session.orphanTimer.unref?.();
   }
 
   function disconnectSessionTikTok(session: any) {
+    clearSessionOrphanTimer(session);
     session.explicitlyDisconnected = true;
-    session.retryCount = 0;
-    closeSessionTikTokConnOnly(session);
-    session.connectingPromise = null;
+    unsubscribeSessionFromPool(session, true);
     session.connectedUsername = null;
     session.connectedRoomId = null;
+    session.directConnected = false;
+    session.reconnecting = false;
+    session.rateLimited = false;
+    session.rateLimitResetAt = 0;
+    session.lastNotice = "";
     session.isTestMode = false;
     session.connectedGames.clear();
   }
 
-  // Clean up idle abandoned sessions and release zombie TikTokLiveConnection sockets
+  // Clean up idle abandoned sessions and release upstream subscriptions
   const sessionCleanupTimer = setInterval(() => {
-    const cutoff = Date.now() - 4 * 60 * 60 * 1000;
+    const cutoff = Date.now() - 15 * 60 * 1000;
     for (const [key, sess] of sessions.entries()) {
-      const room = io.sockets.adapter.rooms.get(`session:${sess.sessionId}`);
-      const hasSockets = Boolean(room && room.size > 0);
-      if (!hasSockets && sess.lastActiveAt < cutoff) {
+      const hasListeners = hasActiveClientForSession(sess);
+      if (!hasListeners && sess.connectedUsername && !sess.isTestMode) {
+        unsubscribeSessionFromPool(sess, true);
+        sess.connectedUsername = null;
+        sess.connectedRoomId = null;
+      }
+      if (!hasListeners && sess.lastActiveAt < cutoff) {
         disconnectSessionTikTok(sess);
         sessions.delete(key);
       }
     }
-  }, 10 * 60 * 1000);
+  }, 2 * 60 * 1000);
   sessionCleanupTimer.unref();
-
-  // 30-second TikTok LIVE liveness watchdog: detects silent/zombie Webcast drops & auto-heals
-  const tiktokLivenessWatchdog = setInterval(() => {
-    const now = Date.now();
-    for (const sess of sessions.values()) {
-      if (
-        !sess.connectedUsername ||
-        sess.isTestMode ||
-        sess.explicitlyDisconnected ||
-        sess.connectingPromise ||
-        sess.retryTimer
-      ) {
-        continue;
-      }
-      const room = io.sockets.adapter.rooms.get(`session:${sess.sessionId}`);
-      const hasSockets = Boolean(room && room.size > 0);
-      if (!hasSockets && now - sess.lastActiveAt > 4 * 60 * 60 * 1000) {
-        continue;
-      }
-      const conn = sess.tiktokConn;
-      const isAlive = Boolean(
-        conn && (typeof conn.isConnected !== "boolean" || conn.isConnected === true),
-      );
-      if (!isAlive) {
-        if (conn) {
-          try {
-            conn.disconnect();
-          } catch {}
-          sess.tiktokConn = null;
-        }
-        sess.connectedRoomId = "LIVE_RELAY";
-        scheduleBackgroundTikTokRetry(sess, sess.connectedUsername);
-      }
-    }
-  }, 30_000);
-  tiktokLivenessWatchdog.unref();
 
   function pushAndEmitToSession(session: any, type: string, payload: any) {
     session.eventSeq += 1;
@@ -932,248 +956,71 @@ async function startServer() {
     io.to(`session:${session.sessionId}`).emit(type, enriched);
   }
 
-  function emitConnectedState(session: any, gameId?: string) {
-    const cleanUsername = session.connectedUsername || "streamer";
-    const roomId = session.connectedRoomId || `LIVE_${cleanUsername}`;
+  function buildSessionStatusPayload(session: any, gameId?: string) {
+    const cleanUsername = session.connectedUsername || "";
+    const isConnected = Boolean(cleanUsername);
     const resolvedGameId = gameId || session.gameId || undefined;
-    const connPayload = {
+    const connectionMode: "test" | "direct" | "relay" = session.isTestMode
+      ? "test"
+      : session.directConnected
+        ? "direct"
+        : "relay";
+    return {
+      connected: isConnected,
+      reconnecting: Boolean(session.reconnecting),
+      directConnected: Boolean(session.directConnected),
+      connectionMode,
+      rateLimited: Boolean(session.rateLimited),
+      rateLimitResetAt: session.rateLimitResetAt || undefined,
+      notice: session.lastNotice || undefined,
       username: cleanUsername,
-      roomId,
+      roomId: isConnected
+        ? session.connectedRoomId || `LIVE_${cleanUsername}`
+        : "",
       gameId: resolvedGameId,
       isTestMode: Boolean(session.isTestMode),
       provider: session.provider || "tikfinity",
     };
-    const statusPayload = {
-      connected: true,
-      username: cleanUsername,
-      roomId,
-      gameId: resolvedGameId,
-      isTestMode: Boolean(session.isTestMode),
-      provider: session.provider || "tikfinity",
+  }
+
+  function emitConnectedState(session: any, gameId?: string) {
+    const statusPayload = buildSessionStatusPayload(session, gameId);
+    const connPayload = {
+      username: statusPayload.username,
+      roomId: statusPayload.roomId,
+      gameId: statusPayload.gameId,
+      isTestMode: statusPayload.isTestMode,
+      provider: statusPayload.provider,
+      directConnected: statusPayload.directConnected,
+      connectionMode: statusPayload.connectionMode,
+      rateLimited: statusPayload.rateLimited,
+      notice: statusPayload.notice,
     };
 
     io.to(`session:${session.sessionId}`).emit("tiktok-connected", connPayload);
     io.to(`session:${session.sessionId}`).emit("tiktok-status", statusPayload);
   }
 
-  function attachTikTokConnListeners(
+  function applyUpstreamSnapshotToSession(
     session: any,
-    activeConn: any,
-    cleanUsername: string,
+    snap: UpstreamStatusSnapshot,
+    gameId?: string,
   ) {
-    activeConn.on(WebcastEvent.CHAT, (data: any) => {
-      const userObj =
-        data?.user || data?.userDetails || data?.author || data?.sender || {};
-      const nicknameRaw = String(
-        userObj?.nickname || data?.nickname || data?.displayName || "",
-      )
-        .trim()
-        .replace(/^@+/, "");
-      const idRaw = String(
-        userObj?.uniqueId ||
-          userObj?.displayId ||
-          userObj?.username ||
-          userObj?.userId ||
-          userObj?.id ||
-          data?.uniqueId ||
-          data?.username ||
-          data?.userId ||
-          "",
-      )
-        .trim()
-        .replace(/^@+/, "");
-      const uniqueId =
-        idRaw && idRaw.toLowerCase() !== "viewer"
-          ? idRaw
-          : nicknameRaw && nicknameRaw.toLowerCase() !== "viewer"
-            ? nicknameRaw
-            : idRaw || "viewer";
-      const nickname = nicknameRaw || uniqueId || "Viewer";
-      const comment = String(data?.comment || data?.content || "").trim();
-      if (!comment) return;
-
-      const profilePictureUrl =
-        extractProfilePicture(data) ||
-        `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
-
-      const chatPayload = {
-        id:
-          data?.msgId ||
-          `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        userId: uniqueId,
-        uniqueId,
-        username: uniqueId,
-        nickname,
-        comment,
-        text: comment,
-        avatar: profilePictureUrl,
-        profilePictureUrl,
-        timestamp: Date.now(),
-      };
-
-      pushAndEmitToSession(session, "chat-message", chatPayload);
-    });
-
-    activeConn.on(WebcastEvent.LIKE, (data: any) => {
-      const uniqueId = String(
-        data?.user?.uniqueId || data?.uniqueId || "viewer",
-      )
-        .trim()
-        .replace(/^@+/, "");
-      const nickname = String(
-        data?.user?.nickname || data?.nickname || uniqueId || "Viewer",
-      )
-        .trim()
-        .replace(/^@+/, "");
-      const profilePictureUrl =
-        extractProfilePicture(data) ||
-        `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
-      const likeCount = Number(data?.likeCount) || 1;
-      const totalLikeCount = Number(data?.totalLikeCount) || likeCount;
-
-      const likePayload = {
-        userId: uniqueId,
-        uniqueId,
-        username: uniqueId,
-        nickname,
-        profilePictureUrl,
-        avatar: profilePictureUrl,
-        likeCount,
-        totalLikeCount,
-        timestamp: Date.now(),
-      };
-
-      pushAndEmitToSession(session, "like-event", likePayload);
-    });
-
-    activeConn.on(WebcastEvent.GIFT, (data: any) => {
-      if (data?.giftType === 1 && !data?.repeatEnd) return;
-      const uniqueId = String(
-        data?.user?.uniqueId || data?.uniqueId || "viewer",
-      )
-        .trim()
-        .replace(/^@+/, "");
-      const nickname = String(
-        data?.user?.nickname || data?.nickname || uniqueId || "Viewer",
-      )
-        .trim()
-        .replace(/^@+/, "");
-      const profilePictureUrl =
-        extractProfilePicture(data) ||
-        `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
-      const repeatCount = Number(data?.repeatCount) || 1;
-      const diamondCount = Number(data?.diamondCount) || 1;
-
-      const giftPayload = {
-        userId: uniqueId,
-        uniqueId,
-        username: uniqueId,
-        nickname,
-        giftName: String(data?.giftName || data?.gift?.name || "Gift"),
-        giftId: data?.giftId || 0,
-        repeatCount,
-        diamondCount: diamondCount * repeatCount,
-        repeatEnd: true,
-        profilePictureUrl,
-        avatar: profilePictureUrl,
-        timestamp: Date.now(),
-      };
-
-      pushAndEmitToSession(session, "gift-event", giftPayload);
-    });
-
-    activeConn.on(ControlEvent.DISCONNECTED, () => {
-      if (session.tiktokConn === activeConn) {
-        session.tiktokConn = null;
-        // Keep session alive in LIVE_RELAY mode and schedule fast background reconnect
-        // unless the user explicitly disconnected
-        if (
-          !session.explicitlyDisconnected &&
-          session.connectedUsername === cleanUsername &&
-          !session.isTestMode
-        ) {
-          session.connectedRoomId = "LIVE_RELAY";
-          io.to(`session:${session.sessionId}`).emit("tiktok-status", {
-            connected: true,
-            reconnecting: true,
-            username: cleanUsername,
-            roomId: "LIVE_RELAY",
-            gameId: session.gameId || undefined,
-            notice: "TikTok stream hiccup — auto-reconnecting…",
-          });
-          scheduleBackgroundTikTokRetry(session, cleanUsername);
-        }
-      }
-    });
-
-    activeConn.on(ControlEvent.ERROR, (err: any) => {
-      console.warn("TikTok connection notice:", err?.info || err?.message || err);
-    });
-  }
-
-  function scheduleBackgroundTikTokRetry(session: any, cleanUsername: string) {
-    clearSessionRetryTimer(session);
+    if (session.explicitlyDisconnected || session.isTestMode) return;
     if (
-      session.explicitlyDisconnected ||
-      session.isTestMode ||
       !session.connectedUsername ||
-      session.connectedUsername !== cleanUsername
+      session.connectedUsername.toLowerCase() !== snap.username.toLowerCase()
     ) {
       return;
     }
-    const backoffScheduleMs = [3000, 5000, 8000, 12000, 15000];
-    const attemptIdx = Math.min(
-      Math.max(0, Number(session.retryCount) || 0),
-      backoffScheduleMs.length - 1,
-    );
-    const delayMs = backoffScheduleMs[attemptIdx];
-    session.retryCount = (Number(session.retryCount) || 0) + 1;
-
-    session.retryTimer = setTimeout(async () => {
-      session.retryTimer = null;
-      if (
-        session.explicitlyDisconnected ||
-        !session.connectedUsername ||
-        session.connectedUsername !== cleanUsername ||
-        session.tiktokConn ||
-        session.isTestMode
-      ) {
-        return;
-      }
-      try {
-        const conn = new TikTokLiveConnection(cleanUsername, {
-          processInitialData: false,
-          enableExtendedGiftInfo: false,
-        });
-        const state = await conn.connect();
-        if (
-          session.explicitlyDisconnected ||
-          session.connectedUsername !== cleanUsername
-        ) {
-          try {
-            conn.disconnect();
-          } catch {}
-          return;
-        }
-        session.tiktokConn = conn;
-        session.retryCount = 0;
-        session.connectedRoomId = state?.roomId || `LIVE_${cleanUsername}`;
-        session.lastActiveAt = Date.now();
-        attachTikTokConnListeners(session, conn, cleanUsername);
-        emitConnectedState(session, undefined);
-      } catch {
-        // Keep retrying while any client socket is attached or session was active within 4h
-        const room = io.sockets.adapter.rooms.get(`session:${session.sessionId}`);
-        const hasSockets = Boolean(room && room.size > 0);
-        if (
-          !session.explicitlyDisconnected &&
-          session.connectedUsername === cleanUsername &&
-          (hasSockets || Date.now() - session.lastActiveAt < 4 * 60 * 60 * 1000)
-        ) {
-          scheduleBackgroundTikTokRetry(session, cleanUsername);
-        }
-      }
-    }, delayMs);
+    session.directConnected = snap.directConnected;
+    session.reconnecting = snap.reconnecting;
+    session.connectedRoomId = snap.roomId || `LIVE_${session.connectedUsername}`;
+    session.rateLimited = snap.rateLimited;
+    session.rateLimitResetAt = snap.rateLimitResetAt || 0;
+    session.lastNotice = snap.notice || "";
+    session.lastActiveAt = Date.now();
+    emitConnectedState(session, gameId);
   }
 
   async function connectSessionTikTokStream(
@@ -1202,142 +1049,75 @@ async function startServer() {
       session.connectedGames.add(gameId);
     }
     session.provider = provider;
+    session.lastActiveAt = Date.now();
+    session.lastPollAt = Date.now();
+    clearSessionOrphanTimer(session);
 
-    // 1. Test / Simulation Mode: connect immediately
+    // 1. Test / Simulation Mode: connect immediately without touching TikTok/EulerStream
     if (isTestMode) {
-      closeSessionTikTokConnOnly(session);
+      unsubscribeSessionFromPool(session, true);
+      session.explicitlyDisconnected = false;
       session.isTestMode = true;
+      session.directConnected = false;
+      session.reconnecting = false;
+      session.rateLimited = false;
+      session.rateLimitResetAt = 0;
+      session.lastNotice = "";
       session.connectedUsername = cleanUsername;
       session.connectedRoomId = "TEST_SIMULATION_ROOM";
       emitConnectedState(session, gameId);
       return {
         ok: true,
-        connected: true,
-        username: cleanUsername,
-        roomId: session.connectedRoomId,
-        isTestMode: true,
-        provider,
+        ...buildSessionStatusPayload(session, gameId),
       };
     }
 
-    // 2. If already actively connected with a live TikTok connection and not forcing reconnect, reuse it
-    const hasHealthyLiveConn = Boolean(
-      session.tiktokConn &&
-        (typeof session.tiktokConn.isConnected !== "boolean" ||
-          session.tiktokConn.isConnected === true),
-    );
+    // 2. If switching usernames, detach immediately from the previous upstream room
     if (
-      !forceReconnect &&
-      hasHealthyLiveConn &&
       session.connectedUsername &&
-      session.connectedUsername.toLowerCase() === cleanUsername.toLowerCase() &&
-      !session.isTestMode
+      session.connectedUsername.toLowerCase() !== cleanUsername.toLowerCase()
     ) {
-      session.explicitlyDisconnected = false;
-      session.lastActiveAt = Date.now();
-      emitConnectedState(session, gameId);
-      return {
-        ok: true,
-        connected: true,
-        username: session.connectedUsername,
-        roomId: session.connectedRoomId || `LIVE_${cleanUsername}`,
-        provider,
-      };
+      unsubscribeSessionFromPool(session, true);
     }
 
-    // 3. If a connection attempt to this username is already in-flight, await it instead of killing it
-    if (
-      !forceReconnect &&
-      session.connectingPromise &&
-      session.connectedUsername &&
-      session.connectedUsername.toLowerCase() === cleanUsername.toLowerCase()
-    ) {
-      session.explicitlyDisconnected = false;
-      emitConnectedState(session, gameId);
-      return session.connectingPromise;
-    }
-
-    // 4. Mark session connected immediately so UI & webhook relays are active right away,
-    // and attempt direct TikTokLiveConnection in parallel / with fallback to LIVE_RELAY.
-    closeSessionTikTokConnOnly(session);
     session.explicitlyDisconnected = false;
-    session.retryCount = 0;
     session.isTestMode = false;
     session.connectedUsername = cleanUsername;
-    session.connectedRoomId = `LIVE_${cleanUsername}`;
-    session.lastActiveAt = Date.now();
-    emitConnectedState(session, gameId);
+    if (!session.directConnected) {
+      session.connectedRoomId = `LIVE_${cleanUsername}`;
+    }
 
-    const connectTask = (async () => {
-      try {
-        const conn = new TikTokLiveConnection(cleanUsername, {
-          processInitialData: false,
-          enableExtendedGiftInfo: false,
-        });
-        session.tiktokConn = conn;
+    // 3. Subscribe this session to the shared upstream TikTokLiveConnection pool
+    const snap = await tiktokLivePool.subscribe(
+      cleanUsername,
+      {
+        id: session.sessionId,
+        hasActiveListeners: () => hasActiveClientForSession(session),
+        onChat: (chatPayload) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          pushAndEmitToSession(session, "chat-message", chatPayload);
+        },
+        onLike: (likePayload) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          pushAndEmitToSession(session, "like-event", likePayload);
+        },
+        onGift: (giftPayload) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          pushAndEmitToSession(session, "gift-event", giftPayload);
+        },
+        onStatus: (nextSnap) => {
+          applyUpstreamSnapshotToSession(session, nextSnap, gameId);
+        },
+      },
+      { forceReconnect },
+    );
 
-        const state = await conn.connect();
-        if (session.tiktokConn !== conn || session.explicitlyDisconnected) {
-          try {
-            conn.disconnect();
-          } catch {}
-          return {
-            ok: true,
-            connected: Boolean(session.connectedUsername),
-            username: session.connectedUsername || cleanUsername,
-            roomId: session.connectedRoomId || `LIVE_${cleanUsername}`,
-          };
-        }
+    applyUpstreamSnapshotToSession(session, snap, gameId);
 
-        session.retryCount = 0;
-        session.connectedUsername = cleanUsername;
-        session.connectedRoomId = state?.roomId || `LIVE_${cleanUsername}`;
-        if (gameId) {
-          session.connectedGames.add(gameId);
-        }
-
-        attachTikTokConnListeners(session, conn, cleanUsername);
-        emitConnectedState(session, gameId);
-
-        return {
-          ok: true,
-          connected: true,
-          username: cleanUsername,
-          roomId: session.connectedRoomId,
-          provider,
-        };
-      } catch (err) {
-        // Direct Webcast connection failed (e.g. streamer is setting up before going live,
-        // using TikFinity/BetterTok webhooks, or TikTok sign server rate-limited datacenter IP).
-        // Keep session active in LIVE_RELAY mode and retry direct connection in the background!
-        if (session.connectedUsername === cleanUsername) {
-          session.tiktokConn = null;
-          session.connectedRoomId = "LIVE_RELAY";
-          if (gameId) {
-            session.connectedGames.add(gameId);
-          }
-          emitConnectedState(session, gameId);
-          scheduleBackgroundTikTokRetry(session, cleanUsername);
-        }
-        const errMsg =
-          err instanceof Error
-            ? err.message
-            : "Live relay active (awaiting live broadcast or webhook events)";
-        return {
-          ok: true,
-          connected: true,
-          username: cleanUsername,
-          roomId: "LIVE_RELAY",
-          provider,
-          notice: errMsg,
-        };
-      } finally {
-        session.connectingPromise = null;
-      }
-    })();
-
-    session.connectingPromise = connectTask;
-    return connectTask;
+    return {
+      ok: true,
+      ...buildSessionStatusPayload(session, gameId),
+    };
   }
 
   // Normalize external webhook payloads (TikFinity, BetterTok, custom scripts)
@@ -1616,15 +1396,12 @@ async function startServer() {
   app.get("/api/tiktok/status", (req, res) => {
     const gameId = normalizeGameId(req.query.gameId) || undefined;
     const session = getOrCreateSession(req.query.sessionId, gameId);
-    const isGameConnected = Boolean(session.connectedUsername);
+    session.lastPollAt = Date.now();
+    clearSessionOrphanTimer(session);
     res.json({
       ok: true,
-      connected: isGameConnected,
-      username: isGameConnected ? session.connectedUsername || "" : "",
-      roomId: session.connectedRoomId || "",
-      provider: session.provider || "tikfinity",
+      ...buildSessionStatusPayload(session, gameId),
       seq: session.eventSeq,
-      gameId,
       lastWebhookTime,
       lastWebhookProvider,
       totalWebhooksReceived: globalWebhookCount,
@@ -1634,14 +1411,13 @@ async function startServer() {
   app.get("/api/tiktok/events", (req, res) => {
     const gameId = normalizeGameId(req.query.gameId) || undefined;
     const session = getOrCreateSession(req.query.sessionId, gameId);
+    session.lastPollAt = Date.now();
+    clearSessionOrphanTimer(session);
     const since = Number(req.query.since) || 0;
     const events = session.recentEvents.filter((e: any) => e.seq > since);
     res.json({
       ok: true,
-      connected: Boolean(session.connectedUsername),
-      username: session.connectedUsername || "",
-      roomId: session.connectedRoomId || "",
-      gameId,
+      ...buildSessionStatusPayload(session, gameId),
       seq: session.eventSeq,
       events,
     });
@@ -1652,14 +1428,12 @@ async function startServer() {
     const session = getOrCreateSession(req.query.sessionId, gameId);
     res.json({
       ok: true,
-      connected: Boolean(session.connectedUsername),
-      username: session.connectedUsername || "",
-      roomId: session.connectedRoomId || "",
-      provider: session.provider || "tikfinity",
+      ...buildSessionStatusPayload(session, gameId),
       lastWebhookTime,
       lastWebhookProvider,
       totalWebhooksReceived: globalWebhookCount,
       activeSessions: sessions.size,
+      pool: tiktokLivePool.getDiagnostics(),
       recentEvents: session.recentEvents.slice(-10),
       serverTime: Date.now(),
     });
@@ -1685,39 +1459,35 @@ async function startServer() {
   });
 
   app.post("/api/tiktok/connect", async (req, res) => {
+    const body = parseRequestBody(req);
     const gameId =
-      normalizeGameId(req.body?.gameId || req.query.gameId) || undefined;
+      normalizeGameId(body.gameId || req.query.gameId) || undefined;
     const session = getOrCreateSession(
-      req.body?.sessionId || req.query.sessionId,
+      body.sessionId || req.query.sessionId,
       gameId,
     );
     const result = await connectSessionTikTokStream(
       session,
-      req.body?.username || "",
+      body.username || "",
       gameId,
       {
-        isTestMode: Boolean(req.body?.isTestMode),
-        provider: req.body?.provider,
-        forceReconnect: Boolean(req.body?.forceReconnect),
+        isTestMode: Boolean(body.isTestMode),
+        provider: body.provider,
+        forceReconnect: Boolean(body.forceReconnect),
       },
     );
     res.json({ ...result, gameId });
   });
 
   app.post("/api/tiktok/disconnect", (req, res) => {
+    const body = parseRequestBody(req);
     const gameId =
-      normalizeGameId(req.body?.gameId || req.query.gameId) || undefined;
-    const session = getOrCreateSession(
-      req.body?.sessionId || req.query.sessionId,
-      gameId,
-    );
+      normalizeGameId(body.gameId || req.query.gameId) || undefined;
+    const rawSid = body.sessionId || req.query.sessionId;
+    const session = getOrCreateSession(rawSid, gameId);
     disconnectSessionTikTok(session);
-    io.to(`session:${session.sessionId}`).emit("tiktok-status", {
-      connected: false,
-      username: "",
-      roomId: "",
-      gameId,
-    });
+    const statusPayload = buildSessionStatusPayload(session, gameId);
+    io.to(`session:${session.sessionId}`).emit("tiktok-status", statusPayload);
     io.to(`session:${session.sessionId}`).emit(
       "tiktok-disconnected",
       gameId ? { gameId } : undefined,
@@ -1726,41 +1496,25 @@ async function startServer() {
   });
 
   // External Webhook & Event Ingestion Endpoints (TikFinity, BetterTok, custom scripts)
-  app.post("/api/tiktok/event", (req, res) => {
-    const result = ingestWebhookPayload(
-      { ...req.query, ...req.body },
-      "tiktok",
-    );
-    if (result) {
-      res.json({ ok: true, ...result });
-      return;
-    }
-    res.json({ ok: true, status: "ready" });
-  });
+  const handleWebhookIngest =
+    (providerName: string) => (req: express.Request, res: express.Response) => {
+      const result = ingestWebhookPayload(
+        { ...req.query, ...parseRequestBody(req) },
+        providerName,
+      );
+      if (result) {
+        res.json({ ok: true, ...result });
+        return;
+      }
+      res.json({ ok: true, status: "ready" });
+    };
 
-  app.post("/api/tikfinity/event", (req, res) => {
-    const result = ingestWebhookPayload(
-      { ...req.query, ...req.body },
-      "tikfinity",
-    );
-    if (result) {
-      res.json({ ok: true, ...result });
-      return;
-    }
-    res.json({ ok: true, status: "ready" });
-  });
-
-  app.post("/api/bettertok/event", (req, res) => {
-    const result = ingestWebhookPayload(
-      { ...req.query, ...req.body },
-      "bettertok",
-    );
-    if (result) {
-      res.json({ ok: true, ...result });
-      return;
-    }
-    res.json({ ok: true, status: "ready" });
-  });
+  app.post("/api/tiktok/event", handleWebhookIngest("tiktok"));
+  app.post("/api/tiktok/webhook", handleWebhookIngest("tiktok"));
+  app.post("/api/tikfinity/event", handleWebhookIngest("tikfinity"));
+  app.post("/api/tikfinity/webhook", handleWebhookIngest("tikfinity"));
+  app.post("/api/bettertok/event", handleWebhookIngest("bettertok"));
+  app.post("/api/bettertok/webhook", handleWebhookIngest("bettertok"));
 
   app.post("/api/tiktok/simulate", (req, res) => {
     const gameId =
@@ -1843,9 +1597,8 @@ async function startServer() {
 
   // Streamer Auth & Activity Endpoints
   app.post("/api/auth/streamer-activity", (req, res) => {
-    const rawSid = normalizeSessionKey(
-      req.body?.sessionId || req.query.sessionId,
-    );
+    const body = parseRequestBody(req);
+    const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
     const now = Date.now();
     for (const sess of sessions.values()) {
       if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
@@ -1856,18 +1609,15 @@ async function startServer() {
   });
 
   app.post("/api/auth/streamer-logout", (req, res) => {
-    const rawSid = normalizeSessionKey(
-      req.body?.sessionId || req.query.sessionId,
-    );
+    const body = parseRequestBody(req);
+    const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
     for (const sess of sessions.values()) {
       if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
         disconnectSessionTikTok(sess);
-        io.to(`session:${sess.sessionId}`).emit("tiktok-status", {
-          connected: false,
-          username: "",
-          roomId: "",
-          gameId: sess.gameId || undefined,
-        });
+        io.to(`session:${sess.sessionId}`).emit(
+          "tiktok-status",
+          buildSessionStatusPayload(sess, sess.gameId || undefined),
+        );
         io.to(`session:${sess.sessionId}`).emit(
           "tiktok-disconnected",
           sess.gameId ? { gameId: sess.gameId } : undefined,
@@ -2154,16 +1904,15 @@ async function startServer() {
     let socketGameId = normalizeGameId(socket.handshake.query?.gameId);
 
     let activeSession = getOrCreateSession(handshakeSessionId, socketGameId);
+    clearSessionOrphanTimer(activeSession);
     socket.join(`session:${activeSession.sessionId}`);
 
     // Send initial status if this specific (session, game) instance is already connected
     if (activeSession.connectedUsername) {
-      socket.emit("tiktok-status", {
-        connected: true,
-        username: activeSession.connectedUsername,
-        roomId: activeSession.connectedRoomId || "",
-        gameId: socketGameId || undefined,
-      });
+      socket.emit(
+        "tiktok-status",
+        buildSessionStatusPayload(activeSession, socketGameId || undefined),
+      );
     }
 
     const switchSocketSession = (nextSessionId: unknown, nextGameId?: unknown) => {
@@ -2175,10 +1924,13 @@ async function startServer() {
         nextGameId !== undefined ? normalizeGameId(nextGameId) : socketGameId;
       socketGameId = targetGid;
       const nextSession = getOrCreateSession(targetSid, targetGid);
+      clearSessionOrphanTimer(nextSession);
       if (nextSession.sessionId !== activeSession.sessionId) {
-        socket.leave(`session:${activeSession.sessionId}`);
+        const prevSession = activeSession;
+        socket.leave(`session:${prevSession.sessionId}`);
         activeSession = nextSession;
         socket.join(`session:${activeSession.sessionId}`);
+        scheduleSessionOrphanCleanup(prevSession);
       } else {
         activeSession = nextSession;
       }
@@ -2198,21 +1950,10 @@ async function startServer() {
       }
       if (nextSid || nextGid !== undefined) {
         const switched = switchSocketSession(nextSid, nextGid);
-        if (switched.connectedUsername) {
-          socket.emit("tiktok-status", {
-            connected: true,
-            username: switched.connectedUsername,
-            roomId: switched.connectedRoomId || "",
-            gameId: socketGameId || undefined,
-          });
-        } else {
-          socket.emit("tiktok-status", {
-            connected: false,
-            username: "",
-            roomId: "",
-            gameId: socketGameId || undefined,
-          });
-        }
+        socket.emit(
+          "tiktok-status",
+          buildSessionStatusPayload(switched, socketGameId || undefined),
+        );
       }
     });
 
@@ -2303,20 +2044,39 @@ async function startServer() {
       }
 
       disconnectSessionTikTok(activeSession);
-      io.to(`session:${activeSession.sessionId}`).emit("tiktok-status", {
-        connected: false,
-        username: "",
-        roomId: "",
-        gameId: targetGameId || undefined,
-      });
+      io.to(`session:${activeSession.sessionId}`).emit(
+        "tiktok-status",
+        buildSessionStatusPayload(activeSession, targetGameId || undefined),
+      );
       io.to(`session:${activeSession.sessionId}`).emit(
         "tiktok-disconnected",
         targetGameId ? { gameId: targetGameId } : undefined,
       );
     });
 
+    socket.on("streamer-auth-logout", (payload) => {
+      const rawSid =
+        payload && typeof payload === "object" && typeof payload.sessionId === "string"
+          ? normalizeSessionKey(payload.sessionId)
+          : activeSession.baseSessionId;
+      for (const sess of sessions.values()) {
+        if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
+          disconnectSessionTikTok(sess);
+          io.to(`session:${sess.sessionId}`).emit(
+            "tiktok-status",
+            buildSessionStatusPayload(sess, sess.gameId || undefined),
+          );
+          io.to(`session:${sess.sessionId}`).emit(
+            "tiktok-disconnected",
+            sess.gameId ? { gameId: sess.gameId } : undefined,
+          );
+        }
+      }
+    });
+
     socket.on("tiktok-keepalive", (payload) => {
       activeSession.lastActiveAt = Date.now();
+      clearSessionOrphanTimer(activeSession);
       if (
         payload &&
         typeof payload === "object" &&
@@ -2473,6 +2233,11 @@ async function startServer() {
       // Do not wipe overlaySnapshots on transient socket disconnects; HTTP & reconnects rely on it
     });
 
+    socket.on("disconnect", () => {
+      // Release orphaned TikTok LIVE upstream subscriptions if no other socket or active poller remains
+      scheduleSessionOrphanCleanup(activeSession);
+    });
+
     socket.on("join-overlay", (payload) => {
       if (!payload || typeof payload !== "object") return;
       const gameId = String(payload.gameId || "").trim().toLowerCase();
@@ -2578,6 +2343,7 @@ async function startServer() {
 
   app.get("/api/health", async (_req, res) => {
     const dbStatus = await getMysqlStatus(false);
+    const poolDiag = tiktokLivePool.getDiagnostics();
     res.json({
       ok: true,
       mode: useProdStatic ? "production" : "development",
@@ -2589,6 +2355,12 @@ async function startServer() {
         mode: dbStatus.mode,
         configured: dbStatus.configured,
         connected: dbStatus.connected,
+      },
+      tiktok: {
+        signApiKeyConfigured: poolDiag.signApiKeyConfigured,
+        activeUpstreamRooms: poolDiag.activeUpstreamRooms,
+        directConnectedRooms: poolDiag.directConnectedRooms,
+        globalRateLimited: poolDiag.globalRateLimited,
       },
     });
   });
@@ -2709,6 +2481,7 @@ async function startServer() {
 
   const shutdown = (signal: string) => {
     console.log(`[Server] Received ${signal}, shutting down cleanly...`);
+    tiktokLivePool.disconnectAll();
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   };

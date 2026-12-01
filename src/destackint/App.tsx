@@ -43,6 +43,7 @@ import {
   emitResilientEvent,
   forceReconnectBridge,
   triggerResilientConnect,
+  triggerResilientDisconnect,
 } from '@/lib/live-chat-bridge';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
 import { useOverlayConfig, useOverlaySync } from '@/lib/live-overlay';
@@ -386,15 +387,7 @@ export default function App() {
 
   const handleDisconnectTikTok = useCallback(() => {
     const liveSessionId = getLiveConnectionSessionId('destackint');
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'destackint',
-      }),
-    }).catch(() => {});
-    socket?.emit('disconnect-tiktok', {
+    triggerResilientDisconnect(socket, {
       gameId: 'destackint',
       sessionId: liveSessionId,
     });

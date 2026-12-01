@@ -62,6 +62,7 @@ import {
   createEventDeduplicator,
   forceReconnectBridge,
   triggerResilientConnect,
+  triggerResilientDisconnect,
 } from '@/lib/live-chat-bridge';
 import { triggerVictoryConfetti } from '@/lib/confetti';
 import {
@@ -826,15 +827,7 @@ export default function MPSearchInteractiveApp() {
 
   const handleDisconnectTikTok = () => {
     const liveSessionId = getLiveConnectionSessionId('mpsearchint');
-    fetch('/api/tiktok/disconnect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        gameId: 'mpsearchint',
-      }),
-    }).catch(() => {});
-    socketRef.current?.emit('disconnect-tiktok', {
+    triggerResilientDisconnect(socketRef.current, {
       sessionId: liveSessionId,
       gameId: 'mpsearchint',
     });

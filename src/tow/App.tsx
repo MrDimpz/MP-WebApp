@@ -244,6 +244,11 @@ export default function App() {
         setIsLiveConnecting(false);
         if (status.error) {
           setLiveError(status.error);
+        } else if (status.rateLimited || (status.connectionMode === 'relay' && status.notice)) {
+          setLiveError(status.notice || 'Direct TikTok connection unavailable — webhook relay active.');
+          if (status.username) {
+            setLiveHandle(status.username);
+          }
         } else if (status.connected) {
           setLiveError(null);
           if (status.username) {
