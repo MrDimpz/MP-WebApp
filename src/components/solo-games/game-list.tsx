@@ -418,15 +418,16 @@ export function SoloGameList() {
                 MP <span className="text-[#F6C915]">Colossal</span> — Giant Atlas
               </h3>
               <p>
-                Navigate a seamless 40,000-square pan-and-zoom crossword atlas spanning 25 themed
-                knowledge sectors and over 4,100 clues. Choose Colossal (200×200), Grand (120×120),
-                or District (60×60) scales, embark on Expedition Quests, jump instantly with the
+                Navigate a seamless pan-and-zoom crossword atlas spanning up to 78,400 squares,
+                49 themed knowledge sectors, and over 8,000 unique standard and cryptic clues.
+                Choose REALLY Colossal (280×280), Colossal (200×200), Grand (120×120), or
+                District (60×60) scales, embark on Expedition Quests, jump instantly with the
                 Atlas Radar minimap, or switch on 12×12 Stream Layout.
               </p>
               <div className="featured-meta">
-                <span>40,000 Squares</span>
+                <span>Up to 78,400 Squares</span>
                 <span aria-hidden="true">·</span>
-                <span>25 Quest Sectors</span>
+                <span>49 Quest Sectors</span>
                 <span aria-hidden="true">·</span>
                 <span>Atlas Radar</span>
                 <span aria-hidden="true">·</span>

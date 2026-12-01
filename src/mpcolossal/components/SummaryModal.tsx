@@ -155,8 +155,8 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
             <div className="text-xs font-bold text-[#581c6b] dark:text-purple-300">
               Switch Atlas Grid Size
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['colossal', 'grand', 'district'] as GridScale[]).map((sc) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(['colossal2', 'colossal', 'grand', 'district'] as GridScale[]).map((sc) => (
                 <button
                   key={sc}
                   type="button"

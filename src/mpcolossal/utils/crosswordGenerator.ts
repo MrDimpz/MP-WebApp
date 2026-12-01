@@ -1,8 +1,13 @@
 import { SECTORS, VOCAB_BANK, VocabEntry, SectorInfo } from '../data/wordBank';
 import { EXPANDED_VOCAB_BANK } from '../data/expandedWordBank';
+import {
+  COLOSSAL2_EXTRA_SECTORS,
+  COLOSSAL2_EXTRA_VOCAB,
+  CRYPTIC_CLUE_UPGRADES,
+} from '../data/colossal2WordBank';
 
 export type Direction = 'across' | 'down';
-export type GridScale = 'colossal' | 'grand' | 'district';
+export type GridScale = 'colossal2' | 'colossal' | 'grand' | 'district';
 
 export interface PlacedWord {
   id: string;
@@ -64,6 +69,13 @@ export const SCALE_CONFIG: Record<GridScale, {
   sectorsPerSide: number;
   badge: string;
 }> = {
+  colossal2: {
+    size: 280,
+    label: 'REALLY Colossal (280 × 280)',
+    sublabel: '78,400 Squares · 49 Sectors · 8,000+ Unique Clues',
+    sectorsPerSide: 7,
+    badge: '2X BIGGER THAN COLOSSAL ATLAS'
+  },
   colossal: {
     size: 200,
     label: 'Colossal Atlas (200 × 200)',
@@ -233,10 +245,415 @@ const SECRET_SECTORS: SectorInfo[] = [
   }
 ];
 
+function generateColossal2Puzzle(): CrosswordPuzzle {
+  const config = SCALE_CONFIG.colossal2;
+  const size = config.size; // 280
+  const sectorsPerSide = config.sectorsPerSide; // 7
+  const sectorSpan = Math.floor(size / sectorsPerSide); // 40
+  const totalSectors = sectorsPerSide * sectorsPerSide; // 49
+  const activeSectors: SectorInfo[] = [...SECTORS, ...COLOSSAL2_EXTRA_SECTORS].slice(0, totalSectors);
+
+  const rng = createRng(size * 9973 + 2026);
+
+  // Combine full unique vocabulary and apply verified cryptic clue upgrades from MrDimpz Crossword & WordNet
+  const uniqueMap = new Map<string, VocabEntry>();
+  for (const item of [...VOCAB_BANK, ...EXPANDED_VOCAB_BANK, ...COLOSSAL2_EXTRA_VOCAB]) {
+    const w = item.word.toUpperCase().replace(/[^A-Z]/g, '');
+    if (w.length < 4 || uniqueMap.has(w)) continue;
+    const upgradedCryptic = CRYPTIC_CLUE_UPGRADES[w] || item.crypticClue;
+    uniqueMap.set(w, {
+      ...item,
+      word: w,
+      ...(upgradedCryptic ? { crypticClue: upgradedCryptic } : {}),
+    });
+  }
+  const vocabList = Array.from(uniqueMap.values());
+
+  // Deterministically shuffle vocabList so all 49 sectors get a rich, balanced mix of themes, lengths, and cryptic clues
+  for (let i = vocabList.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = vocabList[i];
+    vocabList[i] = vocabList[j];
+    vocabList[j] = tmp;
+  }
+
+  // Index words by character -> { entry, charIdx }
+  const wordsByChar: Record<string, Array<{ entry: VocabEntry; charIdx: number }>> = {};
+  for (let c = 65; c <= 90; c++) {
+    wordsByChar[String.fromCharCode(c)] = [];
+  }
+  for (const entry of vocabList) {
+    for (let i = 0; i < entry.word.length; i++) {
+      const ch = entry.word[i];
+      if (wordsByChar[ch]) {
+        wordsByChar[ch].push({ entry, charIdx: i });
+      }
+    }
+  }
+
+  const charGrid: string[][] = Array.from({ length: size }, () => Array(size).fill(''));
+  const hasAcross: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+  const hasDown: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+  const usedWords = new Set<string>();
+
+  const rawPlacements: Array<{
+    entry: VocabEntry;
+    row: number;
+    col: number;
+    direction: Direction;
+  }> = [];
+
+  const frontier: Array<{ r: number; c: number }> = [];
+
+  function canPlaceUniqueWord(
+    word: string,
+    row: number,
+    col: number,
+    direction: Direction,
+    requireIntersection: boolean
+  ): number {
+    if (usedWords.has(word)) return -1;
+    const len = word.length;
+    const dr = direction === 'down' ? 1 : 0;
+    const dc = direction === 'across' ? 1 : 0;
+
+    if (row < 0 || col < 0) return -1;
+    if (row + dr * (len - 1) >= size || col + dc * (len - 1) >= size) return -1;
+
+    const beforeR = row - dr;
+    const beforeC = col - dc;
+    if (beforeR >= 0 && beforeC >= 0 && charGrid[beforeR][beforeC] !== '') return -1;
+
+    const afterR = row + dr * len;
+    const afterC = col + dc * len;
+    if (afterR < size && afterC < size && charGrid[afterR][afterC] !== '') return -1;
+
+    let intersections = 0;
+    for (let i = 0; i < len; i++) {
+      const r = row + dr * i;
+      const c = col + dc * i;
+      const existing = charGrid[r][c];
+      if (existing !== '') {
+        if (existing !== word[i]) return -1;
+        if (direction === 'across' && hasAcross[r][c]) return -1;
+        if (direction === 'down' && hasDown[r][c]) return -1;
+        intersections++;
+      } else {
+        if (direction === 'across') {
+          if (r > 0 && charGrid[r - 1][c] !== '') return -1;
+          if (r < size - 1 && charGrid[r + 1][c] !== '') return -1;
+        } else {
+          if (c > 0 && charGrid[r][c - 1] !== '') return -1;
+          if (c < size - 1 && charGrid[r][c + 1] !== '') return -1;
+        }
+      }
+    }
+
+    if (requireIntersection && intersections === 0) return -1;
+    return intersections;
+  }
+
+  function commitUniqueWord(entry: VocabEntry, row: number, col: number, direction: Direction) {
+    const word = entry.word;
+    const len = word.length;
+    const dr = direction === 'down' ? 1 : 0;
+    const dc = direction === 'across' ? 1 : 0;
+
+    for (let i = 0; i < len; i++) {
+      const r = row + dr * i;
+      const c = col + dc * i;
+      charGrid[r][c] = word[i];
+      if (direction === 'across') hasAcross[r][c] = true;
+      else hasDown[r][c] = true;
+      frontier.push({ r, c });
+    }
+
+    usedWords.add(word);
+    rawPlacements.push({ entry, row, col, direction });
+  }
+
+  function pickBestUniqueCandidate(
+    r: number,
+    c: number,
+    targetDir: Direction,
+    startOffset: number,
+    maxChecks: number,
+    preferShorter: boolean
+  ): { entry: VocabEntry; startR: number; startC: number; score: number } | null {
+    const ch = charGrid[r][c];
+    const candidates = wordsByChar[ch];
+    if (!candidates || candidates.length === 0) return null;
+
+    const total = candidates.length;
+    const stride = total > 7 ? 7 : 1;
+    let best: { entry: VocabEntry; startR: number; startC: number; score: number } | null = null;
+    let checked = 0;
+
+    for (let step = 0; step < total && checked < maxChecks; step++) {
+      const idx = (startOffset + step * stride) % total;
+      const cand = candidates[idx];
+      if (usedWords.has(cand.entry.word)) continue;
+      checked++;
+
+      const startR = targetDir === 'down' ? r - cand.charIdx : r;
+      const startC = targetDir === 'across' ? c - cand.charIdx : c;
+      const intersections = canPlaceUniqueWord(cand.entry.word, startR, startC, targetDir, true);
+      if (intersections > 0) {
+        const len = cand.entry.word.length;
+        const lenBonus = preferShorter
+          ? len <= 6 ? 16 : len <= 8 ? 10 : 4
+          : len >= 6 && len <= 9 ? 16 : len <= 11 ? 10 : 8;
+        const score = intersections * 30 + lenBonus + (cand.entry.crypticClue ? 4 : 0);
+        if (!best || score > best.score) {
+          best = { entry: cand.entry, startR, startC, score };
+          if (intersections >= 2 && score >= 74) break;
+        }
+      }
+    }
+    return best;
+  }
+
+  function expandFrontier(startHead: number, maxChecks: number, preferShorter: boolean): number {
+    let head = startHead;
+    while (head < frontier.length) {
+      const remaining = frontier.length - head;
+      if (remaining > 1) {
+        const pick = head + Math.floor(rng() * Math.min(remaining, 32));
+        const tmp = frontier[head];
+        frontier[head] = frontier[pick];
+        frontier[pick] = tmp;
+      }
+      const { r, c } = frontier[head++];
+      const ch = charGrid[r][c];
+      if (!ch) continue;
+      const needAcross = !hasAcross[r][c];
+      const needDown = !hasDown[r][c];
+      if (!needAcross && !needDown) continue;
+
+      const targetDir: Direction = needAcross ? 'across' : 'down';
+      const candidates = wordsByChar[ch];
+      if (!candidates || candidates.length === 0) continue;
+
+      const startOffset = Math.floor(rng() * candidates.length);
+      const best = pickBestUniqueCandidate(r, c, targetDir, startOffset, maxChecks, preferShorter);
+      if (best) {
+        commitUniqueWord(best.entry, best.startR, best.startC, targetDir);
+      }
+    }
+    return head;
+  }
+
+  function compactWordsByChar() {
+    for (let c = 65; c <= 90; c++) {
+      const ch = String.fromCharCode(c);
+      wordsByChar[ch] = wordsByChar[ch].filter((item) => !usedWords.has(item.entry.word));
+    }
+  }
+
+  // Step 1: Seed center of the 280x280 atlas with a strong 8-10 letter anchor word
+  const centerSeed =
+    vocabList.find((v) => v.word.length >= 8 && v.word.length <= 10 && Boolean(v.crypticClue)) ||
+    vocabList[0];
+  const centerRow = Math.floor(size / 2);
+  const centerCol = Math.floor(size / 2) - Math.floor(centerSeed.word.length / 2);
+  commitUniqueWord(centerSeed, centerRow, centerCol, 'across');
+
+  // Step 2: Primary BFS frontier expansion across all 49 sectors
+  let frontierHead = expandFrontier(0, 40, false);
+
+  // Step 3: Density sweeps to fill every sector densely with strictly unique interlocking answers
+  for (let pass = 0; pass < 3; pass++) {
+    compactWordsByChar();
+    let addedInPass = 0;
+    const preferShorter = pass >= 1;
+    const checks = pass === 0 ? 32 : pass === 1 ? 42 : 52;
+    for (let r = 1; r < size - 1; r++) {
+      for (let c = 1; c < size - 1; c++) {
+        const ch = charGrid[r][c];
+        if (!ch) continue;
+        const needAcross = !hasAcross[r][c];
+        const needDown = !hasDown[r][c];
+        if (!needAcross && !needDown) continue;
+
+        const targetDir: Direction = needAcross ? 'across' : 'down';
+        const candidates = wordsByChar[ch];
+        if (!candidates || candidates.length === 0) continue;
+
+        const startOffset = (r * 47 + c * 29 + pass * 173) % candidates.length;
+        const best = pickBestUniqueCandidate(r, c, targetDir, startOffset, checks, preferShorter);
+        if (best) {
+          commitUniqueWord(best.entry, best.startR, best.startC, targetDir);
+          addedInPass++;
+        }
+      }
+    }
+    frontierHead = expandFrontier(frontierHead, checks, preferShorter);
+    if (addedInPass === 0) break;
+  }
+
+  // Step 4: Build CellData[][] and canonical top-to-bottom, left-to-right numbering
+  const cells: CellData[][] = Array.from({ length: size }, (_, r) =>
+    Array.from({ length: size }, (_, c) => {
+      const sRow = Math.min(sectorsPerSide - 1, Math.floor(r / sectorSpan));
+      const sCol = Math.min(sectorsPerSide - 1, Math.floor(c / sectorSpan));
+      return {
+        row: r,
+        col: c,
+        solution: charGrid[r][c],
+        sectorId: sRow * sectorsPerSide + sCol,
+      };
+    })
+  );
+
+  let totalWhiteCells = 0;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (charGrid[r][c] !== '') totalWhiteCells++;
+    }
+  }
+
+  const acrossStartMap = new Map<string, (typeof rawPlacements)[0]>();
+  const downStartMap = new Map<string, (typeof rawPlacements)[0]>();
+  for (const p of rawPlacements) {
+    const key = `${p.row},${p.col}`;
+    if (p.direction === 'across') acrossStartMap.set(key, p);
+    else downStartMap.set(key, p);
+  }
+
+  const words: PlacedWord[] = [];
+  const wordMap: Record<string, PlacedWord> = {};
+  let currentNumber = 1;
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const key = `${r},${c}`;
+      const aP = acrossStartMap.get(key);
+      const dP = downStartMap.get(key);
+      if (!aP && !dP) continue;
+
+      const num = currentNumber++;
+      cells[r][c].number = num;
+      const sectorId = cells[r][c].sectorId;
+
+      if (aP) {
+        const wStr = aP.entry.word;
+        const { clue, isCryptic } = buildPost1200Clue(aP.entry, num, 'across');
+        const id = `${num}-across`;
+        const placed: PlacedWord = {
+          id,
+          number: num,
+          word: wStr,
+          direction: 'across',
+          row: r,
+          col: c,
+          length: wStr.length,
+          clue,
+          crypticClue: aP.entry.crypticClue,
+          isCryptic,
+          category: aP.entry.category,
+          sectorId,
+        };
+        words.push(placed);
+        wordMap[id] = placed;
+        for (let i = 0; i < wStr.length; i++) {
+          cells[r][c + i].acrossWordId = id;
+        }
+      }
+
+      if (dP) {
+        const wStr = dP.entry.word;
+        const { clue, isCryptic } = buildPost1200Clue(dP.entry, num, 'down');
+        const id = `${num}-down`;
+        const placed: PlacedWord = {
+          id,
+          number: num,
+          word: wStr,
+          direction: 'down',
+          row: r,
+          col: c,
+          length: wStr.length,
+          clue,
+          crypticClue: dP.entry.crypticClue,
+          isCryptic,
+          category: dP.entry.category,
+          sectorId,
+        };
+        words.push(placed);
+        wordMap[id] = placed;
+        for (let i = 0; i < wStr.length; i++) {
+          cells[r + i][c].downWordId = id;
+        }
+      }
+    }
+  }
+
+  // Step 5: Build 49 Sector Expedition Quests (1 per sector, 6-8 curated words each)
+  const quests: QuestData[] = [];
+  for (let sId = 0; sId < totalSectors; sId++) {
+    const sectorWords = words.filter((w) => w.sectorId === sId && w.length >= 6);
+    const stepCount = Math.min(8, Math.max(5, Math.floor(sectorWords.length / 8)));
+    const chosenWords: string[] = [];
+
+    if (sectorWords.length > 0) {
+      const stride = Math.max(1, Math.floor(sectorWords.length / stepCount));
+      for (let i = 0; i < stepCount && i * stride < sectorWords.length; i++) {
+        const w = sectorWords[i * stride];
+        w.questId = sId;
+        w.questStep = i + 1;
+        chosenWords.push(w.id);
+
+        const dr = w.direction === 'down' ? 1 : 0;
+        const dc = w.direction === 'across' ? 1 : 0;
+        for (let k = 0; k < w.length; k++) {
+          cells[w.row + dr * k][w.col + dc * k].isQuestCell = true;
+        }
+      }
+    }
+
+    const sInfo = activeSectors[sId % activeSectors.length];
+    quests.push({
+      id: sId,
+      sectorId: sId,
+      title: sInfo.questTitle,
+      subtitle: sInfo.name,
+      description: sInfo.questDescription,
+      wordIds: chosenWords,
+    });
+  }
+
+  // Strictly NO hidden extension on REALLY Colossal
+  return {
+    scale: 'colossal2',
+    size,
+    rows: size,
+    cols: size,
+    cells,
+    words,
+    wordMap,
+    quests,
+    sectors: activeSectors,
+    totalWhiteCells,
+    mainWordCount: words.length,
+  };
+}
+
+const PUZZLE_CACHE = new Map<string, CrosswordPuzzle>();
+
 export function generateColossalCrossword(
   scale: GridScale,
   includeSecretExtension = false
 ): CrosswordPuzzle {
+  const effectiveSecret = scale === 'colossal' && includeSecretExtension;
+  const cacheKey = `${scale}_${effectiveSecret ? 'ext' : 'base'}`;
+  const cached = PUZZLE_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  if (scale === 'colossal2') {
+    const built = generateColossal2Puzzle();
+    PUZZLE_CACHE.set(cacheKey, built);
+    return built;
+  }
+
   const config = SCALE_CONFIG[scale];
   const size = config.size;
   const sectorsPerSide = config.sectorsPerSide;
@@ -1038,7 +1455,7 @@ export function generateColossalCrossword(
 
     // When the secret extension is not yet unlocked, return the exact 200x200 puzzle
     if (!includeSecretExtension) {
-      return {
+      const baseColossal: CrosswordPuzzle = {
         scale,
         size,
         rows: size,
@@ -1051,6 +1468,8 @@ export function generateColossalCrossword(
         totalWhiteCells: finalWhiteCells,
         mainWordCount
       };
+      PUZZLE_CACHE.set(cacheKey, baseColossal);
+      return baseColossal;
     }
 
     // Secret 25h x 200w bottom extension (rows 200..224), populated with all new unique
@@ -1466,7 +1885,7 @@ export function generateColossalCrossword(
       });
     }
 
-    return {
+    const extColossal: CrosswordPuzzle = {
       scale,
       size,
       rows: extRows,
@@ -1480,6 +1899,8 @@ export function generateColossalCrossword(
       mainWordCount,
       secretStartRow: size
     };
+    PUZZLE_CACHE.set(cacheKey, extColossal);
+    return extColossal;
   }
 
   // Step 5: Build structured Quests (1 quest per active sector, 6-8 curated words per quest)
@@ -1520,7 +1941,7 @@ export function generateColossalCrossword(
     });
   }
 
-  return {
+  const standardPuzzle: CrosswordPuzzle = {
     scale,
     size,
     rows: size,
@@ -1533,4 +1954,6 @@ export function generateColossalCrossword(
     totalWhiteCells,
     mainWordCount: words.length
   };
+  PUZZLE_CACHE.set(cacheKey, standardPuzzle);
+  return standardPuzzle;
 }

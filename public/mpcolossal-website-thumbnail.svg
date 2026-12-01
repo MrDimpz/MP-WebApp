@@ -15,6 +15,22 @@
     <filter id="mpColShadow" x="-10%" y="-10%" width="120%" height="125%">
       <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#07010d" flood-opacity="0.65" />
     </filter>
+    <linearGradient id="graffitiFill1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff2a85" />
+      <stop offset="52%" stop-color="#ff6b2b" />
+      <stop offset="100%" stop-color="#fde047" />
+    </linearGradient>
+    <linearGradient id="graffitiFill2" x1="0" y1="0" x2="1" y2="0.8">
+      <stop offset="0%" stop-color="#39ff14" />
+      <stop offset="48%" stop-color="#00f5ff" />
+      <stop offset="100%" stop-color="#ff2a85" />
+    </linearGradient>
+    <filter id="graffitiMist" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" />
+    </filter>
+    <filter id="graffitiDrop" x="-15%" y="-15%" width="130%" height="145%">
+      <feDropShadow dx="4" dy="6" stdDeviation="4" flood-color="#050009" flood-opacity="0.88" />
+    </filter>
   </defs>
 
   <g clip-path="url(#mpColClip)">
@@ -348,7 +364,103 @@
 
     <!-- Sidebar Footer Stats -->
     <rect x="918" y="636" width="268" height="64" rx="10" fill="#11031A" stroke="#4c1d6e" stroke-width="1" />
-    <text x="934" y="660" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">25 THEMED SECTORS</text>
-    <text x="934" y="680" fill="#d8b4fe" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5">40,000 Squares · 3 Scales · 12×12 Stream</text>
+    <text x="934" y="660" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">49 THEMED SECTORS</text>
+    <text x="934" y="680" fill="#d8b4fe" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5">Up to 78,400 Squares · 4 Scales · Stream</text>
+
+    <!-- Slanted Street-Art Graffiti Tag over the word "Colossal" -->
+    <g id="evenMoreColossalGraffiti">
+      <!-- Rough spray-paint slash crossing out the original word "Colossal" -->
+      <path
+        d="M 186 71 Q 226 60 271 58"
+        fill="none"
+        stroke="#ff2a85"
+        stroke-width="6.5"
+        stroke-linecap="round"
+        opacity="0.85"
+        filter="url(#graffitiMist)"
+      />
+      <path
+        d="M 187 70 Q 227 61 270 58"
+        fill="none"
+        stroke="#ff2a85"
+        stroke-width="3.6"
+        stroke-linecap="round"
+      />
+      <path
+        d="M 192 61 Q 230 67 265 69"
+        fill="none"
+        stroke="#00f5ff"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        opacity="0.85"
+      />
+
+      <!-- Slanted Graffiti Piece anchored directly over "Colossal" -->
+      <g transform="translate(292, 102) rotate(-11)">
+        <!-- Aerosol spray-paint overspray cloud backdrop -->
+        <ellipse cx="-14" cy="-14" rx="142" ry="30" fill="#ff2a85" opacity="0.34" filter="url(#graffitiMist)" />
+        <ellipse cx="14" cy="30" rx="160" ry="34" fill="#00f5ff" opacity="0.28" filter="url(#graffitiMist)" />
+        <ellipse cx="4" cy="10" rx="125" ry="26" fill="#090112" opacity="0.58" filter="url(#graffitiMist)" />
+
+        <!-- Wildstyle background arrow & spray-swoosh underline -->
+        <path
+          d="M -154 52 Q -20 34 148 44"
+          fill="none"
+          stroke="#0d0216"
+          stroke-width="11"
+          stroke-linecap="round"
+        />
+        <path
+          d="M -154 52 Q -20 34 148 44"
+          fill="none"
+          stroke="url(#graffitiFill1)"
+          stroke-width="5.5"
+          stroke-linecap="round"
+        />
+        <polygon points="145,35 170,45 143,53 150,44" fill="#fde047" stroke="#0d0216" stroke-width="2.5" stroke-linejoin="round" />
+
+        <!-- Paint drips hanging from spray-painted letters -->
+        <g stroke="#0d0216" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M -102 42 L -102 68 C -102 74 -95 74 -95 68 L -95 42 Z" fill="#39ff14" />
+          <path d="M -28 43 L -28 79 C -28 85 -21 85 -21 79 L -21 43 Z" fill="#00f5ff" />
+          <path d="M 46 41 L 46 65 C 46 70 52 70 52 65 L 52 41 Z" fill="#ff2a85" />
+          <path d="M 112 42 L 112 74 C 112 80 118 80 118 74 L 118 42 Z" fill="#ff2a85" />
+          <path d="M -68 -4 L -68 12 C -68 16 -63 16 -63 12 L -63 -4 Z" fill="#ff6b2b" />
+          <path d="M 88 -5 L 88 15 C 88 19 93 19 93 15 L 93 -5 Z" fill="#fde047" />
+        </g>
+
+        <!-- Spray-paint splatter droplets -->
+        <g opacity="0.92">
+          <circle cx="-156" cy="-16" r="4.5" fill="#ff2a85" />
+          <circle cx="-146" cy="-30" r="2.5" fill="#fde047" />
+          <circle cx="-164" cy="4" r="2.2" fill="#00f5ff" />
+          <circle cx="-122" cy="-38" r="3" fill="#ff6b2b" />
+          <circle cx="132" cy="-34" r="4" fill="#fde047" />
+          <circle cx="148" cy="-22" r="2.6" fill="#ff2a85" />
+          <circle cx="164" cy="-6" r="3.4" fill="#39ff14" />
+          <circle cx="158" cy="18" r="2.2" fill="#00f5ff" />
+          <circle cx="-86" cy="64" r="3.2" fill="#39ff14" />
+          <circle cx="-16" cy="88" r="2.6" fill="#00f5ff" />
+          <circle cx="64" cy="64" r="3" fill="#ff2a85" />
+          <circle cx="128" cy="66" r="2.5" fill="#fde047" />
+          <circle cx="22" cy="-42" r="2.4" fill="#ff2a85" />
+          <circle cx="-48" cy="-40" r="2.8" fill="#00f5ff" />
+        </g>
+
+        <!-- Line 1: EVEN MORE (thick black graffiti outline + vibrant neon spray fill + white shine) -->
+        <g filter="url(#graffitiDrop)" font-family="'Impact', 'Arial Black', 'DejaVu Sans', sans-serif" font-weight="900" font-style="italic" text-anchor="middle" letter-spacing="2.5">
+          <text x="-4" y="-8" font-size="38" fill="#0d0216" stroke="#0d0216" stroke-width="11" stroke-linejoin="round" paint-order="stroke">EVEN MORE</text>
+          <text x="-4" y="-8" font-size="38" fill="url(#graffitiFill1)" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round">EVEN MORE</text>
+
+          <!-- Line 2: COLOSSAL -->
+          <text x="6" y="38" font-size="50" fill="#0d0216" stroke="#0d0216" stroke-width="13" stroke-linejoin="round" paint-order="stroke">COLOSSAL</text>
+          <text x="6" y="38" font-size="50" fill="url(#graffitiFill2)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round">COLOSSAL</text>
+        </g>
+
+        <!-- Crisp chalk/spray highlight flicks on letters -->
+        <path d="M -112 -26 L -98 -28 M -24 -27 L -6 -27 M 74 -27 L 90 -26" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.85" />
+        <path d="M -116 14 L -98 11 M -30 13 L -10 11 M 66 13 L 88 11" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+      </g>
+    </g>
   </g>
 </svg>

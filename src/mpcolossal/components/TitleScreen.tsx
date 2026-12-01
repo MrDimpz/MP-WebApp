@@ -78,7 +78,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onStartGame]);
 
-  const scales: GridScale[] = ['colossal', 'grand', 'district'];
+  const scales: GridScale[] = ['colossal2', 'colossal', 'grand', 'district'];
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-gradient-to-b from-[#FBF8F1] via-[#F4EFE4] to-[#EDE4D3] text-[#2B0938] dark:from-[#160524] dark:via-[#1E0633] dark:to-[#11031A] dark:text-[#F5F3F7] flex flex-col">
@@ -235,11 +235,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="hidden lg:flex flex-col justify-end absolute inset-0 p-10 pointer-events-none">
             <div className="max-w-md space-y-2.5 bg-[#1a0624]/88 backdrop-blur-sm p-5 rounded-2xl border border-[#D4A437]/50 shadow-2xl">
               <div className="flex items-center gap-2 text-xs text-[#F6C915] font-mono-tabular font-bold">
-                <span>Cartographic Atlas Edition</span>
+                <span>{selectedScale === 'colossal2' ? 'REALLY Colossal Edition' : 'Cartographic Atlas Edition'}</span>
                 <span aria-hidden="true">·</span>
-                <span>40,000 Squares</span>
+                <span>{(SCALE_CONFIG[selectedScale].size * SCALE_CONFIG[selectedScale].size).toLocaleString()} Squares</span>
                 <span aria-hidden="true">·</span>
-                <span>25 Sectors</span>
+                <span>{SCALE_CONFIG[selectedScale].sectorsPerSide * SCALE_CONFIG[selectedScale].sectorsPerSide} Sectors</span>
               </div>
               <p className="text-sm text-purple-100/90 leading-relaxed">
                 Explore a monumental continent of Cinema, Pop Music, Television, Gaming, Science, and World Lore clues. Complete themed quests or warp across sectors with the pop-up Atlas Radar.
@@ -312,12 +312,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   fontStyle="italic"
                   fontFamily="Fraunces, Georgia, serif"
                 >
-                  200×200 Crossword
+                  {SCALE_CONFIG[selectedScale].size}×{SCALE_CONFIG[selectedScale].size} Crossword
                 </text>
               </svg>
 
               <p className="text-sm text-slate-600 dark:text-purple-100/85 leading-relaxed max-w-lg">
-                A monumental interlocking word puzzle built on a 200×200 broadsheet canvas—4× the area of a 100×100 giant crossword, packed with Cinema, Pop Music, TV, Gaming, and World Lore.
+                {selectedScale === 'colossal2'
+                  ? 'Twice the area of the original Colossal Atlas on a monumental 280×280 broadsheet canvas—49 sectors, 8,000+ strictly unique answers, and an expanded bank of standard and cryptic clues.'
+                  : 'A monumental interlocking word puzzle built on a 200×200 broadsheet canvas—4× the area of a 100×100 giant crossword, packed with Cinema, Pop Music, TV, Gaming, and World Lore.'}
               </p>
             </div>
 

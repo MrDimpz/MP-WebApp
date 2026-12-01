@@ -495,7 +495,7 @@ export default function MPColossalApp() {
       window.localStorage.setItem(getScaleStorageKey(scale), JSON.stringify(payload));
       if (Object.keys(userGrid).length > 0 || solvedTodayFlag) {
         const scalesMap: Record<string, SavedScaleState> = {};
-        for (const s of ['colossal', 'grand', 'district'] as const) {
+        for (const s of ['colossal2', 'colossal', 'grand', 'district'] as const) {
           const st = s === scale ? payload : loadSavedScaleState(s);
           if (st && (Object.keys(st.userGrid || {}).length > 0 || st.solvedTodayDate)) {
             scalesMap[s] = st;
@@ -648,7 +648,8 @@ export default function MPColossalApp() {
   // Atlas Score formula
   const atlasScore = useMemo(() => {
     if (solvedWordIds.size === 0) return 0;
-    const multiplier = scale === 'colossal' ? 1.35 : scale === 'grand' ? 1.15 : 1;
+    const multiplier =
+      scale === 'colossal2' ? 1.5 : scale === 'colossal' ? 1.35 : scale === 'grand' ? 1.15 : 1;
     const raw =
       (solvedWordIds.size * 100 + completedQuestsCount * 500 - hintsUsed * 40) * multiplier;
     return Math.min(1000000, Math.max(solvedWordIds.size * 25, Math.round(raw)));

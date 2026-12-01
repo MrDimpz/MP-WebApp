@@ -2232,7 +2232,7 @@ function mergeBucketWithLocal(
     }
 
     case "mpcolossal": {
-      const scales = ["colossal", "grand", "district"] as const;
+      const scales = ["colossal2", "colossal", "grand", "district"] as const;
       const remoteScales = isPlainObject(cloudPayload?.scales)
         ? (cloudPayload!.scales as Record<string, any>)
         : {};
