@@ -173,6 +173,7 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
         <img
           src={v.avatarUrl}
           alt=""
+          referrerPolicy="no-referrer"
           className={`${
             compact ? 'w-4 h-4' : 'w-5 h-5'
           } rounded-full object-cover border border-[#F6C915] shrink-0`}
@@ -262,6 +263,7 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
               <img
                 src={lastActionViewer.avatarUrl}
                 alt=""
+                referrerPolicy="no-referrer"
                 className={`${
                   compact ? 'w-6 h-6' : 'w-8 h-8'
                 } rounded-full object-cover border-2 border-[#F6C915] shrink-0`}

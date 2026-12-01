@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Sparkles, Trophy, X, SkipForward } from 'lucide-react';
-import { GwIntWinnerInfo } from '../types';
+import { GwIntSolverEntry, GwIntWinnerInfo } from '../types';
 
 interface SolvePopupModalProps {
   winner: GwIntWinnerInfo | null;
@@ -9,6 +9,60 @@ interface SolvePopupModalProps {
   onNextPuzzle?: () => void;
   onDismiss?: () => void;
 }
+
+const SolverAvatar: React.FC<{
+  solver: GwIntSolverEntry;
+  sizeClass: string;
+  textClass: string;
+  borderClass?: string;
+}> = ({
+  solver,
+  sizeClass,
+  textClass,
+  borderClass = 'border-[3px] border-[#F6C915]',
+}) => {
+  const cleanHandle = (solver.username || '').trim().replace(/^@+/, '').toLowerCase();
+  const proxyUrl = cleanHandle
+    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
+    : '';
+  const initialSrc = solver.avatarUrl || proxyUrl;
+  const [src, setSrc] = useState<string>(initialSrc);
+  const [failed, setFailed] = useState<boolean>(!initialSrc);
+
+  React.useEffect(() => {
+    const next = solver.avatarUrl || proxyUrl;
+    setSrc(next);
+    setFailed(!next);
+  }, [solver.avatarUrl, proxyUrl]);
+
+  const handleError = () => {
+    if (proxyUrl && src !== proxyUrl) {
+      setSrc(proxyUrl);
+      return;
+    }
+    setFailed(true);
+  };
+
+  if (!failed && src) {
+    return (
+      <img
+        src={src}
+        alt={solver.nickname}
+        referrerPolicy="no-referrer"
+        onError={handleError}
+        className={`${sizeClass} rounded-full object-cover ${borderClass} shadow-[0_0_24px_rgba(246,201,21,0.5)] bg-[#2B0944]`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${sizeClass} ${textClass} rounded-full bg-gradient-to-br from-[#6D28D9] to-[#3B0764] ${borderClass} shadow-[0_0_24px_rgba(246,201,21,0.4)] flex items-center justify-center font-gw-display font-extrabold text-[#FFE47A]`}
+    >
+      {(solver.nickname || solver.username || '?').slice(0, 1).toUpperCase()}
+    </div>
+  );
+};
 
 export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
   winner,
@@ -19,7 +73,7 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
 }) => {
   if (!winner) return null;
 
-  const solvers =
+  const solvers: GwIntSolverEntry[] =
     winner.solvers && winner.solvers.length > 0
       ? winner.solvers
       : winner.isHostReveal
@@ -35,26 +89,30 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
           },
         ];
 
-  const primarySolver = solvers[0] || null;
-  const extraSolvers = solvers.slice(1);
+  const isMultiWinner = solvers.length > 1;
+  const firstSolvedAt = solvers[0]?.solvedAt || 0;
 
   return (
     <div
       className={`${
         compact ? 'absolute' : 'fixed'
-      } inset-0 z-50 flex items-center justify-center p-4 bg-[#12031E]/80 backdrop-blur-sm`}
+      } inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#12031E]/82 backdrop-blur-sm`}
       role="dialog"
       aria-modal="true"
       aria-label="Puzzle Solved"
     >
       <div
         className={`gw-vote-pop relative w-full ${
-          compact ? 'max-w-[420px]' : 'max-w-[480px]'
+          compact
+            ? 'max-w-[440px]'
+            : isMultiWinner
+            ? 'max-w-[540px]'
+            : 'max-w-[480px]'
         } rounded-2xl p-[3px] gw-gold-bezel shadow-[0_24px_70px_rgba(0,0,0,0.85)]`}
       >
         <div
           className={`relative rounded-[13px] bg-gradient-to-b from-[#2E0B4A] via-[#1C0530] to-[#140322] text-center text-white ${
-            compact ? 'p-5 space-y-3' : 'p-6 space-y-4'
+            compact ? 'p-4 space-y-2.5' : 'p-5 sm:p-6 space-y-3.5'
           }`}
         >
           {!compact && onDismiss && (
@@ -73,32 +131,20 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
             <Sparkles className="w-3.5 h-3.5" />
             {winner.isHostReveal
               ? 'Answer Revealed'
-              : solvers.length > 1
+              : isMultiWinner
               ? `Puzzle Solved · ${solvers.length} Winners!`
               : 'Puzzle Solved!'}
           </div>
 
-          {/* Primary Solver Avatar & Nickname */}
-          {primarySolver && (
+          {/* Single Winner Showcase */}
+          {solvers.length === 1 && (
             <div className="flex flex-col items-center gap-2">
               <div className="relative">
-                {primarySolver.avatarUrl ? (
-                  <img
-                    src={primarySolver.avatarUrl}
-                    alt={primarySolver.nickname}
-                    className={`${
-                      compact ? 'w-20 h-20' : 'w-24 h-24'
-                    } rounded-full object-cover border-[3px] border-[#F6C915] shadow-[0_0_28px_rgba(246,201,21,0.55)]`}
-                  />
-                ) : (
-                  <div
-                    className={`${
-                      compact ? 'w-20 h-20 text-3xl' : 'w-24 h-24 text-4xl'
-                    } rounded-full bg-gradient-to-br from-[#6D28D9] to-[#3B0764] border-[3px] border-[#F6C915] shadow-[0_0_28px_rgba(246,201,21,0.45)] flex items-center justify-center font-gw-display font-extrabold text-[#FFE47A]`}
-                  >
-                    {primarySolver.nickname.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
+                <SolverAvatar
+                  solver={solvers[0]}
+                  sizeClass={compact ? 'w-20 h-20' : 'w-24 h-24'}
+                  textClass={compact ? 'text-3xl' : 'text-4xl'}
+                />
                 <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#F6C915] text-[#1D0830] flex items-center justify-center shadow-lg border-2 border-[#1C0530]">
                   <Trophy className="w-3.5 h-3.5" />
                 </span>
@@ -110,46 +156,84 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
                     compact ? 'text-2xl' : 'text-3xl'
                   }`}
                 >
-                  {primarySolver.nickname}
+                  {solvers[0].nickname}
                 </div>
                 <div className="text-xs font-bold text-[#FFE47A] mt-0.5">
-                  Total Wins: {primarySolver.totalWins}
+                  Total Wins: {solvers[0].totalWins}
                 </div>
               </div>
             </div>
           )}
 
-          {/* Additional Credited Solvers (who answered within the invisible 4s lag grace window) */}
-          {extraSolvers.length > 0 && (
-            <div className="rounded-xl bg-[#25083C]/90 border border-emerald-400/35 px-3 py-2.5 space-y-2">
+          {/* Multi-Winner Showcase (all viewers who answered correctly within 4 seconds) */}
+          {isMultiWinner && (
+            <div className="rounded-xl bg-[#24073B]/90 border border-[#F6C915]/40 px-3 py-3 space-y-2">
               <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-emerald-300">
-                Also Credited
+                All Winners Within 4 Seconds
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {extraSolvers.map((solver) => (
-                  <div
-                    key={solver.username}
-                    className="gw-vote-pop inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-[#160426] border border-[#F6C915]/55 shadow"
-                  >
-                    {solver.avatarUrl ? (
-                      <img
-                        src={solver.avatarUrl}
-                        alt={solver.nickname}
-                        className="w-6 h-6 rounded-full object-cover border border-[#F6C915] shrink-0"
-                      />
-                    ) : (
-                      <span className="w-6 h-6 rounded-full bg-[#4C1D95] text-[#FFE47A] text-[11px] font-extrabold flex items-center justify-center border border-[#F6C915]/60 shrink-0">
-                        {solver.nickname.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    <span className="text-xs font-extrabold text-white max-w-[120px] truncate">
-                      {solver.nickname}
-                    </span>
-                    <span className="text-[10px] font-extrabold text-emerald-300">
-                      {solver.totalWins}W
-                    </span>
-                  </div>
-                ))}
+              <div className="flex flex-wrap items-start justify-center gap-3 max-h-[220px] overflow-y-auto py-1">
+                {solvers.map((solver, idx) => {
+                  const deltaSec =
+                    idx > 0 && firstSolvedAt > 0 && solver.solvedAt > firstSolvedAt
+                      ? ((solver.solvedAt - firstSolvedAt) / 1000).toFixed(1)
+                      : null;
+                  const many = solvers.length >= 5;
+                  return (
+                    <div
+                      key={`${solver.username}_${idx}`}
+                      className={`gw-vote-pop flex flex-col items-center gap-1.5 ${
+                        many ? 'w-[84px]' : 'w-[104px]'
+                      }`}
+                    >
+                      <div className="relative">
+                        <SolverAvatar
+                          solver={solver}
+                          sizeClass={
+                            many
+                              ? compact
+                                ? 'w-12 h-12'
+                                : 'w-14 h-14'
+                              : compact
+                              ? 'w-14 h-14'
+                              : 'w-16 h-16'
+                          }
+                          textClass={many ? 'text-lg' : 'text-2xl'}
+                          borderClass={
+                            idx === 0
+                              ? 'border-[3px] border-[#F6C915]'
+                              : 'border-2 border-emerald-400'
+                          }
+                        />
+                        <span
+                          className={`absolute -bottom-1 -right-1 min-w-[22px] h-[22px] px-1 rounded-full text-[10px] font-black flex items-center justify-center shadow border-2 border-[#1C0530] ${
+                            idx === 0
+                              ? 'bg-[#F6C915] text-[#1D0830]'
+                              : 'bg-emerald-400 text-[#052E16]'
+                          }`}
+                        >
+                          {idx === 0 ? <Trophy className="w-3 h-3" /> : `#${idx + 1}`}
+                        </span>
+                      </div>
+
+                      <div className="w-full leading-tight">
+                        <div
+                          className={`font-gw-display font-bold text-white truncate ${
+                            many ? 'text-xs' : 'text-sm'
+                          }`}
+                          title={solver.nickname}
+                        >
+                          {solver.nickname}
+                        </div>
+                        <div className="text-[10px] font-bold text-[#FFE47A] flex items-center justify-center gap-1">
+                          <span>{solver.totalWins}W</span>
+                          {deltaSec && (
+                            <span className="text-emerald-300">+{deltaSec}s</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -172,7 +256,7 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
           {winner.prize > 0 && (
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-gw-display text-2xl font-extrabold shadow-lg">
               +£{winner.prize.toLocaleString()}
-              {solvers.length > 1 && (
+              {isMultiWinner && (
                 <span className="text-xs font-sans font-black uppercase tracking-wide opacity-80">
                   each
                 </span>

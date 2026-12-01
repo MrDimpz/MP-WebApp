@@ -6,8 +6,8 @@ import {
 } from '../types/game';
 
 export const DEFAULT_CUSTOM_RULES: CustomGameRules = {
-  lobbyDurationSec: 25,
-  baseWaveDurationSec: 20,
+  lobbyDurationSec: 50,
+  baseWaveDurationSec: 40,
   waveDecaySec: 1.5,
   minWaveDurationSec: 10,
   maxPlayers: 100,
@@ -24,6 +24,7 @@ export const DEFAULT_CUSTOM_RULES: CustomGameRules = {
     LETTER_COMBO: true,
     RARE_LETTERS: true,
     SPECIAL: true,
+    COMPOUND: true,
   },
   globalCategory: 'ALL',
 };
@@ -283,6 +284,442 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'B / P',
     param: 'B',
     param2: 'P',
+  },
+  // --- Tier 1 Extensions & New Rules ---
+  {
+    id: 't1_contains_or',
+    tier: 1,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "OR"',
+    sublabel: 'Any valid word with OR',
+    highlightToken: 'OR',
+    param: 'OR',
+  },
+  {
+    id: 't1_contains_al',
+    tier: 1,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "AL"',
+    sublabel: 'Any valid word with AL',
+    highlightToken: 'AL',
+    param: 'AL',
+  },
+  {
+    id: 't1_contains_en',
+    tier: 1,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "EN"',
+    sublabel: 'Any valid word with EN',
+    highlightToken: 'EN',
+    param: 'EN',
+  },
+  {
+    id: 't1_contains_ea',
+    tier: 1,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "EA"',
+    sublabel: 'Any valid word with EA',
+    highlightToken: 'EA',
+    param: 'EA',
+  },
+  {
+    id: 't1_contains_ou',
+    tier: 1,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "OU"',
+    sublabel: 'Any valid word with OU',
+    highlightToken: 'OU',
+    param: 'OU',
+  },
+  {
+    id: 't1_contains_at',
+    tier: 1,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "AT"',
+    sublabel: 'Any valid word with AT',
+    highlightToken: 'AT',
+    param: 'AT',
+  },
+  {
+    id: 't1_starts_a',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "A"',
+    sublabel: 'First letter must be A',
+    highlightToken: 'A',
+    param: 'A',
+  },
+  {
+    id: 't1_starts_c',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "C"',
+    sublabel: 'First letter must be C',
+    highlightToken: 'C',
+    param: 'C',
+  },
+  {
+    id: 't1_starts_d',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "D"',
+    sublabel: 'First letter must be D',
+    highlightToken: 'D',
+    param: 'D',
+  },
+  {
+    id: 't1_starts_f',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "F"',
+    sublabel: 'First letter must be F',
+    highlightToken: 'F',
+    param: 'F',
+  },
+  {
+    id: 't1_starts_g',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "G"',
+    sublabel: 'First letter must be G',
+    highlightToken: 'G',
+    param: 'G',
+  },
+  {
+    id: 't1_starts_h',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "H"',
+    sublabel: 'First letter must be H',
+    highlightToken: 'H',
+    param: 'H',
+  },
+  {
+    id: 't1_starts_l',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "L"',
+    sublabel: 'First letter must be L',
+    highlightToken: 'L',
+    param: 'L',
+  },
+  {
+    id: 't1_starts_r',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "R"',
+    sublabel: 'First letter must be R',
+    highlightToken: 'R',
+    param: 'R',
+  },
+  {
+    id: 't1_starts_w',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "W"',
+    sublabel: 'First letter must be W',
+    highlightToken: 'W',
+    param: 'W',
+  },
+  {
+    id: 't1_starts_st',
+    tier: 1,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "ST"',
+    sublabel: 'Must begin with ST (e.g. STAR, STORM)',
+    highlightToken: 'ST···',
+    param: 'ST',
+  },
+  {
+    id: 't1_ends_ing',
+    tier: 1,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "ING"',
+    sublabel: 'Must end in ING',
+    highlightToken: '···ING',
+    param: 'ING',
+  },
+  {
+    id: 't1_ends_es',
+    tier: 1,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "ES"',
+    sublabel: 'Must end in ES',
+    highlightToken: '···ES',
+    param: 'ES',
+  },
+  {
+    id: 't1_ends_al',
+    tier: 1,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "AL"',
+    sublabel: 'Must end in AL (e.g. METAL, CORAL)',
+    highlightToken: '···AL',
+    param: 'AL',
+  },
+  {
+    id: 't1_exact_3',
+    tier: 1,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '3 LETTERS EXACTLY',
+    sublabel: 'Quick 3-letter word only',
+    highlightToken: '3',
+    exactLength: 3,
+  },
+  {
+    id: 't1_exact_5',
+    tier: 1,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '5 LETTERS EXACTLY',
+    sublabel: 'Not 4, not 6 — exactly 5 letters',
+    highlightToken: '5',
+    exactLength: 5,
+  },
+  {
+    id: 't1_range_4_5',
+    tier: 1,
+    type: 'LENGTH_RANGE',
+    categoryGroup: 'LENGTH',
+    label: '4 OR 5 LETTERS ONLY',
+    sublabel: 'Must be 4 or 5 letters long',
+    highlightToken: '4–5',
+    minLength: 4,
+    maxLength: 5,
+  },
+  {
+    id: 't1_range_5_6',
+    tier: 1,
+    type: 'LENGTH_RANGE',
+    categoryGroup: 'LENGTH',
+    label: '5 OR 6 LETTERS ONLY',
+    sublabel: 'Must be 5 or 6 letters long',
+    highlightToken: '5–6',
+    minLength: 5,
+    maxLength: 6,
+  },
+  {
+    id: 't1_max_5',
+    tier: 1,
+    type: 'MAX_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '5 LETTERS OR LESS',
+    sublabel: 'Maximum 5 letters allowed (3–5)',
+    highlightToken: '≤ 5',
+    maxLength: 5,
+  },
+  {
+    id: 't1_min_5',
+    tier: 1,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '5+ LETTERS LONG',
+    sublabel: 'Must be at least 5 letters long',
+    highlightToken: '5+',
+    minLength: 5,
+  },
+  {
+    id: 't1_min_6',
+    tier: 1,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '6+ LETTERS LONG',
+    sublabel: 'Must be at least 6 letters long',
+    highlightToken: '6+',
+    minLength: 6,
+  },
+  {
+    id: 't1_even_length',
+    tier: 1,
+    type: 'EVEN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EVEN NUMBER OF LETTERS',
+    sublabel: '4, 6, 8, or 10+ letters long',
+    highlightToken: 'EVEN',
+    minLength: 4,
+  },
+  {
+    id: 't1_odd_length',
+    tier: 1,
+    type: 'ODD_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'ODD NUMBER OF LETTERS',
+    sublabel: '5, 7, 9, or 11+ letters long',
+    highlightToken: 'ODD',
+    minLength: 5,
+  },
+  {
+    id: 't1_min_2_vowels',
+    tier: 1,
+    type: 'MIN_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: '2+ VOWELS',
+    sublabel: 'Must contain at least 2 vowels (A, E, I, O, U)',
+    highlightToken: '2+ V',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't1_exact_2_vowels',
+    tier: 1,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 2 VOWELS (5+)',
+    sublabel: '5+ letters with exactly 2 vowels total',
+    highlightToken: '2 VOWELS',
+    count: 2,
+    minLength: 5,
+  },
+  {
+    id: 't1_starts_ends_consonant',
+    tier: 1,
+    type: 'STARTS_AND_ENDS_CONSONANT',
+    categoryGroup: 'CONSONANTS',
+    label: 'STARTS & ENDS CONSONANT',
+    sublabel: '5+ letters starting and ending with consonants',
+    highlightToken: 'C···C',
+    minLength: 5,
+  },
+  {
+    id: 't1_exact_3_consonants',
+    tier: 1,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 3 CONSONANTS',
+    sublabel: 'Must have exactly 3 consonants total',
+    highlightToken: '3 C',
+    count: 3,
+    minLength: 4,
+  },
+  {
+    id: 't1_second_letter_e',
+    tier: 1,
+    type: 'SECOND_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND LETTER IS "E"',
+    sublabel: 'Second letter of the word must be E',
+    highlightToken: '_E···',
+    param: 'E',
+    minLength: 4,
+  },
+  {
+    id: 't1_second_letter_i',
+    tier: 1,
+    type: 'SECOND_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND LETTER IS "I"',
+    sublabel: 'Second letter of the word must be I',
+    highlightToken: '_I···',
+    param: 'I',
+    minLength: 4,
+  },
+  {
+    id: 't1_repeated_letter_2',
+    tier: 1,
+    type: 'REPEATED_LETTER_MIN',
+    categoryGroup: 'STRUCTURE',
+    label: 'ANY REPEATED LETTER',
+    sublabel: 'At least one letter used 2+ times anywhere',
+    highlightToken: '2× SAME',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't1_contains_both_d_n',
+    tier: 1,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS BOTH "D" & "N"',
+    sublabel: 'Must include both D and N anywhere',
+    highlightToken: 'D + N',
+    param: 'D',
+    param2: 'N',
+  },
+  {
+    id: 't1_contains_both_g_r',
+    tier: 1,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS BOTH "G" & "R"',
+    sublabel: 'Must include both G and R anywhere',
+    highlightToken: 'G + R',
+    param: 'G',
+    param2: 'R',
+  },
+  {
+    id: 't1_contains_both_h_t',
+    tier: 1,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS BOTH "H" & "T"',
+    sublabel: 'Must include both H and T anywhere',
+    highlightToken: 'H + T',
+    param: 'H',
+    param2: 'T',
+  },
+  {
+    id: 't1_contains_f_or_g',
+    tier: 1,
+    type: 'CONTAINS_ANY',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "F" OR "G"',
+    sublabel: 'Must contain at least one F or G',
+    highlightToken: 'F / G',
+    param: 'F',
+    param2: 'G',
+  },
+  {
+    id: 't1_contains_w_5',
+    tier: 1,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "W" (5+ LETTERS)',
+    sublabel: '5+ letters containing W anywhere',
+    highlightToken: 'W · 5+',
+    param: 'W',
+    minLength: 5,
+  },
+  {
+    id: 't1_contains_y_5',
+    tier: 1,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "Y" (5+ LETTERS)',
+    sublabel: '5+ letters containing Y anywhere',
+    highlightToken: 'Y · 5+',
+    param: 'Y',
+    minLength: 5,
+  },
+  {
+    id: 't1_exact_4_2_vowels',
+    tier: 1,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '4 LETTERS · 2 VOWELS',
+    sublabel: 'Exactly 4 letters with exactly 2 vowels',
+    highlightToken: '4L · 2V',
+    exactLength: 4,
+    count: 2,
   },
 
   // ===================== TIER 2 (Waves 3–4: Medium) =====================
@@ -571,6 +1008,979 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     param: 'J',
     param2: 'K',
   },
+  // --- Tier 2 Extensions & New Rules ---
+  {
+    id: 't2_contains_ng',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "NG"',
+    sublabel: 'Must contain NG anywhere',
+    highlightToken: 'NG',
+    param: 'NG',
+  },
+  {
+    id: 't2_contains_nd',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "ND"',
+    sublabel: 'Must contain ND anywhere',
+    highlightToken: 'ND',
+    param: 'ND',
+  },
+  {
+    id: 't2_contains_tr',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "TR"',
+    sublabel: 'Must contain TR anywhere',
+    highlightToken: 'TR',
+    param: 'TR',
+  },
+  {
+    id: 't2_contains_pr',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "PR"',
+    sublabel: 'Must contain PR anywhere',
+    highlightToken: 'PR',
+    param: 'PR',
+  },
+  {
+    id: 't2_contains_gr',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "GR"',
+    sublabel: 'Must contain GR anywhere',
+    highlightToken: 'GR',
+    param: 'GR',
+  },
+  {
+    id: 't2_contains_br',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "BR"',
+    sublabel: 'Must contain BR anywhere',
+    highlightToken: 'BR',
+    param: 'BR',
+  },
+  {
+    id: 't2_contains_cr',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "CR"',
+    sublabel: 'Must contain CR anywhere',
+    highlightToken: 'CR',
+    param: 'CR',
+  },
+  {
+    id: 't2_contains_sp',
+    tier: 2,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "SP"',
+    sublabel: 'Must contain SP anywhere',
+    highlightToken: 'SP',
+    param: 'SP',
+  },
+  {
+    id: 't2_starts_ch',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "CH"',
+    sublabel: 'Must begin with CH',
+    highlightToken: 'CH···',
+    param: 'CH',
+  },
+  {
+    id: 't2_starts_sh',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "SH"',
+    sublabel: 'Must begin with SH',
+    highlightToken: 'SH···',
+    param: 'SH',
+  },
+  {
+    id: 't2_starts_tr',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "TR"',
+    sublabel: 'Must begin with TR',
+    highlightToken: 'TR···',
+    param: 'TR',
+  },
+  {
+    id: 't2_starts_pr',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "PR"',
+    sublabel: 'Must begin with PR',
+    highlightToken: 'PR···',
+    param: 'PR',
+  },
+  {
+    id: 't2_starts_br',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "BR"',
+    sublabel: 'Must begin with BR',
+    highlightToken: 'BR···',
+    param: 'BR',
+  },
+  {
+    id: 't2_starts_re',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "RE"',
+    sublabel: 'Must begin with RE',
+    highlightToken: 'RE···',
+    param: 'RE',
+  },
+  {
+    id: 't2_starts_sp',
+    tier: 2,
+    type: 'STARTS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS WITH "SP"',
+    sublabel: 'Must begin with SP',
+    highlightToken: 'SP···',
+    param: 'SP',
+  },
+  {
+    id: 't2_ends_en',
+    tier: 2,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "EN"',
+    sublabel: 'Must end in EN (e.g. GARDEN, BROKEN)',
+    highlightToken: '···EN',
+    param: 'EN',
+  },
+  {
+    id: 't2_ends_or',
+    tier: 2,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "OR"',
+    sublabel: 'Must end in OR (e.g. DOCTOR, METEOR)',
+    highlightToken: '···OR',
+    param: 'OR',
+  },
+  {
+    id: 't2_ends_ic',
+    tier: 2,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "IC"',
+    sublabel: 'Must end in IC (e.g. MAGIC, MUSIC)',
+    highlightToken: '···IC',
+    param: 'IC',
+  },
+  {
+    id: 't2_ends_nt',
+    tier: 2,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "NT"',
+    sublabel: 'Must end in NT (e.g. PLANT, GIANT)',
+    highlightToken: '···NT',
+    param: 'NT',
+  },
+  {
+    id: 't2_ends_st',
+    tier: 2,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "ST"',
+    sublabel: 'Must end in ST (e.g. FOREST, GHOST)',
+    highlightToken: '···ST',
+    param: 'ST',
+  },
+  {
+    id: 't2_ends_er_7',
+    tier: 2,
+    type: 'ENDS_WITH_MIN_LENGTH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "ER" (7+ LETTERS)',
+    sublabel: 'Minimum 7 letters ending in ER',
+    highlightToken: 'ER · 7+',
+    param: 'ER',
+    minLength: 7,
+  },
+  {
+    id: 't2_starts_c_ends_e',
+    tier: 2,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "C" · ENDS "E"',
+    sublabel: 'Must start with C and end with E',
+    highlightToken: 'C···E',
+    param: 'C',
+    param2: 'E',
+    minLength: 4,
+  },
+  {
+    id: 't2_starts_b_ends_r',
+    tier: 2,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "B" · ENDS "R"',
+    sublabel: 'Must start with B and end with R',
+    highlightToken: 'B···R',
+    param: 'B',
+    param2: 'R',
+    minLength: 4,
+  },
+  {
+    id: 't2_starts_t_ends_r',
+    tier: 2,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "T" · ENDS "R"',
+    sublabel: 'Must start with T and end with R',
+    highlightToken: 'T···R',
+    param: 'T',
+    param2: 'R',
+    minLength: 4,
+  },
+  {
+    id: 't2_starts_a_ends_e',
+    tier: 2,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "A" · ENDS "E"',
+    sublabel: 'Must start with A and end with E',
+    highlightToken: 'A···E',
+    param: 'A',
+    param2: 'E',
+    minLength: 4,
+  },
+  {
+    id: 't2_range_6_7',
+    tier: 2,
+    type: 'LENGTH_RANGE',
+    categoryGroup: 'LENGTH',
+    label: '6 OR 7 LETTERS ONLY',
+    sublabel: 'Must be 6 or 7 letters long',
+    highlightToken: '6–7',
+    minLength: 6,
+    maxLength: 7,
+  },
+  {
+    id: 't2_6plus_starts_m',
+    tier: 2,
+    type: 'MIN_LENGTH_STARTS',
+    categoryGroup: 'LENGTH',
+    label: '6+ LETTERS · STARTS WITH "M"',
+    sublabel: 'At least 6 letters starting with M',
+    highlightToken: '6+ / M',
+    param: 'M',
+    minLength: 6,
+  },
+  {
+    id: 't2_6plus_starts_p',
+    tier: 2,
+    type: 'MIN_LENGTH_STARTS',
+    categoryGroup: 'LENGTH',
+    label: '6+ LETTERS · STARTS WITH "P"',
+    sublabel: 'At least 6 letters starting with P',
+    highlightToken: '6+ / P',
+    param: 'P',
+    minLength: 6,
+  },
+  {
+    id: 't2_no_i',
+    tier: 2,
+    type: 'NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO LETTER "I"',
+    sublabel: '5+ letters, zero I allowed',
+    highlightToken: 'NO I',
+    param: 'I',
+    minLength: 5,
+  },
+  {
+    id: 't2_no_r',
+    tier: 2,
+    type: 'NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO LETTER "R"',
+    sublabel: '5+ letters, zero R allowed',
+    highlightToken: 'NO R',
+    param: 'R',
+    minLength: 5,
+  },
+  {
+    id: 't2_no_t',
+    tier: 2,
+    type: 'NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO LETTER "T"',
+    sublabel: '5+ letters, zero T allowed',
+    highlightToken: 'NO T',
+    param: 'T',
+    minLength: 5,
+  },
+  {
+    id: 't2_no_n',
+    tier: 2,
+    type: 'NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO LETTER "N"',
+    sublabel: '5+ letters, zero N allowed',
+    highlightToken: 'NO N',
+    param: 'N',
+    minLength: 5,
+  },
+  {
+    id: 't2_no_i_or_o',
+    tier: 2,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "I" OR "O" (5+ LETTERS)',
+    sublabel: '5+ letters with zero I and zero O',
+    highlightToken: 'NO I / O',
+    param: 'I',
+    param2: 'O',
+    minLength: 5,
+  },
+  {
+    id: 't2_exact_3_vowels',
+    tier: 2,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 3 VOWELS',
+    sublabel: 'Must contain exactly 3 vowels (A, E, I, O, U)',
+    highlightToken: '3 VOWELS',
+    count: 3,
+    minLength: 4,
+  },
+  {
+    id: 't2_distinct_3_vowels',
+    tier: 2,
+    type: 'DISTINCT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: '3 DIFFERENT VOWELS',
+    sublabel: 'At least 3 unique vowels (e.g. A, E, O)',
+    highlightToken: '3 DIFF V',
+    count: 3,
+    minLength: 5,
+  },
+  {
+    id: 't2_starts_and_ends_vowel',
+    tier: 2,
+    type: 'STARTS_AND_ENDS_VOWEL',
+    categoryGroup: 'VOWELS',
+    label: 'STARTS & ENDS WITH A VOWEL',
+    sublabel: '4+ letters starting & ending in A/E/I/O/U',
+    highlightToken: 'V···V',
+    minLength: 4,
+  },
+  {
+    id: 't2_double_vowel',
+    tier: 2,
+    type: 'DOUBLE_VOWEL',
+    categoryGroup: 'VOWELS',
+    label: 'DOUBLE VOWEL (EE / OO)',
+    sublabel: 'Two identical vowels side by side',
+    highlightToken: 'EE / OO',
+    minLength: 4,
+  },
+  {
+    id: 't2_equal_vowels_consonants',
+    tier: 2,
+    type: 'EQUAL_VOWELS_CONSONANTS',
+    categoryGroup: 'VOWELS',
+    label: 'EQUAL VOWELS & CONSONANTS',
+    sublabel: '4+ letters with same count of each (e.g. CAKE, ORANGE)',
+    highlightToken: 'V = C',
+    minLength: 4,
+  },
+  {
+    id: 't2_no_consecutive_vowels',
+    tier: 2,
+    type: 'NO_CONSECUTIVE_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'NO VOWELS TOUCHING (6+)',
+    sublabel: '6+ letters with no two vowels side by side',
+    highlightToken: 'NO VV',
+    minLength: 6,
+  },
+  {
+    id: 't2_min_5_consonants',
+    tier: 2,
+    type: 'MIN_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: '5+ CONSONANTS',
+    sublabel: 'Must contain at least 5 consonants',
+    highlightToken: '5+ C',
+    count: 5,
+  },
+  {
+    id: 't2_exact_4_consonants',
+    tier: 2,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 4 CONSONANTS',
+    sublabel: 'Must contain exactly 4 consonants total',
+    highlightToken: '4 C',
+    count: 4,
+    minLength: 5,
+  },
+  {
+    id: 't2_no_consecutive_consonants',
+    tier: 2,
+    type: 'NO_CONSECUTIVE_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'NO CONSONANTS TOUCHING (5+)',
+    sublabel: '5+ letters with no two consonants side by side',
+    highlightToken: 'NO CC',
+    minLength: 5,
+  },
+  {
+    id: 't2_second_letter_u',
+    tier: 2,
+    type: 'SECOND_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND LETTER IS "U"',
+    sublabel: 'Second letter of the word must be U',
+    highlightToken: '_U···',
+    param: 'U',
+    minLength: 4,
+  },
+  {
+    id: 't2_second_letter_l',
+    tier: 2,
+    type: 'SECOND_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND LETTER IS "L"',
+    sublabel: 'Second letter of the word must be L',
+    highlightToken: '_L···',
+    param: 'L',
+    minLength: 4,
+  },
+  {
+    id: 't2_second_letter_h',
+    tier: 2,
+    type: 'SECOND_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND LETTER IS "H"',
+    sublabel: 'Second letter of the word must be H',
+    highlightToken: '_H···',
+    param: 'H',
+    minLength: 4,
+  },
+  {
+    id: 't2_third_letter_a',
+    tier: 2,
+    type: 'THIRD_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '3RD LETTER IS "A"',
+    sublabel: 'Third letter of the word must be A',
+    highlightToken: '__A··',
+    param: 'A',
+    minLength: 4,
+  },
+  {
+    id: 't2_third_letter_r',
+    tier: 2,
+    type: 'THIRD_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '3RD LETTER IS "R"',
+    sublabel: 'Third letter of the word must be R',
+    highlightToken: '__R··',
+    param: 'R',
+    minLength: 4,
+  },
+  {
+    id: 't2_third_letter_n',
+    tier: 2,
+    type: 'THIRD_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '3RD LETTER IS "N"',
+    sublabel: 'Third letter of the word must be N',
+    highlightToken: '__N··',
+    param: 'N',
+    minLength: 4,
+  },
+  {
+    id: 't2_second_last_e',
+    tier: 2,
+    type: 'SECOND_TO_LAST_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND-TO-LAST LETTER IS "E"',
+    sublabel: 'Letter right before the end must be E',
+    highlightToken: '···E_',
+    param: 'E',
+    minLength: 4,
+  },
+  {
+    id: 't2_second_last_r',
+    tier: 2,
+    type: 'SECOND_TO_LAST_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND-TO-LAST LETTER IS "R"',
+    sublabel: 'Letter right before the end must be R',
+    highlightToken: '···R_',
+    param: 'R',
+    minLength: 4,
+  },
+  {
+    id: 't2_middle_letter_a',
+    tier: 2,
+    type: 'MIDDLE_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'MIDDLE LETTER IS "A"',
+    sublabel: 'Odd-length word (5+) with A dead center',
+    highlightToken: '··A··',
+    param: 'A',
+    minLength: 5,
+  },
+  {
+    id: 't2_middle_letter_e',
+    tier: 2,
+    type: 'MIDDLE_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'MIDDLE LETTER IS "E"',
+    sublabel: 'Odd-length word (5+) with E dead center',
+    highlightToken: '··E··',
+    param: 'E',
+    minLength: 5,
+  },
+  {
+    id: 't2_middle_letter_o',
+    tier: 2,
+    type: 'MIDDLE_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'MIDDLE LETTER IS "O"',
+    sublabel: 'Odd-length word (5+) with O dead center',
+    highlightToken: '··O··',
+    param: 'O',
+    minLength: 5,
+  },
+  {
+    id: 't2_two_e',
+    tier: 2,
+    type: 'REPEATED_SPECIFIC_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'AT LEAST TWO "E"s',
+    sublabel: 'Must contain 2 or more E letters anywhere',
+    highlightToken: '2+ E',
+    param: 'E',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't2_two_a',
+    tier: 2,
+    type: 'REPEATED_SPECIFIC_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'AT LEAST TWO "A"s',
+    sublabel: 'Must contain 2 or more A letters anywhere',
+    highlightToken: '2+ A',
+    param: 'A',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't2_two_s',
+    tier: 2,
+    type: 'REPEATED_SPECIFIC_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'AT LEAST TWO "S"s',
+    sublabel: 'Must contain 2 or more S letters anywhere',
+    highlightToken: '2+ S',
+    param: 'S',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't2_two_o',
+    tier: 2,
+    type: 'REPEATED_SPECIFIC_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'AT LEAST TWO "O"s',
+    sublabel: 'Must contain 2 or more O letters anywhere',
+    highlightToken: '2+ O',
+    param: 'O',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't2_two_t',
+    tier: 2,
+    type: 'REPEATED_SPECIFIC_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'AT LEAST TWO "T"s',
+    sublabel: 'Must contain 2 or more T letters anywhere',
+    highlightToken: '2+ T',
+    param: 'T',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't2_two_l',
+    tier: 2,
+    type: 'REPEATED_SPECIFIC_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'AT LEAST TWO "L"s',
+    sublabel: 'Must contain 2 or more L letters anywhere',
+    highlightToken: '2+ L',
+    param: 'L',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't2_contains_both_f_r',
+    tier: 2,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS BOTH "F" & "R"',
+    sublabel: 'Must include both F and R anywhere',
+    highlightToken: 'F + R',
+    param: 'F',
+    param2: 'R',
+  },
+  {
+    id: 't2_contains_both_w_r',
+    tier: 2,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS BOTH "W" & "R"',
+    sublabel: 'Must include both W and R anywhere',
+    highlightToken: 'W + R',
+    param: 'W',
+    param2: 'R',
+  },
+  {
+    id: 't2_contains_both_b_l',
+    tier: 2,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS BOTH "B" & "L"',
+    sublabel: 'Must include both B and L anywhere',
+    highlightToken: 'B + L',
+    param: 'B',
+    param2: 'L',
+  },
+  {
+    id: 't2_contains_all_s_t_r',
+    tier: 2,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "S", "T", & "R"',
+    sublabel: 'Must include S, T, and R anywhere',
+    highlightToken: 'S + T + R',
+    param: 'S',
+    param2: 'T',
+    param3: 'R',
+  },
+  {
+    id: 't2_contains_all_c_a_r',
+    tier: 2,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "C", "A", & "R"',
+    sublabel: 'Must include C, A, and R anywhere',
+    highlightToken: 'C + A + R',
+    param: 'C',
+    param2: 'A',
+    param3: 'R',
+  },
+  {
+    id: 't2_contains_all_p_l_e',
+    tier: 2,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "P", "L", & "E"',
+    sublabel: 'Must include P, L, and E anywhere',
+    highlightToken: 'P + L + E',
+    param: 'P',
+    param2: 'L',
+    param3: 'E',
+  },
+  {
+    id: 't2_contains_all_m_a_n',
+    tier: 2,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "M", "A", & "N"',
+    sublabel: 'Must include M, A, and N anywhere',
+    highlightToken: 'M + A + N',
+    param: 'M',
+    param2: 'A',
+    param3: 'N',
+  },
+  {
+    id: 't2_a_before_e',
+    tier: 2,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"A" BEFORE "E"',
+    sublabel: 'Must contain A appearing earlier than E',
+    highlightToken: 'A → E',
+    param: 'A',
+    param2: 'E',
+    minLength: 4,
+  },
+  {
+    id: 't2_c_before_t',
+    tier: 2,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"C" BEFORE "T"',
+    sublabel: 'Must contain C appearing earlier than T',
+    highlightToken: 'C → T',
+    param: 'C',
+    param2: 'T',
+    minLength: 4,
+  },
+  {
+    id: 't2_s_before_p',
+    tier: 2,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"S" BEFORE "P"',
+    sublabel: 'Must contain S appearing earlier than P',
+    highlightToken: 'S → P',
+    param: 'S',
+    param2: 'P',
+    minLength: 4,
+  },
+  {
+    id: 't2_contains_k_5',
+    tier: 2,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "K" (5+ LETTERS)',
+    sublabel: '5+ letters containing K anywhere',
+    highlightToken: 'K · 5+',
+    param: 'K',
+    minLength: 5,
+  },
+  {
+    id: 't2_contains_v_5',
+    tier: 2,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "V" (5+ LETTERS)',
+    sublabel: '5+ letters containing V anywhere',
+    highlightToken: 'V · 5+',
+    param: 'V',
+    minLength: 5,
+  },
+  {
+    id: 't2_contains_xyz',
+    tier: 2,
+    type: 'CONTAINS_ANY',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "X", "Y", OR "Z"',
+    sublabel: 'Must include at least one X, Y, or Z',
+    highlightToken: 'X / Y / Z',
+    param: 'X',
+    param2: 'Y',
+    param3: 'Z',
+  },
+  {
+    id: 't2_contains_kvx',
+    tier: 2,
+    type: 'CONTAINS_ANY',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "K", "V", OR "X"',
+    sublabel: 'Must include at least one K, V, or X',
+    highlightToken: 'K / V / X',
+    param: 'K',
+    param2: 'V',
+    param3: 'X',
+  },
+  {
+    id: 't2_alphabetical_pair',
+    tier: 2,
+    type: 'ALPHABETICAL_PAIR',
+    categoryGroup: 'SPECIAL',
+    label: 'ABC NEIGHBOR PAIR',
+    sublabel: '2 consecutive alphabet letters side by side (ST, DE, HI, NO...)',
+    highlightToken: 'A→B',
+    minLength: 4,
+  },
+  {
+    id: 't2_scrabble_10',
+    tier: 2,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '10+ SCRABBLE POINTS',
+    sublabel: 'Word must score at least 10 Scrabble points',
+    highlightToken: '10+ PTS',
+    count: 10,
+  },
+  // --- Tier 2 Compound (2-in-1) Rules ---
+  {
+    id: 't2_exact_5_starts_s',
+    tier: 2,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · STARTS "S"',
+    sublabel: 'Exactly 5 letters starting with S',
+    highlightToken: '5L · S',
+    exactLength: 5,
+    param: 'S',
+  },
+  {
+    id: 't2_exact_5_starts_c',
+    tier: 2,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · STARTS "C"',
+    sublabel: 'Exactly 5 letters starting with C',
+    highlightToken: '5L · C',
+    exactLength: 5,
+    param: 'C',
+  },
+  {
+    id: 't2_exact_5_starts_b',
+    tier: 2,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · STARTS "B"',
+    sublabel: 'Exactly 5 letters starting with B',
+    highlightToken: '5L · B',
+    exactLength: 5,
+    param: 'B',
+  },
+  {
+    id: 't2_exact_5_starts_p',
+    tier: 2,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · STARTS "P"',
+    sublabel: 'Exactly 5 letters starting with P',
+    highlightToken: '5L · P',
+    exactLength: 5,
+    param: 'P',
+  },
+  {
+    id: 't2_exact_5_ends_e',
+    tier: 2,
+    type: 'EXACT_LENGTH_ENDS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · ENDS "E"',
+    sublabel: 'Exactly 5 letters ending with E',
+    highlightToken: '5L · E',
+    exactLength: 5,
+    param: 'E',
+  },
+  {
+    id: 't2_exact_5_ends_y',
+    tier: 2,
+    type: 'EXACT_LENGTH_ENDS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · ENDS "Y"',
+    sublabel: 'Exactly 5 letters ending with Y',
+    highlightToken: '5L · Y',
+    exactLength: 5,
+    param: 'Y',
+  },
+  {
+    id: 't2_exact_5_2_vowels',
+    tier: 2,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · EXACTLY 2 VOWELS',
+    sublabel: 'Exactly 5 letters with exactly 2 vowels',
+    highlightToken: '5L · 2V',
+    exactLength: 5,
+    count: 2,
+  },
+  {
+    id: 't2_exact_6_2_vowels',
+    tier: 2,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · EXACTLY 2 VOWELS',
+    sublabel: 'Exactly 6 letters with exactly 2 vowels',
+    highlightToken: '6L · 2V',
+    exactLength: 6,
+    count: 2,
+  },
+  {
+    id: 't2_exact_5_double',
+    tier: 2,
+    type: 'EXACT_LENGTH_DOUBLE',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · DOUBLE LETTER',
+    sublabel: 'Exactly 5 letters with a double letter (e.g. APPLE)',
+    highlightToken: '5L · AA',
+    exactLength: 5,
+  },
+  {
+    id: 't2_exact_5_no_e',
+    tier: 2,
+    type: 'EXACT_LENGTH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · NO LETTER "E"',
+    sublabel: 'Exactly 5 letters with zero E',
+    highlightToken: '5L · NO E',
+    exactLength: 5,
+    param: 'E',
+  },
+  {
+    id: 't2_exact_5_no_a',
+    tier: 2,
+    type: 'EXACT_LENGTH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · NO LETTER "A"',
+    sublabel: 'Exactly 5 letters with zero A',
+    highlightToken: '5L · NO A',
+    exactLength: 5,
+    param: 'A',
+  },
+  {
+    id: 't2_exact_5_contains_r',
+    tier: 2,
+    type: 'EXACT_LENGTH_CONTAINS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · CONTAINS "R"',
+    sublabel: 'Exactly 5 letters with R anywhere',
+    highlightToken: '5L · R',
+    exactLength: 5,
+    param: 'R',
+  },
+  {
+    id: 't2_starts_s_no_e',
+    tier: 2,
+    type: 'STARTS_WITH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: 'STARTS "S" · NO LETTER "E"',
+    sublabel: '5+ letters starting with S and zero E',
+    highlightToken: 'S · NO E',
+    param: 'S',
+    param2: 'E',
+    minLength: 5,
+  },
+  {
+    id: 't2_contains_r_3_vowels',
+    tier: 2,
+    type: 'CONTAINS_WITH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: 'CONTAINS "R" · 3+ VOWELS',
+    sublabel: 'Must include R and at least 3 vowels',
+    highlightToken: 'R · 3+V',
+    param: 'R',
+    count: 3,
+  },
 
   // ===================== TIER 3 (Waves 5+: Sudden Death Hardcore) =====================
   {
@@ -760,9 +2170,642 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'PALINDROME',
     minLength: 6,
   },
+  // --- Tier 3 Extensions & Sudden Death Rules ---
+  {
+    id: 't3_contains_str',
+    tier: 3,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "STR"',
+    sublabel: 'Must contain STR anywhere (e.g. STREAM, STRONG)',
+    highlightToken: 'STR',
+    param: 'STR',
+  },
+  {
+    id: 't3_contains_tch',
+    tier: 3,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "TCH"',
+    sublabel: 'Must contain TCH anywhere (e.g. WATCH, MATCH)',
+    highlightToken: 'TCH',
+    param: 'TCH',
+  },
+  {
+    id: 't3_contains_ack',
+    tier: 3,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "ACK"',
+    sublabel: 'Must contain ACK anywhere (e.g. TRACK, SNACK)',
+    highlightToken: 'ACK',
+    param: 'ACK',
+  },
+  {
+    id: 't3_contains_igh',
+    tier: 3,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "IGH"',
+    sublabel: 'Must contain IGH anywhere (e.g. LIGHT, NIGHT)',
+    highlightToken: 'IGH',
+    param: 'IGH',
+  },
+  {
+    id: 't3_contains_ear',
+    tier: 3,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "EAR"',
+    sublabel: 'Must contain EAR anywhere (e.g. EARTH, HEART)',
+    highlightToken: 'EAR',
+    param: 'EAR',
+  },
+  {
+    id: 't3_contains_out',
+    tier: 3,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "OUT"',
+    sublabel: 'Must contain OUT anywhere (e.g. SHOUT, ROUTE)',
+    highlightToken: 'OUT',
+    param: 'OUT',
+  },
+  {
+    id: 't3_ends_ment',
+    tier: 3,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "MENT"',
+    sublabel: 'Must end in MENT (e.g. MOMENT, ELEMENT)',
+    highlightToken: '···MENT',
+    param: 'MENT',
+  },
+  {
+    id: 't3_ends_ness',
+    tier: 3,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "NESS"',
+    sublabel: 'Must end in NESS (e.g. DARKNESS, FITNESS)',
+    highlightToken: '···NESS',
+    param: 'NESS',
+  },
+  {
+    id: 't3_ends_able',
+    tier: 3,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "ABLE"',
+    sublabel: 'Must end in ABLE (e.g. TABLE, CABLE, CAPABLE)',
+    highlightToken: '···ABLE',
+    param: 'ABLE',
+  },
+  {
+    id: 't3_ends_ous',
+    tier: 3,
+    type: 'ENDS_WITH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "OUS"',
+    sublabel: 'Must end in OUS (e.g. FAMOUS, CURIOUS)',
+    highlightToken: '···OUS',
+    param: 'OUS',
+  },
+  {
+    id: 't3_starts_m_ends_n',
+    tier: 3,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "M" · ENDS "N"',
+    sublabel: 'Must start with M and end with N',
+    highlightToken: 'M···N',
+    param: 'M',
+    param2: 'N',
+    minLength: 4,
+  },
+  {
+    id: 't3_starts_p_ends_t',
+    tier: 3,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "P" · ENDS "T"',
+    sublabel: 'Must start with P and end with T',
+    highlightToken: 'P···T',
+    param: 'P',
+    param2: 'T',
+    minLength: 4,
+  },
+  {
+    id: 't3_exact_8',
+    tier: 3,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '8 LETTERS EXACTLY',
+    sublabel: 'Exactly 8 letters — count carefully!',
+    highlightToken: '8',
+    exactLength: 8,
+  },
+  {
+    id: 't3_exact_9',
+    tier: 3,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '9 LETTERS EXACTLY',
+    sublabel: 'Exactly 9 letters long',
+    highlightToken: '9',
+    exactLength: 9,
+  },
+  {
+    id: 't3_min_9',
+    tier: 3,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '9+ LETTERS LONG',
+    sublabel: 'Must be at least 9 letters long',
+    highlightToken: '9+',
+    minLength: 9,
+  },
+  {
+    id: 't3_min_10',
+    tier: 3,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '10+ LETTERS LONG',
+    sublabel: 'Big word showdown — 10 letters minimum',
+    highlightToken: '10+',
+    minLength: 10,
+  },
+  {
+    id: 't3_range_7_8',
+    tier: 3,
+    type: 'LENGTH_RANGE',
+    categoryGroup: 'LENGTH',
+    label: '7 OR 8 LETTERS ONLY',
+    sublabel: 'Must be 7 or 8 letters long',
+    highlightToken: '7–8',
+    minLength: 7,
+    maxLength: 8,
+  },
+  {
+    id: 't3_7plus_starts_r',
+    tier: 3,
+    type: 'MIN_LENGTH_STARTS',
+    categoryGroup: 'LENGTH',
+    label: '7+ LETTERS · STARTS WITH "R"',
+    sublabel: 'At least 7 letters starting with R',
+    highlightToken: '7+ / R',
+    param: 'R',
+    minLength: 7,
+  },
+  {
+    id: 't3_7plus_no_a',
+    tier: 3,
+    type: 'MIN_LENGTH_NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: '7+ LETTERS · NO LETTER "A"',
+    sublabel: 'Long word without a single A',
+    highlightToken: '7+ · NO A',
+    param: 'A',
+    minLength: 7,
+  },
+  {
+    id: 't3_7plus_no_s',
+    tier: 3,
+    type: 'MIN_LENGTH_NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: '7+ LETTERS · NO LETTER "S"',
+    sublabel: 'Long word without a single S',
+    highlightToken: '7+ · NO S',
+    param: 'S',
+    minLength: 7,
+  },
+  {
+    id: 't3_no_e_or_s',
+    tier: 3,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "E" OR "S" (5+ LETTERS)',
+    sublabel: '5+ letters with zero E and zero S',
+    highlightToken: 'NO E / S',
+    param: 'E',
+    param2: 'S',
+    minLength: 5,
+  },
+  {
+    id: 't3_no_a_or_o',
+    tier: 3,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "A" OR "O" (5+ LETTERS)',
+    sublabel: '5+ letters with zero A and zero O',
+    highlightToken: 'NO A / O',
+    param: 'A',
+    param2: 'O',
+    minLength: 5,
+  },
+  {
+    id: 't3_no_r_or_t',
+    tier: 3,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "R" OR "T" (5+ LETTERS)',
+    sublabel: '5+ letters with zero R and zero T',
+    highlightToken: 'NO R / T',
+    param: 'R',
+    param2: 'T',
+    minLength: 5,
+  },
+  {
+    id: 't3_no_e_a_i',
+    tier: 3,
+    type: 'NO_THREE_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "E", "A", OR "I" (4+)',
+    sublabel: '4+ letters using zero E, A, or I (e.g. CLOUD, STORM)',
+    highlightToken: 'NO E/A/I',
+    param: 'E',
+    param2: 'A',
+    param3: 'I',
+    minLength: 4,
+  },
+  {
+    id: 't3_no_r_s_t',
+    tier: 3,
+    type: 'NO_THREE_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "R", "S", OR "T" (5+)',
+    sublabel: '5+ letters without R, S, or T',
+    highlightToken: 'NO R/S/T',
+    param: 'R',
+    param2: 'S',
+    param3: 'T',
+    minLength: 5,
+  },
+  {
+    id: 't3_exact_1_vowel_5',
+    tier: 3,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 1 VOWEL (5+ LETTERS)',
+    sublabel: '5+ letters with only one vowel total (e.g. STORM, CRISP)',
+    highlightToken: '1 V · 5+',
+    count: 1,
+    minLength: 5,
+  },
+  {
+    id: 't3_exact_4_vowels',
+    tier: 3,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 4 VOWELS',
+    sublabel: 'Must contain exactly 4 vowels total',
+    highlightToken: '4 VOWELS',
+    count: 4,
+    minLength: 6,
+  },
+  {
+    id: 't3_distinct_4_vowels',
+    tier: 3,
+    type: 'DISTINCT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: '4 DIFFERENT VOWELS',
+    sublabel: 'Must use 4 of the 5 vowels (A, E, I, O, U)',
+    highlightToken: '4 DIFF V',
+    count: 4,
+    minLength: 6,
+  },
+  {
+    id: 't3_single_vowel_type',
+    tier: 3,
+    type: 'SINGLE_VOWEL_TYPE',
+    categoryGroup: 'VOWELS',
+    label: 'ONLY ONE VOWEL TYPE (5+)',
+    sublabel: '5+ letters using just 1 kind of vowel (e.g. BANANA, GREEN)',
+    highlightToken: '1 V TYPE',
+    minLength: 5,
+  },
+  {
+    id: 't3_more_vowels_than_consonants',
+    tier: 3,
+    type: 'MORE_VOWELS_THAN_CONSONANTS',
+    categoryGroup: 'VOWELS',
+    label: 'MORE VOWELS THAN CONSONANTS',
+    sublabel: '4+ letters with more vowels than consonants (e.g. AUDIO, OCEAN)',
+    highlightToken: 'V > C',
+    minLength: 4,
+  },
+  {
+    id: 't3_min_6_consonants',
+    tier: 3,
+    type: 'MIN_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: '6+ CONSONANTS',
+    sublabel: 'Must contain at least 6 consonants',
+    highlightToken: '6+ C',
+    count: 6,
+  },
+  {
+    id: 't3_exact_5_consonants',
+    tier: 3,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 5 CONSONANTS',
+    sublabel: 'Must contain exactly 5 consonants total',
+    highlightToken: '5 C',
+    count: 5,
+    minLength: 6,
+  },
+  {
+    id: 't3_alternating_vc',
+    tier: 3,
+    type: 'ALTERNATING_VC',
+    categoryGroup: 'CONSONANTS',
+    label: 'ALTERNATING VOWEL/CONSONANT',
+    sublabel: '5+ letters switching C-V-C-V... (e.g. TIGER, LEMON, WATER)',
+    highlightToken: 'C-V-C-V',
+    minLength: 5,
+  },
+  {
+    id: 't3_unique_7',
+    tier: 3,
+    type: 'UNIQUE_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: 'ALL UNIQUE LETTERS (7+)',
+    sublabel: '7+ letters with zero repeated letters',
+    highlightToken: '7+ UNIQUE',
+    minLength: 7,
+  },
+  {
+    id: 't3_repeated_letter_3',
+    tier: 3,
+    type: 'REPEATED_LETTER_MIN',
+    categoryGroup: 'STRUCTURE',
+    label: 'ONE LETTER USED 3+ TIMES',
+    sublabel: 'Same letter appears 3+ times (e.g. BANANA, CHEESE, PEPPER)',
+    highlightToken: '3× SAME',
+    count: 3,
+    minLength: 5,
+  },
+  {
+    id: 't3_middle_letter_r',
+    tier: 3,
+    type: 'MIDDLE_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'MIDDLE LETTER IS "R"',
+    sublabel: 'Odd-length word (5+) with R dead center',
+    highlightToken: '··R··',
+    param: 'R',
+    minLength: 5,
+  },
+  {
+    id: 't3_contains_all_b_e_r',
+    tier: 3,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "B", "E", & "R"',
+    sublabel: 'Must include B, E, and R anywhere',
+    highlightToken: 'B + E + R',
+    param: 'B',
+    param2: 'E',
+    param3: 'R',
+  },
+  {
+    id: 't3_contains_all_g_r_n',
+    tier: 3,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "G", "R", & "N"',
+    sublabel: 'Must include G, R, and N anywhere',
+    highlightToken: 'G + R + N',
+    param: 'G',
+    param2: 'R',
+    param3: 'N',
+  },
+  {
+    id: 't3_b_before_r',
+    tier: 3,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"B" BEFORE "R"',
+    sublabel: 'Must contain B appearing earlier than R',
+    highlightToken: 'B → R',
+    param: 'B',
+    param2: 'R',
+    minLength: 5,
+  },
+  {
+    id: 't3_contains_jqz',
+    tier: 3,
+    type: 'CONTAINS_ANY',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "J", "Q", OR "Z"',
+    sublabel: 'Must include at least one J, Q, or Z',
+    highlightToken: 'J / Q / Z',
+    param: 'J',
+    param2: 'Q',
+    param3: 'Z',
+  },
+  {
+    id: 't3_contains_z_4',
+    tier: 3,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "Z" (4+ LETTERS)',
+    sublabel: '4+ letters containing Z anywhere',
+    highlightToken: 'Z · 4+',
+    param: 'Z',
+    minLength: 4,
+  },
+  {
+    id: 't3_contains_x_4',
+    tier: 3,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "X" (4+ LETTERS)',
+    sublabel: '4+ letters containing X anywhere',
+    highlightToken: 'X · 4+',
+    param: 'X',
+    minLength: 4,
+  },
+  {
+    id: 't3_two_double_letters',
+    tier: 3,
+    type: 'TWO_DOUBLE_LETTERS',
+    categoryGroup: 'SPECIAL',
+    label: 'TWO DOUBLE LETTERS',
+    sublabel: 'Two double-letter pairs (e.g. COFFEE, BALLOON, RACCOON)',
+    highlightToken: 'AA + BB',
+    minLength: 6,
+  },
+  {
+    id: 't3_first_half_alphabet',
+    tier: 3,
+    type: 'FIRST_HALF_ALPHABET',
+    categoryGroup: 'SPECIAL',
+    label: 'ONLY LETTERS A–M (4+)',
+    sublabel: '4+ letters using only A through M (e.g. FLAME, MAGIC)',
+    highlightToken: 'A–M ONLY',
+    minLength: 4,
+  },
+  {
+    id: 't3_second_half_alphabet',
+    tier: 3,
+    type: 'SECOND_HALF_ALPHABET',
+    categoryGroup: 'SPECIAL',
+    label: 'ONLY LETTERS N–Z (4+)',
+    sublabel: '4+ letters using only N through Z (e.g. SNOW, STORM)',
+    highlightToken: 'N–Z ONLY',
+    minLength: 4,
+  },
+  {
+    id: 't3_top_keyboard_row',
+    tier: 3,
+    type: 'TOP_KEYBOARD_ROW',
+    categoryGroup: 'SPECIAL',
+    label: 'TOP KEYBOARD ROW ONLY',
+    sublabel: '4+ letters from Q W E R T Y U I O P only (e.g. POWER, QUIET)',
+    highlightToken: 'QWERTYUIOP',
+    minLength: 4,
+  },
+  {
+    id: 't3_scrabble_14',
+    tier: 3,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '14+ SCRABBLE POINTS',
+    sublabel: 'High-value word scoring 14+ Scrabble points',
+    highlightToken: '14+ PTS',
+    count: 14,
+  },
+  {
+    id: 't3_same_start_end_5',
+    tier: 3,
+    type: 'SAME_START_END',
+    categoryGroup: 'SPECIAL',
+    label: 'SAME START & END (5+)',
+    sublabel: '5+ letters starting & ending with same letter',
+    highlightToken: 'A····A',
+    minLength: 5,
+  },
+  // --- Tier 3 Compound (2-in-1) Rules ---
+  {
+    id: 't3_exact_5_3plus_vowels',
+    tier: 3,
+    type: 'EXACT_LENGTH_MIN_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '5 LETTERS · 3+ VOWELS',
+    sublabel: 'Exactly 5 letters with at least 3 vowels (e.g. OCEAN, EAGLE)',
+    highlightToken: '5L · 3+V',
+    exactLength: 5,
+    count: 3,
+  },
+  {
+    id: 't3_exact_6_3_vowels',
+    tier: 3,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · EXACTLY 3 VOWELS',
+    sublabel: 'Exactly 6 letters with exactly 3 vowels (e.g. ORANGE, BANANA)',
+    highlightToken: '6L · 3V',
+    exactLength: 6,
+    count: 3,
+  },
+  {
+    id: 't3_exact_7_3_vowels',
+    tier: 3,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '7 LETTERS · EXACTLY 3 VOWELS',
+    sublabel: 'Exactly 7 letters with exactly 3 vowels',
+    highlightToken: '7L · 3V',
+    exactLength: 7,
+    count: 3,
+  },
+  {
+    id: 't3_exact_6_starts_t',
+    tier: 3,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · STARTS "T"',
+    sublabel: 'Exactly 6 letters starting with T',
+    highlightToken: '6L · T',
+    exactLength: 6,
+    param: 'T',
+  },
+  {
+    id: 't3_exact_6_starts_m',
+    tier: 3,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · STARTS "M"',
+    sublabel: 'Exactly 6 letters starting with M',
+    highlightToken: '6L · M',
+    exactLength: 6,
+    param: 'M',
+  },
+  {
+    id: 't3_exact_6_ends_r',
+    tier: 3,
+    type: 'EXACT_LENGTH_ENDS',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · ENDS "R"',
+    sublabel: 'Exactly 6 letters ending with R',
+    highlightToken: '6L · R',
+    exactLength: 6,
+    param: 'R',
+  },
+  {
+    id: 't3_exact_6_double',
+    tier: 3,
+    type: 'EXACT_LENGTH_DOUBLE',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · DOUBLE LETTER',
+    sublabel: 'Exactly 6 letters with a double letter (e.g. RABBIT, SUMMER)',
+    highlightToken: '6L · AA',
+    exactLength: 6,
+  },
+  {
+    id: 't3_exact_6_no_e',
+    tier: 3,
+    type: 'EXACT_LENGTH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · NO LETTER "E"',
+    sublabel: 'Exactly 6 letters with zero E (e.g. DRAGON, ISLAND)',
+    highlightToken: '6L · NO E',
+    exactLength: 6,
+    param: 'E',
+  },
+  {
+    id: 't3_starts_c_no_e',
+    tier: 3,
+    type: 'STARTS_WITH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: 'STARTS "C" · NO LETTER "E"',
+    sublabel: '5+ letters starting with C and zero E',
+    highlightToken: 'C · NO E',
+    param: 'C',
+    param2: 'E',
+    minLength: 5,
+  },
+  {
+    id: 't3_contains_s_3_vowels',
+    tier: 3,
+    type: 'CONTAINS_WITH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: 'CONTAINS "S" · 3+ VOWELS',
+    sublabel: 'Must include S and at least 3 vowels',
+    highlightToken: 'S · 3+V',
+    param: 'S',
+    count: 3,
+  },
 ];
 
 const VOWEL_SET = new Set(['A', 'E', 'I', 'O', 'U']);
+const TOP_ROW_SET = new Set(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']);
+const SCRABBLE_POINTS: Record<string, number> = {
+  A: 1, B: 3, C: 3, D: 2, E: 1, F: 4, G: 2, H: 4, I: 1, J: 8, K: 5, L: 1, M: 3,
+  N: 1, O: 1, P: 3, Q: 10, R: 1, S: 1, T: 1, U: 1, V: 4, W: 4, X: 8, Y: 4, Z: 10,
+};
 
 function isVowel(ch: string): boolean {
   return VOWEL_SET.has(ch);
@@ -778,6 +2821,14 @@ function countVowels(word: string): number {
     if (VOWEL_SET.has(word[i])) count++;
   }
   return count;
+}
+
+function countDistinctVowels(word: string): number {
+  const seen = new Set<string>();
+  for (let i = 0; i < word.length; i++) {
+    if (VOWEL_SET.has(word[i])) seen.add(word[i]);
+  }
+  return seen.size;
 }
 
 function countConsonants(word: string): number {
@@ -799,6 +2850,63 @@ function hasConsecutiveConsonants(word: string, needed: number): boolean {
     }
   }
   return false;
+}
+
+function isAlternatingVC(word: string): boolean {
+  if (word.length < 2) return false;
+  for (let i = 1; i < word.length; i++) {
+    if (isVowel(word[i]) === isVowel(word[i - 1])) return false;
+  }
+  return true;
+}
+
+function countDoubleLetterPairs(word: string): number {
+  let pairs = 0;
+  let i = 0;
+  while (i < word.length - 1) {
+    if (word[i] === word[i + 1]) {
+      pairs++;
+      i += 2;
+    } else {
+      i += 1;
+    }
+  }
+  return pairs;
+}
+
+function maxLetterFrequency(word: string): number {
+  const counts: Record<string, number> = {};
+  let max = 0;
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    const next = (counts[ch] ?? 0) + 1;
+    counts[ch] = next;
+    if (next > max) max = next;
+  }
+  return max;
+}
+
+function countSpecificLetter(word: string, target: string): number {
+  let count = 0;
+  for (let i = 0; i < word.length; i++) {
+    if (word[i] === target) count++;
+  }
+  return count;
+}
+
+function hasAlphabeticalPair(word: string): boolean {
+  for (let i = 0; i < word.length - 1; i++) {
+    if (word.charCodeAt(i + 1) - word.charCodeAt(i) === 1) return true;
+  }
+  return false;
+}
+
+function getScrabbleScore(word: string): number {
+  let total = 0;
+  for (let i = 0; i < word.length; i++) {
+    total += SCRABBLE_POINTS[word[i]] ?? 0;
+  }
+  return total;
 }
 
 function isPalindrome(word: string): boolean {
@@ -824,6 +2932,13 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
     case 'CONTAINS':
       return !!rule.param && clean.includes(rule.param);
 
+    case 'CONTAINS_MIN_LENGTH':
+      return (
+        !!rule.param &&
+        clean.length >= (rule.minLength ?? 4) &&
+        clean.includes(rule.param)
+      );
+
     case 'STARTS_WITH':
       return !!rule.param && clean.startsWith(rule.param);
 
@@ -832,6 +2947,20 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
 
     case 'EXACT_LENGTH':
       return rule.exactLength !== undefined && clean.length === rule.exactLength;
+
+    case 'LENGTH_RANGE':
+      return (
+        rule.minLength !== undefined &&
+        rule.maxLength !== undefined &&
+        clean.length >= rule.minLength &&
+        clean.length <= rule.maxLength
+      );
+
+    case 'EVEN_LENGTH':
+      return clean.length >= (rule.minLength ?? 4) && clean.length % 2 === 0;
+
+    case 'ODD_LENGTH':
+      return clean.length >= (rule.minLength ?? 5) && clean.length % 2 === 1;
 
     case 'MIN_LENGTH':
       return rule.minLength !== undefined && clean.length >= rule.minLength;
@@ -845,6 +2974,61 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         rule.minLength !== undefined &&
         clean.length >= rule.minLength &&
         clean.startsWith(rule.param)
+      );
+
+    case 'EXACT_LENGTH_STARTS':
+      return (
+        !!rule.param &&
+        rule.exactLength !== undefined &&
+        clean.length === rule.exactLength &&
+        clean.startsWith(rule.param)
+      );
+
+    case 'EXACT_LENGTH_ENDS':
+      return (
+        !!rule.param &&
+        rule.exactLength !== undefined &&
+        clean.length === rule.exactLength &&
+        clean.endsWith(rule.param)
+      );
+
+    case 'EXACT_LENGTH_VOWELS':
+      return (
+        rule.exactLength !== undefined &&
+        rule.count !== undefined &&
+        clean.length === rule.exactLength &&
+        countVowels(clean) === rule.count
+      );
+
+    case 'EXACT_LENGTH_MIN_VOWELS':
+      return (
+        rule.exactLength !== undefined &&
+        rule.count !== undefined &&
+        clean.length === rule.exactLength &&
+        countVowels(clean) >= rule.count
+      );
+
+    case 'EXACT_LENGTH_DOUBLE':
+      return (
+        rule.exactLength !== undefined &&
+        clean.length === rule.exactLength &&
+        /([A-Z])\1/.test(clean)
+      );
+
+    case 'EXACT_LENGTH_NO_LETTER':
+      return (
+        !!rule.param &&
+        rule.exactLength !== undefined &&
+        clean.length === rule.exactLength &&
+        !clean.includes(rule.param)
+      );
+
+    case 'EXACT_LENGTH_CONTAINS':
+      return (
+        !!rule.param &&
+        rule.exactLength !== undefined &&
+        clean.length === rule.exactLength &&
+        clean.includes(rule.param)
       );
 
     case 'NO_LETTER':
@@ -861,6 +3045,17 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         clean.length >= (rule.minLength ?? 4) &&
         !clean.includes(rule.param) &&
         !clean.includes(rule.param2)
+      );
+
+    case 'NO_THREE_LETTERS':
+      return (
+        !!rule.param &&
+        !!rule.param2 &&
+        !!rule.param3 &&
+        clean.length >= (rule.minLength ?? 4) &&
+        !clean.includes(rule.param) &&
+        !clean.includes(rule.param2) &&
+        !clean.includes(rule.param3)
       );
 
     case 'ENDS_WITH_MIN_LENGTH':
@@ -880,10 +3075,20 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         clean.endsWith(rule.param2)
       );
 
+    case 'STARTS_WITH_NO_LETTER':
+      return (
+        !!rule.param &&
+        !!rule.param2 &&
+        clean.length >= (rule.minLength ?? 4) &&
+        clean.startsWith(rule.param) &&
+        !clean.includes(rule.param2)
+      );
+
     case 'CONTAINS_ANY': {
       const hasFirst = !!rule.param && clean.includes(rule.param);
       const hasSecond = !!rule.param2 && clean.includes(rule.param2);
-      return hasFirst || hasSecond;
+      const hasThird = !!rule.param3 && clean.includes(rule.param3);
+      return hasFirst || hasSecond || hasThird;
     }
 
     case 'CONTAINS_BOTH':
@@ -895,11 +3100,44 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         clean.includes(rule.param2)
       );
 
+    case 'CONTAINS_ALL_THREE':
+      return (
+        !!rule.param &&
+        !!rule.param2 &&
+        !!rule.param3 &&
+        clean.length >= (rule.minLength ?? 4) &&
+        clean.includes(rule.param) &&
+        clean.includes(rule.param2) &&
+        clean.includes(rule.param3)
+      );
+
+    case 'CONTAINS_WITH_VOWELS':
+      return (
+        !!rule.param &&
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 4) &&
+        clean.includes(rule.param) &&
+        countVowels(clean) >= rule.count
+      );
+
+    case 'LETTER_BEFORE_LETTER': {
+      if (!rule.param || !rule.param2 || clean.length < (rule.minLength ?? 4)) return false;
+      const firstIdx = clean.indexOf(rule.param);
+      if (firstIdx === -1) return false;
+      return clean.indexOf(rule.param2, firstIdx + rule.param.length) !== -1;
+    }
+
     case 'DOUBLE_LETTERS':
       return /([A-Z])\1/.test(clean);
 
+    case 'TWO_DOUBLE_LETTERS':
+      return clean.length >= (rule.minLength ?? 6) && countDoubleLetterPairs(clean) >= 2;
+
     case 'DOUBLE_CONSONANT':
       return /([BCDFGHJKLMNPQRSTVWXYZ])\1/.test(clean);
+
+    case 'DOUBLE_VOWEL':
+      return clean.length >= (rule.minLength ?? 4) && /([AEIOU])\1/.test(clean);
 
     case 'SAME_START_END':
       return (
@@ -932,14 +3170,49 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         countVowels(clean) === rule.count
       );
 
+    case 'DISTINCT_VOWELS':
+      return (
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 4) &&
+        countDistinctVowels(clean) >= rule.count
+      );
+
+    case 'SINGLE_VOWEL_TYPE':
+      return (
+        clean.length >= (rule.minLength ?? 5) &&
+        countDistinctVowels(clean) === 1
+      );
+
     case 'CONSECUTIVE_VOWELS':
       return clean.length >= (rule.minLength ?? 3) && /[AEIOU]{2}/.test(clean);
+
+    case 'NO_CONSECUTIVE_VOWELS':
+      return clean.length >= (rule.minLength ?? 5) && !/[AEIOU]{2}/.test(clean);
 
     case 'STARTS_VOWEL':
       return clean.length >= (rule.minLength ?? 3) && isVowel(clean[0]);
 
     case 'ENDS_VOWEL':
       return clean.length >= (rule.minLength ?? 3) && isVowel(clean[clean.length - 1]);
+
+    case 'STARTS_AND_ENDS_VOWEL':
+      return (
+        clean.length >= (rule.minLength ?? 4) &&
+        isVowel(clean[0]) &&
+        isVowel(clean[clean.length - 1])
+      );
+
+    case 'MORE_VOWELS_THAN_CONSONANTS':
+      return (
+        clean.length >= (rule.minLength ?? 4) &&
+        countVowels(clean) > countConsonants(clean)
+      );
+
+    case 'EQUAL_VOWELS_CONSONANTS':
+      return (
+        clean.length >= (rule.minLength ?? 4) &&
+        countVowels(clean) === countConsonants(clean)
+      );
 
     case 'STARTS_TWO_CONSONANTS':
       return (
@@ -955,16 +3228,39 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         isConsonant(clean[clean.length - 1])
       );
 
+    case 'STARTS_AND_ENDS_CONSONANT':
+      return (
+        clean.length >= (rule.minLength ?? 5) &&
+        isConsonant(clean[0]) &&
+        isConsonant(clean[clean.length - 1])
+      );
+
     case 'CONSONANT_CLUSTER':
       return (
         rule.count !== undefined &&
         hasConsecutiveConsonants(clean, rule.count)
       );
 
+    case 'NO_CONSECUTIVE_CONSONANTS':
+      return (
+        clean.length >= (rule.minLength ?? 5) &&
+        !hasConsecutiveConsonants(clean, 2)
+      );
+
+    case 'ALTERNATING_VC':
+      return clean.length >= (rule.minLength ?? 5) && isAlternatingVC(clean);
+
     case 'MIN_CONSONANTS':
       return (
         rule.count !== undefined &&
         countConsonants(clean) >= rule.count
+      );
+
+    case 'EXACT_CONSONANTS':
+      return (
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 4) &&
+        countConsonants(clean) === rule.count
       );
 
     case 'UNIQUE_LETTERS':
@@ -973,12 +3269,67 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         new Set(clean.split('')).size === clean.length
       );
 
+    case 'REPEATED_LETTER_MIN':
+      return (
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 4) &&
+        maxLetterFrequency(clean) >= rule.count
+      );
+
+    case 'REPEATED_SPECIFIC_LETTER':
+      return (
+        !!rule.param &&
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 4) &&
+        countSpecificLetter(clean, rule.param) >= rule.count
+      );
+
     case 'SECOND_LETTER':
       return (
         !!rule.param &&
         clean.length >= (rule.minLength ?? 4) &&
         clean[1] === rule.param
       );
+
+    case 'THIRD_LETTER':
+      return (
+        !!rule.param &&
+        clean.length >= (rule.minLength ?? 4) &&
+        clean[2] === rule.param
+      );
+
+    case 'SECOND_TO_LAST_LETTER':
+      return (
+        !!rule.param &&
+        clean.length >= (rule.minLength ?? 4) &&
+        clean[clean.length - 2] === rule.param
+      );
+
+    case 'MIDDLE_LETTER':
+      return (
+        !!rule.param &&
+        clean.length >= (rule.minLength ?? 5) &&
+        clean.length % 2 === 1 &&
+        clean[Math.floor(clean.length / 2)] === rule.param
+      );
+
+    case 'ALPHABETICAL_PAIR':
+      return clean.length >= (rule.minLength ?? 4) && hasAlphabeticalPair(clean);
+
+    case 'FIRST_HALF_ALPHABET':
+      return clean.length >= (rule.minLength ?? 4) && /^[A-M]+$/.test(clean);
+
+    case 'SECOND_HALF_ALPHABET':
+      return clean.length >= (rule.minLength ?? 4) && /^[N-Z]+$/.test(clean);
+
+    case 'TOP_KEYBOARD_ROW':
+      return (
+        clean.length >= (rule.minLength ?? 4) &&
+        [...clean].every((ch) => TOP_ROW_SET.has(ch))
+      );
+
+    case 'SCRABBLE_SCORE_MIN':
+      return rule.count !== undefined && getScrabbleScore(clean) >= rule.count;
 
     default:
       return false;
@@ -1005,14 +3356,24 @@ function isRuleCompatible(rule: PromptRule, customRules: CustomGameRules): boole
 
   const banned = new Set(customRules.bannedLetters.map((l) => l.toUpperCase()));
   if (banned.size > 0) {
-    // Reject rules that directly require a banned letter
+    // Reject rules that directly require a banned letter in param
     if (
       (rule.type === 'CONTAINS' ||
+        rule.type === 'CONTAINS_MIN_LENGTH' ||
         rule.type === 'STARTS_WITH' ||
         rule.type === 'ENDS_WITH' ||
         rule.type === 'MIN_LENGTH_STARTS' ||
+        rule.type === 'EXACT_LENGTH_STARTS' ||
+        rule.type === 'EXACT_LENGTH_ENDS' ||
+        rule.type === 'EXACT_LENGTH_CONTAINS' ||
         rule.type === 'ENDS_WITH_MIN_LENGTH' ||
-        rule.type === 'SECOND_LETTER') &&
+        rule.type === 'STARTS_WITH_NO_LETTER' ||
+        rule.type === 'CONTAINS_WITH_VOWELS' ||
+        rule.type === 'REPEATED_SPECIFIC_LETTER' ||
+        rule.type === 'SECOND_LETTER' ||
+        rule.type === 'THIRD_LETTER' ||
+        rule.type === 'SECOND_TO_LAST_LETTER' ||
+        rule.type === 'MIDDLE_LETTER') &&
       rule.param
     ) {
       for (const ch of rule.param) {
@@ -1020,7 +3381,9 @@ function isRuleCompatible(rule: PromptRule, customRules: CustomGameRules): boole
       }
     }
     if (
-      (rule.type === 'CONTAINS_BOTH' || rule.type === 'STARTS_AND_ENDS') &&
+      (rule.type === 'CONTAINS_BOTH' ||
+        rule.type === 'STARTS_AND_ENDS' ||
+        rule.type === 'LETTER_BEFORE_LETTER') &&
       rule.param &&
       rule.param2
     ) {
@@ -1031,10 +3394,23 @@ function isRuleCompatible(rule: PromptRule, customRules: CustomGameRules): boole
         return false;
       }
     }
-    if (rule.type === 'CONTAINS_ANY' && rule.param && rule.param2) {
-      const p1Blocked = [...rule.param].some((ch) => banned.has(ch));
-      const p2Blocked = [...rule.param2].some((ch) => banned.has(ch));
-      if (p1Blocked && p2Blocked) return false;
+    if (rule.type === 'CONTAINS_ALL_THREE' && rule.param && rule.param2 && rule.param3) {
+      if (
+        [...rule.param].some((ch) => banned.has(ch)) ||
+        [...rule.param2].some((ch) => banned.has(ch)) ||
+        [...rule.param3].some((ch) => banned.has(ch))
+      ) {
+        return false;
+      }
+    }
+    if (rule.type === 'CONTAINS_ANY') {
+      const options = [rule.param, rule.param2, rule.param3].filter(Boolean) as string[];
+      if (
+        options.length > 0 &&
+        options.every((opt) => [...opt].some((ch) => banned.has(ch)))
+      ) {
+        return false;
+      }
     }
   }
 
@@ -1060,6 +3436,10 @@ export function pickNextPromptRule(
   previousRuleId?: string
 ): PromptRule {
   const tier = getTierForWave(wave);
+  const previousRule = previousRuleId
+    ? ALL_PROMPT_RULES.find((r) => r.id === previousRuleId)
+    : undefined;
+
   let candidates = ALL_PROMPT_RULES.filter(
     (r) => r.tier === tier && r.id !== previousRuleId && isRuleCompatible(r, customRules)
   );
@@ -1069,6 +3449,21 @@ export function pickNextPromptRule(
     candidates = ALL_PROMPT_RULES.filter(
       (r) => r.id !== previousRuleId && isRuleCompatible(r, customRules)
     );
+  }
+
+  // Prefer a fresh category group & rule type so consecutive waves feel varied
+  if (previousRule && candidates.length > 1) {
+    const variedGroup = candidates.filter(
+      (r) => r.categoryGroup !== previousRule.categoryGroup && r.type !== previousRule.type
+    );
+    if (variedGroup.length > 0) {
+      candidates = variedGroup;
+    } else {
+      const variedType = candidates.filter((r) => r.type !== previousRule.type);
+      if (variedType.length > 0) {
+        candidates = variedType;
+      }
+    }
   }
 
   // Final safety fallback if user banned almost the entire alphabet

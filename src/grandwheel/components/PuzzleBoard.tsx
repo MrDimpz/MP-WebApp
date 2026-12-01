@@ -7,7 +7,9 @@ interface PuzzleBoardProps {
   revealedPositions: Set<string>;
   highlightedPositions: Set<string>;
   compact?: boolean;
+  large?: boolean;
   darkMode?: boolean;
+  darkTiles?: boolean;
 }
 
 export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
@@ -16,26 +18,51 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   revealedPositions,
   highlightedPositions,
   compact = false,
+  large = false,
   darkMode = true,
+  darkTiles = false,
 }) => {
+  const tileAspect = compact
+    ? 'aspect-[3/4.25]'
+    : large
+    ? 'aspect-[3/4.1]'
+    : 'aspect-[3/4]';
+
   return (
     <div className="w-full flex flex-col items-center">
       {/* Main Missing Piece Studio Frame */}
       <div
-        className={`w-full rounded-xl p-[3px] gw-gold-bezel ${
-          darkMode
-            ? 'shadow-[0_14px_40px_rgba(10,1,20,0.68)]'
-            : 'shadow-[0_12px_32px_rgba(43,9,56,0.22)]'
+        className={`w-full rounded-xl ${
+          darkTiles
+            ? 'p-[2px] bg-gradient-to-b from-[#5F2E8A]/80 via-[#3C175C]/80 to-[#5F2E8A]/70 shadow-[0_10px_30px_rgba(8,1,18,0.7)]'
+            : `p-[3px] gw-gold-bezel ${
+                darkMode
+                  ? 'shadow-[0_14px_40px_rgba(10,1,20,0.68)]'
+                  : 'shadow-[0_12px_32px_rgba(43,9,56,0.22)]'
+              }`
         }`}
       >
         <div
-          className={`w-full rounded-[9px] bg-[#140322] border border-[#5B2C82]/60 board-inset-shadow ${
-            compact ? 'p-1.5 sm:p-2' : 'p-2 sm:p-3 lg:p-3.5'
+          className={`w-full rounded-[10px] bg-[#140322] border border-[#5B2C82]/60 board-inset-shadow ${
+            compact
+              ? 'p-1.5 sm:p-2'
+              : large
+              ? 'p-1.5 sm:p-2.5 lg:p-3'
+              : 'p-2 sm:p-3 lg:p-3.5'
           }`}
         >
-          <div className="grid grid-rows-4 gap-1 sm:gap-1.5">
+          <div
+            className={`grid grid-rows-4 ${
+              compact ? 'gap-[3px] sm:gap-1' : 'gap-1 sm:gap-1.5'
+            }`}
+          >
             {grid.map((row, rowIdx) => (
-              <div key={rowIdx} className="grid grid-cols-14 gap-1 sm:gap-1.5">
+              <div
+                key={rowIdx}
+                className={`grid grid-cols-14 ${
+                  compact ? 'gap-[3px] sm:gap-1' : 'gap-1 sm:gap-1.5'
+                }`}
+              >
                 {row.map((cell, colIdx) => {
                   const key = `${rowIdx}-${colIdx}`;
 
@@ -44,7 +71,11 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                       <div
                         key={key}
                         aria-hidden="true"
-                        className="aspect-[3/4] rounded-[4px] bg-[#1C0630] border border-[#3B0E63]/70 shadow-inner"
+                        className={`${tileAspect} rounded-[4px] ${
+                          darkTiles
+                            ? 'bg-[#1D0632] border border-[#46166F]/60'
+                            : 'bg-[#1C0630] border border-[#3B0E63]/70'
+                        } shadow-inner`}
                       />
                     );
                   }
@@ -55,7 +86,11 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                       <div
                         key={key}
                         aria-hidden="true"
-                        className="aspect-[3/4] rounded-[4px] bg-gradient-to-b from-[#451370] to-[#290845] border border-[#6E2FA3]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-2px_4px_rgba(12,1,24,0.55)]"
+                        className={`${tileAspect} rounded-[4px] ${
+                          darkTiles
+                            ? 'bg-gradient-to-b from-[#2A0A4A] to-[#1D0634] border border-[#51207D]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                            : 'bg-gradient-to-b from-[#451370] to-[#290845] border border-[#6E2FA3]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-2px_4px_rgba(12,1,24,0.55)]'
+                        }`}
                       />
                     );
                   }
@@ -67,26 +102,42 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                   return (
                     <div
                       key={key}
-                      className="aspect-[3/4] tile-perspective"
+                      className={`${tileAspect} tile-perspective`}
                     >
                       <div
                         className={`tile-inner ${isRevealed ? 'is-flipped' : ''}`}
                       >
-                        {/* Front face: Crisp ivory tile awaiting reveal */}
+                        {/* Front face: Tile awaiting reveal */}
                         <div
-                          className={`tile-face rounded-[4px] border border-[#D9C6EC] shadow-[inset_0_1px_2px_rgba(255,255,255,0.95),inset_0_-2px_4px_rgba(29,8,48,0.18)] ${
-                            isHighlighted
-                              ? 'tile-highlight bg-[#F6C915]'
-                              : 'bg-gradient-to-b from-[#FFFDF7] to-[#EFE8F6]'
+                          className={`tile-face rounded-[4px] ${
+                            darkTiles
+                              ? isHighlighted
+                                ? 'tile-highlight bg-[#F6C915] border border-[#FFE47A]'
+                                : 'bg-gradient-to-b from-[#2A2633] to-[#1B1823] border border-[#4E475E]/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.12),inset_0_-2px_4px_rgba(0,0,0,0.55)]'
+                              : `border border-[#D9C6EC] shadow-[inset_0_1px_2px_rgba(255,255,255,0.95),inset_0_-2px_4px_rgba(29,8,48,0.18)] ${
+                                  isHighlighted
+                                    ? 'tile-highlight bg-[#F6C915]'
+                                    : 'bg-gradient-to-b from-[#FFFDF7] to-[#EFE8F6]'
+                                }`
                           }`}
                         />
 
                         {/* Back face: Revealed bold Missing Piece letter */}
-                        <div className="tile-face tile-back rounded-[4px] bg-gradient-to-b from-[#FFFFFF] to-[#F7F1FC] border border-[#F6C915]/85 shadow-[inset_0_1px_2px_rgba(255,255,255,1),0_0_8px_rgba(246,201,21,0.3)] flex items-center justify-center select-none">
+                        <div
+                          className={`tile-face tile-back rounded-[4px] flex items-center justify-center select-none ${
+                            darkTiles
+                              ? 'bg-gradient-to-b from-[#231F2B] to-[#14111A] border border-[#F6C915]/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.12),0_0_8px_rgba(246,201,21,0.28)]'
+                              : 'bg-gradient-to-b from-[#FFFFFF] to-[#F7F1FC] border border-[#F6C915]/85 shadow-[inset_0_1px_2px_rgba(255,255,255,1),0_0_8px_rgba(246,201,21,0.3)]'
+                          }`}
+                        >
                           <span
-                            className={`font-gw-display font-bold leading-none text-[#1D0830] ${
+                            className={`font-gw-display font-bold leading-none ${
+                              darkTiles ? 'text-white' : 'text-[#1D0830]'
+                            } ${
                               compact
-                                ? 'text-xs sm:text-sm'
+                                ? 'text-[15px] sm:text-lg font-extrabold'
+                                : large
+                                ? 'text-base sm:text-2xl md:text-[1.85rem] lg:text-[2.2rem] font-extrabold'
                                 : 'text-sm sm:text-xl md:text-2xl lg:text-[1.65rem]'
                             }`}
                           >
@@ -113,7 +164,11 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                 : 'shadow-[0_8px_20px_rgba(43,9,56,0.2)]'
             }`}
           >
-            <div className="rounded-b-[6px] bg-gradient-to-b from-[#340A54] to-[#1B052C] px-5 py-1.5 sm:py-2 text-center border-t border-[#F6C915]/35">
+            <div
+              className={`rounded-b-[6px] bg-gradient-to-b from-[#340A54] to-[#1B052C] px-5 text-center border-t border-[#F6C915]/35 ${
+                large ? 'py-1 sm:py-1.5' : 'py-1.5 sm:py-2'
+              }`}
+            >
               <div className="font-gw-display text-sm sm:text-base lg:text-lg font-bold tracking-[0.14em] uppercase text-[#FFE47A] truncate">
                 {category}
               </div>

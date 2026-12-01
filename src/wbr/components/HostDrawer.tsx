@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { COSMETIC_CATALOG } from '../data/cosmetics';
 import { CATEGORY_LABELS } from '../data/dictionary';
-import { DEFAULT_CUSTOM_RULES, getMatchingWordsForRule } from '../engine/prompts';
+import { ALL_PROMPT_RULES, DEFAULT_CUSTOM_RULES, getMatchingWordsForRule } from '../engine/prompts';
 import {
   CosmeticCategory,
   CosmeticItem,
@@ -39,16 +39,17 @@ import { CosmeticIcon, LoadoutPreviewHeader } from './CosmeticPreview';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 const RULE_GROUP_LABELS: Record<PromptCategoryGroup, string> = {
-  SUBSTRING: 'Contains Letter Pair',
+  SUBSTRING: 'Contains Letter Pair / Trio',
   AFFIX: 'Starts / Ends With',
-  LENGTH: 'Exact / Min / Max Length',
+  LENGTH: 'Exact / Range / Min / Max Length',
   FORBIDDEN: 'Forbidden Letters',
   VOWELS: 'Vowel Rules',
-  CONSONANTS: 'Consonant Blends & Clusters',
+  CONSONANTS: 'Consonant Blends & Patterns',
   STRUCTURE: 'Word Structure & Letter Positions',
-  LETTER_COMBO: 'Multi-Letter Combos',
+  LETTER_COMBO: 'Multi-Letter Combos & Order',
   RARE_LETTERS: 'Rare & High-Value Letters',
-  SPECIAL: 'Special Patterns',
+  SPECIAL: 'Special Patterns & Twists',
+  COMPOUND: 'Combo Rules (2-in-1)',
 };
 
 interface HostDrawerProps {
@@ -596,7 +597,7 @@ export function HostDrawer({
                   <input
                     type="range"
                     min={8}
-                    max={60}
+                    max={90}
                     step={1}
                     value={customRules.baseWaveDurationSec}
                     onChange={(e) =>
@@ -646,7 +647,7 @@ export function HostDrawer({
                     <input
                       type="range"
                       min={6}
-                      max={60}
+                      max={90}
                       step={1}
                       value={customRules.lobbyDurationSec}
                       onChange={(e) =>
@@ -786,12 +787,18 @@ export function HostDrawer({
 
               {/* Enabled Prompt Rule Groups */}
               <div className="rounded-xl bg-[#26083B] border border-white/10 p-3 space-y-2">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-white">
-                  Enabled Prompt Rule Categories
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-white">
+                    Enabled Prompt Rule Categories
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-[#F6C915] tabular-nums">
+                    {ALL_PROMPT_RULES.length} rules
+                  </span>
                 </div>
                 <div className="space-y-1.5">
                   {(Object.keys(RULE_GROUP_LABELS) as PromptCategoryGroup[]).map((group) => {
-                    const enabled = customRules.enabledRuleGroups[group];
+                    const enabled = customRules.enabledRuleGroups[group] !== false;
+                    const groupCount = ALL_PROMPT_RULES.filter((r) => r.categoryGroup === group).length;
                     return (
                       <button
                         key={group}
@@ -799,15 +806,20 @@ export function HostDrawer({
                         onClick={() => toggleRuleGroup(group)}
                         className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#140421] border border-white/8 hover:border-white/20 text-left cursor-pointer"
                       >
-                        <span className="text-[11px] font-semibold text-slate-200">
+                        <span className="text-[11px] font-semibold text-slate-200 truncate pr-2">
                           {RULE_GROUP_LABELS[group]}
                         </span>
-                        <span
-                          className={`text-[10px] font-extrabold uppercase ${
-                            enabled ? 'text-[#F6C915]' : 'text-slate-500'
-                          }`}
-                        >
-                          {enabled ? 'ON' : 'OFF'}
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+                            {groupCount}
+                          </span>
+                          <span
+                            className={`text-[10px] font-extrabold uppercase ${
+                              enabled ? 'text-[#F6C915]' : 'text-slate-500'
+                            }`}
+                          >
+                            {enabled ? 'ON' : 'OFF'}
+                          </span>
                         </span>
                       </button>
                     );

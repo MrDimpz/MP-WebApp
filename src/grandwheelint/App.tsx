@@ -57,6 +57,7 @@ import { useSiteTheme } from '@/lib/site-theme';
 import {
   creditInteractiveScoreByTikTokHandle,
   getCleanDisplayName,
+  getLiveConnectionSessionId,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
@@ -112,7 +113,7 @@ const SOLVE_LAG_GRACE_MS = 4000;
 
 const DEFAULT_SETTINGS: GwIntSettings = {
   selectedCategory: 'All',
-  voteDurationSec: 10,
+  voteDurationSec: 20,
   letterValue: 500,
   autoMode: false,
   autoNextDelaySec: 6,
@@ -197,8 +198,11 @@ export default function GrandWheelInteractiveApp() {
   // Refs for timers and WebSocket
   const revealTimersRef = useRef<number[]>([]);
   const autoNextIntervalRef = useRef<number | null>(null);
+  const autoNextSecsRef = useRef<number>(0);
   const votePopupTimerRef = useRef<number | null>(null);
   const solveGraceRef = useRef<{
+    firstSolvedAt: number;
+    lastSolvedAt: number;
     expiresAt: number;
     answerNorm: string;
     phrase: string;
@@ -274,8 +278,9 @@ export default function GrandWheelInteractiveApp() {
   const [liveHandle, setLiveHandle] = useState<string>(
     () => activeStreamerSession?.username || ''
   );
-  const [liveSessionId] = useState<string>(
-    () => `grandwheelint_${Math.random().toString(36).slice(2, 10)}`
+  const liveSessionId = useMemo(
+    () => getLiveConnectionSessionId('grandwheelint'),
+    []
   );
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
   const [isLiveConnecting, setIsLiveConnecting] = useState<boolean>(false);
@@ -471,7 +476,7 @@ export default function GrandWheelInteractiveApp() {
   const startRoundWithPuzzle = useCallback(
     (puzzle: PuzzleItem, nextSeq: number, customAnnouncement?: string) => {
       clearTimers();
-      const duration = Math.max(3, stateRef.current.settings.voteDurationSec || 10);
+      const duration = Math.max(3, stateRef.current.settings.voteDurationSec || 20);
       setCurrentPuzzle(puzzle);
       setPuzzleSeq(nextSeq);
       setRevealedPositions(new Set());
@@ -569,9 +574,12 @@ export default function GrandWheelInteractiveApp() {
         });
         recordDailyPuzzleSolved('grandwheelint');
 
-        // Start invisible 4-second stream-lag grace window so additional viewers who solve right after also get credited
+        // Start 4-second window so every viewer who gets the correct answer within 4 seconds of each other is credited & shown
+        const solvedNow = Date.now();
         solveGraceRef.current = {
-          expiresAt: Date.now() + SOLVE_LAG_GRACE_MS,
+          firstSolvedAt: solvedNow,
+          lastSolvedAt: solvedNow,
+          expiresAt: solvedNow + SOLVE_LAG_GRACE_MS,
           answerNorm: normalizeForSolve(puzzle.phrase),
           phrase: puzzle.phrase,
           category: puzzle.category,
@@ -588,6 +596,7 @@ export default function GrandWheelInteractiveApp() {
         `gw_${stateRef.current.puzzleSeq}_${puzzle.id}`
       );
 
+      const firstSolvedTimestamp = solveGraceRef.current?.firstSolvedAt || Date.now();
       setSolvePopupDismissed(false);
       setWinner({
         nickname:
@@ -610,7 +619,7 @@ export default function GrandWheelInteractiveApp() {
                   avatarUrl: winnerAvatar,
                   prize: solvePrize,
                   totalWins,
-                  solvedAt: Date.now(),
+                  solvedAt: firstSolvedTimestamp,
                 },
               ]
             : [],
@@ -646,11 +655,14 @@ export default function GrandWheelInteractiveApp() {
         stateRef.current.settings.autoNextRound ||
         stateRef.current.settings.autoMode
       ) {
-        let secs = Math.max(5, stateRef.current.settings.autoNextDelaySec || 6);
-        setAutoNextCountdown(secs);
+        autoNextSecsRef.current = Math.max(
+          6,
+          stateRef.current.settings.autoNextDelaySec || 6
+        );
+        setAutoNextCountdown(autoNextSecsRef.current);
         autoNextIntervalRef.current = window.setInterval(() => {
-          secs -= 1;
-          if (secs <= 0) {
+          autoNextSecsRef.current -= 1;
+          if (autoNextSecsRef.current <= 0) {
             if (autoNextIntervalRef.current !== null) {
               window.clearInterval(autoNextIntervalRef.current);
               autoNextIntervalRef.current = null;
@@ -658,7 +670,7 @@ export default function GrandWheelInteractiveApp() {
             setAutoNextCountdown(null);
             advanceToNextPuzzle();
           } else {
-            setAutoNextCountdown(secs);
+            setAutoNextCountdown(autoNextSecsRef.current);
           }
         }, 1000);
       }
@@ -992,7 +1004,7 @@ export default function GrandWheelInteractiveApp() {
     if (cur.phase !== 'PLAYING') return;
 
     const capturedVotes = cur.letterVotes;
-    const duration = Math.max(3, cur.settings.voteDurationSec || 10);
+    const duration = Math.max(3, cur.settings.voteDurationSec || 20);
 
     // Clear ballot and reset countdown for the next letter vote
     setLetterVotes({});
@@ -1165,10 +1177,15 @@ export default function GrandWheelInteractiveApp() {
       const comment = (ev.comment || '').trim();
       if (!comment) return;
 
-      // Invisible 4-second stream-lag grace window: credit additional viewers who type the correct answer right after the first solver
+      // 4-second multi-winner window: credit every viewer who answers correctly within 4 seconds of the previous solver (up to 12s max)
       if (cur.phase === 'ROUND_WON') {
         const grace = solveGraceRef.current;
-        if (grace && Date.now() <= grace.expiresAt) {
+        const now = Date.now();
+        if (
+          grace &&
+          now - grace.lastSolvedAt <= SOLVE_LAG_GRACE_MS &&
+          now - grace.firstSolvedAt <= 12000
+        ) {
           const parsedLate = parseGrandWheelChatComment(comment);
           const candidateText =
             parsedLate?.kind === 'phrase' ? parsedLate.rawText : comment;
@@ -1180,6 +1197,8 @@ export default function GrandWheelInteractiveApp() {
               .toLowerCase();
             if (cleanKey && !grace.creditedUsers.has(cleanKey)) {
               grace.creditedUsers.add(cleanKey);
+              grace.lastSolvedAt = now;
+              grace.expiresAt = now + SOLVE_LAG_GRACE_MS;
               const existingViewer = cur.viewersMap[cleanKey];
               const solverPrize =
                 grace.baseSolvePrize + (existingViewer?.roundBank || 0);
@@ -1201,24 +1220,37 @@ export default function GrandWheelInteractiveApp() {
                 reason: `Solved Grand Wheel Live: "${grace.phrase}" (£${solverPrize.toLocaleString()})`,
               });
               soundEngine.playTileChime(2);
-              setWinner((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      solvers: [
-                        ...(prev.solvers || []),
-                        {
-                          username: ev.username,
-                          nickname: ev.nickname || ev.username,
-                          avatarUrl: ev.avatarUrl,
-                          prize: solverPrize,
-                          totalWins,
-                          solvedAt: Date.now(),
-                        },
-                      ],
-                    }
-                  : prev
-              );
+              setWinner((prev) => {
+                if (!prev) return prev;
+                const nextSolvers = [
+                  ...(prev.solvers || []),
+                  {
+                    username: ev.username,
+                    nickname: ev.nickname || ev.username,
+                    avatarUrl: ev.avatarUrl,
+                    prize: solverPrize,
+                    totalWins,
+                    solvedAt: now,
+                  },
+                ];
+                setBannerText(
+                  `${nextSolvers.length} WINNERS SOLVED IT! ${nextSolvers
+                    .map((s) => s.nickname)
+                    .join(', ')}`
+                );
+                return {
+                  ...prev,
+                  solvers: nextSolvers,
+                };
+              });
+              // Ensure popup stays visible long enough for newly added co-winners to be seen
+              if (
+                autoNextIntervalRef.current !== null &&
+                autoNextSecsRef.current < 4
+              ) {
+                autoNextSecsRef.current = 4;
+                setAutoNextCountdown(4);
+              }
               pushFeed({
                 username: ev.username,
                 nickname: ev.nickname,
@@ -1265,6 +1297,10 @@ export default function GrandWheelInteractiveApp() {
     ]
   );
 
+  // Keep latest incoming-event handler in a ref so live chat listeners never detach/re-attach mid-stream
+  const handleIncomingEventRef = useRef(handleIncomingEvent);
+  handleIncomingEventRef.current = handleIncomingEvent;
+
   // Attach Site Resilient TikTok LIVE Chat Listeners
   useEffect(() => {
     if (isOverlay) return;
@@ -1273,6 +1309,17 @@ export default function GrandWheelInteractiveApp() {
       gameId: 'grandwheelint',
       deduplicator,
       onStatus: (status) => {
+        if (status.reconnecting) {
+          setIsLiveConnected(true);
+          setIsLiveConnecting(false);
+          if (status.notice) {
+            setLiveError(status.notice);
+          }
+          if (status.username) {
+            setLiveHandle(status.username);
+          }
+          return;
+        }
         setIsLiveConnected(Boolean(status.connected));
         setIsLiveConnecting(false);
         if (status.error) {
@@ -1295,7 +1342,7 @@ export default function GrandWheelInteractiveApp() {
         const handle = String(ev?.uniqueId || ev?.nickname || '').trim();
         const comment = String(ev?.comment || '').trim();
         if (!handle || !comment) return;
-        handleIncomingEvent({
+        handleIncomingEventRef.current({
           type: 'chat',
           username: handle,
           nickname: String(ev?.nickname || handle),
@@ -1306,7 +1353,7 @@ export default function GrandWheelInteractiveApp() {
       onLike: (ev) => {
         touchActiveInteractiveStreamerSession();
         const handle = String(ev?.uniqueId || ev?.nickname || 'viewer').trim();
-        handleIncomingEvent({
+        handleIncomingEventRef.current({
           type: 'like',
           username: handle,
           nickname: String(ev?.nickname || handle),
@@ -1317,7 +1364,7 @@ export default function GrandWheelInteractiveApp() {
       onGift: (ev) => {
         touchActiveInteractiveStreamerSession();
         const handle = String(ev?.uniqueId || ev?.nickname || 'gifter').trim();
-        handleIncomingEvent({
+        handleIncomingEventRef.current({
           type: 'gift',
           username: handle,
           nickname: String(ev?.nickname || handle),
@@ -1330,7 +1377,7 @@ export default function GrandWheelInteractiveApp() {
     return () => {
       detach();
     };
-  }, [isOverlay, handleIncomingEvent]);
+  }, [isOverlay]);
 
   // Global window.onTikTokChatMessage hook
   useEffect(() => {
@@ -1340,7 +1387,7 @@ export default function GrandWheelInteractiveApp() {
       const username = String(payload.username || payload.nickname || '').trim();
       const comment = String(payload.comment || '').trim();
       if (!username || !comment) return;
-      handleIncomingEvent({
+      handleIncomingEventRef.current({
         type: 'chat',
         username,
         nickname: String(payload.nickname || username),
@@ -1351,7 +1398,7 @@ export default function GrandWheelInteractiveApp() {
     return () => {
       delete (window as any).onTikTokChatMessage;
     };
-  }, [isOverlay, handleIncomingEvent]);
+  }, [isOverlay]);
 
   // Built-in Democratic Bot Simulator
   const runSimulatedAction = useCallback(
@@ -1556,7 +1603,7 @@ export default function GrandWheelInteractiveApp() {
         const parsed = parseIncomingTikFinityMessage(event.data);
         if (parsed) {
           setWsMessageCount((c) => c + 1);
-          handleIncomingEvent(parsed);
+          handleIncomingEventRef.current(parsed);
         }
       };
       socket.onerror = () => {
@@ -1573,7 +1620,7 @@ export default function GrandWheelInteractiveApp() {
       setWsError('Failed to open WebSocket connection.');
       setWsStatus('ERROR');
     }
-  }, [wsUrl, handleIncomingEvent]);
+  }, [wsUrl]);
 
   // Build Overlay Snapshot & Sync with /overlay Browser Source
   const localOverlaySnapshot = useMemo<GwIntOverlaySnapshot>(() => {
@@ -1707,13 +1754,16 @@ export default function GrandWheelInteractiveApp() {
     setQuickChatInput('');
   };
 
-  const totalDur = Math.max(1, settings.voteDurationSec || 10);
+  const totalDur = Math.max(1, settings.voteDurationSec || 20);
   const timePct = Math.max(0, Math.min(100, (voteTimeRemaining / totalDur) * 100));
   const isLowTime = phase === 'PLAYING' && voteTimeRemaining <= 3;
   const isMidTime = phase === 'PLAYING' && voteTimeRemaining <= 5 && !isLowTime;
-  const ringRadius = 62;
+  const ringRadius = 36;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - timePct / 100);
+  const mobileRingRadius = 48;
+  const mobileRingCircumference = 2 * Math.PI * mobileRingRadius;
+  const mobileRingOffset = mobileRingCircumference * (1 - timePct / 100);
   const ringColor = isLowTime ? '#FB7185' : isMidTime ? '#FBBF24' : '#F6C915';
 
   const likePct = Math.min(
@@ -1733,16 +1783,16 @@ export default function GrandWheelInteractiveApp() {
     >
       <ConfettiOverlay active={phase === 'ROUND_WON'} />
 
-      {/* Mobile Floating Menu Button (< 768px) — keeps 100% of mobile viewport for the game */}
+      {/* Mobile Floating Menu Button (< 768px) — tucked subtly in the top-right corner */}
       <button
         type="button"
         onClick={() => setMobileMenuOpen(true)}
         aria-label="Open menu"
-        className="md:hidden fixed top-2 right-2 z-40 inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#160524]/90 border border-[#F6C915]/65 text-[#FFE47A] shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
+        className="md:hidden fixed top-2.5 right-2.5 z-40 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#160524]/75 border border-[#F6C915]/45 text-[#FFE47A] shadow-md backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
       >
         <Menu className="w-4 h-4" />
         {(isLiveConnected || settings.autoMode) && (
-          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#160524] animate-pulse" />
+          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-[#160524]" />
         )}
       </button>
 
@@ -1899,21 +1949,323 @@ export default function GrandWheelInteractiveApp() {
         </div>
       </header>
 
+      {/* Mobile Portrait Broadcast Stage (< 768px) — clean 9:16 studio layout */}
+      <section
+        aria-label="Grand Wheel Live Mobile Stage"
+        className="md:hidden w-full bg-[#11021C] px-2 pt-2 pb-1 text-white"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 50% 24%, rgba(96, 22, 152, 0.52) 0%, rgba(28, 5, 48, 0.95) 58%, #10021B 100%)',
+        }}
+      >
+        <div className="relative w-full rounded-2xl border border-[#F6C915]/35 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 px-2.5 pt-2.5 pb-3 flex flex-col gap-3 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.68)]">
+          {/* Centered Missing Piece 3D Emblem Backdrop */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 flex items-center justify-center z-0 overflow-hidden"
+          >
+            <img
+              src="/assets/aistudio/3d_logo_944e5372.png"
+              alt=""
+              className="w-[74%] max-w-[300px] object-contain opacity-[0.16]"
+            />
+          </div>
+
+          {/* 1. 4x14 Dark Studio Puzzle Board + Category Tab */}
+          <div className="relative z-10">
+            <PuzzleBoard
+              grid={puzzleLayout.grid}
+              category={currentPuzzle.category}
+              revealedPositions={revealedPositions}
+              highlightedPositions={highlightedPositions}
+              compact
+              darkMode
+              darkTiles
+            />
+            <div className="flex justify-center -mt-1">
+              <div className="px-5 py-1 rounded-b-lg bg-[#1A042C] border-x border-b border-[#F6C915]/55 font-gw-display text-[13px] font-bold tracking-[0.18em] uppercase text-[#FFE47A] shadow-md">
+                {currentPuzzle.category}
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Live Vote / Status Banner Pill */}
+          <div className="relative z-10">
+            <VoteTickerPill
+              phase={phase}
+              recentVotes={recentVotes}
+              totalVotes={voteSummary.totalVotes}
+              leadingVote={leadingVote}
+              voteResultPopup={voteResultPopup}
+              bannerText={bannerText}
+              bannerTone={bannerTone}
+              lastActionViewer={lastActionViewer}
+              darkMode
+            />
+          </div>
+
+          {/* 3. Side-by-Side Circular Vote Timer & Top Letter Votes Panel */}
+          <div className="relative z-10 grid grid-cols-12 items-center gap-2.5 py-0.5">
+            {/* Circular Countdown Clock (tap to pause/resume) */}
+            <div className="col-span-5 flex items-center justify-center">
+              <button
+                type="button"
+                disabled={isRoundEnded}
+                onClick={() => setTimerPaused((p) => !p)}
+                aria-label={timerPaused ? 'Resume vote timer' : 'Pause vote timer'}
+                className="relative flex items-center justify-center rounded-full cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6C915] disabled:cursor-default"
+              >
+                <svg
+                  width="118"
+                  height="118"
+                  viewBox="0 0 118 118"
+                  className="drop-shadow-[0_0_18px_rgba(246,201,21,0.2)]"
+                >
+                  <circle
+                    cx="59"
+                    cy="59"
+                    r="55"
+                    fill="rgba(22, 5, 36, 0.8)"
+                    stroke="rgba(246, 201, 21, 0.28)"
+                    strokeWidth="1.5"
+                  />
+                  <circle
+                    cx="59"
+                    cy="59"
+                    r={mobileRingRadius}
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.1)"
+                    strokeWidth="8"
+                  />
+                  <circle
+                    cx="59"
+                    cy="59"
+                    r={mobileRingRadius}
+                    fill="none"
+                    stroke={ringColor}
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={mobileRingCircumference}
+                    strokeDashoffset={mobileRingOffset}
+                    transform="rotate(-90 59 59)"
+                    className="transition-[stroke-dashoffset,stroke] duration-500 ease-linear"
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#C8B2DE]">
+                    {timerPaused ? (
+                      <>
+                        <Pause className="w-2.5 h-2.5 text-amber-300" /> PAUSE
+                      </>
+                    ) : (
+                      <>
+                        <Timer className="w-2.5 h-2.5 text-[#F6C915]" /> VOTE
+                      </>
+                    )}
+                  </span>
+                  <span
+                    className={`font-gw-display text-[2.2rem] font-bold leading-none mt-0.5 tabular-nums ${
+                      isLowTime
+                        ? 'text-rose-400 animate-pulse'
+                        : isMidTime
+                        ? 'text-amber-300'
+                        : 'text-[#FFE47A]'
+                    }`}
+                  >
+                    {Math.max(0, Math.ceil(voteTimeRemaining))}s
+                  </span>
+                  <span className="mt-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    {leadingVote ? `TOP: ${leadingVote.letter}` : 'TYPE A–Z'}
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            {/* Top Letter Votes Box */}
+            <div className="col-span-7 rounded-2xl bg-[#130321]/90 border border-[#F6C915]/25 px-3 py-2.5 min-h-[124px] flex flex-col justify-between shadow-lg">
+              <div className="flex items-center justify-between gap-1 text-[10.5px] font-extrabold uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1 text-[#FFE47A] truncate">
+                  <Vote className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="truncate">Top Letter Votes</span>
+                </span>
+                <span className="text-emerald-400 tabular-nums shrink-0">
+                  {voteSummary.totalVotes}{' '}
+                  {voteSummary.totalVotes === 1 ? 'VOTE' : 'VOTES'}
+                </span>
+              </div>
+
+              {voteSummary.tallies.length > 0 ? (
+                <div className="space-y-1.5 my-auto pt-1">
+                  {voteSummary.tallies.slice(0, 3).map((item, idx) => (
+                    <div key={item.letter} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-extrabold">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className={`w-5 h-5 rounded flex items-center justify-center font-gw-display text-xs font-bold ${
+                              idx === 0
+                                ? 'bg-[#F6C915] text-[#1D0830]'
+                                : 'bg-[#340A54] text-[#FFE47A] border border-[#F6C915]/35'
+                            }`}
+                          >
+                            {item.letter}
+                          </span>
+                          <span className="text-white/90">
+                            {idx === 0 ? 'Leading' : `#${idx + 1}`}
+                          </span>
+                        </span>
+                        <span className="text-[#FFE47A] tabular-nums">
+                          {item.count} ({item.pct}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            idx === 0
+                              ? 'bg-gradient-to-r from-[#F6C915] to-emerald-400'
+                              : 'bg-[#9333EA]'
+                          }`}
+                          style={{ width: `${Math.max(8, item.pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-2 space-y-1">
+                  <p className="text-xs font-semibold text-[#B39AC9]">
+                    Waiting for chat votes...
+                  </p>
+                  <p className="text-xs font-extrabold text-[#FFE47A]">
+                    Most popular letter wins!
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 4. Likes-to-Free-Letter Progress Bar */}
+          {settings.likeGoalForFreeLetter > 0 && (
+            <div className="relative z-10 px-3 py-2 rounded-xl bg-[#160426]/92 border border-pink-500/35 flex items-center gap-2.5">
+              <Heart className="w-4 h-4 text-pink-400 fill-pink-400 shrink-0" />
+              <div className="flex-1 h-2.5 rounded-full bg-black/55 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
+                  style={{ width: `${likePct}%` }}
+                />
+              </div>
+              <span className="text-[11px] font-extrabold tracking-wide text-white whitespace-nowrap tabular-nums">
+                {likeProgress}/{settings.likeGoalForFreeLetter} → FREE LETTER
+              </span>
+            </div>
+          )}
+
+          {/* 5. Compact 13x2 Interactive A-Z Letter Board (A-M / N-Z) */}
+          <div className="relative z-10 p-1.5 rounded-xl bg-[#140322]/92 border border-[#F6C915]/25">
+            <div className="grid grid-cols-13 gap-1">
+              {ALPHABET.map((letter) => {
+                const used = guessedLetters.has(letter);
+                const vowel = isVowel(letter);
+                const votes = voteCountByLetter[letter] || 0;
+                const isTop = leadingVote?.letter === letter && votes > 0;
+                return (
+                  <button
+                    key={letter}
+                    type="button"
+                    disabled={used || isRoundEnded}
+                    onClick={() => {
+                      setLetterVotes((prev) => {
+                        const next: Record<string, GwIntVoteEntry> = {};
+                        for (const [k, v] of Object.entries(prev)) {
+                          if (v.letter !== letter) next[k] = v;
+                        }
+                        return next;
+                      });
+                      revealLetterOnBoard(letter, [], { isHost: true });
+                    }}
+                    className={`relative h-9 rounded-md font-gw-display text-[13px] font-bold flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:cursor-default ${
+                      used
+                        ? 'bg-[#1A082A]/70 text-white/25 line-through border border-white/5'
+                        : isTop
+                        ? 'bg-[#F6C915] text-[#1D0830] border border-white shadow-[0_0_8px_rgba(246,201,21,0.75)]'
+                        : votes > 0
+                        ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-400/75'
+                        : vowel
+                        ? 'bg-[#10294A]/75 text-sky-100 border border-sky-400/75'
+                        : 'bg-[#260740] text-white border border-[#F6C915]/35'
+                    }`}
+                  >
+                    {letter}
+                    {!used && votes > 0 && (
+                      <span
+                        className={`absolute -top-1.5 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full text-[9px] font-sans font-black flex items-center justify-center shadow ${
+                          isTop
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-[#F6C915] text-[#1D0830]'
+                        }`}
+                      >
+                        {votes}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Compact Mobile Quick Host Bar (sits cleanly below the broadcast frame) */}
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          <button
+            type="button"
+            disabled={isRoundEnded}
+            onClick={() => revealBonusLetter('Host Hint')}
+            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-emerald-950/75 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+          >
+            <Eye className="w-3.5 h-3.5 shrink-0" /> Hint
+          </button>
+          <button
+            type="button"
+            disabled={isRoundEnded || voteSummary.totalVotes === 0}
+            onClick={resolveLetterVote}
+            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-[#2B0944] border border-[#F6C915]/40 text-[#FFE47A] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+          >
+            <Check className="w-3.5 h-3.5 shrink-0" /> Lock
+          </button>
+          <button
+            type="button"
+            disabled={isRoundEnded}
+            onClick={() => finishRound('host', 'Host', undefined, 'host_reveal')}
+            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-sky-950/65 border border-sky-400/35 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" /> Reveal
+          </button>
+          <button
+            type="button"
+            onClick={advanceToNextPuzzle}
+            className="min-h-[40px] px-2 py-1.5 rounded-xl bg-[#2B0944] border border-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <SkipForward className="w-3.5 h-3.5 shrink-0" /> Next
+          </button>
+        </div>
+      </section>
+
       {/* Main Responsive Studio Stage */}
-      <div className="flex-1 w-full max-w-[1380px] mx-auto px-2.5 sm:px-4 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        {/* LEFT / CENTER STAGE (8 cols on desktop) */}
-        <div className="lg:col-span-8 flex flex-col gap-3 min-w-0">
-          {/* 1. 4x14 3D Flipping Studio Puzzle Board */}
+      <div className="flex-1 w-full max-w-[1500px] mx-auto px-2.5 sm:px-4 py-2 grid grid-cols-1 lg:grid-cols-12 gap-3">
+        {/* LEFT / CENTER STAGE (9 cols on desktop; hidden on mobile since dedicated portrait broadcast stage renders above) */}
+        <div className="hidden md:flex lg:col-span-9 flex-col gap-2 min-w-0">
+          {/* 1. Enlarged 4x14 3D Flipping Studio Puzzle Board */}
           <PuzzleBoard
             grid={puzzleLayout.grid}
             category={currentPuzzle.category}
             revealedPositions={revealedPositions}
             highlightedPositions={highlightedPositions}
             darkMode={darkMode}
+            large
           />
 
           {/* 2. Live Scrolling Votes Pill, Most-Voted Right Pill & Vote Result Pop-Up + Likes Goal */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <VoteTickerPill
               phase={phase}
               recentVotes={recentVotes}
@@ -1929,14 +2281,14 @@ export default function GrandWheelInteractiveApp() {
             {/* Likes-to-Free-Letter Progress Bar (hidden when set to Never) */}
             {settings.likeGoalForFreeLetter > 0 && (
               <div
-                className={`px-3 py-1.5 rounded-xl border flex items-center gap-2.5 ${
+                className={`px-3 py-1 rounded-xl border flex items-center gap-2.5 ${
                   darkMode
                     ? 'bg-[#1D0630] border-pink-500/30'
                     : 'bg-white border-pink-300'
                 }`}
               >
-                <Heart className="w-4 h-4 text-pink-500 fill-pink-500 shrink-0" />
-                <div className="flex-1 h-2.5 rounded-full bg-black/25 dark:bg-black/50 overflow-hidden">
+                <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500 shrink-0" />
+                <div className="flex-1 h-2 rounded-full bg-black/25 dark:bg-black/50 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
                     style={{ width: `${likePct}%` }}
@@ -1949,22 +2301,22 @@ export default function GrandWheelInteractiveApp() {
             )}
           </div>
 
-          {/* 3. Democratic Letter Vote Timer + Live A-Z Ballot & Quick Host Bar */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-            {/* Studio Letter Vote Timer + Live Ballot Column */}
+          {/* 3. Compact Letter Vote Timer + Expanded Live A-Z Ballot & Quick Host Bar */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch">
+            {/* Compact Studio Letter Vote Timer + Live Ballot Column */}
             <div
-              className={`md:col-span-5 rounded-2xl border p-4 flex flex-col items-center justify-between gap-3 ${
+              className={`md:col-span-4 rounded-2xl border p-2.5 flex flex-col justify-between gap-2 ${
                 darkMode
                   ? 'bg-[#1A052C]/90 border-[#F6C915]/25'
                   : 'bg-white border-[#DFCEEE] shadow-sm'
               }`}
             >
-              <div className="w-full flex items-center justify-between text-xs font-extrabold uppercase tracking-wider">
-                <span className="inline-flex items-center gap-1.5 text-[#9A6E00] dark:text-[#FFE47A]">
-                  <Timer className="w-4 h-4" /> Letter Vote Timer
+              <div className="w-full flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1 text-[#9A6E00] dark:text-[#FFE47A]">
+                  <Timer className="w-3.5 h-3.5" /> Vote Timer
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
                     timerPaused
                       ? 'bg-amber-500/20 text-amber-500 dark:text-amber-300'
                       : phase === 'PLAYING'
@@ -1980,136 +2332,140 @@ export default function GrandWheelInteractiveApp() {
                 </span>
               </div>
 
-              {/* Circular SVG Letter Vote Clock */}
-              <div className="relative flex items-center justify-center">
-                <svg
-                  width="154"
-                  height="154"
-                  viewBox="0 0 154 154"
-                  className="drop-shadow-[0_0_22px_rgba(246,201,21,0.18)]"
-                >
-                  <circle
-                    cx="77"
-                    cy="77"
-                    r="70"
-                    fill={darkMode ? '#140322' : '#FAF6FE'}
-                    stroke={darkMode ? 'rgba(246, 201, 21, 0.25)' : '#DFCEEE'}
-                    strokeWidth="2"
-                  />
-                  <circle
-                    cx="77"
-                    cy="77"
-                    r={ringRadius}
-                    fill="none"
-                    stroke={darkMode ? 'rgba(255,255,255,0.1)' : '#E9DDF5'}
-                    strokeWidth="10"
-                  />
-                  <circle
-                    cx="77"
-                    cy="77"
-                    r={ringRadius}
-                    fill="none"
-                    stroke={ringColor}
-                    strokeWidth="10"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={ringOffset}
-                    transform="rotate(-90 77 77)"
-                    className="transition-[stroke-dashoffset,stroke] duration-500 ease-linear"
-                  />
-                </svg>
-
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span
-                    className={`font-gw-display text-4xl font-bold leading-none tabular-nums ${
-                      isLowTime
-                        ? 'text-rose-500 dark:text-rose-400 animate-pulse'
-                        : isMidTime
-                        ? 'text-amber-600 dark:text-amber-300'
-                        : 'text-[#2B0944] dark:text-[#FFE47A]'
-                    }`}
+              {/* Compact Timer Clock + Live Ballot Side-by-Side */}
+              <div className="w-full flex items-center gap-2.5">
+                <div className="relative flex items-center justify-center shrink-0">
+                  <svg
+                    width="84"
+                    height="84"
+                    viewBox="0 0 88 88"
+                    className="drop-shadow-[0_0_14px_rgba(246,201,21,0.18)]"
                   >
-                    {Math.max(0, Math.ceil(voteTimeRemaining))}s
-                  </span>
-                  <span
-                    className={`text-[10px] font-extrabold uppercase tracking-wider mt-1 ${
-                      leadingVote
-                        ? 'text-emerald-600 dark:text-emerald-300'
-                        : darkMode
-                        ? 'text-[#C8B2DE]'
-                        : 'text-[#6B4A8A]'
-                    }`}
-                  >
-                    {leadingVote
-                      ? `Leading: "${leadingVote.letter}" (${leadingVote.count})`
-                      : `of ${settings.voteDurationSec}s`}
-                  </span>
-                </div>
-              </div>
+                    <circle
+                      cx="44"
+                      cy="44"
+                      r="40"
+                      fill={darkMode ? '#140322' : '#FAF6FE'}
+                      stroke={darkMode ? 'rgba(246, 201, 21, 0.25)' : '#DFCEEE'}
+                      strokeWidth="1.5"
+                    />
+                    <circle
+                      cx="44"
+                      cy="44"
+                      r={ringRadius}
+                      fill="none"
+                      stroke={darkMode ? 'rgba(255,255,255,0.1)' : '#E9DDF5'}
+                      strokeWidth="6.5"
+                    />
+                    <circle
+                      cx="44"
+                      cy="44"
+                      r={ringRadius}
+                      fill="none"
+                      stroke={ringColor}
+                      strokeWidth="6.5"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={ringOffset}
+                      transform="rotate(-90 44 44)"
+                      className="transition-[stroke-dashoffset,stroke] duration-500 ease-linear"
+                    />
+                  </svg>
 
-              {/* Live Top-Voted Letters Ballot */}
-              <div
-                className={`w-full rounded-xl border p-2.5 space-y-1.5 ${
-                  darkMode
-                    ? 'bg-[#130320] border-[#F6C915]/20'
-                    : 'bg-[#FAF6FE] border-[#E3D4F4]'
-                }`}
-              >
-                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
-                  <span className="inline-flex items-center gap-1 text-[#9A6E00] dark:text-[#FFE47A]">
-                    <Vote className="w-3 h-3 text-emerald-500" /> Live Ballot
-                  </span>
-                  <span className="text-emerald-600 dark:text-emerald-300 tabular-nums">
-                    {voteSummary.totalVotes}{' '}
-                    {voteSummary.totalVotes === 1 ? 'vote' : 'votes'}
-                  </span>
-                </div>
-
-                {voteSummary.tallies.length > 0 ? (
-                  <div className="space-y-1">
-                    {voteSummary.tallies.slice(0, 3).map((item, idx) => (
-                      <div key={item.letter} className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px] font-bold">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span
-                              className={`w-5 h-5 rounded flex items-center justify-center font-gw-display text-xs font-bold ${
-                                idx === 0
-                                  ? 'bg-[#F6C915] text-[#1D0830]'
-                                  : darkMode
-                                  ? 'bg-[#340A54] text-[#FFE47A]'
-                                  : 'bg-[#EADBF9] text-[#3B0F5E]'
-                              }`}
-                            >
-                              {item.letter}
-                            </span>
-                            <span>{idx === 0 ? 'Top Choice' : `#${idx + 1}`}</span>
-                          </span>
-                          <span className="tabular-nums font-extrabold">
-                            {item.count} ({item.pct}%)
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-black/15 dark:bg-black/50 overflow-hidden">
-                          <div
-                            className={`h-full transition-all duration-300 ${
-                              idx === 0
-                                ? 'bg-gradient-to-r from-[#F6C915] to-emerald-400'
-                                : 'bg-purple-500'
-                            }`}
-                            style={{ width: `${Math.max(8, item.pct)}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span
+                      className={`font-gw-display text-2xl font-bold leading-none tabular-nums ${
+                        isLowTime
+                          ? 'text-rose-500 dark:text-rose-400 animate-pulse'
+                          : isMidTime
+                          ? 'text-amber-600 dark:text-amber-300'
+                          : 'text-[#2B0944] dark:text-[#FFE47A]'
+                      }`}
+                    >
+                      {Math.max(0, Math.ceil(voteTimeRemaining))}s
+                    </span>
+                    <span
+                      className={`text-[9px] font-extrabold uppercase tracking-wider mt-0.5 ${
+                        leadingVote
+                          ? 'text-emerald-600 dark:text-emerald-300'
+                          : darkMode
+                          ? 'text-[#C8B2DE]'
+                          : 'text-[#6B4A8A]'
+                      }`}
+                    >
+                      {leadingVote
+                        ? `"${leadingVote.letter}" (${leadingVote.count})`
+                        : `of ${settings.voteDurationSec}s`}
+                    </span>
                   </div>
-                ) : (
-                  <p
-                    className={`text-[11px] font-semibold text-center py-2 ${
-                      darkMode ? 'text-[#B79AD4]' : 'text-[#6B4A8A]'
-                    }`}
-                  >
-                    Waiting for chat letter votes…
-                  </p>
-                )}
+                </div>
+
+                {/* Live Top-Voted Letters Ballot */}
+                <div
+                  className={`flex-1 min-w-0 rounded-xl border p-2 space-y-1 ${
+                    darkMode
+                      ? 'bg-[#130320] border-[#F6C915]/20'
+                      : 'bg-[#FAF6FE] border-[#E3D4F4]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[9px] font-extrabold uppercase tracking-wider">
+                    <span className="inline-flex items-center gap-1 text-[#9A6E00] dark:text-[#FFE47A]">
+                      <Vote className="w-3 h-3 text-emerald-500" /> Ballot
+                    </span>
+                    <span className="text-emerald-600 dark:text-emerald-300 tabular-nums">
+                      {voteSummary.totalVotes}{' '}
+                      {voteSummary.totalVotes === 1 ? 'vote' : 'votes'}
+                    </span>
+                  </div>
+
+                  {voteSummary.tallies.length > 0 ? (
+                    <div className="space-y-1">
+                      {voteSummary.tallies.slice(0, 3).map((item, idx) => (
+                        <div key={item.letter} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[10px] font-bold">
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                className={`w-4 h-4 rounded flex items-center justify-center font-gw-display text-[11px] font-bold ${
+                                  idx === 0
+                                    ? 'bg-[#F6C915] text-[#1D0830]'
+                                    : darkMode
+                                    ? 'bg-[#340A54] text-[#FFE47A]'
+                                    : 'bg-[#EADBF9] text-[#3B0F5E]'
+                                }`}
+                              >
+                                {item.letter}
+                              </span>
+                              <span className="truncate">
+                                {idx === 0 ? 'Top' : `#${idx + 1}`}
+                              </span>
+                            </span>
+                            <span className="tabular-nums font-extrabold">
+                              {item.count} ({item.pct}%)
+                            </span>
+                          </div>
+                          <div className="h-1 w-full rounded-full bg-black/15 dark:bg-black/50 overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                idx === 0
+                                  ? 'bg-gradient-to-r from-[#F6C915] to-emerald-400'
+                                  : 'bg-purple-500'
+                              }`}
+                              style={{ width: `${Math.max(8, item.pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p
+                      className={`text-[10px] font-semibold text-center py-2.5 ${
+                        darkMode ? 'text-[#B79AD4]' : 'text-[#6B4A8A]'
+                      }`}
+                    >
+                      Waiting for chat votes…
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Timer Controls */}
@@ -2118,15 +2474,15 @@ export default function GrandWheelInteractiveApp() {
                   type="button"
                   disabled={isRoundEnded}
                   onClick={() => setTimerPaused((p) => !p)}
-                  className="py-2 px-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 disabled:opacity-45 text-[#1D0830] text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer shadow"
+                  className="py-1.5 px-1.5 rounded-lg bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 disabled:opacity-45 text-[#1D0830] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer shadow"
                 >
                   {timerPaused ? (
                     <>
-                      <Play className="w-3.5 h-3.5" /> Resume
+                      <Play className="w-3 h-3" /> Resume
                     </>
                   ) : (
                     <>
-                      <Pause className="w-3.5 h-3.5" /> Pause
+                      <Pause className="w-3 h-3" /> Pause
                     </>
                   )}
                 </button>
@@ -2134,14 +2490,14 @@ export default function GrandWheelInteractiveApp() {
                   type="button"
                   disabled={isRoundEnded || voteSummary.totalVotes === 0}
                   onClick={resolveLetterVote}
-                  className={`py-2 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
+                  className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
                     darkMode
                       ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-400/45 text-emerald-200'
                       : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
                   }`}
                   title="Tally and reveal the leading voted letter now"
                 >
-                  <Check className="w-3.5 h-3.5" /> Lock
+                  <Check className="w-3 h-3" /> Lock
                 </button>
                 <button
                   type="button"
@@ -2150,29 +2506,29 @@ export default function GrandWheelInteractiveApp() {
                     setLetterVotes({});
                     setVoteTimeRemaining(settings.voteDurationSec);
                   }}
-                  className={`py-2 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
+                  className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 ${
                     darkMode
                       ? 'bg-[#2B0944] hover:bg-[#3A0F5C] border-white/20 text-white'
                       : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
                   }`}
                   title="Reset Vote Timer & Clear Votes"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset
+                  <RotateCcw className="w-3 h-3" /> Reset
                 </button>
               </div>
             </div>
 
             {/* Interactive Letter Ballot Keyboard & Host Controls Column */}
             <div
-              className={`md:col-span-7 rounded-2xl border p-3.5 flex flex-col gap-3 justify-between ${
+              className={`md:col-span-8 rounded-2xl border p-2.5 flex flex-col gap-2 justify-between ${
                 darkMode
                   ? 'bg-[#1A052C]/90 border-[#F6C915]/25'
                   : 'bg-white border-[#DFCEEE] shadow-sm'
               }`}
             >
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#9A6E00] dark:text-[#FFE47A]">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9A6E00] dark:text-[#FFE47A]">
                     Live Letter Ballot (Chat Votes · Host Tap)
                   </span>
                   <span className="text-[10px] font-bold text-[#6B4A8A] dark:text-[#C8B2DE]">
@@ -2180,7 +2536,7 @@ export default function GrandWheelInteractiveApp() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-7 gap-1.5">
+                <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
                   {ALPHABET.map((letter) => {
                     const used = guessedLetters.has(letter);
                     const vowel = isVowel(letter);
@@ -2201,7 +2557,7 @@ export default function GrandWheelInteractiveApp() {
                           });
                           revealLetterOnBoard(letter, [], { isHost: true });
                         }}
-                        className={`relative h-9 rounded-lg font-gw-display text-sm font-bold transition-all cursor-pointer disabled:cursor-default ${
+                        className={`relative h-9 rounded-lg font-gw-display text-sm sm:text-base font-bold transition-all cursor-pointer disabled:cursor-default ${
                           used
                             ? darkMode
                               ? 'bg-black/40 text-white/20 line-through border border-white/5'
@@ -2240,12 +2596,12 @@ export default function GrandWheelInteractiveApp() {
               </div>
 
               {/* Quick Host Action Buttons */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={() => revealBonusLetter('Host Hint')}
                   disabled={isRoundEnded}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 transition-colors ${
+                  className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 transition-colors ${
                     darkMode
                       ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-400/40 text-emerald-200'
                       : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
@@ -2256,42 +2612,42 @@ export default function GrandWheelInteractiveApp() {
                 <button
                   type="button"
                   onClick={() => setCustomModalOpen(true)}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                     darkMode
                       ? 'bg-[#2B0944] hover:bg-[#3A0F5C] border-[#F6C915]/35 text-[#FFE47A]'
                       : 'bg-[#F4ECFC] hover:bg-[#EADBF9] border-[#D7C4EC] text-[#4C266D]'
                   }`}
                 >
-                  <Edit3 className="w-3.5 h-3.5" /> Custom Puzzle
+                  <Edit3 className="w-3.5 h-3.5" /> Custom
                 </button>
                 <button
                   type="button"
                   onClick={() => finishRound('host', 'Host', undefined, 'host_reveal')}
                   disabled={isRoundEnded}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 transition-colors ${
+                  className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 transition-colors ${
                     darkMode
                       ? 'bg-sky-950/50 hover:bg-sky-900/60 border-sky-400/35 text-sky-200'
                       : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-800'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" /> Reveal Answer
+                  <Sparkles className="w-3.5 h-3.5" /> Reveal
                 </button>
                 <button
                   type="button"
                   onClick={advanceToNextPuzzle}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                     darkMode
                       ? 'bg-[#2B0944] hover:bg-[#3A0F5C] border-white/20 text-white'
                       : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
                   }`}
                 >
-                  <SkipForward className="w-3.5 h-3.5" /> Next Puzzle
+                  <SkipForward className="w-3.5 h-3.5" /> Next
                 </button>
               </div>
 
               {/* Chat Command Guide Footer */}
               <div
-                className={`rounded-xl px-3 py-2 text-[11px] font-semibold text-center border ${
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-center border ${
                   darkMode
                     ? 'bg-[#12031E] border-[#F6C915]/25 text-[#D8C5EC]'
                     : 'bg-[#FAF6FE] border-[#E3D4F4] text-[#4C266D]'
@@ -2305,41 +2661,82 @@ export default function GrandWheelInteractiveApp() {
           </div>
         </div>
 
-        {/* RIGHT SIDEBAR: LEADERBOARD & LIVE CHAT FEED (4 cols on desktop) */}
-        <div className="lg:col-span-4 flex flex-col gap-3 min-w-0">
+        {/* RIGHT SIDEBAR: LEADERBOARD & LIVE CHAT FEED (3 cols on desktop) */}
+        <div className="lg:col-span-3 flex flex-col gap-2.5 min-w-0">
           {/* Puzzle Solved Card */}
           {isRoundEnded && winner && (
             <div className="rounded-2xl p-[2px] gw-gold-bezel shadow-xl">
-              <div className="rounded-[14px] bg-gradient-to-b from-[#2E0B4A] to-[#160524] p-4 text-center space-y-2.5 text-white">
+              <div className="rounded-[14px] bg-gradient-to-b from-[#2E0B4A] to-[#160524] p-3 text-center space-y-2 text-white">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider border bg-emerald-500/20 border-emerald-400/50 text-emerald-300">
-                  <Sparkles className="w-3 h-3" /> Puzzle Solved!
+                  <Sparkles className="w-3 h-3" />{' '}
+                  {winner.solvers && winner.solvers.length > 1
+                    ? `${winner.solvers.length} Winners (4s)!`
+                    : 'Puzzle Solved!'}
                 </div>
-                <div className="flex items-center justify-center gap-2.5">
-                  {winner.avatarUrl && (
-                    <img
-                      src={winner.avatarUrl}
-                      alt=""
-                      className="w-11 h-11 rounded-full object-cover border-2 border-[#F6C915]"
-                    />
-                  )}
-                  <div className="text-left">
-                    <div className="font-gw-display text-lg font-bold leading-tight">
-                      {winner.nickname}
-                    </div>
-                    {winner.prize > 0 && (
-                      <div className="text-xs font-extrabold text-[#FFE47A]">
-                        +£{winner.prize.toLocaleString()} · {winner.totalWins} Total Wins
+
+                {winner.solvers && winner.solvers.length > 1 ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2 max-h-[140px] overflow-y-auto py-0.5">
+                    {winner.solvers.map((solver) => (
+                      <div
+                        key={solver.username}
+                        className="flex flex-col items-center gap-0.5 min-w-[68px] max-w-[90px] bg-black/30 rounded-xl px-2 py-1.5 border border-[#F6C915]/35"
+                      >
+                        {solver.avatarUrl ? (
+                          <img
+                            src={solver.avatarUrl}
+                            alt={solver.nickname}
+                            referrerPolicy="no-referrer"
+                            className="w-9 h-9 rounded-full object-cover border-2 border-[#F6C915]"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-[#3B105E] text-[#FFE47A] text-xs font-extrabold flex items-center justify-center border-2 border-[#F6C915]">
+                            {(solver.nickname || solver.username || '?')
+                              .slice(0, 1)
+                              .toUpperCase()}
+                          </div>
+                        )}
+                        <span className="text-[11px] font-bold truncate max-w-full">
+                          {solver.nickname}
+                        </span>
                       </div>
-                    )}
+                    ))}
                   </div>
-                </div>
-                <div className="font-gw-display text-base font-bold tracking-wider text-[#FFE47A] bg-black/35 rounded-lg py-1.5 px-2 border border-[#F6C915]/30">
+                ) : (
+                  <div className="flex items-center justify-center gap-2.5">
+                    {winner.avatarUrl ? (
+                      <img
+                        src={winner.avatarUrl}
+                        alt={winner.nickname}
+                        referrerPolicy="no-referrer"
+                        className="w-11 h-11 rounded-full object-cover border-2 border-[#F6C915]"
+                      />
+                    ) : !winner.isHostReveal ? (
+                      <div className="w-11 h-11 rounded-full bg-[#3B105E] text-[#FFE47A] text-base font-extrabold flex items-center justify-center border-2 border-[#F6C915]">
+                        {(winner.nickname || winner.username || '?')
+                          .slice(0, 1)
+                          .toUpperCase()}
+                      </div>
+                    ) : null}
+                    <div className="text-left min-w-0">
+                      <div className="font-gw-display text-base font-bold leading-tight truncate">
+                        {winner.nickname}
+                      </div>
+                      {winner.prize > 0 && (
+                        <div className="text-[11px] font-extrabold text-[#FFE47A]">
+                          +£{winner.prize.toLocaleString()} · {winner.totalWins} Wins
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="font-gw-display text-sm font-bold tracking-wider text-[#FFE47A] bg-black/35 rounded-lg py-1.5 px-2 border border-[#F6C915]/30">
                   {winner.phrase}
                 </div>
                 <button
                   type="button"
                   onClick={advanceToNextPuzzle}
-                  className="w-full py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] text-xs font-extrabold uppercase tracking-wider cursor-pointer shadow"
+                  className="w-full py-1.5 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] text-xs font-extrabold uppercase tracking-wider cursor-pointer shadow"
                 >
                   {autoNextCountdown !== null
                     ? `Next Puzzle (${autoNextCountdown}s) →`
@@ -2424,6 +2821,7 @@ export default function GrandWheelInteractiveApp() {
                           <img
                             src={viewer.avatarUrl}
                             alt=""
+                            referrerPolicy="no-referrer"
                             className="w-7 h-7 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
                           />
                         ) : (
@@ -2486,6 +2884,7 @@ export default function GrandWheelInteractiveApp() {
                         <img
                           src={entry.avatarUrl}
                           alt=""
+                          referrerPolicy="no-referrer"
                           className="w-6 h-6 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
                         />
                       )}
@@ -2559,6 +2958,7 @@ export default function GrandWheelInteractiveApp() {
                         <img
                           src={item.avatarUrl}
                           alt=""
+                          referrerPolicy="no-referrer"
                           className="w-5 h-5 rounded-full object-cover shrink-0"
                         />
                       )}

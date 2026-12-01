@@ -62,7 +62,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
     Math.round((snapshot.likeProgress / Math.max(1, snapshot.likeGoal)) * 100)
   );
 
-  const totalDur = Math.max(1, snapshot.voteDurationSec || 10);
+  const totalDur = Math.max(1, snapshot.voteDurationSec || 20);
   const timePct = Math.max(
     0,
     Math.min(100, (snapshot.voteTimeRemaining / totalDur) * 100)
@@ -73,7 +73,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
     snapshot.voteTimeRemaining <= 5 &&
     !isLowTime;
 
-  const ringRadius = 56;
+  const ringRadius = 37;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - timePct / 100);
   const ringColor = isLowTime ? '#FB7185' : isMidTime ? '#FBBF24' : '#F6C915';
@@ -102,7 +102,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
       {/* 9:16 Portrait Broadcast Container — tightly stacked with Missing Piece studio backdrop */}
       <div
-        className={`relative z-10 w-full max-w-[540px] flex flex-col justify-start px-3 py-2.5 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
+        className={`relative z-10 w-full max-w-[540px] flex flex-col justify-start px-2 py-2 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
             ? 'bg-gradient-to-b from-[#260740]/95 via-[#1A052C]/96 to-[#12031E]/98'
             : 'bg-gradient-to-b from-[#260740] via-[#1A052C] to-[#12031E]'
@@ -183,6 +183,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                       <img
                         src={entry.avatarUrl}
                         alt=""
+                        referrerPolicy="no-referrer"
                         className="w-4 h-4 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
                       />
                     )}
@@ -230,62 +231,62 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           />
         </div>
 
-        {/* 4. Compact Letter Choice Timer & Live Vote Tally (tight spacing between upper & lower pills) */}
-        <div className="relative z-10 shrink-0 flex flex-col items-center justify-center py-0.5 px-0.5">
-          <div className="flex items-center justify-center gap-3 w-full">
-            {/* Circular Letter Choice Countdown Clock */}
+        {/* 4. Compact Letter Choice Timer & Live Vote Tally */}
+        <div className="relative z-10 shrink-0 flex flex-col items-center justify-center px-0.5">
+          <div className="flex items-center justify-center gap-2.5 w-full">
+            {/* Compact Circular Letter Choice Countdown Clock */}
             <div className="relative flex items-center justify-center shrink-0">
               <svg
-                width="132"
-                height="132"
-                viewBox="0 0 142 142"
-                className="drop-shadow-[0_0_22px_rgba(246,201,21,0.22)]"
+                width="86"
+                height="86"
+                viewBox="0 0 92 92"
+                className="drop-shadow-[0_0_16px_rgba(246,201,21,0.22)]"
               >
                 <circle
-                  cx="71"
-                  cy="71"
-                  r="64"
+                  cx="46"
+                  cy="46"
+                  r="42"
                   fill="rgba(22, 5, 36, 0.92)"
                   stroke="rgba(246, 201, 21, 0.28)"
-                  strokeWidth="2"
+                  strokeWidth="1.5"
                 />
                 <circle
-                  cx="71"
-                  cy="71"
+                  cx="46"
+                  cy="46"
                   r={ringRadius}
                   fill="none"
                   stroke="rgba(255, 255, 255, 0.1)"
-                  strokeWidth="9"
+                  strokeWidth="7"
                 />
                 <circle
-                  cx="71"
-                  cy="71"
+                  cx="46"
+                  cy="46"
                   r={ringRadius}
                   fill="none"
                   stroke={ringColor}
-                  strokeWidth="9"
+                  strokeWidth="7"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
                   strokeDashoffset={ringOffset}
-                  transform="rotate(-90 71 71)"
+                  transform="rotate(-90 46 46)"
                   className="transition-[stroke-dashoffset,stroke] duration-500 ease-linear"
                 />
               </svg>
 
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#D1BEE8]">
+                <span className="inline-flex items-center gap-0.5 text-[8px] font-extrabold uppercase tracking-[0.14em] text-[#D1BEE8]">
                   {snapshot.timerPaused ? (
                     <>
-                      <Pause className="w-2.5 h-2.5 text-amber-300" /> PAUSED
+                      <Pause className="w-2 h-2 text-amber-300" /> PAUSE
                     </>
                   ) : (
                     <>
-                      <Timer className="w-2.5 h-2.5 text-[#F6C915]" /> VOTE
+                      <Timer className="w-2 h-2 text-[#F6C915]" /> VOTE
                     </>
                   )}
                 </span>
                 <span
-                  className={`font-gw-display text-4xl font-bold leading-none mt-0.5 tabular-nums ${
+                  className={`font-gw-display text-2xl font-bold leading-none mt-0.5 tabular-nums ${
                     isLowTime
                       ? 'text-rose-400 animate-pulse'
                       : isMidTime
@@ -295,16 +296,14 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                 >
                   {Math.max(0, Math.ceil(snapshot.voteTimeRemaining))}s
                 </span>
-                <span className="mt-0.5 text-[9px] font-extrabold uppercase tracking-wider text-emerald-300">
-                  {leadingVote
-                    ? `Top: "${leadingVote.letter}"`
-                    : 'Type A–Z'}
+                <span className="mt-0.5 text-[8px] font-extrabold uppercase tracking-wider text-emerald-300">
+                  {leadingVote ? `#${leadingVote.letter}` : 'A–Z'}
                 </span>
               </div>
             </div>
 
             {/* Live Democratic Ballot Leaderboard */}
-            <div className="flex-1 min-w-0 rounded-xl bg-[#1A052C]/92 border border-[#F6C915]/30 p-2.5 space-y-1.5 shadow-lg">
+            <div className="flex-1 min-w-0 rounded-xl bg-[#1A052C]/92 border border-[#F6C915]/30 p-2 space-y-1 shadow-lg">
               <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
                 <span className="inline-flex items-center gap-1 text-[#FFE47A]">
                   <Vote className="w-3 h-3 text-emerald-400" /> Top Letter Votes
@@ -316,13 +315,13 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
               </div>
 
               {snapshot.topVotedLetters && snapshot.topVotedLetters.length > 0 ? (
-                <div className="space-y-1.5">
-                  {snapshot.topVotedLetters.slice(0, 4).map((item, idx) => (
+                <div className="space-y-1">
+                  {snapshot.topVotedLetters.slice(0, 3).map((item, idx) => (
                     <div key={item.letter} className="space-y-0.5">
-                      <div className="flex items-center justify-between text-[11px] font-extrabold">
+                      <div className="flex items-center justify-between text-[10.5px] font-extrabold">
                         <span className="inline-flex items-center gap-1.5">
                           <span
-                            className={`w-5 h-5 rounded flex items-center justify-center font-gw-display text-xs font-bold ${
+                            className={`w-4.5 h-4.5 rounded flex items-center justify-center font-gw-display text-[11px] font-bold ${
                               idx === 0
                                 ? 'bg-[#F6C915] text-[#1D0830]'
                                 : 'bg-[#360E57] text-[#FFE47A] border border-[#F6C915]/35'
@@ -338,7 +337,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                           {item.count} ({item.pct}%)
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                      <div className="h-1 w-full rounded-full bg-black/50 overflow-hidden">
                         <div
                           className={`h-full transition-all duration-300 ${
                             idx === 0
@@ -352,11 +351,11 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="py-4 text-center text-[11px] font-bold text-[#D1BEE8]">
+                <div className="py-2 text-center text-[11px] font-bold text-[#D1BEE8]">
                   Waiting for chat votes…
-                  <div className="text-[10px] font-semibold text-[#FFE47A] mt-0.5">
-                    Most popular letter wins!
-                  </div>
+                  <span className="text-[10px] font-semibold text-[#FFE47A] ml-1">
+                    Top letter wins!
+                  </span>
                 </div>
               )}
             </div>
@@ -392,7 +391,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                 return (
                   <div
                     key={letter}
-                    className={`relative h-5 rounded flex items-center justify-center font-gw-display text-[11px] font-bold transition-all ${
+                    className={`relative h-6 rounded flex items-center justify-center font-gw-display text-xs font-bold transition-all ${
                       used
                         ? 'bg-black/40 text-white/20 line-through border border-white/5'
                         : isTop
@@ -426,6 +425,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                     <img
                       src={v.avatarUrl}
                       alt=""
+                      referrerPolicy="no-referrer"
                       className="w-5 h-5 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
                     />
                   )}

@@ -343,6 +343,7 @@ class LiveChatBridge {
   private currentStatus: LiveStatusEvent = { connected: false };
   private initialized = false;
   private sessionId = "isolated_default";
+  private customSessionId: string | null = null;
   private activeGameId: string | undefined = undefined;
   private activeUsername = "";
   private activeIsTestMode = false;
@@ -351,6 +352,7 @@ class LiveChatBridge {
   private disconnectGeneration = 0;
   private hasConnectedOnce = false;
   private lastKeepaliveAt = 0;
+  private lastAutoRecoverAt = 0;
 
   private isOverlayRoute(): boolean {
     if (typeof window === "undefined") return false;
@@ -365,6 +367,16 @@ class LiveChatBridge {
 
   public getSessionId(gameIdOverride?: string): string {
     const targetGameId = gameIdOverride ?? this.activeGameId;
+    if (
+      this.customSessionId &&
+      (!gameIdOverride || gameIdOverride === this.activeGameId)
+    ) {
+      if (this.sessionId !== this.customSessionId) {
+        this.sessionId = this.customSessionId;
+        this.syncSocketMembership();
+      }
+      return this.sessionId;
+    }
     const nextId = getLiveConnectionSessionId(targetGameId);
     if (nextId !== this.sessionId) {
       this.sessionId = nextId;
@@ -377,6 +389,7 @@ class LiveChatBridge {
     const clean = gameId ? String(gameId).trim().toLowerCase() : undefined;
     if (clean === this.activeGameId) return;
     this.activeGameId = clean;
+    this.customSessionId = null;
     this.activeUsername = "";
     this.activeIsTestMode = false;
     this.explicitlyDisconnected = false;
@@ -666,14 +679,36 @@ class LiveChatBridge {
             gameId: this.activeGameId,
           });
         } else if (!data.connected && this.currentStatus.connected) {
-          this.activeUsername = "";
-          this.explicitlyDisconnected = true;
-          this.updateStatus({
-            connected: false,
-            username: "",
-            roomId: "",
-            gameId: this.activeGameId,
-          });
+          if (!this.explicitlyDisconnected && this.activeUsername && !data.error) {
+            // Session disappeared on server (e.g. container recycle or cold restart) — auto-recover transparently
+            const nowMs = Date.now();
+            if (nowMs - this.lastAutoRecoverAt >= 12_000) {
+              this.lastAutoRecoverAt = nowMs;
+              this.updateStatus({
+                ...this.currentStatus,
+                connected: true,
+                reconnecting: true,
+                username: this.activeUsername,
+                gameId: this.activeGameId,
+                notice: "Stream session refreshed — auto-reconnecting…",
+              });
+              void this.connectStream(this.activeUsername, this.activeGameId, {
+                sessionId: this.getSessionId(this.activeGameId),
+                isTestMode: this.activeIsTestMode,
+                provider: this.activeProvider,
+                forceReconnect: false,
+              });
+            }
+          } else {
+            this.activeUsername = "";
+            this.explicitlyDisconnected = true;
+            this.updateStatus({
+              connected: false,
+              username: "",
+              roomId: "",
+              gameId: this.activeGameId,
+            });
+          }
         }
       }
 
@@ -738,6 +773,7 @@ class LiveChatBridge {
 
     const targetGameId = gameId || this.activeGameId;
     const sessionId = extraOptions?.sessionId || this.getSessionId(targetGameId);
+    this.customSessionId = extraOptions?.sessionId || null;
     this.sessionId = sessionId;
     const connectGen = this.disconnectGeneration;
 
@@ -808,6 +844,7 @@ class LiveChatBridge {
       gameId: targetGameId,
     });
     const sessionId = explicitSessionId || this.getSessionId(targetGameId);
+    this.customSessionId = null;
     this.sessionId = sessionId;
     try {
       const res = await fetch("/api/tiktok/disconnect", {
