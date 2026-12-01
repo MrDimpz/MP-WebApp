@@ -25,6 +25,7 @@ export type DailyStreakGameId =
   | 'wordlock'
   | 'crossjig'
   | 'grandwheel'
+  | 'lexicube'
   | 'inkstream'
   | 'mpwh'
   | 'wbr'

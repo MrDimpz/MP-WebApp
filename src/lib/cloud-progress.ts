@@ -50,7 +50,8 @@ export type ProgressBucketId =
   | "goingdeep"
   | "wordlock"
   | "crossjig"
-  | "grandwheel";
+  | "grandwheel"
+  | "lexicube";
 
 export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "daily_streaks",
@@ -70,6 +71,7 @@ export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "wordlock",
   "crossjig",
   "grandwheel",
+  "lexicube",
 ]);
 
 export const CLOUD_HYDRATED_EVENT = "mp-cloud-progress-hydrated";
@@ -1254,6 +1256,48 @@ export function mergeCloudBucketPayloads(
             Number(eStats.bestRoundBank || 0),
             Number(iStats.bestRoundBank || 0),
           ),
+          lastSolvedDate:
+            String(iStats.lastSolvedDate || "") >= String(eStats.lastSolvedDate || "")
+              ? iStats.lastSolvedDate || eStats.lastSolvedDate || null
+              : eStats.lastSolvedDate || null,
+          solvedDates,
+        },
+      };
+    }
+
+    case "lexicube": {
+      const eStats = isPlainObject(existing.stats) ? (existing.stats as Record<string, any>) : {};
+      const iStats = isPlainObject(incoming.stats) ? (incoming.stats as Record<string, any>) : {};
+      const solvedDates = Array.from(
+        new Set([
+          ...(Array.isArray(eStats.solvedDates) ? eStats.solvedDates : []),
+          ...(Array.isArray(iStats.solvedDates) ? iStats.solvedDates : []),
+        ]),
+      ).sort();
+      const eBestTimes = isPlainObject(eStats.bestTimes)
+        ? (eStats.bestTimes as Record<string, number>)
+        : {};
+      const iBestTimes = isPlainObject(iStats.bestTimes)
+        ? (iStats.bestTimes as Record<string, number>)
+        : {};
+      const bestTimes: Record<string, number> = { ...eBestTimes };
+      for (const [k, v] of Object.entries(iBestTimes)) {
+        const num = Number(v);
+        if (Number.isFinite(num) && num > 0) {
+          if (!bestTimes[k] || num < bestTimes[k]) {
+            bestTimes[k] = num;
+          }
+        }
+      }
+      return {
+        stats: {
+          bestScore: Math.max(Number(eStats.bestScore || 0), Number(iStats.bestScore || 0)),
+          totalScore: Math.max(Number(eStats.totalScore || 0), Number(iStats.totalScore || 0)),
+          cubesSolved: Math.max(
+            Number(eStats.cubesSolved || 0),
+            Number(iStats.cubesSolved || 0),
+          ),
+          bestTimes,
           lastSolvedDate:
             String(iStats.lastSolvedDate || "") >= String(eStats.lastSolvedDate || "")
               ? iStats.lastSolvedDate || eStats.lastSolvedDate || null
@@ -2449,6 +2493,43 @@ function mergeBucketWithLocal(
         !cloudPayload ||
         Number(combinedLocal?.bestScore || 0) > Number(rStats?.bestScore || 0) ||
         Number(combinedLocal?.roundsSolved || 0) > Number(rStats?.roundsSolved || 0);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
+    }
+
+    case "lexicube": {
+      const statsKey = `lexicube_stats_v1_${userPrefix}`;
+      const lStats = readJsonLocal<Record<string, any>>(statsKey);
+      const rStats = isPlainObject(cloudPayload?.stats)
+        ? (cloudPayload!.stats as Record<string, any>)
+        : null;
+      let guestStats: Record<string, any> | null = null;
+      for (const gp of guestPrefixes) {
+        const g = readJsonLocal<Record<string, any>>(`lexicube_stats_v1_${gp}`);
+        if (g && isPlainObject(g)) {
+          guestStats = guestStats
+            ? (mergeCloudBucketPayloads("lexicube", { stats: guestStats }, { stats: g }).stats as Record<string, any>)
+            : g;
+        }
+      }
+      const combinedLocal =
+        lStats && guestStats
+          ? (mergeCloudBucketPayloads("lexicube", { stats: guestStats }, { stats: lStats }).stats as Record<string, any>)
+          : lStats || guestStats;
+      if (!combinedLocal && !rStats) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+      const mergedPayload = mergeCloudBucketPayloads(
+        "lexicube",
+        { stats: rStats || {} },
+        { stats: combinedLocal || {} },
+      );
+      if (isPlainObject(mergedPayload.stats)) {
+        writeJsonLocal(statsKey, mergedPayload.stats);
+      }
+      const localHadExtra =
+        !cloudPayload ||
+        Number(combinedLocal?.bestScore || 0) > Number(rStats?.bestScore || 0) ||
+        Number(combinedLocal?.cubesSolved || 0) > Number(rStats?.cubesSolved || 0);
       return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
     }
 

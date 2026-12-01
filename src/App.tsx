@@ -82,6 +82,7 @@ const WordlockPage = lazyWithRetry(() => import('@/routes/wordlock'));
 const CrossJigPage = lazyWithRetry(() => import('@/routes/crossjig'));
 const CrossJigDaymoPage = lazyWithRetry(() => import('@/routes/crossjig-daymo'));
 const GrandWheelPage = lazyWithRetry(() => import('@/routes/grandwheel'));
+const LexiCubePage = lazyWithRetry(() => import('@/routes/lexicube'));
 const SquaredIntGamePage = lazyWithRetry(() => import('@/routes/squaredint-game'));
 const WikirecGamePage = lazyWithRetry(() => import('@/routes/wikirec-game'));
 const WikiconGamePage = lazyWithRetry(() => import('@/routes/wikicon-game'));
@@ -123,6 +124,7 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/crossjig/daymo',
   '/crossjig/daymo',
   '/solo-games/grandwheel',
+  '/solo-games/lexicube',
   '/interactive-games/overlays',
   '/interactive-games/wikirec',
   '/interactive-games/wikirec/overlay',
@@ -271,6 +273,7 @@ function AppShell() {
           <Route path="/solo-games/crossjig/daymo" element={<CrossJigDaymoPage />} />
           <Route path="/crossjig/daymo" element={<CrossJigDaymoPage />} />
           <Route path="/solo-games/grandwheel" element={<GrandWheelPage />} />
+          <Route path="/solo-games/lexicube" element={<LexiCubePage />} />
           <Route path="/interactive-games/overlays" element={<InteractiveOverlaysWallPage />} />
           <Route path="/interactive-games/wikirec" element={<WikirecGamePage />} />
           <Route path="/interactive-games/wikirec/overlay" element={<WikirecGamePage />} />

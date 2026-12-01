@@ -48,8 +48,9 @@ export function SoloGameList() {
           Wikipedia word grids, redacted Wikipedia article discovery, daily 10×10 word searches,
           twin-plate spot-the-difference challenges, UK supermarket basket price-guessing in
           TEKSCOdle, 4-in-1 layered word puzzles in Going Deep, 3D mechanical vault cracking in
-          WORDLOCK, tactile 3×3 crossword jigsaw assembly in CrossJig, and 24-wedge prize wheel
-          phrase solving in Grand Wheel.
+          WORDLOCK, tactile 3×3 crossword jigsaw assembly in CrossJig, 24-wedge prize wheel
+          phrase solving in Grand Wheel, and interactive 3D Rubik&apos;s-style word cube solving
+          in LexiCube.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <a
@@ -917,6 +918,50 @@ export function SoloGameList() {
             <button
               type="button"
               onClick={() => openModal('grandwheel', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">18 /</span>
+          </div>
+          <Link
+            to="/solo-games/lexicube"
+            className="game-art game-art-thumb"
+            aria-label="Open LexiCube Interactive 3D Word Cube Puzzle"
+          >
+            <img
+              className="game-thumbnail"
+              src="/lexicube-website-thumbnail.svg"
+              alt="LexiCube — Interactive 3D Word Cube website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>LexiCube — 3D Word Cube</h3>
+          <p>
+            Twist and align a tactile 3D Rubik&apos;s-style word cube across 3×3, 4×4, and 5×5
+            sizes until all 6 colour-coded faces spell their target words upright. Features
+            drag-to-turn slices, optimal step-by-step 3D arrow hints, undo/redo, keyboard
+            shortcuts, and curated word sets.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/lexicube">
+              Play LexiCube{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('lexicube', 'leaderboards')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
             >
               <Trophy size={13} />

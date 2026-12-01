@@ -160,6 +160,12 @@ const SOLO_GAME_META: Record<
     shortTitle: 'Grand Wheel',
     subtitle: '24-Wedge Studio Wheel Solo Banked Prize High Scores',
   },
+  lexicube: {
+    number: '18',
+    title: 'LexiCube — 3D Word Cube',
+    shortTitle: 'LexiCube',
+    subtitle: '3×3, 4×4 & 5×5 Interactive 3D Word Cube Solve Scores',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -180,6 +186,7 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'wordlock',
   'crossjig',
   'grandwheel',
+  'lexicube',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -215,6 +222,7 @@ export function UnifiedLeaderboardPanel({
     wordlock: [],
     crossjig: [],
     grandwheel: [],
+    lexicube: [],
     cruciverbalist: [],
     crossword: [],
   });

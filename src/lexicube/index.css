@@ -1,0 +1,43 @@
+.lexicube-root {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  --lc-font-display: 'Space Grotesk', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --lc-font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --lc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--lc-font-sans);
+}
+
+/* Safe-area padding helpers for notched mobile viewports */
+.lexicube-root .lc-pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.lexicube-root .lc-pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Subtle custom scrollbar for Target Words Drawer / Sheet */
+.lexicube-root .lc-drawer-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+.lexicube-root .lc-drawer-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.lexicube-root .lc-drawer-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lexicube-root .lc-drawer-scroll::-webkit-scrollbar-thumb {
+  background: rgba(212, 164, 55, 0.35);
+  border-radius: 999px;
+}
+
+.lexicube-root .lc-drawer-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(246, 201, 21, 0.65);
+}

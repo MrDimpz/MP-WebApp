@@ -773,6 +773,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Grand Wheel", path: "/solo-games/grandwheel" },
     ],
   },
+  "/solo-games/lexicube": {
+    canonicalPath: "/solo-games/lexicube",
+    title: "LexiCube — Free Interactive 3D Word Cube Puzzle",
+    description:
+      "Twist and solve a 3D Rubik's-style word cube across 3×3, 4×4, and 5×5 sizes in LexiCube. Align all 6 color-coded faces upright with drag-to-turn slices, 3D arrow hints, undo/redo, and curated word sets.",
+    keywords:
+      "lexicube, 3d word cube, rubiks word puzzle, 3d rubiks cube word game, 3x3 4x4 5x5 word cube, free browser 3d word game",
+    ogImagePath: "/lexicube-website-thumbnail.svg",
+    ogImageAlt: "LexiCube interactive 3D Rubik's-style word cube puzzle",
+    robots: DEFAULT_ROBOTS,
+    heading: "LexiCube — Interactive 3D Word Cube",
+    summary:
+      "Drag slices directly on a tactile 3D word cube across 3×3, 4×4, and 5×5 modes to align all 6 color-coded faces upright with smart 3D arrow hints and cloud leaderboards.",
+    gameGenre: "3D Word & Spatial Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "LexiCube", path: "/solo-games/lexicube" },
+    ],
+  },
 };
 
 const ALIAS_TO_CANONICAL: Record<string, string> = {
@@ -934,6 +956,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 14, name: "WORDLOCK", url: `${origin}/solo-games/wordlock` },
           { "@type": "ListItem", position: 15, name: "CrossJig", url: `${origin}/solo-games/crossjig` },
           { "@type": "ListItem", position: 16, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
+          { "@type": "ListItem", position: 17, name: "LexiCube", url: `${origin}/solo-games/lexicube` },
         ],
       },
     });

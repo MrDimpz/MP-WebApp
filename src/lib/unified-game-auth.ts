@@ -71,6 +71,7 @@ export type SoloGameId =
   | "wordlock"
   | "crossjig"
   | "grandwheel"
+  | "lexicube"
   | "cruciverbalist"
   | "crossword";
 
@@ -173,6 +174,10 @@ export const SOLO_GAME_LABELS: Record<
   grandwheel: {
     title: "Grand Wheel",
     metric: "Studio Prize Bank (£)",
+  },
+  lexicube: {
+    title: "LexiCube",
+    metric: "3D Word Cube Score",
   },
   cruciverbalist: {
     title: "Cruciverbalist Crossword",
@@ -476,6 +481,7 @@ const KNOWN_GAME_SAVE_PREFIXES = [
   "wordlock_stats_v1_",
   "crossjig_stats_v1_",
   "grandwheel_stats_v1_",
+  "lexicube_stats_v1_",
 ];
 
 function getOrRecoverPersistentGuestId(): string {
@@ -2480,6 +2486,7 @@ export function subscribeToAllLeaderboards(
       wordlock: [],
       crossjig: [],
       grandwheel: [],
+      lexicube: [],
       cruciverbalist: [],
       crossword: [],
     };
