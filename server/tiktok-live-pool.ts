@@ -374,6 +374,11 @@ class SharedTikTokLivePool {
       const old = room.conn;
       room.conn = null;
       try {
+        old.removeAllListeners?.();
+      } catch {
+        // ignore listener cleanup errors
+      }
+      try {
         old.disconnect();
       } catch {
         // ignore disconnect errors

@@ -810,10 +810,30 @@ async function startServer() {
     baseSessionId: string;
     gameId: string;
   } {
-    const baseSessionId = normalizeSessionKey(rawSessionId);
+    let baseSessionId = normalizeSessionKey(rawSessionId);
     const gameId = normalizeGameId(rawGameId);
+    // Strip redundant trailing __<gameId> suffix added by getLiveConnectionSessionId(gameId)
+    // so calls with getLiveConnectionSessionId() and getLiveConnectionSessionId(gameId)
+    // always resolve to the exact same canonical server session.
+    if (gameId && baseSessionId.toLowerCase().endsWith(`__${gameId}`)) {
+      baseSessionId =
+        baseSessionId.slice(0, -(gameId.length + 2)) || baseSessionId;
+    }
     const sessionKey = gameId ? `${baseSessionId}::${gameId}` : baseSessionId;
     return { sessionKey, baseSessionId, gameId };
+  }
+
+  function matchesSessionBase(sess: any, rawSid: string): boolean {
+    if (!rawSid || !sess) return false;
+    if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) return true;
+    const lowerRaw = rawSid.toLowerCase();
+    if (
+      sess.gameId &&
+      lowerRaw === `${String(sess.baseSessionId || "").toLowerCase()}__${sess.gameId}`
+    ) {
+      return true;
+    }
+    return false;
   }
 
   function getOrCreateSession(rawSessionId: unknown, rawGameId?: unknown): any {
@@ -1349,25 +1369,29 @@ async function startServer() {
       if (targetSessionId) {
         if (targetGameId) {
           const exactSess = getOrCreateSession(targetSessionId, targetGameId);
-          pushAndEmitToSession(exactSess, normType, normData);
+          if (!exactSess.explicitlyDisconnected) {
+            pushAndEmitToSession(exactSess, normType, normData);
+          }
         } else {
           let matchedAny = false;
           for (const sess of sessions.values()) {
-            if (
-              sess.baseSessionId === targetSessionId ||
-              sess.sessionId === targetSessionId
-            ) {
-              pushAndEmitToSession(sess, normType, normData);
+            if (matchesSessionBase(sess, targetSessionId)) {
+              if (!sess.explicitlyDisconnected) {
+                pushAndEmitToSession(sess, normType, normData);
+              }
               matchedAny = true;
             }
           }
           if (!matchedAny) {
             const defSess = getOrCreateSession(targetSessionId);
-            pushAndEmitToSession(defSess, normType, normData);
+            if (!defSess.explicitlyDisconnected) {
+              pushAndEmitToSession(defSess, normType, normData);
+            }
           }
         }
       } else if (cleanStreamerHint) {
         for (const sess of sessions.values()) {
+          if (sess.explicitlyDisconnected) continue;
           if (targetGameId && sess.gameId && sess.gameId !== targetGameId) {
             continue;
           }
@@ -1379,11 +1403,10 @@ async function startServer() {
           }
         }
       } else if (sessions.has("default_isolated_session")) {
-        pushAndEmitToSession(
-          sessions.get("default_isolated_session"),
-          normType,
-          normData,
-        );
+        const defSess = sessions.get("default_isolated_session");
+        if (!defSess.explicitlyDisconnected) {
+          pushAndEmitToSession(defSess, normType, normData);
+        }
       }
     }
 
@@ -1483,15 +1506,30 @@ async function startServer() {
     const body = parseRequestBody(req);
     const gameId =
       normalizeGameId(body.gameId || req.query.gameId) || undefined;
-    const rawSid = body.sessionId || req.query.sessionId;
-    const session = getOrCreateSession(rawSid, gameId);
-    disconnectSessionTikTok(session);
-    const statusPayload = buildSessionStatusPayload(session, gameId);
-    io.to(`session:${session.sessionId}`).emit("tiktok-status", statusPayload);
-    io.to(`session:${session.sessionId}`).emit(
-      "tiktok-disconnected",
-      gameId ? { gameId } : undefined,
-    );
+    const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
+    const primarySession = getOrCreateSession(rawSid, gameId);
+    const targets = new Set<any>([primarySession]);
+    for (const sess of sessions.values()) {
+      if (gameId && sess.gameId !== gameId) continue;
+      if (
+        matchesSessionBase(sess, rawSid) ||
+        sess.baseSessionId === primarySession.baseSessionId
+      ) {
+        targets.add(sess);
+      }
+    }
+    for (const sess of targets) {
+      disconnectSessionTikTok(sess);
+      const statusPayload = buildSessionStatusPayload(
+        sess,
+        gameId || sess.gameId || undefined,
+      );
+      io.to(`session:${sess.sessionId}`).emit("tiktok-status", statusPayload);
+      io.to(`session:${sess.sessionId}`).emit(
+        "tiktok-disconnected",
+        gameId || sess.gameId ? { gameId: gameId || sess.gameId } : undefined,
+      );
+    }
     res.json({ ok: true, connected: false, gameId });
   });
 
@@ -1601,7 +1639,7 @@ async function startServer() {
     const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
     const now = Date.now();
     for (const sess of sessions.values()) {
-      if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
+      if (matchesSessionBase(sess, rawSid)) {
         sess.lastActiveAt = now;
       }
     }
@@ -1612,7 +1650,7 @@ async function startServer() {
     const body = parseRequestBody(req);
     const rawSid = normalizeSessionKey(body.sessionId || req.query.sessionId);
     for (const sess of sessions.values()) {
-      if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
+      if (matchesSessionBase(sess, rawSid)) {
         disconnectSessionTikTok(sess);
         io.to(`session:${sess.sessionId}`).emit(
           "tiktok-status",
@@ -2032,26 +2070,45 @@ async function startServer() {
 
     socket.on("disconnect-tiktok", (payload) => {
       let targetGameId = socketGameId;
+      let rawSid = activeSession.baseSessionId;
       if (payload && typeof payload === "object") {
         if (typeof payload.gameId === "string" && payload.gameId.trim()) {
           targetGameId = normalizeGameId(payload.gameId);
         }
         if (typeof payload.sessionId === "string" && payload.sessionId.trim()) {
+          rawSid = normalizeSessionKey(payload.sessionId);
           switchSocketSession(payload.sessionId, targetGameId);
         } else if (targetGameId && targetGameId !== socketGameId) {
           switchSocketSession(activeSession.baseSessionId, targetGameId);
         }
       }
 
-      disconnectSessionTikTok(activeSession);
-      io.to(`session:${activeSession.sessionId}`).emit(
-        "tiktok-status",
-        buildSessionStatusPayload(activeSession, targetGameId || undefined),
-      );
-      io.to(`session:${activeSession.sessionId}`).emit(
-        "tiktok-disconnected",
-        targetGameId ? { gameId: targetGameId } : undefined,
-      );
+      const targets = new Set<any>([activeSession]);
+      for (const sess of sessions.values()) {
+        if (targetGameId && sess.gameId !== targetGameId) continue;
+        if (
+          matchesSessionBase(sess, rawSid) ||
+          sess.baseSessionId === activeSession.baseSessionId
+        ) {
+          targets.add(sess);
+        }
+      }
+      for (const sess of targets) {
+        disconnectSessionTikTok(sess);
+        io.to(`session:${sess.sessionId}`).emit(
+          "tiktok-status",
+          buildSessionStatusPayload(
+            sess,
+            targetGameId || sess.gameId || undefined,
+          ),
+        );
+        io.to(`session:${sess.sessionId}`).emit(
+          "tiktok-disconnected",
+          targetGameId || sess.gameId
+            ? { gameId: targetGameId || sess.gameId }
+            : undefined,
+        );
+      }
     });
 
     socket.on("streamer-auth-logout", (payload) => {
@@ -2060,7 +2117,7 @@ async function startServer() {
           ? normalizeSessionKey(payload.sessionId)
           : activeSession.baseSessionId;
       for (const sess of sessions.values()) {
-        if (sess.baseSessionId === rawSid || sess.sessionId === rawSid) {
+        if (matchesSessionBase(sess, rawSid)) {
           disconnectSessionTikTok(sess);
           io.to(`session:${sess.sessionId}`).emit(
             "tiktok-status",

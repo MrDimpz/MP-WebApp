@@ -792,6 +792,8 @@ export default function MPSearchInteractiveApp() {
         if (status.connected) {
           setIsConnected(true);
           setConnectionError(null);
+        } else {
+          setIsConnected(false);
         }
       },
       deduplicator,

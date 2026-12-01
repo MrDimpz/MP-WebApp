@@ -168,7 +168,7 @@ export function triggerResilientConnect(
     .trim()
     .replace(/^@+/, "");
   const gameId = options.gameId;
-  const sessionId = options.sessionId || getLiveConnectionSessionId();
+  const sessionId = options.sessionId || getLiveConnectionSessionId(gameId);
   const isTestMode = Boolean(options.isTestMode);
   if (!clean) return;
 
@@ -237,7 +237,7 @@ export function triggerResilientDisconnect(
     gameId?: string;
   } = {},
 ) {
-  const sessionId = options.sessionId || getLiveConnectionSessionId();
+  const sessionId = options.sessionId || getLiveConnectionSessionId(options.gameId);
   void liveChatBridge.disconnectStream(options.gameId, sessionId);
 }
 
@@ -250,7 +250,7 @@ export function emitResilientEvent(
   const sessionId =
     typeof payload?.sessionId === "string" && payload.sessionId.trim()
       ? payload.sessionId.trim()
-      : getLiveConnectionSessionId();
+      : getLiveConnectionSessionId(gameId);
   if (typeof window !== "undefined") {
     fetch("/api/tiktok/simulate", {
       method: "POST",
@@ -348,6 +348,7 @@ class LiveChatBridge {
   private activeIsTestMode = false;
   private activeProvider: string | undefined = undefined;
   private explicitlyDisconnected = false;
+  private disconnectGeneration = 0;
   private hasConnectedOnce = false;
   private lastKeepaliveAt = 0;
 
@@ -362,8 +363,9 @@ class LiveChatBridge {
     );
   }
 
-  public getSessionId(): string {
-    const nextId = getLiveConnectionSessionId();
+  public getSessionId(gameIdOverride?: string): string {
+    const targetGameId = gameIdOverride ?? this.activeGameId;
+    const nextId = getLiveConnectionSessionId(targetGameId);
     if (nextId !== this.sessionId) {
       this.sessionId = nextId;
       this.syncSocketMembership();
@@ -381,6 +383,7 @@ class LiveChatBridge {
     this.lastSeq = 0;
     this.seenSeqs.clear();
     this.currentStatus = { connected: false, gameId: clean };
+    this.sessionId = getLiveConnectionSessionId(clean);
     this.syncSocketMembership();
   }
 
@@ -427,7 +430,7 @@ class LiveChatBridge {
     if (this.initialized || typeof window === "undefined") return;
     if (this.isOverlayRoute()) return;
     this.initialized = true;
-    this.sessionId = getLiveConnectionSessionId();
+    this.sessionId = getLiveConnectionSessionId(this.activeGameId);
 
     try {
       this.socket = io(window.location.origin, {
@@ -505,6 +508,9 @@ class LiveChatBridge {
       });
 
       this.socket.on("chat-message", (data: LiveChatCommentEvent) => {
+        if (this.explicitlyDisconnected) return;
+        const evGameId = (data as any)?.gameId;
+        if (this.activeGameId && evGameId && evGameId !== this.activeGameId) return;
         touchActiveInteractiveStreamerSession();
         if (this.shouldProcess(data._seq)) {
           this.chatListeners.forEach((cb) => cb(data));
@@ -512,12 +518,18 @@ class LiveChatBridge {
       });
 
       this.socket.on("like-event", (data: LiveLikeEvent) => {
+        if (this.explicitlyDisconnected) return;
+        const evGameId = (data as any)?.gameId;
+        if (this.activeGameId && evGameId && evGameId !== this.activeGameId) return;
         if (this.shouldProcess(data._seq)) {
           this.likeListeners.forEach((cb) => cb(data));
         }
       });
 
       this.socket.on("gift-event", (data: LiveGiftEvent) => {
+        if (this.explicitlyDisconnected) return;
+        const evGameId = (data as any)?.gameId;
+        if (this.activeGameId && evGameId && evGameId !== this.activeGameId) return;
         if (this.shouldProcess(data._seq)) {
           this.giftListeners.forEach((cb) => cb(data));
         }
@@ -586,20 +598,24 @@ class LiveChatBridge {
 
   private async pollEvents() {
     const now = Date.now();
-    if (this.pollInFlight || now < this.httpCooldownUntil) return;
+    if (this.pollInFlight || now < this.httpCooldownUntil || this.explicitlyDisconnected) return;
     if (typeof document !== "undefined" && document.hidden && !this.currentStatus.connected) {
       return;
     }
+    const pollGen = this.disconnectGeneration;
     this.pollInFlight = true;
     this.lastPollAt = now;
     try {
-      const sid = encodeURIComponent(this.getSessionId());
+      const sid = encodeURIComponent(this.getSessionId(this.activeGameId));
       const gidParam = this.activeGameId
         ? `&gameId=${encodeURIComponent(this.activeGameId)}`
         : "";
       const res = await fetch(
         `/api/tiktok/events?sessionId=${sid}${gidParam}&since=${this.lastSeq}`,
       );
+      if (pollGen !== this.disconnectGeneration || this.explicitlyDisconnected) {
+        return;
+      }
       if (!res.ok) {
         if (
           res.status === 401 ||
@@ -624,6 +640,9 @@ class LiveChatBridge {
       this.httpBackoffMs = 0;
       this.httpCooldownUntil = 0;
       const data = await res.json();
+      if (pollGen !== this.disconnectGeneration || this.explicitlyDisconnected) {
+        return;
+      }
 
       if (typeof data.connected === "boolean") {
         if (
@@ -717,14 +736,18 @@ class LiveChatBridge {
     this.activeProvider = extraOptions?.provider;
     this.lastKeepaliveAt = Date.now();
 
-    const sessionId = extraOptions?.sessionId || this.getSessionId();
+    const targetGameId = gameId || this.activeGameId;
+    const sessionId = extraOptions?.sessionId || this.getSessionId(targetGameId);
+    this.sessionId = sessionId;
+    const connectGen = this.disconnectGeneration;
+
     if (this.socket && this.socket.disconnected && !this.socket.active) {
       this.socket.connect();
     }
     if (this.socket && this.socket.connected) {
       this.socket.emit("join-session", {
         sessionId,
-        gameId: gameId || this.activeGameId,
+        gameId: targetGameId,
       });
     }
 
@@ -735,15 +758,21 @@ class LiveChatBridge {
         body: JSON.stringify({
           username: clean,
           sessionId,
-          gameId,
+          gameId: targetGameId,
           isTestMode: Boolean(extraOptions?.isTestMode),
           provider: extraOptions?.provider,
           forceReconnect: Boolean(extraOptions?.forceReconnect),
         }),
       });
+      if (connectGen !== this.disconnectGeneration || this.explicitlyDisconnected) {
+        return { connected: false, gameId: targetGameId };
+      }
       const contentType = res.headers.get("content-type") || "";
       if (res.ok && contentType.includes("application/json")) {
         const data = (await res.json()) as LiveStatusEvent;
+        if (connectGen !== this.disconnectGeneration || this.explicitlyDisconnected) {
+          return { connected: false, gameId: targetGameId };
+        }
         this.updateStatus(data);
         return data;
       }
@@ -751,11 +780,15 @@ class LiveChatBridge {
       // Fallback to socket or local relay status
     }
 
+    if (connectGen !== this.disconnectGeneration || this.explicitlyDisconnected) {
+      return { connected: false, gameId: targetGameId };
+    }
+
     const fallbackStatus: LiveStatusEvent = {
       connected: true,
       username: clean,
       roomId: `LIVE_${clean}`,
-      gameId,
+      gameId: targetGameId,
     };
     this.updateStatus(fallbackStatus);
     return fallbackStatus;
@@ -764,6 +797,7 @@ class LiveChatBridge {
   public async disconnectStream(gameId?: string, explicitSessionId?: string): Promise<void> {
     this.init();
     const targetGameId = gameId || this.activeGameId;
+    this.disconnectGeneration += 1;
     this.explicitlyDisconnected = true;
     this.activeUsername = "";
     this.activeIsTestMode = false;
@@ -773,7 +807,8 @@ class LiveChatBridge {
       roomId: "",
       gameId: targetGameId,
     });
-    const sessionId = explicitSessionId || this.getSessionId();
+    const sessionId = explicitSessionId || this.getSessionId(targetGameId);
+    this.sessionId = sessionId;
     try {
       const res = await fetch("/api/tiktok/disconnect", {
         method: "POST",
