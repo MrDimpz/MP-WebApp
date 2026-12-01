@@ -85,7 +85,10 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5">
       <div className="w-full max-w-6xl h-[90vh] rounded-2xl bg-purple-50 dark:bg-[#160320] border-2 border-purple-200 dark:border-[#D4A437]/50 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <header className="shrink-0 flex items-center justify-between gap-4 px-5 sm:px-8 py-4 border-b border-purple-200 dark:border-purple-800/70 bg-white/95 dark:bg-[#1e052b]">
+        <header
+          data-mobile-header-keep="true"
+          className="shrink-0 flex items-center justify-between gap-4 px-5 sm:px-8 py-4 border-b border-purple-200 dark:border-purple-800/70 bg-white/95 dark:bg-[#1e052b]"
+        >
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <button
               type="button"

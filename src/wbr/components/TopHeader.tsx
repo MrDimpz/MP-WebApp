@@ -59,7 +59,10 @@ export function TopHeader({
   const rankColors = ['text-[#F6C915]', 'text-purple-200', 'text-amber-400'];
 
   return (
-    <header className="sm:h-[12%] sm:min-h-[78px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:pt-2 sm:pb-1.5 flex flex-col justify-between gap-1 sm:gap-0 border-b border-[#F6C915]/25 bg-[#180424]/95 relative z-20">
+    <header
+      data-mobile-header-keep="true"
+      className="sm:h-[12%] sm:min-h-[78px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:pt-2 sm:pb-1.5 flex flex-col justify-between gap-1 sm:gap-0 border-b border-[#F6C915]/25 bg-[#180424]/95 relative z-20"
+    >
       {/* Row 1: Logo + Wave Info | Alive Counter + Mute */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">

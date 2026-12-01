@@ -399,6 +399,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Tug of Words", path: "/interactive-games/tow" },
     ],
   },
+  "/interactive-games/grandwheel": {
+    canonicalPath: "/interactive-games/grandwheel",
+    title: "Grand Wheel Live — TikTok LIVE Spinning Prize Wheel Word Game",
+    description:
+      "Host Grand Wheel Live on TikTok! Spin a 24-wedge studio prize wheel across 560 puzzles in 8 categories while chat viewers call letters, trigger !spin, unlock free letters via likes & gifts, and race to solve the 4x14 flipping board.",
+    keywords:
+      "grand wheel live, wheel of fortune tiktok live, tiktok live word wheel game, interactive prize wheel stream game, live chat phrase puzzle",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Grand Wheel Live TikTok interactive 24-wedge prize wheel and 4x14 flipping puzzle board",
+    robots: DEFAULT_ROBOTS,
+    heading: "Grand Wheel Live — TikTok LIVE Prize Wheel Word Show",
+    summary:
+      "Interactive TikTok LIVE spinning prize wheel game show with 560 puzzles across 8 categories, 3D flipping tiles, Host Custom Puzzles, Hall of Fame, and synced 9:16 transparent LIVE Studio overlay.",
+    gameGenre: "Word Game",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "TikTok Interactive Games", path: "/interactive-games" },
+      { name: "Grand Wheel Live", path: "/interactive-games/grandwheel" },
+    ],
+  },
   "/solo-games/mpcolossal": {
     canonicalPath: "/solo-games/mpcolossal",
     title: "MP Colossal — 200×200 Giant Crossword Word Game",
@@ -729,6 +751,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "CrossJig", path: "/solo-games/crossjig" },
     ],
   },
+  "/solo-games/grandwheel": {
+    canonicalPath: "/solo-games/grandwheel",
+    title: "Grand Wheel — Free Studio Prize Wheel Word Game",
+    description:
+      "Spin the interactive 24-wedge studio wheel up to £2,500, reveal letters on the 3D flipping puzzle board, buy vowels, and solve phrases in Solo, 2–3 Player Pass & Play, or Custom Host Mode.",
+    keywords:
+      "grand wheel, wheel of fortune style word game, spinning wheel phrase puzzle, free browser word wheel game, pass and play phrase game, custom host word game",
+    ogImagePath: "/grandwheel-website-thumbnail.svg",
+    ogImageAlt: "Grand Wheel studio prize wheel word game",
+    robots: DEFAULT_ROBOTS,
+    heading: "Grand Wheel — Studio Prize Wheel",
+    summary:
+      "Spin or flick the 24-wedge prize wheel, flip 3D letters on the studio board, collect Free Spins, and solve phrases across 5 categories or host custom puzzles.",
+    gameGenre: "Word & Game Show Puzzle",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Grand Wheel", path: "/solo-games/grandwheel" },
+    ],
+  },
 };
 
 const ALIAS_TO_CANONICAL: Record<string, string> = {
@@ -860,6 +904,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 9, name: "Word Hunt Extreme", url: `${origin}/interactive-games/mpwh` },
           { "@type": "ListItem", position: 10, name: "Short Fuse", url: `${origin}/interactive-games/short-fuse` },
           { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` },
+          { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` },
         ],
       },
     });
@@ -888,6 +933,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 13, name: "Going Deep", url: `${origin}/solo-games/goingdeep` },
           { "@type": "ListItem", position: 14, name: "WORDLOCK", url: `${origin}/solo-games/wordlock` },
           { "@type": "ListItem", position: 15, name: "CrossJig", url: `${origin}/solo-games/crossjig` },
+          { "@type": "ListItem", position: 16, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
         ],
       },
     });

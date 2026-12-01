@@ -1,0 +1,437 @@
+import React, { useMemo } from 'react';
+import {
+  Crown,
+  Heart,
+  Radio,
+  Zap,
+  Timer,
+  Pause,
+  Vote,
+} from 'lucide-react';
+import { layoutPuzzleToGrid, isVowel } from '@/grandwheel/data/puzzles';
+import { PuzzleBoard } from '@/grandwheel/components/PuzzleBoard';
+import { ConfettiOverlay } from '@/grandwheel/components/ConfettiOverlay';
+import { GwIntOverlaySnapshot } from '../types';
+import { VoteTickerPill } from './VoteTickerPill';
+import { SolvePopupModal } from './SolvePopupModal';
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+interface OverlayStageProps {
+  snapshot: GwIntOverlaySnapshot;
+  isTransparent: boolean;
+}
+
+export const OverlayStage: React.FC<OverlayStageProps> = ({
+  snapshot,
+  isTransparent,
+}) => {
+  const grid = useMemo(
+    () => layoutPuzzleToGrid(snapshot.phrase || 'THE MISSING PIECE').grid,
+    [snapshot.phrase]
+  );
+
+  const revealedSet = useMemo(
+    () => new Set(snapshot.revealedPositions),
+    [snapshot.revealedPositions]
+  );
+  const highlightedSet = useMemo(
+    () => new Set(snapshot.highlightedPositions),
+    [snapshot.highlightedPositions]
+  );
+  const guessedSet = useMemo(
+    () => new Set(snapshot.guessedLetters),
+    [snapshot.guessedLetters]
+  );
+
+  const voteCountByLetter = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const item of snapshot.topVotedLetters || []) {
+      map[item.letter] = item.count;
+    }
+    return map;
+  }, [snapshot.topVotedLetters]);
+
+  const leadingVote =
+    snapshot.topVotedLetters && snapshot.topVotedLetters.length > 0
+      ? snapshot.topVotedLetters[0]
+      : null;
+
+  const likePct = Math.min(
+    100,
+    Math.round((snapshot.likeProgress / Math.max(1, snapshot.likeGoal)) * 100)
+  );
+
+  const totalDur = Math.max(1, snapshot.voteDurationSec || 10);
+  const timePct = Math.max(
+    0,
+    Math.min(100, (snapshot.voteTimeRemaining / totalDur) * 100)
+  );
+  const isLowTime = snapshot.phase === 'PLAYING' && snapshot.voteTimeRemaining <= 3;
+  const isMidTime =
+    snapshot.phase === 'PLAYING' &&
+    snapshot.voteTimeRemaining <= 5 &&
+    !isLowTime;
+
+  const ringRadius = 56;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - timePct / 100);
+  const ringColor = isLowTime ? '#FB7185' : isMidTime ? '#FBBF24' : '#F6C915';
+
+  return (
+    <div
+      className={`grandwheel-root relative h-dvh w-full flex items-center justify-center overflow-hidden select-none ${
+        isTransparent ? 'bg-transparent' : 'bg-[#12031E]'
+      }`}
+    >
+      <ConfettiOverlay active={snapshot.phase === 'ROUND_WON'} />
+
+      {/* 9:16 Portrait Broadcast Container */}
+      <div
+        className={`relative h-full w-full max-w-[540px] flex flex-col justify-between px-3 py-2.5 gap-2 overflow-hidden ${
+          isTransparent
+            ? 'bg-transparent'
+            : 'bg-gradient-to-b from-[#1E0633] via-[#160524] to-[#12031E]'
+        }`}
+      >
+        {/* 1. Compact Studio Top Brand & Hall of Fame Bar */}
+        <div className="shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#1C0530]/92 border border-[#F6C915]/40 shadow-lg backdrop-blur-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src="/brand-logo.png"
+                alt="The Missing Piece"
+                className="w-7 h-7 rounded-lg object-contain bg-[#2B0944] p-0.5 border border-[#F6C915]/45 shrink-0"
+              />
+              <div className="leading-tight min-w-0">
+                <div className="font-gw-display text-base font-bold tracking-[0.12em] uppercase text-[#FFE47A] truncate">
+                  GRAND WHEEL <span className="text-emerald-400">LIVE</span>
+                </div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#D1BEE8] truncate">
+                  {snapshot.category}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Vote Counter Pill (replaces Round & £/tile pill) */}
+              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#2B0944] border border-[#F6C915]/60 font-gw-display text-xs font-bold tracking-wider text-[#FFE47A] tabular-nums">
+                <Vote className="w-3 h-3 text-emerald-400 shrink-0" />
+                <span>
+                  {snapshot.totalVotes}{' '}
+                  {snapshot.totalVotes === 1 ? 'VOTE' : 'VOTES'}
+                </span>
+                {leadingVote && (
+                  <span className="ml-0.5 px-1 rounded bg-[#F6C915] text-[#1D0830] text-[10px] font-extrabold">
+                    #{leadingVote.letter}
+                  </span>
+                )}
+              </div>
+              {snapshot.autoMode && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F6C915]/20 border border-[#F6C915]/60 text-[10px] font-extrabold text-[#FFE47A]">
+                  <Zap className="w-2.5 h-2.5 fill-[#FFE47A]" /> AUTO
+                </span>
+              )}
+              {snapshot.isLiveConnected && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-extrabold text-emerald-300">
+                  <Radio className="w-2.5 h-2.5 animate-pulse" /> LIVE
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Mini Hall of Fame Strip */}
+          {snapshot.hofTop3.length > 0 && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A052C]/88 border border-[#F6C915]/25 overflow-hidden">
+              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[#F6C915] shrink-0">
+                <Crown className="w-3 h-3" /> HOF
+              </span>
+              <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+                {snapshot.hofTop3.slice(0, 3).map((entry, idx) => (
+                  <div
+                    key={entry.name}
+                    className="flex items-center gap-1 min-w-0 text-[11px] font-bold text-[#FAF7FF]"
+                  >
+                    <span className="text-[#F6C915]">#{idx + 1}</span>
+                    {entry.avatarUrl && (
+                      <img
+                        src={entry.avatarUrl}
+                        alt=""
+                        className="w-4 h-4 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
+                      />
+                    )}
+                    <span className="truncate max-w-[82px]">{entry.name}</span>
+                    <span className="text-emerald-300 text-[10px] shrink-0">
+                      {entry.wins}W
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 2. 4x14 Studio Puzzle Board */}
+        <div className="shrink-0">
+          <PuzzleBoard
+            grid={grid}
+            category={snapshot.category}
+            revealedPositions={revealedSet}
+            highlightedPositions={highlightedSet}
+            compact
+            darkMode
+          />
+          <div className="flex justify-center -mt-1">
+            <div className="px-4 py-0.5 rounded-b-lg bg-gradient-to-b from-[#340A54] to-[#1B052C] border-x border-b border-[#F6C915]/60 font-gw-display text-xs font-bold tracking-[0.16em] uppercase text-[#FFE47A] shadow-md">
+              {snapshot.category}
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Live Scrolling Votes Pill, Most-Voted Right Pill & Vote Result Pop-Up */}
+        <div className="shrink-0">
+          <VoteTickerPill
+            phase={snapshot.phase}
+            recentVotes={snapshot.recentVotes || []}
+            totalVotes={snapshot.totalVotes}
+            leadingVote={leadingVote}
+            voteResultPopup={snapshot.voteResultPopup || null}
+            bannerText={snapshot.bannerText}
+            bannerTone={snapshot.bannerTone}
+            lastActionViewer={snapshot.lastActionViewer}
+            darkMode
+            compact
+          />
+        </div>
+
+        {/* 4. Centerpiece Letter Choice Timer & Live Vote Tally */}
+        <div className="flex-1 min-h-[180px] flex flex-col items-center justify-center gap-2 px-1">
+          <div className="flex items-center justify-center gap-4 w-full max-w-[460px]">
+            {/* Circular Letter Choice Countdown Clock */}
+            <div className="relative flex items-center justify-center shrink-0">
+              <svg
+                width="142"
+                height="142"
+                viewBox="0 0 142 142"
+                className="drop-shadow-[0_0_22px_rgba(246,201,21,0.22)]"
+              >
+                <circle
+                  cx="71"
+                  cy="71"
+                  r="64"
+                  fill="rgba(22, 5, 36, 0.92)"
+                  stroke="rgba(246, 201, 21, 0.28)"
+                  strokeWidth="2"
+                />
+                <circle
+                  cx="71"
+                  cy="71"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.1)"
+                  strokeWidth="9"
+                />
+                <circle
+                  cx="71"
+                  cy="71"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 71 71)"
+                  className="transition-[stroke-dashoffset,stroke] duration-500 ease-linear"
+                />
+              </svg>
+
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#D1BEE8]">
+                  {snapshot.timerPaused ? (
+                    <>
+                      <Pause className="w-2.5 h-2.5 text-amber-300" /> PAUSED
+                    </>
+                  ) : (
+                    <>
+                      <Timer className="w-2.5 h-2.5 text-[#F6C915]" /> VOTE
+                    </>
+                  )}
+                </span>
+                <span
+                  className={`font-gw-display text-4xl font-bold leading-none mt-0.5 tabular-nums ${
+                    isLowTime
+                      ? 'text-rose-400 animate-pulse'
+                      : isMidTime
+                      ? 'text-amber-300'
+                      : 'text-[#FFE47A]'
+                  }`}
+                >
+                  {Math.max(0, Math.ceil(snapshot.voteTimeRemaining))}s
+                </span>
+                <span className="mt-0.5 text-[9px] font-extrabold uppercase tracking-wider text-emerald-300">
+                  {leadingVote
+                    ? `Top: "${leadingVote.letter}"`
+                    : 'Type A–Z'}
+                </span>
+              </div>
+            </div>
+
+            {/* Live Democratic Ballot Leaderboard */}
+            <div className="flex-1 min-w-0 rounded-xl bg-[#1A052C]/92 border border-[#F6C915]/30 p-2.5 space-y-1.5 shadow-lg">
+              <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1 text-[#FFE47A]">
+                  <Vote className="w-3 h-3 text-emerald-400" /> Top Letter Votes
+                </span>
+                <span className="text-emerald-300 tabular-nums">
+                  {snapshot.totalVotes}{' '}
+                  {snapshot.totalVotes === 1 ? 'vote' : 'votes'}
+                </span>
+              </div>
+
+              {snapshot.topVotedLetters && snapshot.topVotedLetters.length > 0 ? (
+                <div className="space-y-1.5">
+                  {snapshot.topVotedLetters.slice(0, 4).map((item, idx) => (
+                    <div key={item.letter} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-extrabold">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className={`w-5 h-5 rounded flex items-center justify-center font-gw-display text-xs font-bold ${
+                              idx === 0
+                                ? 'bg-[#F6C915] text-[#1D0830]'
+                                : 'bg-[#360E57] text-[#FFE47A] border border-[#F6C915]/35'
+                            }`}
+                          >
+                            {item.letter}
+                          </span>
+                          <span className="text-white/90">
+                            {idx === 0 ? 'Leading' : `#${idx + 1}`}
+                          </span>
+                        </span>
+                        <span className="text-[#FFE47A] tabular-nums">
+                          {item.count} ({item.pct}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            idx === 0
+                              ? 'bg-gradient-to-r from-[#F6C915] to-emerald-400'
+                              : 'bg-[#9333EA]'
+                          }`}
+                          style={{ width: `${Math.max(8, item.pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-4 text-center text-[11px] font-bold text-[#D1BEE8]">
+                  Waiting for chat votes…
+                  <div className="text-[10px] font-semibold text-[#FFE47A] mt-0.5">
+                    Most popular letter wins!
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 5. Bottom Compact Telemetry: Likes Meter + A-Z Tracker + Top Viewers + Chat Prompt */}
+        <div className="shrink-0 space-y-1.5">
+          {/* Likes-to-Free-Letter Bar */}
+          <div className="px-2.5 py-1 rounded-lg bg-[#1A052C]/92 border border-pink-500/35 flex items-center gap-2">
+            <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0 fill-pink-400" />
+            <div className="flex-1 h-2 rounded-full bg-black/50 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
+                style={{ width: `${likePct}%` }}
+              />
+            </div>
+            <span className="text-[10px] font-extrabold text-pink-200 whitespace-nowrap">
+              {snapshot.likeProgress}/{snapshot.likeGoal} → FREE LETTER
+            </span>
+          </div>
+
+          {/* Compact A-Z Letter Status Grid */}
+          <div className="px-2 py-1.5 rounded-xl bg-[#1A052C]/92 border border-[#F6C915]/25">
+            <div className="grid grid-cols-13 gap-1">
+              {ALPHABET.map((letter) => {
+                const used = guessedSet.has(letter);
+                const vowel = isVowel(letter);
+                const votes = voteCountByLetter[letter] || 0;
+                const isTop = leadingVote?.letter === letter && votes > 0;
+                return (
+                  <div
+                    key={letter}
+                    className={`relative h-5 rounded flex items-center justify-center font-gw-display text-[11px] font-bold transition-all ${
+                      used
+                        ? 'bg-black/40 text-white/20 line-through border border-white/5'
+                        : isTop
+                        ? 'bg-[#F6C915] text-[#1D0830] border border-white shadow-[0_0_8px_rgba(246,201,21,0.75)]'
+                        : votes > 0
+                        ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-400/70'
+                        : vowel
+                        ? 'bg-sky-500/25 text-sky-200 border border-sky-400/45'
+                        : 'bg-[#360E57] text-[#FFE47A] border border-[#F6C915]/35'
+                    }`}
+                  >
+                    {letter}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Top 3 Session Leaders Strip */}
+          {snapshot.topViewers.length > 0 && (
+            <div className="grid grid-cols-3 gap-1.5">
+              {snapshot.topViewers.slice(0, 3).map((v, i) => (
+                <div
+                  key={v.key}
+                  className="px-2 py-1 rounded-lg bg-[#1F0735]/92 border border-[#F6C915]/30 flex items-center gap-1.5 min-w-0"
+                >
+                  <span className="text-[10px] font-black text-[#F6C915] shrink-0">
+                    #{i + 1}
+                  </span>
+                  {v.avatarUrl && (
+                    <img
+                      src={v.avatarUrl}
+                      alt=""
+                      className="w-5 h-5 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="text-[10px] font-bold text-white truncate">
+                      {v.nickname}
+                    </div>
+                    <div className="text-[10px] font-extrabold text-emerald-300">
+                      £{v.totalBank.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Chat How-To-Play Ticker */}
+          <div className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#2B0944]/95 via-[#3B0F5E]/95 to-[#2B0944]/95 border border-[#F6C915]/50 text-center shadow-lg">
+            <p className="text-[11px] font-extrabold tracking-wide text-[#FFE47A]">
+              CHAT: Vote a <span className="text-white">LETTER</span> (top vote
+              wins!) or type the <span className="text-emerald-300">FULL PHRASE</span>!
+            </p>
+          </div>
+        </div>
+
+        {/* 6. Dramatic Round Winner Pop-Up Card (shows all solvers credited within 4s grace) */}
+        {snapshot.phase === 'ROUND_WON' && snapshot.winner && (
+          <SolvePopupModal
+            winner={snapshot.winner}
+            autoNextCountdown={snapshot.autoNextCountdown}
+            compact
+          />
+        )}
+      </div>
+    </div>
+  );
+};

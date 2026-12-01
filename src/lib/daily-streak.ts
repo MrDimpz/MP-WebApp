@@ -24,10 +24,12 @@ export type DailyStreakGameId =
   | 'goingdeep'
   | 'wordlock'
   | 'crossjig'
+  | 'grandwheel'
   | 'inkstream'
   | 'mpwh'
   | 'wbr'
-  | 'tow';
+  | 'tow'
+  | 'grandwheelint';
 
 export interface StoredGameStreak {
   solvedDates: string[];

@@ -8,6 +8,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
+import { MobileHeaderDrawer } from '@/components/mobile-header-drawer';
 import HomePage from '@/routes/home';
 
 function isDynamicImportError(err: unknown): boolean {
@@ -80,6 +81,7 @@ const GoingDeepPage = lazyWithRetry(() => import('@/routes/goingdeep'));
 const WordlockPage = lazyWithRetry(() => import('@/routes/wordlock'));
 const CrossJigPage = lazyWithRetry(() => import('@/routes/crossjig'));
 const CrossJigDaymoPage = lazyWithRetry(() => import('@/routes/crossjig-daymo'));
+const GrandWheelPage = lazyWithRetry(() => import('@/routes/grandwheel'));
 const SquaredIntGamePage = lazyWithRetry(() => import('@/routes/squaredint-game'));
 const WikirecGamePage = lazyWithRetry(() => import('@/routes/wikirec-game'));
 const WikiconGamePage = lazyWithRetry(() => import('@/routes/wikicon-game'));
@@ -93,6 +95,7 @@ const InkStreamGamePage = lazyWithRetry(() => import('@/routes/inkstream-game'))
 const MpwhGamePage = lazyWithRetry(() => import('@/routes/mpwh-game'));
 const WbrGamePage = lazyWithRetry(() => import('@/routes/wbr-game'));
 const TowGamePage = lazyWithRetry(() => import('@/routes/tow-game'));
+const GrandWheelGamePage = lazyWithRetry(() => import('@/routes/grandwheel-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 
 import {
@@ -119,6 +122,7 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/crossjig',
   '/solo-games/crossjig/daymo',
   '/crossjig/daymo',
+  '/solo-games/grandwheel',
   '/interactive-games/overlays',
   '/interactive-games/wikirec',
   '/interactive-games/wikirec/overlay',
@@ -150,6 +154,10 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/wbr/overlay',
   '/interactive-games/tow',
   '/interactive-games/tow/overlay',
+  '/interactive-games/grandwheel',
+  '/interactive-games/grandwheel/overlay',
+  '/interactive-games/grandwheelint',
+  '/interactive-games/grandwheelint/overlay',
 ]);
 
 function RouteFallback({ transparent = false }: { transparent?: boolean }) {
@@ -241,8 +249,10 @@ function AppShell() {
 
   if (isStandaloneGame) {
     return (
-      <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
-        <Routes>
+      <>
+        <MobileHeaderDrawer />
+        <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
+          <Routes>
           <Route path="/solo-games/rebus" element={<RebusPage />} />
           <Route path="/solo-games/squared" element={<SquaredPage />} />
           <Route path="/solo-games/thematix" element={<ThematixPage />} />
@@ -260,6 +270,7 @@ function AppShell() {
           <Route path="/solo-games/crossjig" element={<CrossJigPage />} />
           <Route path="/solo-games/crossjig/daymo" element={<CrossJigDaymoPage />} />
           <Route path="/crossjig/daymo" element={<CrossJigDaymoPage />} />
+          <Route path="/solo-games/grandwheel" element={<GrandWheelPage />} />
           <Route path="/interactive-games/overlays" element={<InteractiveOverlaysWallPage />} />
           <Route path="/interactive-games/wikirec" element={<WikirecGamePage />} />
           <Route path="/interactive-games/wikirec/overlay" element={<WikirecGamePage />} />
@@ -291,8 +302,13 @@ function AppShell() {
           <Route path="/interactive-games/wbr/overlay" element={<WbrGamePage />} />
           <Route path="/interactive-games/tow" element={<TowGamePage />} />
           <Route path="/interactive-games/tow/overlay" element={<TowGamePage />} />
-        </Routes>
-      </Suspense>
+          <Route path="/interactive-games/grandwheel" element={<GrandWheelGamePage />} />
+          <Route path="/interactive-games/grandwheel/overlay" element={<GrandWheelGamePage />} />
+          <Route path="/interactive-games/grandwheelint" element={<GrandWheelGamePage />} />
+          <Route path="/interactive-games/grandwheelint/overlay" element={<GrandWheelGamePage />} />
+          </Routes>
+        </Suspense>
+      </>
     );
   }
 
@@ -318,6 +334,8 @@ function AppShell() {
           <Route path="/interactive-games/short-fuse" element={<WbrGamePage />} />
           <Route path="/interactive-games/wbr" element={<WbrGamePage />} />
           <Route path="/interactive-games/tow" element={<TowGamePage />} />
+          <Route path="/interactive-games/grandwheel" element={<GrandWheelGamePage />} />
+          <Route path="/interactive-games/grandwheelint" element={<GrandWheelGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
         </Routes>
       </Suspense>

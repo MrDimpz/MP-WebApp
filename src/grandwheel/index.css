@@ -1,0 +1,133 @@
+/* Scoped styles for Grand Wheel (The Missing Piece Studio Edition) */
+.grandwheel-root {
+  --gw-display: "Oswald", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --gw-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--gw-sans);
+}
+
+.grandwheel-root .font-gw-display {
+  font-family: var(--gw-display);
+}
+
+/* Broadcast Studio Stage Backdrops (The Missing Piece Royal Plum & Gold) */
+.grandwheel-root.gw-stage-dark {
+  background:
+    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(126, 34, 206, 0.34), transparent 70%),
+    radial-gradient(ellipse 48% 45% at 14% 86%, rgba(16, 185, 129, 0.12), transparent 65%),
+    radial-gradient(ellipse 52% 48% at 88% 84%, rgba(246, 201, 21, 0.14), transparent 65%),
+    linear-gradient(180deg, #1E0732 0%, #160524 55%, #0D0216 100%);
+  color: #FAF7FF;
+}
+
+.grandwheel-root.gw-stage-light {
+  background:
+    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(147, 51, 234, 0.1), transparent 70%),
+    radial-gradient(ellipse 45% 45% at 12% 88%, rgba(16, 185, 129, 0.08), transparent 65%),
+    radial-gradient(ellipse 45% 45% at 88% 88%, rgba(212, 164, 55, 0.14), transparent 65%),
+    linear-gradient(180deg, #FBF8FF 0%, #F4ECFB 58%, #ECE1F6 100%);
+  color: #220636;
+}
+
+/* 3D Puzzle Tile Flip Utilities */
+.grandwheel-root .tile-perspective {
+  perspective: 800px;
+}
+
+.grandwheel-root .tile-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.grandwheel-root .tile-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.grandwheel-root .tile-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.grandwheel-root .tile-back {
+  transform: rotateY(180deg);
+}
+
+/* Missing Piece Brushed Gold Bezel */
+.grandwheel-root .gw-gold-bezel {
+  background: linear-gradient(145deg, #FFF0A6 0%, #F6C915 38%, #B07C14 72%, #F6C915 100%);
+}
+
+.grandwheel-root .board-inset-shadow {
+  box-shadow:
+    inset 0 2px 12px rgba(10, 1, 20, 0.8),
+    0 12px 34px rgba(15, 2, 28, 0.48);
+}
+
+/* Tile highlight flash before flip */
+@keyframes gwTileHighlight {
+  0% {
+    background-color: #FFFDF7;
+  }
+  50% {
+    background-color: #F6C915;
+    box-shadow: inset 0 0 16px rgba(255, 255, 255, 0.92);
+  }
+  100% {
+    background-color: #FFFDF7;
+  }
+}
+
+.grandwheel-root .tile-highlight {
+  animation: gwTileHighlight 360ms ease-out;
+}
+
+/* Democratic Vote Marquee Mask & Result Pop-Up */
+.grandwheel-root .gw-vote-marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+}
+
+@keyframes gwVotePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(6px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.03) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.grandwheel-root .gw-vote-pop {
+  animation: gwVotePopIn 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grandwheel-root .tile-inner {
+    transition: transform 80ms linear;
+  }
+  .grandwheel-root .tile-highlight,
+  .grandwheel-root .gw-vote-pop {
+    animation: none;
+  }
+}

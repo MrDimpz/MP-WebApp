@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SmoothMarquee } from '@/components/smooth-marquee';
 import {
   AuthorizedUser,
   GameMode,
@@ -196,14 +197,10 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
   const [guessInput, setGuessInput] = useState('');
   const [swipePreview, setSwipePreview] = useState('');
   const [flashedCells, setFlashedCells] = useState<number[]>([]);
-  const marqueeCardRef = useRef<HTMLDivElement | null>(null);
   const seenMarqueeTagIdsRef = useRef<Set<string>>(new Set());
   const marqueeRoundIdRef = useRef<string | null>(null);
-  const marqueePausedRef = useRef<boolean>(false);
-  const marqueePositionsRef = useRef<
-    Map<string, { x: number; y: number; width: number; lane: number }>
-  >(new Map());
-  const marqueeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const marqueeLaneMapRef = useRef<Map<string, number>>(new Map());
+  const nextMarqueeLaneRef = useRef<number>(0);
   const [marqueeItems, setMarqueeItems] = useState<MarqueeDanmakuItem[]>([]);
   const [wordAnnounce, setWordAnnounce] = useState<{
     word: string;
@@ -1151,7 +1148,8 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
     if (roundId !== marqueeRoundIdRef.current) {
       marqueeRoundIdRef.current = roundId;
       seenMarqueeTagIdsRef.current.clear();
-      marqueePositionsRef.current.clear();
+      marqueeLaneMapRef.current.clear();
+      nextMarqueeLaneRef.current = 0;
       setMarqueeItems([]);
     }
 
@@ -1203,106 +1201,32 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
     }
 
     if (newItems.length > 0) {
-      setMarqueeItems((prev) => [...prev, ...newItems]);
+      // Strictly append-only cap (keep newest 60 chips so SmoothMarquee prunes expired leading items smoothly)
+      setMarqueeItems((prev) => {
+        const merged = [...prev, ...newItems];
+        return merged.length > 60 ? merged.slice(merged.length - 60) : merged;
+      });
     }
   }, [gameState?.roundId, gameState?.recentTags, gameState?.foundWords, displayName]);
 
-  // Measure newly arrived player/answer chips synchronously and spawn them in the clearest lane
-  // off the right edge without moving or jumping any chips currently gliding across the stage.
-  useLayoutEffect(() => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-    const stageW = marqueeCardRef.current?.clientWidth || 490;
-    const LANE_TOPS = [7, 48, 89];
-    const MIN_GAP_PX = 24;
-
+  // Stable append-only lane partitioning across 3 smooth horizontal marquee tracks
+  const marqueeLanes = useMemo(() => {
+    const result: [MarqueeDanmakuItem[], MarqueeDanmakuItem[], MarqueeDanmakuItem[]] = [
+      [],
+      [],
+      [],
+    ];
     for (const item of marqueeItems) {
-      if (marqueePositionsRef.current.has(item.uid)) continue;
-      const el = marqueeElMapRef.current.get(item.uid);
-      if (!el) continue;
-
-      const width = el.offsetWidth || 150;
-      const laneRight = [stageW + 12, stageW + 12, stageW + 12];
-      for (const pos of marqueePositionsRef.current.values()) {
-        const rightEdge = pos.x + pos.width + MIN_GAP_PX;
-        if (rightEdge > laneRight[pos.lane]) {
-          laneRight[pos.lane] = rightEdge;
-        }
+      let lane = marqueeLaneMapRef.current.get(item.uid);
+      if (lane === undefined) {
+        lane = nextMarqueeLaneRef.current % 3;
+        nextMarqueeLaneRef.current += 1;
+        marqueeLaneMapRef.current.set(item.uid, lane);
       }
-
-      let bestLane = 0;
-      for (let l = 1; l < LANE_TOPS.length; l++) {
-        if (laneRight[l] < laneRight[bestLane]) {
-          bestLane = l;
-        }
-      }
-
-      const jitter = Math.round((Math.random() - 0.5) * 4);
-      const y = LANE_TOPS[bestLane] + jitter;
-      const x = laneRight[bestLane];
-      marqueePositionsRef.current.set(item.uid, { x, y, width, lane: bestLane });
-      el.style.transform = `translate3d(${x.toFixed(2)}px, ${y}px, 0)`;
+      result[lane].push(item);
     }
+    return result;
   }, [marqueeItems]);
-
-  const hasMarqueeItems = marqueeItems.length > 0;
-
-  // Continuous 60fps GPU-transform conveyor — never restarts when new guesses/players appear!
-  useEffect(() => {
-    if (!hasMarqueeItems) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-
-    const SPEED_PX_PER_SEC = 86;
-    let rafId = 0;
-    let lastTs = performance.now();
-
-    const tick = (ts: number) => {
-      const dt = Math.min(0.08, Math.max(0, (ts - lastTs) / 1000));
-      lastTs = ts;
-      const finishedUids: string[] = [];
-
-      if (!marqueePausedRef.current) {
-        const dx = dt * SPEED_PX_PER_SEC;
-        for (const [uid, pos] of marqueePositionsRef.current.entries()) {
-          if (pos.width === 0) {
-            const el = marqueeElMapRef.current.get(uid);
-            if (el) pos.width = el.offsetWidth || 150;
-          }
-          pos.x -= dx;
-          if (pos.x + pos.width < -32) {
-            finishedUids.push(uid);
-            continue;
-          }
-          const el = marqueeElMapRef.current.get(uid);
-          if (el) {
-            el.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${pos.y}px, 0)`;
-          }
-        }
-      }
-
-      if (finishedUids.length > 0) {
-        const finishedSet = new Set(finishedUids);
-        for (const uid of finishedUids) {
-          marqueePositionsRef.current.delete(uid);
-        }
-        setMarqueeItems((prev) => prev.filter((x) => !finishedSet.has(x.uid)));
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [hasMarqueeItems]);
 
   const searchWordGroups = useMemo(() => {
     const all = gameState?.searchWords || [];
@@ -2434,26 +2358,13 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
         onSwipePreviewChange={setSwipePreview}
       />
 
-      {/* 3X HEIGHT SINGLE-PASS NON-OVERLAPPING ANSWER MARQUEE (Between board and guess entry box) */}
+      {/* 3-LANE SMOOTH 60FPS PIXEL-OFFSET ANSWER MARQUEE (Between board and guess entry box) */}
       <div
         key={`wk-mq-${gameState?.roundId || 'none'}`}
-        ref={marqueeCardRef}
         className="found-words-card"
         id="found-words-card"
         aria-live="polite"
-        onMouseEnter={() => {
-          marqueePausedRef.current = true;
-        }}
-        onMouseLeave={() => {
-          marqueePausedRef.current = false;
-          setFlashedCells([]);
-        }}
-        onTouchStart={() => {
-          marqueePausedRef.current = true;
-        }}
-        onTouchEnd={() => {
-          marqueePausedRef.current = false;
-        }}
+        onMouseLeave={() => setFlashedCells([])}
       >
         {marqueeItems.length === 0 ? (
           <div className="found-word-empty">
@@ -2463,67 +2374,74 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
           </div>
         ) : (
           <div className="fw-marquee-stage" id="found-words-list">
-            {marqueeItems.map((item) => {
-              const cleanFinder = (item.displayName || 'You').replace(/^@/, '');
-              const fallbackUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(cleanFinder)}`;
-              return (
-                <div
-                  key={item.uid}
-                  ref={(node) => {
-                    if (node) {
-                      marqueeElMapRef.current.set(item.uid, node);
-                      const existing = marqueePositionsRef.current.get(item.uid);
-                      if (existing) {
-                        node.style.transform = `translate3d(${existing.x.toFixed(2)}px, ${existing.y}px, 0)`;
-                      } else {
-                        node.style.transform = 'translate3d(9999px, 48px, 0)';
-                      }
-                    } else {
-                      marqueeElMapRef.current.delete(item.uid);
-                    }
-                  }}
-                  className={`found-word-item wk-danmaku-item ${
-                    item.cells.length > 0 ? 'is-flashable' : ''
-                  }`}
-                  onMouseEnter={() => {
-                    if (item.cells.length > 0) {
-                      setFlashedCells(item.cells);
-                    }
-                  }}
-                  onMouseLeave={() => setFlashedCells([])}
-                >
-                  <span className="fw-avatar-wrap">
-                    <img
-                      src={resolvePlayerAvatar(item.profileImage, cleanFinder)}
-                      alt={cleanFinder}
-                      referrerPolicy="no-referrer"
-                      className="fw-fallback"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (target.src !== fallbackUrl) {
-                          target.src = fallbackUrl;
-                        }
-                      }}
-                    />
-                  </span>
-                  <span className="fw-word">{item.word}</span>
-                  <span className="fw-finder">{cleanFinder}</span>
-                  {item.badge && (
-                    <span
-                      className={`fw-pts ${
-                        item.result === 'already_found'
-                          ? 'is-dup'
-                          : !item.badge.startsWith('+')
-                          ? 'is-neutral'
-                          : ''
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
+            {([
+              { speed: 62, offset: 0 },
+              { speed: 54, offset: 48 },
+              { speed: 68, offset: 22 },
+            ] as const).map((laneCfg, laneIdx) => (
+              <div key={laneIdx} className="fw-marquee-lane">
+                {marqueeLanes[laneIdx].length > 0 && (
+                  <SmoothMarquee
+                    items={marqueeLanes[laneIdx]}
+                    getItemKey={(entry) => entry.uid}
+                    speedPxPerSec={laneCfg.speed}
+                    initialOffsetPx={laneCfg.offset}
+                    gapPx={14}
+                    heightClassName="h-[36px]"
+                    order="oldest-first"
+                    fadeMask={false}
+                    ariaLabel={`Submitted answers row ${laneIdx + 1}`}
+                    renderItem={(item) => {
+                      const cleanFinder = (item.displayName || 'You').replace(/^@/, '');
+                      const fallbackUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(cleanFinder)}`;
+                      return (
+                        <div
+                          className={`found-word-item ${
+                            item.cells.length > 0 ? 'is-flashable' : ''
+                          }`}
+                          onMouseEnter={() => {
+                            if (item.cells.length > 0) {
+                              setFlashedCells(item.cells);
+                            }
+                          }}
+                          onMouseLeave={() => setFlashedCells([])}
+                        >
+                          <span className="fw-avatar-wrap">
+                            <img
+                              src={resolvePlayerAvatar(item.profileImage, cleanFinder)}
+                              alt={cleanFinder}
+                              referrerPolicy="no-referrer"
+                              className="fw-fallback"
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (target.src !== fallbackUrl) {
+                                  target.src = fallbackUrl;
+                                }
+                              }}
+                            />
+                          </span>
+                          <span className="fw-word">{item.word}</span>
+                          <span className="fw-finder">{cleanFinder}</span>
+                          {item.badge && (
+                            <span
+                              className={`fw-pts ${
+                                item.result === 'already_found'
+                                  ? 'is-dup'
+                                  : !item.badge.startsWith('+')
+                                  ? 'is-neutral'
+                                  : ''
+                              }`}
+                            >
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    }}
+                  />
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

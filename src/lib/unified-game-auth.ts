@@ -70,6 +70,7 @@ export type SoloGameId =
   | "goingdeep"
   | "wordlock"
   | "crossjig"
+  | "grandwheel"
   | "cruciverbalist"
   | "crossword";
 
@@ -84,7 +85,8 @@ export type InteractiveGameId =
   | "inkstream"
   | "mpwh"
   | "wbr"
-  | "tow";
+  | "tow"
+  | "grandwheelint";
 
 export { OperationType, handleFirestoreError };
 export type { FirestoreErrorInfo };
@@ -168,6 +170,10 @@ export const SOLO_GAME_LABELS: Record<
     title: "CrossJig",
     metric: "Tactile Crossword Jigsaw Score",
   },
+  grandwheel: {
+    title: "Grand Wheel",
+    metric: "Studio Prize Bank (£)",
+  },
   cruciverbalist: {
     title: "Cruciverbalist Crossword",
     metric: "Crossword Rating",
@@ -190,6 +196,7 @@ export const INTERACTIVE_GAME_LABELS: Record<InteractiveGameId, string> = {
   mpwh: "Word Hunt Extreme",
   wbr: "Short Fuse",
   tow: "Tug of Words",
+  grandwheelint: "Grand Wheel Live",
 };
 
 const LOCAL_LEADERBOARD_STORAGE_KEY = "mp_unified_solo_leaderboards_v1";
@@ -468,6 +475,7 @@ const KNOWN_GAME_SAVE_PREFIXES = [
   "wordlock_progress_v1_",
   "wordlock_stats_v1_",
   "crossjig_stats_v1_",
+  "grandwheel_stats_v1_",
 ];
 
 function getOrRecoverPersistentGuestId(): string {
@@ -1644,6 +1652,7 @@ export function creditInteractiveScoreByTikTokHandle(params: {
       mpwh: 0,
       wbr: 0,
       tow: 0,
+      grandwheelint: 0,
     },
     recentEvents: [],
     updatedAt: Date.now(),
@@ -2470,6 +2479,7 @@ export function subscribeToAllLeaderboards(
       goingdeep: [],
       wordlock: [],
       crossjig: [],
+      grandwheel: [],
       cruciverbalist: [],
       crossword: [],
     };

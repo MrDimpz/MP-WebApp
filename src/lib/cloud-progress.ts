@@ -49,7 +49,8 @@ export type ProgressBucketId =
   | "wordhunt"
   | "goingdeep"
   | "wordlock"
-  | "crossjig";
+  | "crossjig"
+  | "grandwheel";
 
 export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "daily_streaks",
@@ -68,6 +69,7 @@ export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "goingdeep",
   "wordlock",
   "crossjig",
+  "grandwheel",
 ]);
 
 export const CLOUD_HYDRATED_EVENT = "mp-cloud-progress-hydrated";
@@ -1224,6 +1226,43 @@ export function mergeCloudBucketPayloads(
       };
     }
 
+    case "grandwheel": {
+      const eStats = isPlainObject(existing.stats) ? (existing.stats as Record<string, any>) : {};
+      const iStats = isPlainObject(incoming.stats) ? (incoming.stats as Record<string, any>) : {};
+      const solvedDates = Array.from(
+        new Set([
+          ...(Array.isArray(eStats.solvedDates) ? eStats.solvedDates : []),
+          ...(Array.isArray(iStats.solvedDates) ? iStats.solvedDates : []),
+        ]),
+      ).sort();
+      return {
+        stats: {
+          bestScore: Math.max(Number(eStats.bestScore || 0), Number(iStats.bestScore || 0)),
+          roundsSolved: Math.max(
+            Number(eStats.roundsSolved || 0),
+            Number(iStats.roundsSolved || 0),
+          ),
+          gamesPlayed: Math.max(
+            Number(eStats.gamesPlayed || 0),
+            Number(iStats.gamesPlayed || 0),
+          ),
+          totalBanked: Math.max(
+            Number(eStats.totalBanked || 0),
+            Number(iStats.totalBanked || 0),
+          ),
+          bestRoundBank: Math.max(
+            Number(eStats.bestRoundBank || 0),
+            Number(iStats.bestRoundBank || 0),
+          ),
+          lastSolvedDate:
+            String(iStats.lastSolvedDate || "") >= String(eStats.lastSolvedDate || "")
+              ? iStats.lastSolvedDate || eStats.lastSolvedDate || null
+              : eStats.lastSolvedDate || null,
+          solvedDates,
+        },
+      };
+    }
+
     default:
       return { ...existing, ...incoming };
   }
@@ -1561,6 +1600,7 @@ function mergeBucketWithLocal(
         mpwh: 0,
         wbr: 0,
         tow: 0,
+        grandwheelint: 0,
       };
       const localGames = isPlainObject(localSummary?.gamesPlayed)
         ? (localSummary!.gamesPlayed as Record<string, unknown>)
@@ -2372,6 +2412,43 @@ function mergeBucketWithLocal(
       const localHadExtra =
         !cloudPayload ||
         Number(combinedLocal?.totalSolved || 0) > Number(rStats?.totalSolved || 0);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
+    }
+
+    case "grandwheel": {
+      const statsKey = `grandwheel_stats_v1_${userPrefix}`;
+      const lStats = readJsonLocal<Record<string, any>>(statsKey);
+      const rStats = isPlainObject(cloudPayload?.stats)
+        ? (cloudPayload!.stats as Record<string, any>)
+        : null;
+      let guestStats: Record<string, any> | null = null;
+      for (const gp of guestPrefixes) {
+        const g = readJsonLocal<Record<string, any>>(`grandwheel_stats_v1_${gp}`);
+        if (g && isPlainObject(g)) {
+          guestStats = guestStats
+            ? (mergeCloudBucketPayloads("grandwheel", { stats: guestStats }, { stats: g }).stats as Record<string, any>)
+            : g;
+        }
+      }
+      const combinedLocal =
+        lStats && guestStats
+          ? (mergeCloudBucketPayloads("grandwheel", { stats: guestStats }, { stats: lStats }).stats as Record<string, any>)
+          : lStats || guestStats;
+      if (!combinedLocal && !rStats) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+      const mergedPayload = mergeCloudBucketPayloads(
+        "grandwheel",
+        { stats: rStats || {} },
+        { stats: combinedLocal || {} },
+      );
+      if (isPlainObject(mergedPayload.stats)) {
+        writeJsonLocal(statsKey, mergedPayload.stats);
+      }
+      const localHadExtra =
+        !cloudPayload ||
+        Number(combinedLocal?.bestScore || 0) > Number(rStats?.bestScore || 0) ||
+        Number(combinedLocal?.roundsSolved || 0) > Number(rStats?.roundsSolved || 0);
       return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
     }
 

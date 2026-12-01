@@ -21,7 +21,7 @@
         "gameId": {
           "type": "string",
           "description": "Identifier of the solo game.",
-          "enum": ["crossword", "rebus", "squared", "thematix", "destack", "unolingo", "wikirec", "wikicon", "mpsearch", "mpdifference", "mpcolossal", "tekscodle", "wordhunt", "goingdeep", "wordlock", "crossjig"]
+          "enum": ["crossword", "rebus", "squared", "thematix", "destack", "unolingo", "wikirec", "wikicon", "mpsearch", "mpdifference", "mpcolossal", "tekscodle", "wordhunt", "goingdeep", "wordlock", "crossjig", "grandwheel"]
         },
         "puzzleId": {
           "type": "string",
@@ -213,7 +213,7 @@
         "gameId": {
           "type": "string",
           "description": "Interactive game identifier.",
-          "enum": ["crowdle", "destackint", "mpsearchint", "squaredint", "wikicon", "wikirec", "lexi", "inkstream", "mpwh", "wbr", "tow"]
+          "enum": ["crowdle", "destackint", "mpsearchint", "squaredint", "wikicon", "wikirec", "lexi", "inkstream", "mpwh", "wbr", "tow", "grandwheelint"]
         },
         "channel": {
           "type": "string",
@@ -356,7 +356,8 @@
             "wordhunt",
             "goingdeep",
             "wordlock",
-            "crossjig"
+            "crossjig",
+            "grandwheel"
           ]
         },
         "payload": {

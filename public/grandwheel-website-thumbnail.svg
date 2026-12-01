@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Grand Wheel — Studio Prize Wheel by The Missing Piece">
+  <defs>
+    <radialGradient id="gwBg" cx="50%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#3B0E63" />
+      <stop offset="55%" stop-color="#1E0634" />
+      <stop offset="100%" stop-color="#0E0118" />
+    </radialGradient>
+    <linearGradient id="gwGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0A6" />
+      <stop offset="40%" stop-color="#F6C915" />
+      <stop offset="75%" stop-color="#B07C14" />
+      <stop offset="100%" stop-color="#FFE47A" />
+    </linearGradient>
+    <linearGradient id="gwTileUnused" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4C157B" />
+      <stop offset="100%" stop-color="#290845" />
+    </linearGradient>
+    <linearGradient id="gwTileWhite" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EFE8F6" />
+    </linearGradient>
+    <filter id="gwShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#080010" flood-opacity="0.7" />
+    </filter>
+  </defs>
+
+  <!-- Studio Backdrop -->
+  <rect width="800" height="500" fill="url(#gwBg)" />
+
+  <!-- Subtle Stage Spotlights -->
+  <ellipse cx="220" cy="40" rx="220" ry="120" fill="#A855F7" opacity="0.16" />
+  <ellipse cx="620" cy="430" rx="240" ry="120" fill="#F6C915" opacity="0.11" />
+  <ellipse cx="140" cy="440" rx="180" ry="100" fill="#10B981" opacity="0.1" />
+
+  <!-- Left: 24-Wedge Prize Wheel Illustration -->
+  <g transform="translate(225, 265)" filter="url(#gwShadow)">
+    <!-- Outer Gold Bezel -->
+    <circle cx="0" cy="0" r="158" fill="url(#gwGold)" />
+    <circle cx="0" cy="0" r="147" fill="#1B052C" />
+
+    <!-- 12 Paired Vivid Wedges -->
+    <path d="M0,0 L0,-143 A143,143 0 0,1 71.5,-123.8 Z" fill="#F6C915" />
+    <path d="M0,0 L71.5,-123.8 A143,143 0 0,1 123.8,-71.5 Z" fill="#DC2626" />
+    <path d="M0,0 L123.8,-71.5 A143,143 0 0,1 143,0 Z" fill="#6D28D9" />
+    <path d="M0,0 L143,0 A143,143 0 0,1 123.8,71.5 Z" fill="#140320" />
+    <path d="M0,0 L123.8,71.5 A143,143 0 0,1 71.5,123.8 Z" fill="#10B981" />
+    <path d="M0,0 L71.5,123.8 A143,143 0 0,1 0,143 Z" fill="#DB2777" />
+    <path d="M0,0 L0,143 A143,143 0 0,1 -71.5,123.8 Z" fill="#EA580C" />
+    <path d="M0,0 L-71.5,123.8 A143,143 0 0,1 -123.8,71.5 Z" fill="#4F46E5" />
+    <path d="M0,0 L-123.8,71.5 A143,143 0 0,1 -143,0 Z" fill="#FAF7FF" />
+    <path d="M0,0 L-143,0 A143,143 0 0,1 -123.8,-71.5 Z" fill="#0D9488" />
+    <path d="M0,0 L-123.8,-71.5 A143,143 0 0,1 -71.5,-123.8 Z" fill="#9333EA" />
+    <path d="M0,0 L-71.5,-123.8 A143,143 0 0,1 0,-143 Z" fill="#E11D48" />
+
+    <!-- Wedge Divider Lines -->
+    <g stroke="#FFF8DC" stroke-opacity="0.35" stroke-width="1.5">
+      <line x1="0" y1="-143" x2="0" y2="143" />
+      <line x1="-143" y1="0" x2="143" y2="0" />
+      <line x1="-123.8" y1="-71.5" x2="123.8" y2="71.5" />
+      <line x1="-71.5" y1="-123.8" x2="71.5" y2="123.8" />
+      <line x1="71.5" y1="-123.8" x2="-71.5" y2="123.8" />
+      <line x1="123.8" y1="-71.5" x2="-123.8" y2="71.5" />
+    </g>
+
+    <!-- Wedge Cash Callouts -->
+    <text x="34" y="-96" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="14" font-weight="900" text-anchor="middle" transform="rotate(15 34 -96)">£2500</text>
+    <text x="95" y="-42" fill="#FFFFFF" font-family="Arial Black, sans-serif" font-size="13" font-weight="900" text-anchor="middle" transform="rotate(60 95 -42)">£500</text>
+    <text x="95" y="48" fill="#072219" font-family="Arial Black, sans-serif" font-size="12" font-weight="900" text-anchor="middle" transform="rotate(-60 95 48)">FREE</text>
+    <text x="-95" y="-42" fill="#FFFFFF" font-family="Arial Black, sans-serif" font-size="13" font-weight="900" text-anchor="middle" transform="rotate(-60 -95 -42)">£1000</text>
+
+    <!-- Center Royal Plum Hub -->
+    <circle cx="0" cy="0" r="38" fill="url(#gwGold)" />
+    <circle cx="0" cy="0" r="32" fill="#2B0944" stroke="#F6C915" stroke-width="2" />
+    <text x="0" y="6" fill="#FFE47A" font-family="Arial Black, sans-serif" font-size="16" font-weight="900" text-anchor="middle" letter-spacing="1.5">SPIN</text>
+
+    <!-- Top Pointer Flapper -->
+    <polygon points="0,-128 -14,-164 0,-172 14,-164" fill="url(#gwGold)" stroke="#FFFDF5" stroke-width="2" />
+    <circle cx="0" cy="-161" r="4.5" fill="#2B0944" stroke="#F6C915" stroke-width="1.5" />
+  </g>
+
+  <!-- Right: Studio Puzzle Board -->
+  <g transform="translate(415, 118)" filter="url(#gwShadow)">
+    <rect x="0" y="0" width="346" height="206" rx="14" fill="url(#gwGold)" />
+    <rect x="5" y="5" width="336" height="196" rx="10" fill="#140322" stroke="#5B2C82" stroke-width="1.5" />
+
+    <!-- Row 1: Unused + GRAND -->
+    <g transform="translate(15, 18)">
+      <rect x="0" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="40" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="57" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">G</text>
+      <rect x="80" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="97" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">R</text>
+      <rect x="120" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="137" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">A</text>
+      <rect x="160" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="177" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">N</text>
+      <rect x="200" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="217" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">D</text>
+      <rect x="240" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="280" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+    </g>
+
+    <!-- Row 2: WHEEL (with 1 unflipped tile) -->
+    <g transform="translate(15, 72)">
+      <rect x="0" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="40" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="80" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="97" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">W</text>
+      <rect x="120" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="137" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">H</text>
+      <rect x="160" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="177" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">E</text>
+      <rect x="200" y="0" width="34" height="44" rx="4" fill="#F6C915" stroke="#FFF0A6" stroke-width="1.5" />
+      <rect x="240" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#F6C915" stroke-width="1.5" />
+      <text x="257" y="31" fill="#1D0830" font-family="Arial Black, sans-serif" font-size="24" font-weight="900" text-anchor="middle">L</text>
+      <rect x="280" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+    </g>
+
+    <!-- Row 3: Unused jewel tiles -->
+    <g transform="translate(15, 126)">
+      <rect x="0" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="40" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="80" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#D9C6EC" stroke-width="1.5" />
+      <rect x="120" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#D9C6EC" stroke-width="1.5" />
+      <rect x="160" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#D9C6EC" stroke-width="1.5" />
+      <rect x="200" y="0" width="34" height="44" rx="4" fill="url(#gwTileWhite)" stroke="#D9C6EC" stroke-width="1.5" />
+      <rect x="240" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+      <rect x="280" y="0" width="34" height="44" rx="4" fill="url(#gwTileUnused)" stroke="#6E2FA3" stroke-opacity="0.5" />
+    </g>
+
+    <!-- Category Banner -->
+    <rect x="64" y="203" width="218" height="32" rx="7" fill="url(#gwGold)" />
+    <rect x="66" y="203" width="214" height="30" rx="6" fill="#2B0944" />
+    <text x="173" y="224" fill="#FFE47A" font-family="Arial Black, sans-serif" font-size="14" font-weight="900" text-anchor="middle" letter-spacing="2.2">STUDIO PHRASE</text>
+  </g>
+
+  <!-- Bottom Right Brand Title & Tagline -->
+  <text x="588" y="405" fill="url(#gwGold)" font-family="Arial Black, sans-serif" font-size="36" font-weight="900" text-anchor="middle" letter-spacing="3">GRAND WHEEL</text>
+  <text x="588" y="434" fill="#D6CBE2" font-family="Arial, sans-serif" font-size="14" font-weight="700" text-anchor="middle" letter-spacing="2">SPIN · REVEAL · SOLVE · 1–3 PLAYERS</text>
+
+  <!-- Top Left Studio Emblem Tag -->
+  <rect x="30" y="24" width="210" height="32" rx="8" fill="#2B0944" stroke="#D4A437" stroke-opacity="0.7" />
+  <text x="135" y="45" fill="#F6C915" font-family="Arial, sans-serif" font-size="12" font-weight="800" text-anchor="middle" letter-spacing="1.8">THE MISSING PIECE</text>
+</svg>

@@ -154,6 +154,12 @@ const SOLO_GAME_META: Record<
     shortTitle: 'CrossJig',
     subtitle: 'Daily, Mini 3×3, Classic 3×4 & Master 3×5 Crossword Jigsaw Scores',
   },
+  grandwheel: {
+    number: '17',
+    title: 'Grand Wheel — Studio Prize Wheel',
+    shortTitle: 'Grand Wheel',
+    subtitle: '24-Wedge Studio Wheel Solo Banked Prize High Scores',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -173,6 +179,7 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'goingdeep',
   'wordlock',
   'crossjig',
+  'grandwheel',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -207,6 +214,7 @@ export function UnifiedLeaderboardPanel({
     goingdeep: [],
     wordlock: [],
     crossjig: [],
+    grandwheel: [],
     cruciverbalist: [],
     crossword: [],
   });

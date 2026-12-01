@@ -37,7 +37,10 @@ export function TopHud({ hud, isLiveConnected = false, liveHandle }: TopHudProps
             : 'OVERDRIVE 2X';
 
   return (
-    <header className="relative z-20 shrink-0 bg-[#180424]/96 border-b border-[#F6C915]/25 flex flex-col justify-between select-none">
+    <header
+      data-mobile-header-keep="true"
+      className="relative z-20 shrink-0 bg-[#180424]/96 border-b border-[#F6C915]/25 flex flex-col justify-between select-none"
+    >
       {/* Top Session Score Tracker / Auto-Balance Notice + LIVE indicator */}
       <div className="flex items-center justify-center gap-2 px-3 pt-1.5 pb-1 text-[10px] font-bold tracking-wider text-purple-200/80 tabular-nums truncate">
         {hud.balanceNotice ? (

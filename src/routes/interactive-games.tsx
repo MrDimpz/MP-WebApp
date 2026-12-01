@@ -717,6 +717,51 @@ export function InteractiveGamesPage() {
               />
             </div>
           </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('grandwheelint')}
+                <span className="card-number">11 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/grandwheel"
+              className="game-art game-art-thumb"
+              aria-label="Play Grand Wheel Live interactive TikTok democratic letter voting board show"
+            >
+              <img
+                className="game-thumbnail"
+                src="/grandwheelint-website-thumbnail.svg"
+                alt="Preview of Grand Wheel Live democratic letter vote timer, 4x14 flipping puzzle board, live TikTok chat feed, and 9:16 broadcast overlay"
+              />
+            </Link>
+            <h3>Grand Wheel Live</h3>
+            <p>
+              Vote together live with TikTok chat across 560 puzzles in 8 categories! Viewers
+              type letters before the choice timer hits zero and the most popular letter flips
+              onto the 4×14 board—or race to type the full phrase first, with Automatic Mode,
+              Host Custom Puzzles, Hall of Fame, and a synced 9:16 LIVE Overlay.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/grandwheel">
+                Play Grand Wheel Live{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <LiveOverlayButton
+                gameTitle="Grand Wheel Live"
+                gameSlug="grandwheel"
+                streamerHandle={activeStreamer?.username}
+                recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                label="LIVE Overlay"
+              />
+            </div>
+          </article>
         </div>
 
         <GorillaShackTile />

@@ -133,6 +133,15 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
     virtualHeight: 960,
     sizeLabel: '540 × 960 · 9:16',
   },
+  {
+    id: 'grandwheelint',
+    title: 'Grand Wheel Live',
+    hostPath: '/interactive-games/grandwheel',
+    overlaySlug: 'grandwheel',
+    virtualWidth: 540,
+    virtualHeight: 960,
+    sizeLabel: '540 × 960 · 9:16',
+  },
 ];
 
 interface ScaledOverlayStageProps {

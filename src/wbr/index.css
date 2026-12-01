@@ -52,22 +52,6 @@
   animation: wbrFuseSpark 0.18s linear infinite;
 }
 
-@keyframes wbrMarqueeScroll {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.wbr-animate-marquee {
-  animation-name: wbrMarqueeScroll;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  will-change: transform;
-}
-
 .wbr-ticker-fade-mask {
   mask-image: linear-gradient(
     to right,

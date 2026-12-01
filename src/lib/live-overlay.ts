@@ -94,6 +94,7 @@ const ALLOWED_FIRESTORE_GAMES = new Set([
   'mpwh',
   'wbr',
   'tow',
+  'grandwheelint',
 ]);
 const MAX_FIRESTORE_STATE_BYTES = 750_000;
 

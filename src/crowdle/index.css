@@ -10,16 +10,3 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-
-@keyframes crowdle-marquee {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-.animate-crowdle-marquee {
-  animation: crowdle-marquee 14s linear infinite;
-}

@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#3B0F5E"/>
+      <stop offset="55%" stop-color="#1E0633"/>
+      <stop offset="100%" stop-color="#12031E"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0A6"/>
+      <stop offset="45%" stop-color="#F6C915"/>
+      <stop offset="100%" stop-color="#B88318"/>
+    </linearGradient>
+    <linearGradient id="liveBadge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="500" fill="url(#bgGlow)"/>
+
+  <!-- Subtle radial spotlights -->
+  <circle cx="240" cy="275" r="195" fill="#F6C915" opacity="0.08"/>
+  <circle cx="575" cy="210" r="180" fill="#10B981" opacity="0.07"/>
+
+  <!-- Top Left LIVE CHAT Pill -->
+  <rect x="34" y="26" width="178" height="36" rx="18" fill="url(#liveBadge)" stroke="#A7F3D0" stroke-width="1.5"/>
+  <circle cx="58" cy="44" r="6" fill="#FFFFFF"/>
+  <text x="74" y="50" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" fill="#FFFFFF" letter-spacing="1.4">TIKTOK LIVE</text>
+
+  <!-- Top Right Title -->
+  <text x="766" y="48" text-anchor="end" font-family="Oswald, system-ui, sans-serif" font-size="24" font-weight="800" fill="#FFE47A" letter-spacing="2">GRAND WHEEL LIVE</text>
+  <text x="766" y="68" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#D4C2EA" letter-spacing="2">THE MISSING PIECE · 560 PUZZLES</text>
+
+  <!-- Left: 24-Wedge Studio Wheel -->
+  <g transform="translate(230, 282)">
+    <circle r="176" fill="#0B0114" opacity="0.65"/>
+    <circle r="168" fill="url(#goldGrad)"/>
+    <circle r="158" fill="#1B052C"/>
+
+    <!-- 12 Bold Stylized Wedges -->
+    <path d="M0,0 L0,-154 A154,154 0 0,1 77,-133 Z" fill="#F6C915"/>
+    <path d="M0,0 L77,-133 A154,154 0 0,1 133,-77 Z" fill="#7C3AED"/>
+    <path d="M0,0 L133,-77 A154,154 0 0,1 154,0 Z" fill="#10B981"/>
+    <path d="M0,0 L154,0 A154,154 0 0,1 133,77 Z" fill="#E11D48"/>
+    <path d="M0,0 L133,77 A154,154 0 0,1 77,133 Z" fill="#2563EB"/>
+    <path d="M0,0 L77,133 A154,154 0 0,1 0,154 Z" fill="#D97706"/>
+    <path d="M0,0 L0,154 A154,154 0 0,1 -77,133 Z" fill="#180526"/>
+    <path d="M0,0 L-77,133 A154,154 0 0,1 -133,77 Z" fill="#0891B2"/>
+    <path d="M0,0 L-133,77 A154,154 0 0,1 -154,0 Z" fill="#9333EA"/>
+    <path d="M0,0 L-154,0 A154,154 0 0,1 -133,-77 Z" fill="#EA580C"/>
+    <path d="M0,0 L-133,-77 A154,154 0 0,1 -77,-133 Z" fill="#059669"/>
+    <path d="M0,0 L-77,-133 A154,154 0 0,1 0,-154 Z" fill="#DB2777"/>
+
+    <!-- Divider Lines -->
+    <g stroke="#FFF8DC" stroke-width="1.5" opacity="0.45">
+      <line x1="0" y1="0" x2="0" y2="-154"/>
+      <line x1="0" y1="0" x2="77" y2="-133"/>
+      <line x1="0" y1="0" x2="133" y2="-77"/>
+      <line x1="0" y1="0" x2="154" y2="0"/>
+      <line x1="0" y1="0" x2="133" y2="77"/>
+      <line x1="0" y1="0" x2="77" y2="133"/>
+      <line x1="0" y1="0" x2="0" y2="154"/>
+      <line x1="0" y1="0" x2="-77" y2="133"/>
+      <line x1="0" y1="0" x2="-133" y2="77"/>
+      <line x1="0" y1="0" x2="-154" y2="0"/>
+      <line x1="0" y1="0" x2="-133" y2="-77"/>
+      <line x1="0" y1="0" x2="-77" y2="-133"/>
+    </g>
+
+    <!-- Wedge Cash Labels -->
+    <text x="36" y="-102" font-family="Oswald, sans-serif" font-size="18" font-weight="800" fill="#1D0830" text-anchor="middle" transform="rotate(15 36 -102)">£2500</text>
+    <text x="108" y="-36" font-family="Oswald, sans-serif" font-size="16" font-weight="800" fill="#FFFFFF" text-anchor="middle" transform="rotate(75 108 -36)">FREE</text>
+    <text x="-106" y="-34" font-family="Oswald, sans-serif" font-size="16" font-weight="800" fill="#FFFFFF" text-anchor="middle" transform="rotate(-75 -106 -34)">£900</text>
+    <text x="-38" y="110" font-family="Oswald, sans-serif" font-size="13" font-weight="800" fill="#FFE47A" text-anchor="middle" transform="rotate(15 -38 110)">BANKRUPT</text>
+
+    <!-- Center Hub -->
+    <circle r="44" fill="url(#goldGrad)"/>
+    <circle r="38" fill="#2B0944" stroke="#F6C915" stroke-width="2"/>
+    <text x="0" y="7" text-anchor="middle" font-family="Oswald, sans-serif" font-size="22" font-weight="800" fill="#FFE47A" letter-spacing="2">SPIN</text>
+
+    <!-- Top Pointer -->
+    <polygon points="0,-138 -14,-176 0,-184 14,-176" fill="#F6C915" stroke="#FFFFFF" stroke-width="2"/>
+  </g>
+
+  <!-- Right Top: 4x10 Stylized Puzzle Board -->
+  <g transform="translate(425, 108)">
+    <rect width="340" height="170" rx="14" fill="url(#goldGrad)"/>
+    <rect x="4" y="4" width="332" height="162" rx="11" fill="#140322"/>
+
+    <!-- Row 1: G R A N D -->
+    <g transform="translate(18, 18)">
+      <rect x="0" y="0" width="34" height="42" rx="5" fill="#3B0F5E"/>
+      <rect x="40" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="57" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">G</text>
+      <rect x="80" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="97" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">R</text>
+      <rect x="120" y="0" width="34" height="42" rx="5" fill="#F6C915"/>
+      <rect x="160" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="177" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">N</text>
+      <rect x="200" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="217" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">D</text>
+      <rect x="240" y="0" width="34" height="42" rx="5" fill="#3B0F5E"/>
+      <rect x="280" y="0" width="26" height="42" rx="5" fill="#3B0F5E"/>
+    </g>
+
+    <!-- Row 2: W H E E L -->
+    <g transform="translate(18, 68)">
+      <rect x="0" y="0" width="34" height="42" rx="5" fill="#3B0F5E"/>
+      <rect x="40" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="57" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">W</text>
+      <rect x="80" y="0" width="34" height="42" rx="5" fill="#FFFDF7"/>
+      <rect x="120" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="137" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">E</text>
+      <rect x="160" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="177" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">E</text>
+      <rect x="200" y="0" width="34" height="42" rx="5" fill="#FFFFFF" stroke="#F6C915" stroke-width="1.5"/>
+      <text x="217" y="29" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#1D0830">L</text>
+      <rect x="240" y="0" width="34" height="42" rx="5" fill="#3B0F5E"/>
+      <rect x="280" y="0" width="26" height="42" rx="5" fill="#3B0F5E"/>
+    </g>
+
+    <!-- Category Ribbon -->
+    <rect x="65" y="124" width="210" height="30" rx="8" fill="#2B0944" stroke="#F6C915" stroke-width="1.5"/>
+    <text x="170" y="144" text-anchor="middle" font-family="Oswald, sans-serif" font-size="14" font-weight="700" fill="#FFE47A" letter-spacing="2.5">LIVE CHAT SHOW</text>
+  </g>
+
+  <!-- Right Bottom: Simulated TikTok Chat Bubbles -->
+  <g transform="translate(425, 304)">
+    <rect width="340" height="156" rx="14" fill="#1D0630" stroke="#F6C915" stroke-opacity="0.4" stroke-width="1.5"/>
+    <text x="16" y="24" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#F6C915" letter-spacing="1.5">LIVE CHAT FEED · 9:16 OVERLAY READY</text>
+
+    <rect x="14" y="36" width="312" height="32" rx="8" fill="#2B0944"/>
+    <circle cx="30" cy="52" r="9" fill="#10B981"/>
+    <text x="48" y="56" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">@nora_w: <tspan fill="#FFE47A">R</tspan> · 2 hits!</text>
+    <text x="314" y="56" text-anchor="end" font-family="Oswald, sans-serif" font-size="14" font-weight="700" fill="#34D399">+£1,600</text>
+
+    <rect x="14" y="74" width="312" height="32" rx="8" fill="#2B0944"/>
+    <circle cx="30" cy="90" r="9" fill="#F6C915"/>
+    <text x="48" y="94" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">@kai_zen: <tspan fill="#7DD3FC">!spin</tspan> → £2,500!</text>
+    <text x="314" y="94" text-anchor="end" font-family="Oswald, sans-serif" font-size="14" font-weight="700" fill="#FFE47A">TOP WEDGE</text>
+
+    <rect x="14" y="112" width="312" height="32" rx="8" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
+    <circle cx="30" cy="128" r="9" fill="#FFE47A"/>
+    <text x="48" y="132" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">@luna: GRAND WHEEL!</text>
+    <text x="314" y="132" text-anchor="end" font-family="Oswald, sans-serif" font-size="14" font-weight="800" fill="#FFE47A">SOLVED!</text>
+  </g>
+</svg>
