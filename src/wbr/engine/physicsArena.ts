@@ -144,23 +144,49 @@ export class PhysicsArenaEngine {
     this.resize();
   }
 
+  private visibilityHandler: (() => void) | null = null;
+
   public start(): void {
     if (this.rafId !== null) return;
     this.lastFrameTime = performance.now();
     const tick = (now: number) => {
+      this.rafId = null;
+      if (typeof document !== 'undefined' && document.hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
       this.update(dt);
       this.render();
       this.rafId = requestAnimationFrame(tick);
     };
-    this.rafId = requestAnimationFrame(tick);
+
+    if (typeof document !== 'undefined' && !this.visibilityHandler) {
+      this.visibilityHandler = () => {
+        if (document.hidden) {
+          if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+          }
+        } else if (this.rafId === null) {
+          this.lastFrameTime = performance.now();
+          this.rafId = requestAnimationFrame(tick);
+        }
+      };
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+    }
+
+    if (typeof document === 'undefined' || !document.hidden) {
+      this.rafId = requestAnimationFrame(tick);
+    }
   }
 
   public stop(): void {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (typeof document !== 'undefined' && this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
     }
   }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Lock, LogIn, Menu, Moon, Sun, UserPlus, X } from "lucide-react";
 import {
@@ -24,10 +24,17 @@ import {
   useUnifiedAuth,
 } from "../../lib/unified-game-auth";
 import { useSiteTheme } from "../../lib/site-theme";
-import { AdminPortalModal } from "./admin-portal-modal";
-import { UnifiedAuthModal } from "../solo-games/unified-auth-modal";
 import { UserProfileIcon } from "../user-profile-icon";
 import { getOverlayConfigFromLocation } from "../../lib/live-overlay";
+
+const AdminPortalModal = lazy(() =>
+  import("./admin-portal-modal").then((m) => ({ default: m.AdminPortalModal }))
+);
+const UnifiedAuthModal = lazy(() =>
+  import("../solo-games/unified-auth-modal").then((m) => ({
+    default: m.UnifiedAuthModal,
+  }))
+);
 
 interface InteractiveStreamGateProps {
   gameTitle: string;
@@ -131,7 +138,10 @@ function InteractiveStreamGateInner({
 
   // Coordinate with the universal MobileHeaderDrawer so interactive games never show two floating Menu buttons
   useEffect(() => {
-    if (hideMobileMenuButton) return;
+    if (hideMobileMenuButton || typeof window === "undefined") return;
+
+    const mq = window.matchMedia("(max-width: 767px)");
+    let attrObserver: MutationObserver | null = null;
 
     const syncManagedFlag = () => {
       const hasManaged =
@@ -140,22 +150,36 @@ function InteractiveStreamGateInner({
       setHasChildManagedHeader(hasManaged);
     };
 
-    syncManagedFlag();
-
-    const attrObserver = new MutationObserver(syncManagedFlag);
-    attrObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-has-managed-mobile-header"],
-    });
-
     const onDrawerChange = (ev: Event) => {
       const detail = (ev as CustomEvent<{ open?: boolean }>).detail;
       setUnifiedDrawerOpen(Boolean(detail?.open));
     };
+
+    const attachIfMobile = () => {
+      if (mq.matches) {
+        syncManagedFlag();
+        if (!attrObserver) {
+          attrObserver = new MutationObserver(syncManagedFlag);
+          attrObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ["data-has-managed-mobile-header"],
+          });
+        }
+      } else {
+        attrObserver?.disconnect();
+        attrObserver = null;
+        setHasChildManagedHeader(false);
+        setUnifiedDrawerOpen(false);
+      }
+    };
+
+    attachIfMobile();
+    mq.addEventListener("change", attachIfMobile);
     window.addEventListener("mp-mobile-header-drawer-change", onDrawerChange);
 
     return () => {
-      attrObserver.disconnect();
+      attrObserver?.disconnect();
+      mq.removeEventListener("change", attachIfMobile);
       window.removeEventListener("mp-mobile-header-drawer-change", onDrawerChange);
     };
   }, [hideMobileMenuButton]);
@@ -195,7 +219,7 @@ function InteractiveStreamGateInner({
     dailyLimit.lockImmediately,
   ]);
 
-  // 15-Minute Inactivity Tracker for active Stream Key sessions
+  // Inactivity Tracker for active Stream Key sessions (throttled inside touchActiveInteractiveStreamerSession)
   useEffect(() => {
     if (!activeStreamer) return;
 
@@ -205,8 +229,6 @@ function InteractiveStreamGateInner({
 
     window.addEventListener("pointerdown", onUserActivity, { passive: true });
     window.addEventListener("keydown", onUserActivity, { passive: true });
-    window.addEventListener("scroll", onUserActivity, { passive: true });
-    window.addEventListener("mousemove", onUserActivity, { passive: true });
     window.addEventListener("touchstart", onUserActivity, { passive: true });
 
     const interval = setInterval(() => {
@@ -214,13 +236,11 @@ function InteractiveStreamGateInner({
       if (!current) {
         clearActiveInteractiveStreamerSession();
       }
-    }, 10000);
+    }, 60_000);
 
     return () => {
       window.removeEventListener("pointerdown", onUserActivity);
       window.removeEventListener("keydown", onUserActivity);
-      window.removeEventListener("scroll", onUserActivity);
-      window.removeEventListener("mousemove", onUserActivity);
       window.removeEventListener("touchstart", onUserActivity);
       clearInterval(interval);
     };
@@ -1056,17 +1076,23 @@ function InteractiveStreamGateInner({
         </div>
       )}
 
-      <AdminPortalModal
-        isOpen={showAdminModal}
-        onClose={() => setShowAdminModal(false)}
-      />
-      <UnifiedAuthModal
-        isOpen={showProfileModal}
-        onClose={() => setShowProfileModal(false)}
-        initialTab="account"
-        initialAuthMode={authModalMode}
-        user={siteUser}
-      />
+      <Suspense fallback={null}>
+        {showAdminModal && (
+          <AdminPortalModal
+            isOpen={showAdminModal}
+            onClose={() => setShowAdminModal(false)}
+          />
+        )}
+        {showProfileModal && (
+          <UnifiedAuthModal
+            isOpen={showProfileModal}
+            onClose={() => setShowProfileModal(false)}
+            initialTab="account"
+            initialAuthMode={authModalMode}
+            user={siteUser}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

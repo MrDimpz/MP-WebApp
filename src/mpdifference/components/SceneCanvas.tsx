@@ -23,7 +23,7 @@ const VIEW_H = 600;
 const ZOOM_RADIUS = 72;
 const ZOOM_SPAN = 88;
 
-export const SceneCanvas: React.FC<SceneCanvasProps> = ({
+export const SceneCanvas: React.FC<SceneCanvasProps> = React.memo(({
   puzzle,
   mode,
   foundIds,
@@ -38,6 +38,9 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loupeDirtyRef = useRef<boolean>(false);
+  const pendingHoverRef = useRef<{ x: number; y: number } | null>(null);
+  const hoverRafRef = useRef<number>(0);
   const [localHover, setLocalHover] = useState(false);
   const [plate3D, setPlate3D] = useState<HTMLCanvasElement | null>(null);
   const [fallback2D, setFallback2D] = useState(false);
@@ -47,6 +50,15 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
     puzzle.differences.forEach((d) => map.set(d.propId, d));
     return map;
   }, [puzzle.differences]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current) {
+        window.cancelAnimationFrame(hoverRafRef.current);
+        hoverRafRef.current = 0;
+      }
+    };
+  }, []);
 
   // Render (or fetch cached) Three.js sculpted 3D cartoon diorama plate
   useEffect(() => {
@@ -60,7 +72,7 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
     }
   }, [puzzle, mode]);
 
-  // Blit crisp 3D plate + real-time 2.4× 3D optical loupe magnification onto display canvas
+  // Draw base 3D plate once when plate3D changes
   useEffect(() => {
     if (!plate3D || !displayCanvasRef.current) return;
     const dst = displayCanvasRef.current;
@@ -70,13 +82,27 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
     }
     const ctx = dst.getContext('2d');
     if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(plate3D, 0, 0, dst.width, dst.height);
+    loupeDirtyRef.current = false;
+  }, [plate3D]);
+
+  // Only redraw on hover when the 2.4× optical loupe is active (or once when turning off to restore base plate)
+  useEffect(() => {
+    if (!plate3D || !displayCanvasRef.current) return;
+    const needsLoupe = Boolean(loupeActive && hoverPos && !disabled);
+    if (!needsLoupe && !loupeDirtyRef.current) return;
+
+    const dst = displayCanvasRef.current;
+    const ctx = dst.getContext('2d');
+    if (!ctx) return;
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.clearRect(0, 0, dst.width, dst.height);
     ctx.drawImage(plate3D, 0, 0, dst.width, dst.height);
 
-    if (loupeActive && hoverPos && !disabled) {
+    if (needsLoupe && hoverPos) {
       const sx = dst.width / VIEW_W;
       const sy = dst.height / VIEW_H;
       const cx = hoverPos.x * sx;
@@ -109,6 +135,9 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
         r * 2
       );
       ctx.restore();
+      loupeDirtyRef.current = true;
+    } else {
+      loupeDirtyRef.current = false;
     }
   }, [plate3D, loupeActive, hoverPos, disabled, puzzle.palette.skyTop]);
 
@@ -155,14 +184,26 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (disabled) return;
     const coords = toViewBoxCoords(e.clientX, e.clientY);
-    if (coords) {
-      setLocalHover(true);
-      onHoverChange({ ...coords, source: mode });
+    if (!coords) return;
+    pendingHoverRef.current = coords;
+    if (!hoverRafRef.current) {
+      hoverRafRef.current = window.requestAnimationFrame(() => {
+        hoverRafRef.current = 0;
+        const next = pendingHoverRef.current;
+        if (!next) return;
+        setLocalHover((prev) => (prev ? prev : true));
+        onHoverChange({ ...next, source: mode });
+      });
     }
   };
 
   const handlePointerLeave = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch' && loupeActive) return;
+    pendingHoverRef.current = null;
+    if (hoverRafRef.current) {
+      window.cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = 0;
+    }
     setLocalHover(false);
     if (!hoverPos || hoverPos.source === mode) {
       onHoverChange(null);
@@ -439,4 +480,4 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = ({
       </div>
     </div>
   );
-};
+});

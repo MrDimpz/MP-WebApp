@@ -1,14 +1,27 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpRight, LogIn, Mail, Menu, Moon, Sun, X } from 'lucide-react';
 import { getCleanDisplayName, useUnifiedAuth } from '@/lib/unified-game-auth';
 import { useSiteTheme } from '@/lib/site-theme';
 import { LoggedInIndicator } from '@/components/logged-in-indicator';
 import { UserProfileIcon } from '@/components/user-profile-icon';
-import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
-import { AdminPortalModal } from '@/components/interactive-games/admin-portal-modal';
-import { ContactUsModal } from '@/components/contact-us-modal';
 import { LanguageMenu } from '@/components/language-menu';
+
+const UnifiedAuthModal = lazy(() =>
+  import('@/components/solo-games/unified-auth-modal').then((m) => ({
+    default: m.UnifiedAuthModal,
+  }))
+);
+const AdminPortalModal = lazy(() =>
+  import('@/components/interactive-games/admin-portal-modal').then((m) => ({
+    default: m.AdminPortalModal,
+  }))
+);
+const ContactUsModal = lazy(() =>
+  import('@/components/contact-us-modal').then((m) => ({
+    default: m.ContactUsModal,
+  }))
+);
 
 export function SiteHeader() {
   const { user } = useUnifiedAuth();
@@ -329,20 +342,28 @@ export function SiteHeader() {
         </div>
       )}
 
-      <UnifiedAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        user={user}
-        initialTab={authModalTab}
-      />
-      <AdminPortalModal
-        open={adminModalOpen}
-        onClose={() => setAdminModalOpen(false)}
-      />
-      <ContactUsModal
-        open={contactModalOpen}
-        onClose={() => setContactModalOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {authModalOpen && (
+          <UnifiedAuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            user={user}
+            initialTab={authModalTab}
+          />
+        )}
+        {adminModalOpen && (
+          <AdminPortalModal
+            open={adminModalOpen}
+            onClose={() => setAdminModalOpen(false)}
+          />
+        )}
+        {contactModalOpen && (
+          <ContactUsModal
+            open={contactModalOpen}
+            onClose={() => setContactModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

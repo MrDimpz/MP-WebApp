@@ -2420,9 +2420,21 @@ export class WordlockScene {
     }
   }
 
+  private visibilityHandler: (() => void) | null = null;
+
   private startLoop(): void {
+    const scheduleNext = () => {
+      if (this.disposed || (typeof document !== 'undefined' && document.hidden)) return;
+      if (this.isSoftwareGl) {
+        this.afterDraw(tick);
+      } else {
+        this.frameId = requestAnimationFrame(tick);
+      }
+    };
+
     const tick = () => {
       if (this.disposed) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
 
       const now = performance.now();
       const dt = Math.min((now - this.lastTimeMs) / 1000, 0.05);
@@ -2438,17 +2450,30 @@ export class WordlockScene {
         }
       }
 
+      scheduleNext();
+    };
+
+    if (typeof document !== 'undefined' && !this.visibilityHandler) {
+      this.visibilityHandler = () => {
+        if (this.disposed) return;
+        if (document.hidden) {
+          cancelAnimationFrame(this.frameId);
+          clearTimeout(this.frameId);
+          this.frameId = 0;
+        } else {
+          this.lastTimeMs = performance.now();
+          scheduleNext();
+        }
+      };
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+    }
+
+    if (typeof document === 'undefined' || !document.hidden) {
       if (this.isSoftwareGl) {
-        this.afterDraw(tick);
+        this.frameId = window.setTimeout(tick, 16);
       } else {
         this.frameId = requestAnimationFrame(tick);
       }
-    };
-
-    if (this.isSoftwareGl) {
-      this.frameId = window.setTimeout(tick, 16);
-    } else {
-      this.frameId = requestAnimationFrame(tick);
     }
   }
 
@@ -2669,12 +2694,19 @@ export class WordlockScene {
       set.bumpMap.dispose();
     });
 
+    if (typeof document !== 'undefined' && this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
+
     this.letterCache.dispose();
     this.contactShadowTex.dispose();
     this.watermarkTex?.dispose();
     this.envTexture.dispose();
     this.composer?.dispose();
+    const gl = this.renderer.getContext();
     this.renderer.dispose();
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
 
     if (dom.parentNode === this.container) {
       this.container.removeChild(dom);

@@ -101,6 +101,7 @@
     background-repeat: repeat;
     background-size: 84px 84px;
     opacity: 0.25;
+    contain: strict;
   }
   html.dark body {
     background-color: var(--bg-canvas);
@@ -203,7 +204,7 @@ html.dark .cookie-actions button:hover {
 .hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #2a0b35; }
 .hero-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hero-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(42, 11, 53, .35) 0%, rgba(42, 11, 53, .55) 100%); z-index: 1; }
-.hero-bg-grain { position: absolute; inset: -50%; opacity: .06; z-index: 2; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); animation: heroGrain 8s steps(6) infinite; }
+.hero-bg-grain { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 35%, rgba(246, 201, 21, 0.08) 0%, rgba(17, 3, 26, 0.28) 100%); }
 .hero-copy-inner { position: relative; z-index: 3; }
 .hero-copy .eyebrow, .hero-copy h1, .hero-copy .hero-description, .hero-copy .hero-note { color: var(--paper); }
 .hero-copy .eyebrow { color: #f0e3c4; }
@@ -220,7 +221,6 @@ html.dark .hero-copy .play-word svg {
 @keyframes heroDrift1 { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(18%, 22%) scale(1.18); } }
 @keyframes heroDrift2 { 0% { transform: translate(0,0) scale(1.05); } 100% { transform: translate(-16%, -18%) scale(.9); } }
 @keyframes heroDrift3 { 0% { transform: translate(0,0) scale(.92); } 100% { transform: translate(-22%, 14%) scale(1.15); } }
-@keyframes heroGrain { 0% { transform: translate(0,0); } 100% { transform: translate(-6%, 4%); } }
 .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 1.7px; display: flex; align-items: center; gap: 8px; }
 .hero .eyebrow { justify-content: center; text-transform: uppercase; }
 .status-dot { display: inline-block; width: 7px; height: 7px; background: var(--ink); border-radius: 50%; flex-shrink: 0; }
@@ -334,7 +334,7 @@ html.dark .hero-copy .play-word svg {
 .solo-hero h1 { font-size: clamp(34px, 4.4vw, 56px); line-height: 1.08; letter-spacing: -2.4px; margin: 0 0 14px; }
 .solo-hero p { color: var(--quiet); font-size: 15px; line-height: 1.6; max-width: 560px; margin: 0; }
 .game-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
-.game-card { position: relative; border: 1.5px solid var(--ink); border-radius: 12px; padding: 26px; background: var(--yellow); transition: transform 200ms ease-out, box-shadow 200ms ease-out; display: flex; flex-direction: column; flex: 0 0 100%; max-width: 100%; }
+.game-card { position: relative; border: 1.5px solid var(--ink); border-radius: 12px; padding: 26px; background: var(--yellow); transition: transform 200ms ease-out, box-shadow 200ms ease-out; display: flex; flex-direction: column; flex: 0 0 100%; max-width: 100%; content-visibility: auto; contain-intrinsic-size: auto 460px; }
 .game-card:hover { transform: translateY(-4px); box-shadow: 5px 6px 0 var(--ink); }
 .game-card.is-first { background: var(--yellow); }
 .game-card .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
@@ -561,7 +561,7 @@ html.dark .game-card.is-featured .game-link {
 .catalog-list { display: flex; flex-direction: column; gap: 30px; }
 .catalog-day-title { font-size: 16px; font-weight: 700; letter-spacing: -.3px; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .catalog-day-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.catalog-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 20px; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--paper); transition: transform 180ms ease-out, box-shadow 180ms ease-out; }
+.catalog-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 20px; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--paper); transition: transform 180ms ease-out, box-shadow 180ms ease-out; content-visibility: auto; contain-intrinsic-size: auto 180px; }
 .catalog-card:hover { transform: translateY(-3px); box-shadow: 4px 5px 0 var(--ink); }
 .catalog-card.solved { background: #f3f8ee; }
 .catalog-card-top { display: flex; justify-content: space-between; align-items: center; }

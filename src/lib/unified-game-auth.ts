@@ -300,20 +300,50 @@ function ensureRegisteredDirectoryHydratedOnce(): void {
   void fetchRegisteredUsersDirectory().catch(() => {});
 }
 
+const MAX_CACHED_AVATARS = 60;
+let avatarCacheMemo: Record<string, string> | null = null;
+let tikTokLinksMemo: Record<string, TikTokAccountLinkRecord> | null = null;
+let directoryMapMemo: Map<string, RegisteredUserRecord> | null = null;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (!e.key || e.key === TIKTOK_AVATARS_CACHE_KEY) avatarCacheMemo = null;
+    if (!e.key || e.key === TIKTOK_LINKS_STORAGE_KEY) tikTokLinksMemo = null;
+    if (!e.key || e.key === REGISTERED_USERS_DIRECTORY_KEY) directoryMapMemo = null;
+  });
+}
+
 function readTikTokAvatarCache(): Record<string, string> {
   if (typeof window === "undefined") return {};
+  if (avatarCacheMemo) return avatarCacheMemo;
   try {
     const raw = window.localStorage.getItem(TIKTOK_AVATARS_CACHE_KEY);
-    if (!raw) return {};
+    if (!raw) {
+      const empty: Record<string, string> = {};
+      avatarCacheMemo = empty;
+      return empty;
+    }
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const result: Record<string, string> = parsed && typeof parsed === "object" ? parsed : {};
+    avatarCacheMemo = result;
+    return result;
   } catch {
-    return {};
+    const empty: Record<string, string> = {};
+    avatarCacheMemo = empty;
+    return empty;
   }
 }
 
 function writeTikTokAvatarCache(cache: Record<string, string>) {
   if (typeof window === "undefined") return;
+  const keys = Object.keys(cache);
+  if (keys.length > MAX_CACHED_AVATARS) {
+    const excess = keys.length - MAX_CACHED_AVATARS;
+    for (let i = 0; i < excess; i++) {
+      delete cache[keys[i]];
+    }
+  }
+  avatarCacheMemo = cache;
   try {
     window.localStorage.setItem(TIKTOK_AVATARS_CACHE_KEY, JSON.stringify(cache));
   } catch {
@@ -796,18 +826,29 @@ interface TikTokAccountLinkRecord {
 
 function getTikTokHandleLinks(): Record<string, TikTokAccountLinkRecord> {
   if (typeof window === "undefined") return {};
+  if (tikTokLinksMemo) return tikTokLinksMemo;
   try {
     const raw = window.localStorage.getItem(TIKTOK_LINKS_STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) {
+      const empty: Record<string, TikTokAccountLinkRecord> = {};
+      tikTokLinksMemo = empty;
+      return empty;
+    }
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const result: Record<string, TikTokAccountLinkRecord> =
+      parsed && typeof parsed === "object" ? parsed : {};
+    tikTokLinksMemo = result;
+    return result;
   } catch {
-    return {};
+    const empty: Record<string, TikTokAccountLinkRecord> = {};
+    tikTokLinksMemo = empty;
+    return empty;
   }
 }
 
 function saveTikTokHandleLinks(links: Record<string, TikTokAccountLinkRecord>) {
   if (typeof window === "undefined") return;
+  tikTokLinksMemo = links;
   try {
     window.localStorage.setItem(TIKTOK_LINKS_STORAGE_KEY, JSON.stringify(links));
   } catch {
@@ -816,13 +857,20 @@ function saveTikTokHandleLinks(links: Record<string, TikTokAccountLinkRecord>) {
 }
 
 function readStoredDirectoryMap(): Map<string, RegisteredUserRecord> {
+  if (typeof window === "undefined") return new Map();
+  if (directoryMapMemo) return new Map(directoryMapMemo);
   const map = new Map<string, RegisteredUserRecord>();
-  if (typeof window === "undefined") return map;
   try {
     const raw = window.localStorage.getItem(REGISTERED_USERS_DIRECTORY_KEY);
-    if (!raw) return map;
+    if (!raw) {
+      directoryMapMemo = map;
+      return new Map();
+    }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return map;
+    if (!Array.isArray(parsed)) {
+      directoryMapMemo = map;
+      return new Map();
+    }
     for (const item of parsed) {
       if (!item || !item.uid) continue;
       const uid = String(item.uid).trim();
@@ -847,11 +895,17 @@ function readStoredDirectoryMap(): Map<string, RegisteredUserRecord> {
   } catch {
     // Ignore storage read errors
   }
-  return map;
+  directoryMapMemo = map;
+  return new Map(map);
 }
 
 function saveStoredDirectoryList(list: RegisteredUserRecord[]) {
   if (typeof window === "undefined") return;
+  const nextMap = new Map<string, RegisteredUserRecord>();
+  for (const item of list) {
+    if (item?.uid) nextMap.set(item.uid, item);
+  }
+  directoryMapMemo = nextMap;
   try {
     window.localStorage.setItem(
       REGISTERED_USERS_DIRECTORY_KEY,

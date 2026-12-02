@@ -43,7 +43,7 @@ export const ConfettiOverlay: React.FC<ConfettiOverlayProps> = ({ active }) => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     let width = window.innerWidth;
     let height = window.innerHeight;
     canvas.width = width * dpr;

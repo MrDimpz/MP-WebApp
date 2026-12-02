@@ -168,6 +168,7 @@ export function SmoothMarquee<T>({
   const hasItems = orderedKeys.length > 0;
 
   // Constant-speed 60fps requestAnimationFrame pixel-offset scroll loop
+  // Uses ResizeObserver-cached widths (zero per-frame layout reads) and pauses when offscreen/hidden.
   useEffect(() => {
     if (reducedMotionRef.current || !hasItems) {
       offsetPxRef.current = Math.max(0, initialOffsetPx);
@@ -180,8 +181,66 @@ export function SmoothMarquee<T>({
     let rafId = 0;
     let lastTs: number | null = null;
     let pruningScheduled = false;
+    let isVisible = true;
+    let isDocVisible = typeof document === 'undefined' ? true : !document.hidden;
+    let cachedCopyWidth = firstCopyRef.current?.offsetWidth ?? 0;
+    let cachedViewportWidth = viewportRef.current?.clientWidth ?? 0;
+
+    const measureWidths = () => {
+      if (firstCopyRef.current) cachedCopyWidth = firstCopyRef.current.offsetWidth;
+      if (viewportRef.current) cachedViewportWidth = viewportRef.current.clientWidth;
+    };
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(measureWidths)
+        : null;
+    if (ro) {
+      if (firstCopyRef.current) ro.observe(firstCopyRef.current);
+      if (viewportRef.current) ro.observe(viewportRef.current);
+    }
+
+    const startLoop = () => {
+      if (rafId || !isVisible || !isDocVisible) return;
+      lastTs = null;
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTs = null;
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined' && viewportRef.current
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              isVisible = Boolean(entry?.isIntersecting);
+              if (isVisible && isDocVisible) startLoop();
+              else stopLoop();
+            },
+            { threshold: 0 }
+          )
+        : null;
+    if (io && viewportRef.current) {
+      io.observe(viewportRef.current);
+    }
+
+    const onVisibilityChange = () => {
+      isDocVisible = !document.hidden;
+      if (isVisible && isDocVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const tick = (ts: number) => {
+      rafId = 0;
+      if (!isVisible || !isDocVisible) return;
+
       if (lastTs === null) {
         lastTs = ts;
       }
@@ -191,10 +250,12 @@ export function SmoothMarquee<T>({
 
       const copyEl = firstCopyRef.current;
       const trackEl = trackRef.current;
-      const viewportEl = viewportRef.current;
 
       if (copyEl && trackEl && !pausedRef.current) {
-        const copyWidth = copyEl.getBoundingClientRect().width;
+        if (cachedCopyWidth <= 1) {
+          cachedCopyWidth = copyEl.offsetWidth;
+        }
+        const copyWidth = cachedCopyWidth;
         if (copyWidth > 1) {
           offsetPxRef.current += speedPxPerSec * dtSec;
           if (offsetPxRef.current >= copyWidth) {
@@ -204,12 +265,12 @@ export function SmoothMarquee<T>({
 
           // Zero-jump compensated pruning of expired leading chips (only when
           // safely off-screen left AND copy width exceeds viewport so copyB never shifts).
-          if (!pruningScheduled && viewportEl) {
+          if (!pruningScheduled) {
             const firstChild = copyEl.firstElementChild as HTMLElement | null;
             const leadingKey = firstChild?.dataset.mqKey;
             if (leadingKey && !activeKeysRef.current.has(leadingKey)) {
-              const occupiedSpan = firstChild.getBoundingClientRect().width + gapPx;
-              const viewportWidth = viewportEl.getBoundingClientRect().width;
+              const occupiedSpan = firstChild.offsetWidth + gapPx;
+              const viewportWidth = cachedViewportWidth || viewportRef.current?.clientWidth || 0;
               if (
                 occupiedSpan > 0 &&
                 offsetPxRef.current >= occupiedSpan + 8 &&
@@ -231,9 +292,12 @@ export function SmoothMarquee<T>({
       rafId = window.requestAnimationFrame(tick);
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    startLoop();
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      ro?.disconnect();
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [hasItems, speedPxPerSec, gapPx, initialOffsetPx]);
 

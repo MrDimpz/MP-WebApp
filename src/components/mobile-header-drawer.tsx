@@ -5,6 +5,27 @@ import { Menu, X } from 'lucide-react';
 const MANAGED_HEADER_SELECTOR =
   'header:not([data-mobile-header-keep="true"]):not([data-mobile-header-custom="true"])';
 
+function mutationMayAffectHeader(mutations: MutationRecord[]): boolean {
+  for (let i = 0; i < mutations.length; i++) {
+    const m = mutations[i];
+    for (let j = 0; j < m.addedNodes.length; j++) {
+      const node = m.addedNodes[j];
+      if (node.nodeType === 1) {
+        const el = node as Element;
+        if (el.tagName === 'HEADER' || el.querySelector?.('header')) return true;
+      }
+    }
+    for (let j = 0; j < m.removedNodes.length; j++) {
+      const node = m.removedNodes[j];
+      if (node.nodeType === 1) {
+        const el = node as Element;
+        if (el.tagName === 'HEADER' || el.querySelector?.('header')) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Universal mobile (< 768px) header menu manager.
  *
@@ -14,21 +35,42 @@ const MANAGED_HEADER_SELECTOR =
  * drawer) is hidden by CSS so game boards start immediately at the top of the
  * viewport. Tapping the floating top-right Menu button slides that header's
  * full native React controls into a right-hand drawer.
+ *
+ * Performance: Only attaches its MutationObserver on mobile (< 768px) viewports
+ * and ignores non-header DOM mutations so desktop and high-frequency game ticks
+ * incur zero overhead.
  */
 export function MobileHeaderDrawer() {
   const location = useLocation();
   const isOverlayRoute = location.pathname.endsWith('/overlay');
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const [hasManagedHeader, setHasManagedHeader] = useState(false);
   const [open, setOpen] = useState(false);
+
+  // Track mobile (< 768px) breakpoint via matchMedia instead of per-resize polling
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => {
+      const matches = mq.matches;
+      setIsMobileViewport(matches);
+      if (!matches) setOpen(false);
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   // Close drawer on route navigation
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
 
-  // Detect whether the active view renders any managed <header>
+  // Detect whether the active view renders any managed <header> (mobile only)
   useEffect(() => {
-    if (isOverlayRoute) {
+    if (isOverlayRoute || !isMobileViewport) {
       setHasManagedHeader(false);
       setOpen(false);
       document.documentElement.removeAttribute('data-has-managed-mobile-header');
@@ -36,9 +78,9 @@ export function MobileHeaderDrawer() {
       return;
     }
 
-    let rafId = 0;
+    let timerId = 0;
     const scan = () => {
-      rafId = 0;
+      timerId = 0;
       const found = document.querySelector(MANAGED_HEADER_SELECTOR) !== null;
       setHasManagedHeader((prev) => (prev === found ? prev : found));
       if (found) {
@@ -48,51 +90,48 @@ export function MobileHeaderDrawer() {
       }
     };
 
-    const scheduleScan = () => {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(scan);
-      }
+    const scheduleScan = (mutations: MutationRecord[]) => {
+      if (timerId || !mutationMayAffectHeader(mutations)) return;
+      timerId = window.setTimeout(scan, 120);
     };
 
     scan();
+    // Follow-up scan after lazy route mounts settle
+    const settleTimer = window.setTimeout(scan, 250);
 
     const observer = new MutationObserver(scheduleScan);
     observer.observe(document.body, { childList: true, subtree: true });
 
-    const onResize = () => {
-      if (window.innerWidth >= 768) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('resize', onResize);
-
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+      if (timerId) window.clearTimeout(timerId);
+      window.clearTimeout(settleTimer);
       observer.disconnect();
-      window.removeEventListener('resize', onResize);
       document.documentElement.removeAttribute('data-has-managed-mobile-header');
     };
-  }, [isOverlayRoute, location.pathname]);
+  }, [isOverlayRoute, isMobileViewport, location.pathname]);
 
   // Sync open attribute on <html> + notify listeners (e.g. InteractiveStreamGate)
   useEffect(() => {
-    if (open && hasManagedHeader && !isOverlayRoute) {
+    if (!isMobileViewport) return;
+    const isActiveOpen = open && hasManagedHeader && !isOverlayRoute;
+    if (isActiveOpen) {
       document.documentElement.setAttribute('data-mobile-header-drawer', 'open');
     } else {
       document.documentElement.removeAttribute('data-mobile-header-drawer');
     }
     window.dispatchEvent(
       new CustomEvent('mp-mobile-header-drawer-change', {
-        detail: { open: open && hasManagedHeader && !isOverlayRoute },
+        detail: { open: isActiveOpen },
       })
     );
     return () => {
       document.documentElement.removeAttribute('data-mobile-header-drawer');
     };
-  }, [open, hasManagedHeader, isOverlayRoute]);
+  }, [open, hasManagedHeader, isOverlayRoute, isMobileViewport]);
 
   // Allow external controls (like docked stream-gate buttons) to close the drawer
   useEffect(() => {
+    if (!open) return;
     const onClose = () => setOpen(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -103,9 +142,9 @@ export function MobileHeaderDrawer() {
       window.removeEventListener('close-mp-mobile-header-drawer', onClose);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [open]);
 
-  if (isOverlayRoute || !hasManagedHeader) {
+  if (!isMobileViewport || isOverlayRoute || !hasManagedHeader) {
     return null;
   }
 
@@ -117,7 +156,7 @@ export function MobileHeaderDrawer() {
           onClick={() => setOpen(true)}
           aria-label="Open menu"
           title="Menu"
-          className="md:hidden fixed top-2 right-2 z-[42] inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#F6C915]/65 bg-[#1B052C]/90 text-[#F6C915] shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
+          className="md:hidden fixed top-2 right-2 z-[42] inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#F6C915]/65 bg-[#1B052C]/95 text-[#F6C915] shadow-lg cursor-pointer active:scale-95 transition-transform"
         >
           <Menu className="w-4 h-4" />
         </button>
@@ -126,7 +165,7 @@ export function MobileHeaderDrawer() {
       {open && (
         <>
           <div
-            className="md:hidden fixed inset-0 z-[44] bg-black/65 backdrop-blur-xs"
+            className="md:hidden fixed inset-0 z-[44] bg-black/70"
             aria-hidden="true"
             onClick={() => setOpen(false)}
           />

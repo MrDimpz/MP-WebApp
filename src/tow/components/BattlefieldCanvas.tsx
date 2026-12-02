@@ -47,7 +47,9 @@ export function BattlefieldCanvas() {
     if (canvas.parentElement) ro.observe(canvas.parentElement);
 
     const renderFrame = (ts: number) => {
-      const dt = (ts - lastTs) / 1000;
+      animId = 0;
+      if (document.hidden) return;
+      const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
       lastTs = ts;
 
       gameEngine.tick(dt);
@@ -389,13 +391,34 @@ export function BattlefieldCanvas() {
       }
 
       ctx.restore();
+      if (!document.hidden) {
+        animId = requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const startLoop = () => {
+      if (animId || document.hidden) return;
+      lastTs = performance.now();
       animId = requestAnimationFrame(renderFrame);
     };
 
-    animId = requestAnimationFrame(renderFrame);
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (animId) {
+          cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      } else {
+        startLoop();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
     return () => {
-      cancelAnimationFrame(animId);
+      if (animId) cancelAnimationFrame(animId);
       ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 

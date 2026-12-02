@@ -43,6 +43,7 @@ import { triggerVictoryConfetti } from '@/lib/confetti';
 import { CLOUD_HYDRATED_EVENT } from '@/lib/cloud-progress';
 import { ArchiveModal } from './components/ArchiveModal';
 import { SceneCanvas } from './components/SceneCanvas';
+import { releaseMPDifference3DResources } from './engine/3d/scene3dRenderer';
 import {
   calculateScoreBreakdown,
   formatDuration,
@@ -198,6 +199,7 @@ export default function MPDifferenceApp() {
       if (feedbackTimerRef.current) {
         window.clearTimeout(feedbackTimerRef.current);
       }
+      releaseMPDifference3DResources();
     };
   }, []);
 
@@ -1338,13 +1340,15 @@ export default function MPDifferenceApp() {
       {/* =====================================================================
           UNIFIED MISSING PIECE AUTH & LEADERBOARDS MODAL
       ===================================================================== */}
-      <UnifiedAuthModal
-        isOpen={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
-        initialGameId="mpdifference"
-        initialTab={authModalTab}
-        user={currentUser}
-      />
+      {showAuthModal && (
+        <UnifiedAuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          initialGameId="mpdifference"
+          initialTab={authModalTab}
+          user={currentUser}
+        />
+      )}
     </div>
   );
 }

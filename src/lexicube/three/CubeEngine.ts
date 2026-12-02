@@ -1510,7 +1510,9 @@ export class CubeEngine {
     sMat.map?.dispose();
     sMat.dispose();
     this.envTexture?.dispose();
+    const gl = this.renderer.getContext();
     this.renderer.dispose();
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
 
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);

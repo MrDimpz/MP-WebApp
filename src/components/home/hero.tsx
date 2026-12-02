@@ -1,13 +1,59 @@
+import { useEffect, useRef } from 'react';
 import { ArrowDown, Sparkles } from 'lucide-react';
 
 export const heroImage = '/hero-image.png';
 
 export function Hero() {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Pause hero background video when scrolled off-screen, tab hidden, or reduced motion preferred
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      video.pause();
+      return;
+    }
+
+    let inView = true;
+    const syncPlayback = () => {
+      if (inView && !document.hidden) {
+        void video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              inView = Boolean(entries[0]?.isIntersecting);
+              syncPlayback();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    io?.observe(video);
+
+    document.addEventListener('visibilitychange', syncPlayback);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', syncPlayback);
+    };
+  }, []);
+
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
         <div className="hero-bg" aria-hidden="true">
           <video
+            ref={videoRef}
             className="hero-bg-video"
             src="/hero-video.mp4"
             poster="/hero-image.webp"

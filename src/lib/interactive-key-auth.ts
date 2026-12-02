@@ -453,8 +453,14 @@ export function validateInteractiveStreamerKey(
 
 export const STREAMER_INACTIVITY_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours so live broadcasts never randomly disconnect
 
+let lastStreamerTouchAt = 0;
+const STREAMER_TOUCH_THROTTLE_MS = 30_000;
+
 export function touchActiveInteractiveStreamerSession(): void {
   if (typeof window === 'undefined') return;
+  const now = Date.now();
+  if (now - lastStreamerTouchAt < STREAMER_TOUCH_THROTTLE_MS) return;
+  lastStreamerTouchAt = now;
   try {
     const raw =
       window.sessionStorage.getItem(ACTIVE_STREAMER_KEY) ||
@@ -462,9 +468,10 @@ export function touchActiveInteractiveStreamerSession(): void {
     if (!raw) return;
     const parsed = JSON.parse(raw) as ActiveInteractiveStreamerSession;
     if (!parsed) return;
-    parsed.lastActivity = Date.now();
-    window.sessionStorage.setItem(ACTIVE_STREAMER_KEY, JSON.stringify(parsed));
-    window.localStorage.setItem(ACTIVE_STREAMER_KEY, JSON.stringify(parsed));
+    parsed.lastActivity = now;
+    const serialized = JSON.stringify(parsed);
+    window.sessionStorage.setItem(ACTIVE_STREAMER_KEY, serialized);
+    window.localStorage.setItem(ACTIVE_STREAMER_KEY, serialized);
   } catch {}
 }
 

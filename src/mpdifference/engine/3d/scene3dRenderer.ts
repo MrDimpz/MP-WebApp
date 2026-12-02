@@ -22,7 +22,33 @@ let webglUnavailable = false;
 
 // Small LRU cache of pre-rendered crisp 3D plate bitmaps keyed by `${date}-${seed}-${mode}`
 const plateCache = new Map<string, HTMLCanvasElement>();
-const MAX_CACHE_ENTRIES = 10;
+const MAX_CACHE_ENTRIES = 4;
+
+/**
+ * Frees all cached 3D diorama bitmaps and tears down the shared offscreen WebGLRenderer
+ * when leaving MP Difference so RAM & VRAM return to baseline immediately.
+ */
+export function releaseMPDifference3DResources(): void {
+  for (const canvas of plateCache.values()) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  plateCache.clear();
+
+  if (singleton) {
+    try {
+      singleton.envMap.dispose();
+      const gl = singleton.renderer.getContext();
+      singleton.renderer.dispose();
+      singleton.renderer.domElement.width = 0;
+      singleton.renderer.domElement.height = 0;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Ignore WebGL teardown errors
+    }
+    singleton = null;
+  }
+}
 
 function detectSoftwareWebGL(): { available: boolean; isSoftwareGl: boolean } {
   if (typeof document === 'undefined') return { available: false, isSoftwareGl: true };
@@ -57,9 +83,9 @@ function getSharedRenderer(): RendererSingleton | null {
 
   try {
     const isSoftwareGl = probe.isSoftwareGl;
-    // Supersampled crisp 1600×1200 on GPU (makes 2.4× Optical Loupe razor sharp!); 960×720 on software GL
-    const width = isSoftwareGl ? 960 : 1600;
-    const height = isSoftwareGl ? 720 : 1200;
+    // Crisp 1280×960 on GPU (sharp for 2.4× Optical Loupe at 36% less RAM/VRAM); 800×600 on software GL
+    const width = isSoftwareGl ? 800 : 1280;
+    const height = isSoftwareGl ? 600 : 960;
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -225,7 +251,7 @@ export function renderPuzzlePlate3D(
     keyLight.position.set(11, 18, 13);
     keyLight.castShadow = !isSoftwareGl;
     if (!isSoftwareGl) {
-      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 55;
       keyLight.shadow.camera.left = -16;
@@ -319,10 +345,17 @@ export function renderPuzzlePlate3D(
       out2d.drawImage(renderer.domElement, 0, 0, width, height);
     }
 
-    // Store in LRU cache
+    // Store in LRU cache and immediately release backing bitmap of evicted canvas
     if (plateCache.size >= MAX_CACHE_ENTRIES) {
       const oldestKey = plateCache.keys().next().value;
-      if (oldestKey) plateCache.delete(oldestKey);
+      if (oldestKey) {
+        const evicted = plateCache.get(oldestKey);
+        if (evicted) {
+          evicted.width = 0;
+          evicted.height = 0;
+        }
+        plateCache.delete(oldestKey);
+      }
     }
     plateCache.set(cacheKey, outCanvas);
 

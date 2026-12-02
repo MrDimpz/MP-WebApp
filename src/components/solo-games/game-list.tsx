@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, ArrowUpRight, CheckCircle2, LogIn, LogOut, Trees, Trophy } from 'lucide-react';
 import {
@@ -8,9 +8,12 @@ import {
   type SoloGameId,
 } from '@/lib/unified-game-auth';
 import { UserProfileIcon } from '../user-profile-icon';
-import { UnifiedAuthModal } from './unified-auth-modal';
 import { GorillaShackTile } from '../gorilla-shack-tile';
 import { SeoGuideSection } from '../seo-guide-section';
+
+const UnifiedAuthModal = lazy(() =>
+  import('./unified-auth-modal').then((m) => ({ default: m.UnifiedAuthModal }))
+);
 
 const CRUCI_URL = 'https://cruci.missingpiecepuzzles.fun/';
 
@@ -190,6 +193,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/cruci-website-thumbnail.svg"
               alt="Cruciverbalist 20×20 Daily Crossword website thumbnail"
               referrerPolicy="no-referrer"
@@ -237,6 +242,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/rebus-website-thumbnail.svg"
               alt="Missing Rebus — Rebus Challenge Archive website thumbnail"
               referrerPolicy="no-referrer"
@@ -279,6 +286,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/squared-website-thumbnail.svg"
               alt="Squared — Daily Word Grid Puzzle website thumbnail"
               referrerPolicy="no-referrer"
@@ -322,6 +331,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/thematix-website-thumbnail.svg"
               alt="Thematix — Daily Word Association Puzzle website thumbnail"
               referrerPolicy="no-referrer"
@@ -364,6 +375,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/destack-website-thumbnail.svg"
               alt="DeStack — Daily Word Unstacking Puzzle website thumbnail"
               referrerPolicy="no-referrer"
@@ -408,6 +421,8 @@ export function SoloGameList() {
             >
               <img
                 className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
                 src="/mpcolossal-website-thumbnail.svg?v=320"
                 alt="MP Colossal — Giant 320×320 Crossword Atlas with Popular Culture Expansion thumbnail"
                 referrerPolicy="no-referrer"
@@ -468,6 +483,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/unolingo-website-thumbnail.svg"
               alt="Unolingo — Daily 26-Letter Crossword website thumbnail"
               referrerPolicy="no-referrer"
@@ -511,6 +528,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/wikirec-website-thumbnail.svg"
               alt="WiKirecTangled — Solo Wikipedia Word Grid website thumbnail"
               referrerPolicy="no-referrer"
@@ -554,6 +573,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/wikicon-website-thumbnail.svg"
               alt="WikiContexto — Solo Redacted Wikipedia Article Discovery website thumbnail"
               referrerPolicy="no-referrer"
@@ -597,6 +618,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/mpsearch-website-thumbnail.svg"
               alt="MP Search — Daily 10×10 Word Search website thumbnail"
               referrerPolicy="no-referrer"
@@ -640,6 +663,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/mpdifference-website-thumbnail.svg"
               alt="MP Difference — Daily Spot the Difference website thumbnail"
               referrerPolicy="no-referrer"
@@ -683,6 +708,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/tekscodle-website-thumbnail.svg"
               alt="TEKSCOdle — UK Supermarket Price Guesser website thumbnail"
               referrerPolicy="no-referrer"
@@ -726,6 +753,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/mpwh-website-thumbnail.svg"
               alt="Word Hunt — Solo Alphabetical Word Ladder website thumbnail"
               referrerPolicy="no-referrer"
@@ -769,6 +798,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/goingdeep-website-thumbnail.svg"
               alt="Going Deep — 4-in-1 Layered Daily Puzzle website thumbnail"
               referrerPolicy="no-referrer"
@@ -812,6 +843,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/wordlock-website-thumbnail.svg"
               alt="WORDLOCK — 3D Mechanical Conveyor Vault Puzzle website thumbnail"
               referrerPolicy="no-referrer"
@@ -856,6 +889,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/crossjig-website-thumbnail.svg"
               alt="CrossJig — Tactile 3×3 Crossword Jigsaw website thumbnail"
               referrerPolicy="no-referrer"
@@ -899,6 +934,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/grandwheel-website-thumbnail.svg"
               alt="Grand Wheel — Studio Prize Wheel Word Game website thumbnail"
               referrerPolicy="no-referrer"
@@ -942,6 +979,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/lexicube-website-thumbnail.svg"
               alt="LexiCube — Interactive 3D Word Cube website thumbnail"
               referrerPolicy="no-referrer"
@@ -986,6 +1025,8 @@ export function SoloGameList() {
           >
             <img
               className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
               src="/grandtier-website-thumbnail.svg"
               alt="Grand Tier — XXL Radial Word Puzzle website thumbnail"
               referrerPolicy="no-referrer"
@@ -1021,13 +1062,17 @@ export function SoloGameList() {
 
       <SeoGuideSection variant="solo" />
 
-      <UnifiedAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        user={user}
-        initialGameId={activeLeaderboardGame}
-        initialTab={authModalTab}
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <UnifiedAuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            user={user}
+            initialGameId={activeLeaderboardGame}
+            initialTab={authModalTab}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

@@ -127,8 +127,41 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
     const speedPxPerSec = compact ? 52 : 62;
     let rafId = 0;
     let lastTs: number | null = null;
+    let cachedCopyWidth = firstCopyRef.current?.offsetWidth ?? 0;
+
+    const ro =
+      typeof ResizeObserver !== 'undefined' && firstCopyRef.current
+        ? new ResizeObserver(() => {
+            if (firstCopyRef.current) cachedCopyWidth = firstCopyRef.current.offsetWidth;
+          })
+        : null;
+    if (ro && firstCopyRef.current) {
+      ro.observe(firstCopyRef.current);
+    }
+
+    const startLoop = () => {
+      if (rafId || document.hidden) return;
+      lastTs = null;
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTs = null;
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) stopLoop();
+      else startLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     const tick = (ts: number) => {
+      rafId = 0;
+      if (document.hidden) return;
       if (lastTs === null) {
         lastTs = ts;
       }
@@ -139,11 +172,11 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
       const copyEl = firstCopyRef.current;
       const trackEl = trackRef.current;
       if (copyEl && trackEl) {
-        const copyWidth = copyEl.getBoundingClientRect().width;
-        if (copyWidth > 1) {
+        if (cachedCopyWidth <= 1) cachedCopyWidth = copyEl.offsetWidth;
+        if (cachedCopyWidth > 1) {
           offsetPxRef.current += speedPxPerSec * dtSec;
-          if (offsetPxRef.current >= copyWidth) {
-            offsetPxRef.current -= copyWidth;
+          if (offsetPxRef.current >= cachedCopyWidth) {
+            offsetPxRef.current -= cachedCopyWidth;
           }
           trackEl.style.transform = `translate3d(${-offsetPxRef.current}px, 0, 0)`;
         }
@@ -152,9 +185,11 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
       rafId = window.requestAnimationFrame(tick);
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    startLoop();
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      ro?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [showScrollingVotes, compact]);
 

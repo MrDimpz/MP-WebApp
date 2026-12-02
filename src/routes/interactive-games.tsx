@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Lock, LogIn, LogOut, Mail, UserPlus, Users } from 'lucide-react';
 import {
@@ -21,13 +21,26 @@ import {
   useInteractiveProfileScores,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
-import { AdminPortalModal } from '@/components/interactive-games/admin-portal-modal';
-import { AdminPanelModal } from '@/components/admin-panel-modal';
-import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
 import { UserProfileIcon } from '@/components/user-profile-icon';
 import { GorillaShackTile } from '@/components/gorilla-shack-tile';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { SeoGuideSection } from '@/components/seo-guide-section';
+
+const AdminPortalModal = lazy(() =>
+  import('@/components/interactive-games/admin-portal-modal').then((m) => ({
+    default: m.AdminPortalModal,
+  }))
+);
+const AdminPanelModal = lazy(() =>
+  import('@/components/admin-panel-modal').then((m) => ({
+    default: m.AdminPanelModal,
+  }))
+);
+const UnifiedAuthModal = lazy(() =>
+  import('@/components/solo-games/unified-auth-modal').then((m) => ({
+    default: m.UnifiedAuthModal,
+  }))
+);
 
 export function InteractiveGamesPage() {
   const { activeStreamer } = useInteractiveAuthStore();
@@ -355,6 +368,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/wikirecint-website-thumbnail.svg"
                 alt="Preview of the WiKirecTangled Interactive 8-connected Wikipedia word grid and TikTok Live chat bridge"
               />
@@ -400,6 +415,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/wikiconint-website-thumbnail.svg"
                 alt="Preview of the WikiContexto Interactive redacted Wikipedia article discovery arena and TikTok Live chat stream"
               />
@@ -445,6 +462,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/squaredint-website-thumbnail.svg"
                 alt="Preview of the Squared Interactive 4x4 grid, TikTok Live chat commands, and live leaderboard"
               />
@@ -490,6 +509,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/destackint-website-thumbnail.svg"
                 alt="Preview of the DeStack Interactive 4-layer word pyramid, auto-reveal timer, and TikTok Live chat speed leaderboard"
               />
@@ -535,6 +556,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/crowdle-website-thumbnail.svg"
                 alt="Preview of Crowdle live crowd-voted Wordle grid, Decision Sync timer, and streak progression"
               />
@@ -580,6 +603,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/mpsearch-website-thumbnail.svg"
                 alt="Preview of MP Search Interactive 10×10 word search grid, word-length live scoreboard, and Top 1–5 podium overlay"
               />
@@ -625,6 +650,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/inkstream-website-thumbnail.svg"
                 alt="Preview of InkStream live drawing canvas, private streamer word picker, and TikTok LIVE chat guessing scoreboard"
               />
@@ -670,6 +697,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/mpwh-website-thumbnail.svg"
                 alt="Preview of Word Hunt Extreme alphabetical A to Z word ladder with auto-filled 3D gold tiles and 4-second TikTok LIVE lag window"
               />
@@ -715,6 +744,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/shortfuse-website-thumbnail.svg"
                 alt="Preview of Short Fuse 9:16 vertical physics arena, escalating fuse rules, and live TikTok chat elimination show"
               />
@@ -761,6 +792,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/tow-website-thumbnail.svg"
                 alt="Preview of Tug of Words 9:16 vertical Team Red vs Team Blue territory battlefield, horizon laser border, power-up orbs, and live TikTok chat show"
               />
@@ -807,6 +840,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/grandwheelint-website-thumbnail.svg"
                 alt="Preview of Grand Wheel Live democratic letter vote timer, 4x14 flipping puzzle board, live TikTok chat feed, and 9:16 broadcast overlay"
               />
@@ -853,6 +888,8 @@ export function InteractiveGamesPage() {
             >
               <img
                 className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
                 src="/feudint-website-thumbnail.svg"
                 alt="Preview of Feud Live classic 2-column gold-bezel survey board, 85% fuzzy matching, Red X strike indicators, and 9:16 TikTok LIVE broadcast overlay"
               />
@@ -906,21 +943,29 @@ export function InteractiveGamesPage() {
           </a>
         </div>
 
-        <AdminPortalModal
-          open={showAdminModal}
-          onClose={() => setShowAdminModal(false)}
-        />
-        <AdminPanelModal
-          open={showAdminPanel}
-          onClose={() => setShowAdminPanel(false)}
-        />
-        <UnifiedAuthModal
-          isOpen={showProfileModal}
-          onClose={() => setShowProfileModal(false)}
-          user={siteUser}
-          initialTab="account"
-          initialAuthMode={authModalMode}
-        />
+        <Suspense fallback={null}>
+          {showAdminModal && (
+            <AdminPortalModal
+              open={showAdminModal}
+              onClose={() => setShowAdminModal(false)}
+            />
+          )}
+          {showAdminPanel && (
+            <AdminPanelModal
+              open={showAdminPanel}
+              onClose={() => setShowAdminPanel(false)}
+            />
+          )}
+          {showProfileModal && (
+            <UnifiedAuthModal
+              isOpen={showProfileModal}
+              onClose={() => setShowProfileModal(false)}
+              user={siteUser}
+              initialTab="account"
+              initialAuthMode={authModalMode}
+            />
+          )}
+        </Suspense>
       </section>
     </main>
   );
