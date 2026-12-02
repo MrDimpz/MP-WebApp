@@ -1,0 +1,23 @@
+{
+  "settings": {
+    "style": "random",
+    "colorTheme": "vermilion",
+    "animation": "slam",
+    "spawnZone": "center-stage",
+    "orientation": "portrait",
+    "durationSec": 3.4,
+    "scale": 0.95,
+    "maxOnScreen": 3,
+    "showUsername": true,
+    "showComboBadge": true,
+    "showExcerpt": false,
+    "soundEnabled": false,
+    "rotationVariance": 4
+  },
+  "chat": {
+    "tiktokUsername": "",
+    "includeGifts": true,
+    "autoConnect": false
+  },
+  "rules": []
+}

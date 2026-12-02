@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { DailyPuzzle, DifferenceTarget, PropLayer } from '../../types/game';
 import { buildBackdrop3D, GROUND_Y } from './backdrops3d';
+import { buildPoisonDartFrog3D } from './characters3d';
 import { Scene3DResources } from './materials3d';
 import { buildProp3D } from './props3d';
 
@@ -159,26 +160,27 @@ function placePropInCameraSpace(
 
   // For foreground/micro props below the horizon, solve exact ray t so that
   // center P(t) projects to exact (screenX, screenY) AND bottom P(t).y + minLocalY * worldScale(t) = GROUND_Y!
+  // Clamp pt.z >= -7.4 so grounded props stay strictly in front of all 3D backdrop structures (z <= -9.6).
   if ((layer === 'fg' || layer === 'micro') && rayDir.y < -0.04) {
     const denom = rayDir.y + minLocalY * (baseScale / refDist);
     if (denom < -0.02) {
       const tGround = (GROUND_Y - rayOrigin.y) / denom;
       if (tGround > 6 && tGround < 42) {
         const pt = rayOrigin.clone().addScaledVector(rayDir, tGround);
-        if (pt.z >= -9.5 && pt.z <= 11.5) {
+        if (pt.z >= -7.4 && pt.z <= 11.5) {
           return { position: pt, camDist: tGround, grounded: true };
         }
       }
     }
   }
 
-  // Otherwise intersect the layer's clean diorama depth plane
+  // Otherwise intersect the layer's clean diorama depth plane — strictly in front of all 3D backdrop walls & scenery!
   const planeZByLayer: Record<PropLayer, number> = {
-    sky: -16.2,
-    far: -11.4,
-    mid: -6.4,
-    fg: -1.6,
-    micro: 1.6,
+    sky: -7.8,
+    far: -6.6,
+    mid: -4.0,
+    fg: -1.2,
+    micro: 1.8,
   };
   const targetZ = planeZByLayer[layer];
   const t = (targetZ - rayOrigin.z) / rayDir.z;
@@ -333,6 +335,35 @@ export function renderPuzzlePlate3D(
         scene.add(shadowMesh);
       }
     });
+
+    // 2b. Hide the small glossy 3D Poison Dart Frog identically in BOTH Plate A & Plate B
+    if (puzzle.bonusFrog) {
+      const bf = puzzle.bonusFrog;
+      const frogGroup = buildPoisonDartFrog3D(bf.morph, bf.facing, res);
+      bbox.setFromObject(frogGroup);
+      const minFrogY = Number.isFinite(bbox.min.y) ? Math.min(-0.35, bbox.min.y) : -0.46;
+      const frogBaseScale = bf.scale * 1.22;
+
+      const {
+        position: frogPos,
+        camDist: frogCamDist,
+        grounded: frogGrounded,
+      } = placePropInCameraSpace(camera, bf.x, bf.y, 'micro', frogBaseScale, refDist, minFrogY);
+
+      const frogWorldScale = frogBaseScale * (frogCamDist / refDist);
+      frogGroup.position.copy(frogPos);
+      frogGroup.scale.multiplyScalar(frogWorldScale);
+      scene.add(frogGroup);
+
+      if (frogGrounded) {
+        const frogShadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
+        frogShadow.rotation.x = -Math.PI / 2;
+        frogShadow.position.set(frogPos.x, GROUND_Y + 0.025, frogPos.z);
+        frogShadow.scale.setScalar(frogWorldScale * 0.85);
+        frogShadow.renderOrder = 2;
+        scene.add(frogShadow);
+      }
+    }
 
     // 3. Render one crisp frame and copy into an independent cached 2D canvas
     renderer.render(scene, camera);

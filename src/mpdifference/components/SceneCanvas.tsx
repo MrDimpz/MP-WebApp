@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { DailyPuzzle, DifferenceTarget } from '../types/game';
+import type { BonusFrogTarget, DailyPuzzle, DifferenceTarget } from '../types/game';
 import { renderPuzzlePlate3D } from '../engine/3d/scene3dRenderer';
 import { CartoonBackdrop } from './CartoonBackdrops';
 import { renderCartoonProp } from './CartoonProps';
@@ -8,6 +8,7 @@ interface SceneCanvasProps {
   puzzle: DailyPuzzle;
   mode: 'original' | 'altered';
   foundIds: string[];
+  foundBonusFrog?: boolean;
   hintDiffId: string | null;
   missFlash: { x: number; y: number; key: number } | null;
   loupeActive: boolean;
@@ -23,10 +24,65 @@ const VIEW_H = 600;
 const ZOOM_RADIUS = 72;
 const ZOOM_SPAN = 88;
 
+const PoisonDartFrog2D: React.FC<{ frog: BonusFrogTarget }> = ({ frog }) => {
+  const colors =
+    frog.morph === 'azureus'
+      ? { body: '#2563EB', limb: '#1D4ED8', pad: '#38BDF8' }
+      : frog.morph === 'bumblebee'
+        ? { body: '#FACC15', limb: '#EAB308', pad: '#FEF08A' }
+        : { body: '#EF4444', limb: '#2563EB', pad: '#60A5FA' };
+
+  const s = frog.scale * 1.15;
+  return (
+    <g
+      transform={`translate(${frog.x}, ${frog.y}) scale(${frog.facing * s}, ${s})`}
+      pointerEvents="none"
+    >
+      {/* Subtle ground shadow */}
+      <ellipse cx="0" cy="14" rx="22" ry="6" fill="rgba(12, 8, 22, 0.3)" />
+      {/* Tucked hind leg */}
+      <ellipse cx="-10" cy="6" rx="11" ry="7" transform="rotate(-24 -10 6)" fill={colors.limb} stroke="#090D16" strokeWidth="2.4" />
+      <ellipse cx="-2" cy="12" rx="7" ry="3.2" fill={colors.pad} stroke="#090D16" strokeWidth="1.8" />
+      {/* Front foreleg */}
+      <path d="M10 3 L14 13" stroke={colors.limb} strokeWidth="5.5" strokeLinecap="round" />
+      <path d="M10 3 L14 13" stroke="#090D16" strokeWidth="2" strokeLinecap="round" fill="none" />
+      <circle cx="15" cy="14" r="2.8" fill={colors.pad} stroke="#090D16" strokeWidth="1.4" />
+      {/* Arched glossy poison dart frog torso & snout */}
+      <path
+        d="M-19 5 C-17 -10, -2 -14, 12 -8 C18 -5, 22 -1, 20 4 C16 8, 4 9, -8 9 C-15 9, -20 8, -19 5 Z"
+        fill={colors.body}
+        stroke="#090D16"
+        strokeWidth="2.5"
+      />
+      {/* Aposematic black spots or bands */}
+      {frog.morph === 'bumblebee' ? (
+        <>
+          <path d="M-11 -6 Q-9 1 -11 7" stroke="#090D16" strokeWidth="4.2" strokeLinecap="round" fill="none" />
+          <path d="M-1 -10 Q1 -1 -1 7" stroke="#090D16" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+          <path d="M8 -8 Q10 -2 8 5" stroke="#090D16" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+        </>
+      ) : (
+        <>
+          <circle cx="-9" cy="-2" r="3.4" fill="#090D16" />
+          <circle cx="0" cy="-6" r="3.6" fill="#090D16" />
+          <circle cx="7" cy="-3" r="2.6" fill="#090D16" />
+          <circle cx="-3" cy="3" r="2.5" fill="#090D16" />
+        </>
+      )}
+      {/* Glossy dark eye + specular highlight */}
+      <circle cx="13" cy="-5" r="3.8" fill="#090D16" />
+      <circle cx="14.2" cy="-6.2" r="1.3" fill="#FFFFFF" />
+      {/* Wet-skin sheen */}
+      <path d="M-6 -8 Q2 -11 8 -8" stroke="rgba(255,255,255,0.65)" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+    </g>
+  );
+};
+
 export const SceneCanvas: React.FC<SceneCanvasProps> = React.memo(({
   puzzle,
   mode,
   foundIds,
+  foundBonusFrog = false,
   hintDiffId,
   missFlash,
   loupeActive,
@@ -228,6 +284,7 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = React.memo(({
       {puzzle.props.map((prop) =>
         renderCartoonProp(prop, puzzle.palette, diffByPropId.get(prop.id), mode === 'altered')
       )}
+      {puzzle.bonusFrog && <PoisonDartFrog2D frog={puzzle.bonusFrog} />}
     </>
   );
 
@@ -315,6 +372,54 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = React.memo(({
                   </g>
                 );
               })}
+
+              {/* Spotted hidden Poison Dart Frog bonus ring */}
+              {foundBonusFrog && puzzle.bonusFrog && (
+                <g
+                  transform={`translate(${puzzle.bonusFrog.x}, ${puzzle.bonusFrog.y})`}
+                  pointerEvents="none"
+                >
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="26"
+                    fill="rgba(34, 211, 238, 0.2)"
+                    stroke="#22D3EE"
+                    strokeWidth="3.8"
+                    className="animate-spot-ring"
+                  />
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="30"
+                    fill="none"
+                    stroke="#F6C915"
+                    strokeWidth="2"
+                    strokeDasharray="6 4"
+                  />
+                  <rect
+                    x="-22"
+                    y="-38"
+                    width="44"
+                    height="16"
+                    rx="8"
+                    fill="#0E7490"
+                    stroke="#F6C915"
+                    strokeWidth="1.8"
+                  />
+                  <text
+                    x="0"
+                    y="-27"
+                    textAnchor="middle"
+                    fill="#FEF08A"
+                    fontSize="10"
+                    fontWeight="800"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                  >
+                    +350
+                  </text>
+                </g>
+              )}
 
               {/* Hint pulse marker */}
               {hintDiff && !foundIds.includes(hintDiff.id) && (
@@ -442,6 +547,7 @@ export const SceneCanvas: React.FC<SceneCanvasProps> = React.memo(({
                               mode === 'altered'
                             )
                           )}
+                          {puzzle.bonusFrog && <PoisonDartFrog2D frog={puzzle.bonusFrog} />}
                         </svg>
                       </g>
                     </>

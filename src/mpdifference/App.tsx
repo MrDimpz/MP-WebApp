@@ -137,6 +137,7 @@ export default function MPDifferenceApp() {
 
   // Active Gameplay State
   const [foundIds, setFoundIds] = useState<string[]>([]);
+  const [foundBonusFrog, setFoundBonusFrog] = useState<boolean>(false);
   const [mistakes, setMistakes] = useState<number>(0);
   const [hintsUsed, setHintsUsed] = useState<number>(0);
   const [hintDiffId, setHintDiffId] = useState<string | null>(null);
@@ -153,7 +154,7 @@ export default function MPDifferenceApp() {
   const [missFlash, setMissFlash] = useState<{ x: number; y: number; key: number } | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     text: string;
-    tone: 'hit' | 'miss' | 'hint';
+    tone: 'hit' | 'miss' | 'hint' | 'bonus';
   } | null>(null);
 
   // Victory state
@@ -184,7 +185,7 @@ export default function MPDifferenceApp() {
     stats.streak
   );
 
-  const showToast = useCallback((text: string, tone: 'hit' | 'miss' | 'hint') => {
+  const showToast = useCallback((text: string, tone: 'hit' | 'miss' | 'hint' | 'bonus') => {
     setFeedbackBanner({ text, tone });
     if (feedbackTimerRef.current) {
       window.clearTimeout(feedbackTimerRef.current);
@@ -223,6 +224,7 @@ export default function MPDifferenceApp() {
     soundEngine.playClick();
     setActiveDate(dateKey);
     setFoundIds([]);
+    setFoundBonusFrog(false);
     setMistakes(0);
     setHintsUsed(0);
     setHintDiffId(null);
@@ -263,7 +265,8 @@ export default function MPDifferenceApp() {
       finalFoundCount: number,
       nextMaxCombo: number,
       finalMistakes: number,
-      finalHints: number
+      finalHints: number,
+      bonusFrogFound: boolean
     ) => {
       const safeTime = Math.max(1, elapsedSeconds);
       const breakdown = calculateScoreBreakdown({
@@ -273,6 +276,7 @@ export default function MPDifferenceApp() {
         parSeconds: activePuzzle.parSeconds,
         hintsUsed: finalHints,
         mistakes: finalMistakes,
+        foundBonusFrog: bonusFrogFound,
       });
 
       setVictoryBreakdown(breakdown);
@@ -306,6 +310,7 @@ export default function MPDifferenceApp() {
           mistakes: finalMistakes,
           stars: nextStars,
           attempts: (existing?.attempts || 0) + 1,
+          foundBonusFrog: Boolean(existing?.foundBonusFrog || bonusFrogFound),
           completedAtIso: new Date().toISOString(),
         },
       };
@@ -378,6 +383,26 @@ export default function MPDifferenceApp() {
         if (clickedAlreadyFound) {
           return;
         }
+
+        // Check hidden Poison Dart Frog bonus target (identical on both plates!)
+        if (activePuzzle.bonusFrog) {
+          const frogDist = Math.hypot(
+            x - activePuzzle.bonusFrog.x,
+            y - activePuzzle.bonusFrog.y
+          );
+          if (frogDist <= activePuzzle.bonusFrog.hitRadius + 4) {
+            if (!foundBonusFrog) {
+              setFoundBonusFrog(true);
+              setRunningScore((s) => s + 350);
+              soundEngine.playFrogBonus();
+              showToast(
+                `Bonus! You spotted the hidden ${activePuzzle.bonusFrog.morphName}! (+350 pts)`,
+                'bonus'
+              );
+            }
+            return;
+          }
+        }
       }
 
       if (matched) {
@@ -401,7 +426,13 @@ export default function MPDifferenceApp() {
         );
 
         if (nextFound.length === activePuzzle.differences.length) {
-          handleCompletePuzzle(nextFound.length, nextMaxCombo, mistakes, hintsUsed);
+          handleCompletePuzzle(
+            nextFound.length,
+            nextMaxCombo,
+            mistakes,
+            hintsUsed,
+            foundBonusFrog
+          );
         }
       } else {
         setCombo(0);
@@ -416,7 +447,9 @@ export default function MPDifferenceApp() {
       screen,
       overlay,
       activePuzzle.differences,
+      activePuzzle.bonusFrog,
       foundIds,
+      foundBonusFrog,
       combo,
       maxCombo,
       hintDiffId,
@@ -762,7 +795,7 @@ export default function MPDifferenceApp() {
                 The Missing Piece · Daily Spot the Difference
               </p>
               <p className="text-xs sm:text-base text-slate-600 dark:text-purple-100/80 mb-4 sm:mb-5 leading-relaxed">
-                Inspect packed <strong>3D cartoon dioramas</strong> with a <strong>2.4× optical loupe</strong>. Spot sneaky expression swaps, hat &amp; accessory changes, tiny missing details, shifted clock hands, pattern tweaks, and hidden critters to build streaks and climb the leaderboard.
+                Inspect packed <strong>3D cartoon dioramas</strong> with a <strong>2.4× optical loupe</strong>. Spot expression swaps, hat &amp; accessory changes, shifted clock hands &amp; poses, pattern tweaks, colour shifts, flipped objects, and hunt for the hidden <strong>Poison Dart Frog (+350 bonus pts)</strong> in every scene.
               </p>
 
               {/* Today's Edition Metadata */}
@@ -946,7 +979,7 @@ export default function MPDifferenceApp() {
               </span>
             </div>
 
-            {/* Interactive Controls: Progress + Optical Loupe + Hint */}
+            {/* Interactive Controls: Progress + Bonus Frog + Optical Loupe + Hint */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <div className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 dark:bg-[#240830] border border-purple-200 dark:border-purple-800">
                 {activePuzzle.differences.map((d) => {
@@ -962,6 +995,46 @@ export default function MPDifferenceApp() {
                     />
                   );
                 })}
+              </div>
+
+              <div
+                title={
+                  foundBonusFrog
+                    ? `Spotted the hidden ${activePuzzle.bonusFrog.morphName}! (+350 bonus pts)`
+                    : 'Bonus Challenge: Spot the tiny Poison Dart Frog hidden in both pictures (+350 pts)'
+                }
+                className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap ${
+                  foundBonusFrog
+                    ? 'bg-cyan-500/20 dark:bg-cyan-950/75 text-cyan-900 dark:text-cyan-200 border-cyan-400/70 shadow-[0_0_10px_rgba(34,211,238,0.3)]'
+                    : 'bg-white/85 dark:bg-[#240830] text-[#4a1259]/80 dark:text-purple-200/80 border-purple-200 dark:border-purple-800'
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-3.5 h-3.5 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 15.5 C4.5 10.5, 9.5 8.5, 14.8 10.2 C17.5 11.1, 19.8 12.6, 19.2 14.8 C18.4 16.5, 13.8 17.2, 8.8 17.2 C6 17.2, 3.8 16.7, 4 15.5 Z"
+                    fill={foundBonusFrog ? '#22D3EE' : '#3B82F6'}
+                    stroke="#0F172A"
+                    strokeWidth="1.6"
+                  />
+                  <circle cx="9.2" cy="13.2" r="1.3" fill="#0F172A" />
+                  <circle cx="12.5" cy="11.8" r="1.2" fill="#0F172A" />
+                  <circle cx="16.2" cy="12" r="1.5" fill="#0F172A" />
+                  <circle cx="16.6" cy="11.6" r="0.5" fill="#FFFFFF" />
+                </svg>
+                <span className="hidden sm:inline">
+                  {foundBonusFrog ? 'Dart Frog +350' : 'Dart Frog'}
+                </span>
+                {foundBonusFrog ? (
+                  <Check className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-300 shrink-0" />
+                ) : (
+                  <span className="font-mono-tabular text-[10px] text-amber-600 dark:text-amber-400">
+                    +350
+                  </span>
+                )}
               </div>
 
               <button
@@ -1004,6 +1077,7 @@ export default function MPDifferenceApp() {
                 puzzle={activePuzzle}
                 mode="original"
                 foundIds={foundIds}
+                foundBonusFrog={foundBonusFrog}
                 hintDiffId={hintDiffId}
                 missFlash={missFlash}
                 loupeActive={loupeActive}
@@ -1016,6 +1090,7 @@ export default function MPDifferenceApp() {
                 puzzle={activePuzzle}
                 mode="altered"
                 foundIds={foundIds}
+                foundBonusFrog={foundBonusFrog}
                 hintDiffId={hintDiffId}
                 missFlash={missFlash}
                 loupeActive={loupeActive}
@@ -1034,9 +1109,11 @@ export default function MPDifferenceApp() {
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold shadow-xl border text-center ${
                   feedbackBanner.tone === 'hit'
                     ? 'bg-emerald-950/95 border-emerald-400/60 text-emerald-100'
-                    : feedbackBanner.tone === 'hint'
-                      ? 'bg-[#2B0938]/95 border-[#F6C915]/60 text-[#FDE68A]'
-                      : 'bg-rose-950/95 border-rose-400/60 text-rose-100'
+                    : feedbackBanner.tone === 'bonus'
+                      ? 'bg-cyan-950/95 border-cyan-300/80 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.35)]'
+                      : feedbackBanner.tone === 'hint'
+                        ? 'bg-[#2B0938]/95 border-[#F6C915]/60 text-[#FDE68A]'
+                        : 'bg-rose-950/95 border-rose-400/60 text-rose-100'
                 }`}
               >
                 {feedbackBanner.text}
@@ -1187,6 +1264,18 @@ export default function MPDifferenceApp() {
                 <span>Accuracy Bonus</span>
                 <span className="text-white font-bold">+{victoryBreakdown.accuracyBonus.toLocaleString()}</span>
               </div>
+              <div
+                className={`flex justify-between ${
+                  victoryBreakdown.frogBonus > 0 ? 'text-cyan-300' : 'text-[#D6CBE2]/65'
+                }`}
+              >
+                <span>Hidden {activePuzzle.bonusFrog.morphName}</span>
+                <span className="font-bold">
+                  {victoryBreakdown.frogBonus > 0
+                    ? `+${victoryBreakdown.frogBonus.toLocaleString()}`
+                    : '+0'}
+                </span>
+              </div>
               {(victoryBreakdown.hintPenalty > 0 || victoryBreakdown.mistakePenalty > 0) && (
                 <div className="flex justify-between text-rose-400">
                   <span>
@@ -1297,7 +1386,10 @@ export default function MPDifferenceApp() {
               </p>
               <ul className="space-y-2 text-xs sm:text-sm list-disc pl-5">
                 <li>
-                  <strong className="text-white">Clever 3D Cartoon Differences:</strong> Watch closely for changed facial expressions, swapped hats or bowties, missing micro-details (like cherries, steam, or spots), extra hidden critters, shifted clock hands or poses, pattern swaps, colour shifts, and flipped 3D objects.
+                  <strong className="text-white">Clear 3D Cartoon Differences:</strong> Watch closely for changed facial expressions, swapped hats or bowties, shifted clock hands or poses, bold pattern swaps, colour shifts, flipped objects, and missing or extra items.
+                </li>
+                <li>
+                  <strong className="text-cyan-300">Hidden Poison Dart Frog (+350 Bonus):</strong> Every edition hides one tiny, glossy Poison Dart Frog identically in both plates. Tap it on either picture before finishing for +350 bonus points!
                 </li>
                 <li>
                   <strong className="text-white">2.4× Optical Loupe (Z):</strong> Activate the synchronized magnifier to inspect tiny 3D sculpted details simultaneously across both plates.

@@ -14,6 +14,7 @@ import {
 } from "./server/tiktok-live-pool.ts";
 import { mountInkStream } from "./server/inkstream/mountInkStream.ts";
 import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
+import { mountPopup } from "./server/popup/mountPopup.ts";
 import { getMysqlStatus } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
@@ -716,6 +717,8 @@ async function startServer() {
   const inkstream = mountInkStream(app, io);
   // Mount Word Hunt (MPWH) alphabetical ladder & TikTok LIVE backend (/api/mpwh/* & /mpwh namespace)
   const mpwh = mountMpwh(app, io);
+  // Mount Keypop live-stream chat keyword overlay backend (/api/popup/* & /popup namespace)
+  const popupBridge = mountPopup(app, io);
 
   const sessions = new Map();
   let overlayVersionCounter = 0;
@@ -2702,6 +2705,7 @@ async function startServer() {
                       "**/dist/**",
                       "**/.relay_data/**",
                       "**/data/**",
+                      "**/config/**",
                       "**/public/the-missing-piece-hostinger.zip",
                     ],
                   },
@@ -2803,6 +2807,7 @@ async function startServer() {
   const shutdown = (signal: string) => {
     console.log(`[Server] Received ${signal}, shutting down cleanly...`);
     tiktokLivePool.disconnectAll();
+    popupBridge.disconnect();
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   };

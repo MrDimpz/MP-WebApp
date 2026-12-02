@@ -115,6 +115,108 @@ export class Scene3DResources {
     return this.trackMat(mat);
   }
 
+  /**
+   * High-contrast procedural cartoon pattern material (stripes, polka dots,
+   * checkerboard, zigzag) on a lightweight 128×128 texture disposed after render.
+   * Automatically enforces color contrast so pattern_swap is ALWAYS obvious!
+   */
+  patterned(
+    baseColor: string,
+    patternColor: string,
+    style: 'hstripes' | 'vstripes' | 'dots' | 'checker' | 'zigzag',
+    repeatX = 2,
+    repeatY = 2,
+    glossy = true
+  ): THREE.MeshStandardMaterial {
+    const key = `pat-${baseColor}-${patternColor}-${style}-${repeatX}-${repeatY}-${glossy}`;
+    const existing = this.materialCache.get(key);
+    if (existing) return existing as THREE.MeshStandardMaterial;
+
+    const cBase = new THREE.Color(baseColor);
+    const cPat = new THREE.Color(patternColor);
+    const dist = Math.hypot(cBase.r - cPat.r, cBase.g - cPat.g, cBase.b - cPat.b);
+    let finalPatColor = patternColor;
+    if (dist < 0.5) {
+      const lum = cBase.r * 0.299 + cBase.g * 0.587 + cBase.b * 0.114;
+      finalPatColor = lum > 0.52 ? '#1E1B2E' : '#FFFFFF';
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = finalPatColor;
+
+    if (style === 'hstripes') {
+      ctx.fillRect(0, 0, 128, 34);
+      ctx.fillRect(0, 64, 128, 34);
+    } else if (style === 'vstripes') {
+      ctx.fillRect(0, 0, 34, 128);
+      ctx.fillRect(64, 0, 34, 128);
+    } else if (style === 'checker') {
+      const sz = 32;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          if ((x + y) % 2 === 0) ctx.fillRect(x * sz, y * sz, sz, sz);
+        }
+      }
+    } else if (style === 'dots') {
+      const pts = [
+        [32, 32],
+        [96, 32],
+        [0, 96],
+        [64, 96],
+        [128, 96],
+      ];
+      pts.forEach(([x, y]) => {
+        ctx.beginPath();
+        ctx.arc(x, y, 22, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (style === 'zigzag') {
+      ctx.strokeStyle = finalPatColor;
+      ctx.lineWidth = 22;
+      ctx.lineJoin = 'miter';
+      [32, 96].forEach((cy) => {
+        ctx.beginPath();
+        ctx.moveTo(-16, cy + 18);
+        ctx.lineTo(16, cy - 18);
+        ctx.lineTo(48, cy + 18);
+        ctx.lineTo(80, cy - 18);
+        ctx.lineTo(112, cy + 18);
+        ctx.lineTo(144, cy - 18);
+        ctx.stroke();
+      });
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = this.maxAnisotropy;
+    this.trackTex(tex);
+
+    const mat = glossy
+      ? new THREE.MeshPhysicalMaterial({
+          map: tex,
+          roughness: 0.24,
+          metalness: 0.05,
+          clearcoat: 0.62,
+          clearcoatRoughness: 0.16,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.56,
+          metalness: 0.04,
+        });
+
+    this.materialCache.set(key, mat);
+    return this.trackMat(mat);
+  }
+
   /** Soft radial contact shadow material to ground every 3D prop */
   contactShadowMat(): THREE.MeshBasicMaterial {
     const key = 'contact-shadow-mat';

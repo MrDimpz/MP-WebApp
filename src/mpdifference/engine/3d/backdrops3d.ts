@@ -250,7 +250,7 @@ export function buildBackdrop3D(
     });
 
     // Ornate 3D Tiered Stone Fountain centerpiece in rear alcove!
-    addBgFountain(world, res, 0, GROUND_Y, -11.4, 0.96);
+    addBgFountain(world, res, 0, GROUND_Y, -12.3, 0.96);
 
     // Sculpted botanical bushes & colorful hydrangea clusters flanking fountain
     const bushCols = ['#22C55E', '#16A34A', '#4ADE80', '#15803D'];
@@ -263,7 +263,7 @@ export function buildBackdrop3D(
         world,
         res.trackGeo(new THREE.SphereGeometry(r, 14, 12)),
         res.clay(bushCols[i % bushCols.length], 0.78),
-        [bx, GROUND_Y + r * 0.66, -11.6 + (i % 2) * 0.55],
+        [bx, GROUND_Y + r * 0.66, -12.4 + (i % 2) * 0.45],
         [0, 0, 0],
         [1.15, 0.88, 0.9]
       );
@@ -271,16 +271,16 @@ export function buildBackdrop3D(
         world,
         res.trackGeo(new THREE.SphereGeometry(0.24, 8, 8)),
         res.glossy(flowerCols[i % flowerCols.length], 0.22),
-        [bx + 0.25, GROUND_Y + r * 0.92, -10.6]
+        [bx + 0.25, GROUND_Y + r * 0.92, -11.4]
       );
     }
 
     // Stepped terracotta planter border & miniature stone pathway leading from fountain
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 0.5, 0.75)), warmMat, [0, GROUND_Y + 0.25, -9.8]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 0.5, 0.75)), warmMat, [0, GROUND_Y + 0.25, -10.8]);
     // Flanking decorative garden lanterns on pedestals
     [-9.5, 9.5].forEach((lx) => {
-      addPart(world, res.trackGeo(new THREE.BoxGeometry(0.7, 1.3, 0.7)), res.clay('#E2E8F0', 0.7), [lx, GROUND_Y + 0.65, -9.6]);
-      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.32, 12, 10)), res.emissive('#FEF08A', '#FACC15', 0.85), [lx, GROUND_Y + 1.55, -9.6]);
+      addPart(world, res.trackGeo(new THREE.BoxGeometry(0.7, 1.3, 0.7)), res.clay('#E2E8F0', 0.7), [lx, GROUND_Y + 0.65, -10.6]);
+      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.32, 12, 10)), res.emissive('#FEF08A', '#FACC15', 0.85), [lx, GROUND_Y + 1.55, -10.6]);
     });
     // Ornamental stone border carpet inlay on floor
     addPart(world, res.trackGeo(new THREE.RingGeometry(4.2, 4.65, 36)), goldMat, [0, GROUND_Y + 0.03, 0.2], [-Math.PI / 2, 0, 0], [1.45, 0.88, 1], false, true);
@@ -355,23 +355,23 @@ export function buildBackdrop3D(
       }
     });
 
-    // Foreground Left Sandy Rocky Headland with boulders & driftwood
-    addPart(world, res.trackGeo(new THREE.CylinderGeometry(4.8, 6.2, 1.15, 16)), res.clay('#E8C794', 0.82), [-8.2, GROUND_Y + 0.36, 3.6], [0, 0.3, 0], [1.35, 1, 0.95]);
-    addPart(world, res.trackGeo(new THREE.DodecahedronGeometry(1.05, 0)), res.clay('#94A3B8', 0.8), [-11.4, GROUND_Y + 1.0, 2.2]);
-    addPart(world, res.trackGeo(new THREE.DodecahedronGeometry(0.75, 0)), res.clay('#64748B', 0.8), [-10.2, GROUND_Y + 0.88, 1.3]);
+    // Rear-Left Sandy Rocky Headland with boulders & driftwood (kept behind gameplay stage)
+    addPart(world, res.trackGeo(new THREE.CylinderGeometry(4.8, 6.2, 1.15, 16)), res.clay('#E8C794', 0.82), [-10.4, GROUND_Y + 0.36, -12.6], [0, 0.3, 0], [1.35, 1, 0.75]);
+    addPart(world, res.trackGeo(new THREE.DodecahedronGeometry(1.15, 0)), res.clay('#94A3B8', 0.8), [-12.2, GROUND_Y + 1.05, -11.4]);
+    addPart(world, res.trackGeo(new THREE.DodecahedronGeometry(0.82, 0)), res.clay('#64748B', 0.8), [-10.8, GROUND_Y + 0.9, -11.0]);
 
-    // Foreground Right Timber Harbor Pier with rope posts, wooden crates & life ring!
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(11.5, 0.42, 4.4)), res.clay('#C98A55', 0.72), [7.6, GROUND_Y + 0.85, 2.8]);
-    [3.2, 6.2, 9.2, 12.2].forEach((px) => {
-      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 2.2, 10)), darkWoodMat, [px, GROUND_Y + 0.65, 4.7]);
-      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 2.2, 10)), darkWoodMat, [px, GROUND_Y + 0.65, 0.9]);
+    // Rear-Right Timber Harbor Pier with rope posts, wooden crates & life ring (kept behind gameplay stage)
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(11.5, 0.42, 3.2)), res.clay('#C98A55', 0.72), [8.8, GROUND_Y + 0.85, -11.8]);
+    [4.4, 7.2, 10.0, 12.8].forEach((px) => {
+      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 2.2, 10)), darkWoodMat, [px, GROUND_Y + 0.65, -10.4]);
+      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 2.2, 10)), darkWoodMat, [px, GROUND_Y + 0.65, -13.2]);
     });
     // Draped harbor rope connecting pier posts
-    addDrapedGarland(world, res, [3.2, GROUND_Y + 1.65, 0.9], [12.2, GROUND_Y + 1.65, 0.9], 0.35, ['#E5D3B3'], 'bulbs', 2);
+    addDrapedGarland(world, res, [4.4, GROUND_Y + 1.65, -13.2], [12.8, GROUND_Y + 1.65, -13.2], 0.35, ['#E5D3B3'], 'bulbs', 2);
     // Harbor mooring bollard, cargo crates & red-white life preserver
-    addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.26, 0.32, 0.68, 12)), darkIronMat, [3.5, GROUND_Y + 1.34, 3.8]);
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(0.95, 0.85, 0.95)), res.clay('#D97706', 0.72), [11.2, GROUND_Y + 1.48, 2.2], [0, 0.25, 0]);
-    addPart(world, res.trackGeo(new THREE.TorusGeometry(0.42, 0.14, 10, 18)), res.glossy('#EF4444', 0.25), [10.6, GROUND_Y + 1.45, 2.74]);
+    addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.26, 0.32, 0.68, 12)), darkIronMat, [4.8, GROUND_Y + 1.34, -10.9]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(0.95, 0.85, 0.95)), res.clay('#D97706', 0.72), [11.8, GROUND_Y + 1.48, -11.8], [0, 0.25, 0]);
+    addPart(world, res.trackGeo(new THREE.TorusGeometry(0.42, 0.14, 10, 18)), res.glossy('#EF4444', 0.25), [11.2, GROUND_Y + 1.45, -11.2]);
   }
 
   // =========================================================================
@@ -505,11 +505,11 @@ export function buildBackdrop3D(
     addDrapedGarland(world, res, [-12.5, GROUND_Y + 5.8, -11.4], [12.5, GROUND_Y + 6.0, -11.4], 1.1, ['#EF4444', '#FACC15', '#38BDF8', '#4ADE80'], 'pennants', 12);
 
     // Rear piazza fountain + stone sidewalk curb + vintage globe streetlamps
-    addBgFountain(world, res, 0, GROUND_Y, -10.8, 0.78);
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 0.38, 0.85)), res.clay('#94A3B8', 0.75), [0, GROUND_Y + 0.19, -9.8]);
+    addBgFountain(world, res, 0, GROUND_Y, -11.7, 0.78);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 0.38, 0.85)), res.clay('#94A3B8', 0.75), [0, GROUND_Y + 0.19, -10.6]);
     [-9.6, -4.8, 4.8, 9.6].forEach((lx) => {
-      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.1, 0.16, 3.2, 8)), darkIronMat, [lx, GROUND_Y + 1.6, -9.8]);
-      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.36, 12, 10)), res.emissive('#FEF08A', '#FACC15', 0.9), [lx, GROUND_Y + 3.35, -9.8]);
+      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.1, 0.16, 3.2, 8)), darkIronMat, [lx, GROUND_Y + 1.6, -10.6]);
+      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.36, 12, 10)), res.emissive('#FEF08A', '#FACC15', 0.9), [lx, GROUND_Y + 3.35, -10.6]);
     });
   }
 
@@ -593,15 +593,15 @@ export function buildBackdrop3D(
       addBgPine(world, res, px, GROUND_Y, -11.4 - (i % 2) * 1.4, 0.85 + (i % 3) * 0.22, true);
     });
 
-    // Foreground rustic wooden alpine fence + snowdrifts + stacked firewood pile
+    // Rustic wooden alpine fence & sculpted snowdrifts along rear meadow edge
     for (let i = 0; i < 4; i++) {
-      addPart(world, res.trackGeo(new THREE.BoxGeometry(0.28, 1.55, 0.28)), darkWoodMat, [-11.2 + i * 1.8, GROUND_Y + 0.75, -1.6]);
+      addPart(world, res.trackGeo(new THREE.BoxGeometry(0.28, 1.55, 0.28)), darkWoodMat, [-11.8 + i * 1.8, GROUND_Y + 0.75, -10.2]);
     }
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(6.0, 0.22, 0.18)), woodMat, [-8.5, GROUND_Y + 1.18, -1.6]);
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(6.0, 0.22, 0.18)), woodMat, [-8.5, GROUND_Y + 0.66, -1.6]);
-    // Sculpted snowdrifts on left/right corners
-    addPart(world, res.trackGeo(new THREE.SphereGeometry(2.4, 14, 10)), whiteMat, [-11.5, GROUND_Y - 0.1, 1.5], [0, 0, 0], [1.4, 0.45, 0.9]);
-    addPart(world, res.trackGeo(new THREE.SphereGeometry(2.2, 14, 10)), whiteMat, [11.6, GROUND_Y - 0.1, 1.8], [0, 0, 0], [1.35, 0.42, 0.9]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(6.0, 0.22, 0.18)), woodMat, [-9.1, GROUND_Y + 1.18, -10.2]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(6.0, 0.22, 0.18)), woodMat, [-9.1, GROUND_Y + 0.66, -10.2]);
+    // Sculpted snowdrifts on back-left/right corners
+    addPart(world, res.trackGeo(new THREE.SphereGeometry(2.4, 14, 10)), whiteMat, [-12.2, GROUND_Y - 0.1, -10.8], [0, 0, 0], [1.4, 0.45, 0.7]);
+    addPart(world, res.trackGeo(new THREE.SphereGeometry(2.2, 14, 10)), whiteMat, [12.2, GROUND_Y - 0.1, -10.8], [0, 0, 0], [1.35, 0.42, 0.7]);
   }
 
   // =========================================================================
@@ -729,14 +729,14 @@ export function buildBackdrop3D(
     ]);
     addPart(world, res.trackGeo(new THREE.TubeGeometry(creek, 28, 0.95, 8, false)), res.glossy('#06B6D4', 0.16, 0.92), [0, 0, 0], [0, 0, 0], [1, 0.12, 1], false, true);
 
-    // Desert sandstone boulders, sagebrush tufts & rustic corral fence on sides
+    // Desert sandstone boulders, sagebrush tufts & weathered wagon wheel along canyon edge
     [-11.8, -9.2, 9.6, 12.2].forEach((rx, i) => {
-      addPart(world, res.trackGeo(new THREE.DodecahedronGeometry(0.85 + (i % 2) * 0.35, 0)), res.clay('#C2410C', 0.82), [rx, GROUND_Y + 0.55, -8.8 - (i % 2) * 1.5]);
-      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.55, 10, 8)), res.clay('#65A30D', 0.78), [rx + (i < 2 ? 1.1 : -1.1), GROUND_Y + 0.36, -8.4]);
+      addPart(world, res.trackGeo(new THREE.DodecahedronGeometry(0.85 + (i % 2) * 0.35, 0)), res.clay('#C2410C', 0.82), [rx, GROUND_Y + 0.55, -10.8 - (i % 2) * 1.2]);
+      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.55, 10, 8)), res.clay('#65A30D', 0.78), [rx + (i < 2 ? 1.1 : -1.1), GROUND_Y + 0.36, -10.5]);
     });
-    // Weathered wooden wagon wheel propped against rock on far left
+    // Weathered wooden wagon wheel propped against rock on back-left
     const wheel = new THREE.Group();
-    wheel.position.set(-11.4, GROUND_Y + 1.05, -2.5);
+    wheel.position.set(-11.4, GROUND_Y + 1.05, -10.1);
     wheel.rotation.y = 0.45;
     addPart(wheel, res.trackGeo(new THREE.TorusGeometry(0.92, 0.11, 8, 20)), woodMat, [0, 0, 0]);
     for (let s = 0; s < 4; s++) {
@@ -823,11 +823,11 @@ export function buildBackdrop3D(
     world.add(club);
 
     // Brick Rooftop Parapet Wall + Limestone Coping + Glowing Terrace Lanterns
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 1.5, 0.95)), res.clay('#B45309', 0.78), [0, GROUND_Y + 0.75, -10.0]);
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(30.4, 0.36, 1.2)), res.clay('#E2E8F0', 0.65), [0, GROUND_Y + 1.56, -10.0]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 1.5, 0.95)), res.clay('#B45309', 0.78), [0, GROUND_Y + 0.75, -10.5]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(30.4, 0.36, 1.2)), res.clay('#E2E8F0', 0.65), [0, GROUND_Y + 1.56, -10.5]);
     [-6.5, -1.5, 3.5].forEach((px) => {
-      addPart(world, res.trackGeo(new THREE.BoxGeometry(0.95, 0.85, 0.95)), res.clay('#78350F', 0.74), [px, GROUND_Y + 2.1, -10.0]);
-      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.68, 12, 10)), res.clay('#15803D', 0.76), [px, GROUND_Y + 2.8, -10.0]);
+      addPart(world, res.trackGeo(new THREE.BoxGeometry(0.95, 0.85, 0.95)), res.clay('#78350F', 0.74), [px, GROUND_Y + 2.1, -10.5]);
+      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.68, 12, 10)), res.clay('#15803D', 0.76), [px, GROUND_Y + 2.8, -10.5]);
     });
 
     // Twin Crisscrossing Glowing Edison Fairy-Bulb Cables draped across the night sky!
@@ -905,21 +905,21 @@ export function buildBackdrop3D(
 
     // Floating Helium Balloon Clusters tied to left & right boardwalk posts!
     [-11.6, 11.6].forEach((bx) => {
-      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.14, 0.16, 2.0, 8)), whiteMat, [bx, GROUND_Y + 1.0, -9.6]);
+      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.14, 0.16, 2.0, 8)), whiteMat, [bx, GROUND_Y + 1.0, -10.4]);
       [
         [-0.4, 3.4, '#EF4444'],
         [0.05, 4.1, '#FACC15'],
         [0.45, 3.55, '#38BDF8'],
       ].forEach(([dx, dy, col]) => {
-        addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.02, 0.02, (dy as number) - 1.8, 6)), whiteMat, [bx + (dx as number) * 0.5, GROUND_Y + 1.8 + ((dy as number) - 1.8) * 0.5, -9.6]);
-        addPart(world, res.trackGeo(new THREE.SphereGeometry(0.46, 12, 10)), res.glossy(col as string, 0.15, 0.95), [bx + (dx as number), GROUND_Y + (dy as number), -9.6], [0, 0, 0], [0.95, 1.15, 0.95]);
+        addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.02, 0.02, (dy as number) - 1.8, 6)), whiteMat, [bx + (dx as number) * 0.5, GROUND_Y + 1.8 + ((dy as number) - 1.8) * 0.5, -10.4]);
+        addPart(world, res.trackGeo(new THREE.SphereGeometry(0.46, 12, 10)), res.glossy(col as string, 0.15, 0.95), [bx + (dx as number), GROUND_Y + (dy as number), -10.4], [0, 0, 0], [0.95, 1.15, 0.95]);
       });
     });
 
     // Red-and-Gold Lit Boardwalk Curb
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 0.58, 0.88)), res.glossy('#EF4444', 0.28), [0, GROUND_Y + 0.29, -9.8]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(30, 0.58, 0.88)), res.glossy('#EF4444', 0.28), [0, GROUND_Y + 0.29, -10.6]);
     for (let x = -11; x <= 11; x += 2.0) {
-      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.2, 8, 8)), res.emissive('#FEF08A', '#FACC15', 0.95), [x, GROUND_Y + 0.65, -9.5]);
+      addPart(world, res.trackGeo(new THREE.SphereGeometry(0.2, 8, 8)), res.emissive('#FEF08A', '#FACC15', 0.95), [x, GROUND_Y + 0.65, -10.3]);
     }
   }
 
@@ -973,7 +973,7 @@ export function buildBackdrop3D(
 
     // Weathered Stone Tiki Totem Statue + Glowing Bamboo Tiki Torches framing the cove beach!
     const tiki = new THREE.Group();
-    tiki.position.set(-11.4, GROUND_Y, -9.2);
+    tiki.position.set(-11.4, GROUND_Y, -11.2);
     tiki.rotation.y = 0.42;
     addPart(tiki, res.trackGeo(new THREE.CylinderGeometry(0.95, 1.12, 3.1, 10)), res.clay('#78716C', 0.82), [0, 1.55, 0]);
     addPart(tiki, res.trackGeo(new THREE.BoxGeometry(1.5, 0.34, 0.35)), res.clay('#57534E', 0.82), [0, 2.35, 0.9]);
@@ -982,11 +982,11 @@ export function buildBackdrop3D(
     world.add(tiki);
 
     // Wooden Pirate Plank Jetty on right shoreline + Lit Tiki Torches
-    addPart(world, res.trackGeo(new THREE.BoxGeometry(4.4, 0.3, 2.8)), woodMat, [11.2, GROUND_Y + 0.45, -8.2], [0, -0.25, 0]);
+    addPart(world, res.trackGeo(new THREE.BoxGeometry(4.4, 0.3, 2.4)), woodMat, [11.2, GROUND_Y + 0.45, -11.2], [0, -0.25, 0]);
     [-7.8, 8.2].forEach((tx) => {
-      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8)), woodMat, [tx, GROUND_Y + 1.1, -8.4]);
-      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.14, 0.45, 8)), darkWoodMat, [tx, GROUND_Y + 2.25, -8.4]);
-      addPart(world, res.trackGeo(new THREE.ConeGeometry(0.26, 0.65, 8)), res.emissive('#F97316', '#FACC15', 1.15), [tx, GROUND_Y + 2.75, -8.4]);
+      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8)), woodMat, [tx, GROUND_Y + 1.1, -10.5]);
+      addPart(world, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.14, 0.45, 8)), darkWoodMat, [tx, GROUND_Y + 2.25, -10.5]);
+      addPart(world, res.trackGeo(new THREE.ConeGeometry(0.26, 0.65, 8)), res.emissive('#F97316', '#FACC15', 1.15), [tx, GROUND_Y + 2.75, -10.5]);
     });
   }
 }

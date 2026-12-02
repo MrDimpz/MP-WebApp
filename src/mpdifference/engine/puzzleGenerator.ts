@@ -1,8 +1,10 @@
 import { getLondonTodayDateStr } from '@/lib/daily-streak';
 import type {
+  BonusFrogTarget,
   DailyPuzzle,
   DifferenceTarget,
   MutationType,
+  PoisonDartFrogMorph,
   PropKind,
   PropLayer,
   PuzzleDifficulty,
@@ -688,33 +690,34 @@ const POSE_PROPS = new Set<PropKind>([
 
 const PATTERN_PROPS = new Set<PropKind>([
   'sunDisc', 'cloudCluster', 'hotAirBalloon', 'kite', 'biplane', 'buntingBanner',
-  'hangingLantern', 'weathervane', 'archWindow', 'lighthouseTower', 'bistroAwning',
-  'lamppost', 'chaletGable', 'windmill', 'waterTower', 'clockDial', 'grandfatherClock',
-  'mesaButte', 'circusTent', 'sailboat', 'steamTrain', 'bicycle', 'pirateChest',
-  'wateringCan', 'telescope', 'bistroTable', 'clayAmphora', 'vinylShelf', 'teaCup',
-  'bookStack', 'cakeStand', 'popcornBucket', 'beachUmbrella',
-  'cartoonCat', 'cartoonDog', 'cartoonOwl', 'cartoonFrog', 'cartoonFox',
+  'hangingLantern', 'archWindow', 'lighthouseTower', 'bistroAwning',
+  'lamppost', 'chaletGable', 'circusTent', 'sailboat', 'steamTrain',
+  'wateringCan', 'clayAmphora', 'teaCup', 'bookStack', 'cakeStand',
+  'popcornBucket', 'beachUmbrella',
+  'cartoonCat', 'cartoonDog', 'cartoonOwl', 'cartoonFrog',
   'cartoonCrab', 'cartoonParrot', 'cartoonPenguin', 'cartoonChef', 'cartoonRobot',
-  'seagull', 'butterfly', 'beeHive', 'pottedMonstera', 'pineTree', 'mushroomCluster',
+  'butterfly', 'beeHive', 'pottedMonstera', 'pineTree', 'mushroomCluster',
   'flowerBox',
 ]);
 
 const FLIPPABLE_PROPS = new Set<PropKind>([
   'crescentMoon', 'birdFlock', 'biplane', 'weathervane', 'signPost', 'mailbox',
-  'sailboat', 'steamTrain', 'bicycle', 'wateringCan', 'telescope', 'constellationFrame',
+  'sailboat', 'steamTrain', 'bicycle', 'wateringCan', 'telescope',
   'saxophone', 'vinylShelf', 'teaCup', 'iceCreamCart', 'beachUmbrella',
   'cartoonCat', 'cartoonDog', 'cartoonFox', 'cartoonParrot', 'cartoonChef',
-  'cartoonRobot', 'seagull', 'palmTree',
+  'seagull', 'palmTree',
 ]);
 
 const SMALL_REMOVABLE_PROPS = new Set<PropKind>([
-  'birdFlock', 'kite', 'hangingLantern', 'clockDial', 'buoy', 'seagull',
+  'birdFlock', 'kite', 'rainbowArc', 'hangingLantern', 'clockDial', 'buoy', 'seagull',
   'butterfly', 'beeHive', 'mushroomCluster', 'flowerBox', 'sunflowerPot',
   'wateringCan', 'pocketWatch', 'gearCluster', 'clayAmphora', 'teaCup',
   'bookStack', 'cakeStand', 'popcornBucket', 'cartoonFrog', 'cartoonCrab',
 ]);
 
-const NO_COLOR_SHIFT_PROPS = new Set<PropKind>(['cloudCluster', 'birdFlock']);
+const NO_COLOR_SHIFT_PROPS = new Set<PropKind>([
+  'cloudCluster', 'birdFlock', 'rainbowArc', 'pirateChest', 'saxophone', 'pocketWatch',
+]);
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -788,7 +791,7 @@ function pickUnique<T>(pool: T[], count: number, rng: () => number): T[] {
 }
 
 export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKey()): DailyPuzzle {
-  const seed = hashDateString(`mp-difference-v2-cartoon-${dateKey}`);
+  const seed = hashDateString(`mp-difference-v5-cartoon-${dateKey}`);
   const rng = createRng(seed);
 
   const startKey = getArchiveStartDateKey(todayKey);
@@ -918,21 +921,21 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
     placeSlot(slot, spec.microPool, 'micro', propIndex++, 0.72, 62);
   });
 
-  // Check if a prop is clearly visible (not occluded by a later-rendered prop on top of it)
-  const isPropClearlyVisible = (propIdx: number) => {
+  // Check if a prop (or shifted coordinate) is clearly visible and not occluded by any prop in front of it
+  const isBoxClearlyVisible = (propIdx: number, testX: number, testY: number) => {
     const target = props[propIdx];
     const tb = PROP_BOUNDS[target.kind];
-    const tw = (tb.w * target.scale) * 0.42;
-    const th = (tb.h * target.scale) * 0.42;
+    const tw = tb.w * target.scale * 0.52;
+    const th = tb.h * target.scale * 0.52;
 
     for (let j = propIdx + 1; j < props.length; j++) {
       const above = props[j];
       const ab = PROP_BOUNDS[above.kind];
-      const aw = (ab.w * above.scale) * 0.45;
-      const ah = (ab.h * above.scale) * 0.45;
+      const aw = ab.w * above.scale * 0.55;
+      const ah = ab.h * above.scale * 0.55;
       if (
-        Math.abs(target.x - above.x) < tw + aw * 0.75 &&
-        Math.abs(target.y - above.y) < th + ah * 0.75
+        Math.abs(testX - above.x) < tw + aw * 0.8 &&
+        Math.abs(testY - above.y) < th + ah * 0.8
       ) {
         return false;
       }
@@ -940,16 +943,22 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
     return true;
   };
 
-  // Prioritize visible props with rich subtle-mutation support (expressions, accessories, poses)
+  const isPropClearlyVisible = (propIdx: number) => {
+    const target = props[propIdx];
+    return isBoxClearlyVisible(propIdx, target.x, target.y);
+  };
+
+  // Prioritize full-sized clearly visible props (never tiny 'micro' layer props!) with bold, unmistakable mutations
   const candidateIndices = props
     .map((_, idx) => idx)
-    .filter((idx) => isPropClearlyVisible(idx))
+    .filter((idx) => props[idx].layer !== 'micro' && isPropClearlyVisible(idx))
     .sort((a, b) => {
       const score = (k: PropKind) =>
-        (EXPRESSION_PROPS.has(k) ? 2 : 0) +
-        (ACCESSORY_PROPS.has(k) ? 2 : 0) +
-        (POSE_PROPS.has(k) ? 1.5 : 0) +
-        rng() * 3.5;
+        (EXPRESSION_PROPS.has(k) ? 2.2 : 0) +
+        (ACCESSORY_PROPS.has(k) ? 2.2 : 0) +
+        (POSE_PROPS.has(k) ? 1.8 : 0) +
+        (PATTERN_PROPS.has(k) ? 1.4 : 0) +
+        rng() * 3.2;
       return score(props[b].kind) - score(props[a].kind);
     });
 
@@ -964,7 +973,7 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
       selectedProps.push(cand);
     }
   }
-  // Fallback if density constrained spacing
+  // Fallback if density constrained spacing (still strictly clearly visible & non-micro)
   for (const idx of candidateIndices) {
     if (selectedProps.length >= diffCount) break;
     const cand = props[idx];
@@ -974,7 +983,7 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
   }
   for (const cand of props) {
     if (selectedProps.length >= diffCount) break;
-    if (!selectedProps.includes(cand)) {
+    if (cand.layer !== 'micro' && !selectedProps.includes(cand)) {
       selectedProps.push(cand);
     }
   }
@@ -995,36 +1004,51 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
   const mutationUsage = new Map<MutationType, number>();
 
   const differences: DifferenceTarget[] = selectedProps.map((prop, idx) => {
-    const allowed: MutationType[] = ['detail_missing', 'detail_added'];
+    const propIdx = props.indexOf(prop);
+    const allowed: MutationType[] = [];
     if (EXPRESSION_PROPS.has(prop.kind)) allowed.push('expression_swap');
     if (ACCESSORY_PROPS.has(prop.kind)) allowed.push('accessory_swap');
     if (POSE_PROPS.has(prop.kind)) allowed.push('clock_or_pose');
     if (PATTERN_PROPS.has(prop.kind)) allowed.push('pattern_swap');
     if (!NO_COLOR_SHIFT_PROPS.has(prop.kind)) allowed.push('color_shift');
     if (FLIPPABLE_PROPS.has(prop.kind)) allowed.push('flip');
-    if (SMALL_REMOVABLE_PROPS.has(prop.kind) && wholeMissingOrAddedUsed < 2) {
+    if (SMALL_REMOVABLE_PROPS.has(prop.kind) && wholeMissingOrAddedUsed < 3) {
       allowed.push('missing', 'added');
     }
-    if (positionShiftUsed < 1 && prop.layer !== 'far') {
+
+    const candDx =
+      prop.x > 640 ? -30 : prop.x < 160 ? 30 : rng() > 0.5 ? 28 : -28;
+    const candDy =
+      prop.y > 490 ? -24 : prop.y < 120 ? 24 : rng() > 0.5 ? 22 : -22;
+    if (
+      positionShiftUsed < 2 &&
+      prop.layer !== 'far' &&
+      isBoxClearlyVisible(propIdx, prop.x + candDx, prop.y + candDy)
+    ) {
       allowed.push('position_shift');
     }
 
-    // Weight subtle & clever mutations strongly over generic ones and ensure variety
-    const subtlePriority = new Set<MutationType>([
+    // Guarantee every selected prop always has a clear, bold mutation
+    if (allowed.length === 0) {
+      allowed.push(wholeMissingOrAddedUsed < 4 ? 'missing' : 'color_shift');
+    }
+
+    // Prioritize expressive, bold cartoon mutations and spread mutation variety across the puzzle
+    const boldPriority = new Set<MutationType>([
       'expression_swap',
       'accessory_swap',
-      'detail_missing',
-      'detail_added',
       'clock_or_pose',
       'pattern_swap',
+      'color_shift',
+      'flip',
     ]);
 
     const rankedMutations = [...allowed].sort((a, b) => {
       const ua = mutationUsage.get(a) ?? 0;
       const ub = mutationUsage.get(b) ?? 0;
       if (ua !== ub) return ua - ub;
-      const pa = subtlePriority.has(a) ? 0 : 1;
-      const pb = subtlePriority.has(b) ? 0 : 1;
+      const pa = boldPriority.has(a) ? 0 : 1;
+      const pb = boldPriority.has(b) ? 0 : 1;
       if (pa !== pb) return pa - pb;
       return rng() - 0.5;
     });
@@ -1046,26 +1070,8 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
       sortedColors[1] ??
       '#06B6D4';
 
-    const dx =
-      mutation === 'position_shift'
-        ? prop.x > 640
-          ? -30
-          : prop.x < 160
-            ? 30
-            : rng() > 0.5
-              ? 28
-              : -28
-        : 0;
-    const dy =
-      mutation === 'position_shift'
-        ? prop.y > 490
-          ? -24
-          : prop.y < 120
-            ? 24
-            : rng() > 0.5
-              ? 22
-              : -22
-        : 0;
+    const dx = mutation === 'position_shift' ? candDx : 0;
+    const dy = mutation === 'position_shift' ? candDy : 0;
 
     const bounds = PROP_BOUNDS[prop.kind];
     const hitWidth = Math.round(bounds.w * prop.scale + 22);
@@ -1099,6 +1105,56 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
     };
   });
 
+  // Deterministically hide one small glossy Poison Dart Frog on the ground/perch
+  // identically in BOTH plates for bonus points — keeping clear of all difference hitboxes!
+  const frogMorphs: { morph: PoisonDartFrogMorph; morphName: string }[] = [
+    { morph: 'azureus', morphName: 'Blue Poison Dart Frog' },
+    { morph: 'bumblebee', morphName: 'Yellow-Banded Dart Frog' },
+    { morph: 'strawberry', morphName: 'Strawberry Dart Frog' },
+  ];
+  const chosenMorph = frogMorphs[Math.floor(rng() * frogMorphs.length)];
+
+  let bestFrogPos = { x: 400, y: 552 };
+  let bestFrogClearance = -1;
+
+  for (let attempt = 0; attempt < 55; attempt++) {
+    const fx = Math.round(68 + rng() * 664);
+    const fy = Math.round(368 + rng() * 192);
+
+    const minDiffDist = differences.reduce((minD, d) => {
+      const d1 = Math.hypot(fx - d.origX, fy - d.origY);
+      const d2 = Math.hypot(fx - d.altX, fy - d.altY);
+      return Math.min(minD, d1, d2);
+    }, Infinity);
+
+    const minPropDist = props.reduce((minD, p) => {
+      if (p.layer === 'sky' || p.layer === 'far') return minD;
+      const dist = Math.hypot(fx - p.x, fy - p.y);
+      return Math.min(minD, dist);
+    }, Infinity);
+
+    const clearance = Math.min(minDiffDist - 12, minPropDist);
+    if (minDiffDist >= 76 && minPropDist >= 54) {
+      bestFrogPos = { x: fx, y: fy };
+      bestFrogClearance = clearance;
+      break;
+    }
+    if (clearance > bestFrogClearance) {
+      bestFrogClearance = clearance;
+      bestFrogPos = { x: fx, y: fy };
+    }
+  }
+
+  const bonusFrog: BonusFrogTarget = {
+    x: bestFrogPos.x,
+    y: bestFrogPos.y,
+    scale: Number((0.40 + rng() * 0.07).toFixed(2)),
+    morph: chosenMorph.morph,
+    morphName: chosenMorph.morphName,
+    facing: rng() > 0.5 ? 1 : -1,
+    hitRadius: 28,
+  };
+
   return {
     date: dateKey,
     issueNumber,
@@ -1111,6 +1167,7 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
     palette,
     props,
     differences,
+    bonusFrog,
     seed,
   };
 }
@@ -1122,17 +1179,28 @@ export function calculateScoreBreakdown(params: {
   parSeconds: number;
   hintsUsed: number;
   mistakes: number;
+  foundBonusFrog?: boolean;
 }): ScoreBreakdown {
-  const { totalDiffs, maxCombo, elapsedSeconds, parSeconds, hintsUsed, mistakes } = params;
+  const {
+    totalDiffs,
+    maxCombo,
+    elapsedSeconds,
+    parSeconds,
+    hintsUsed,
+    mistakes,
+    foundBonusFrog = false,
+  } = params;
   const baseScore = totalDiffs * 500;
   const comboBonus = Math.max(0, maxCombo - 1) * 140;
   const speedBonus = Math.max(0, Math.round((parSeconds - elapsedSeconds) * 18));
   const totalClicks = totalDiffs + mistakes;
   const accuracy = totalClicks > 0 ? Math.round((totalDiffs / totalClicks) * 1000) / 10 : 100;
   const accuracyBonus = Math.round((accuracy / 100) * 600);
+  const frogBonus = foundBonusFrog ? 350 : 0;
   const hintPenalty = hintsUsed * 180;
   const mistakePenalty = mistakes * 85;
-  const rawFinal = baseScore + comboBonus + speedBonus + accuracyBonus - hintPenalty - mistakePenalty;
+  const rawFinal =
+    baseScore + comboBonus + speedBonus + accuracyBonus + frogBonus - hintPenalty - mistakePenalty;
   const finalScore = Math.max(250, rawFinal);
 
   let stars: 1 | 2 | 3 = 1;
@@ -1147,6 +1215,7 @@ export function calculateScoreBreakdown(params: {
     comboBonus,
     speedBonus,
     accuracyBonus,
+    frogBonus,
     hintPenalty,
     mistakePenalty,
     finalScore,

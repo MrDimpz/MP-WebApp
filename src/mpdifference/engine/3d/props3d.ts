@@ -56,7 +56,9 @@ function mirrorGroupX(group: THREE.Group): void {
 
 function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResources): THREE.Group {
   const g = new THREE.Group();
-  const { c1, c2, accent, palette, variant, exprAlt, accAlt, detailMissing, detailAdded, poseAlt } = v;
+  const { c1, c2, accent, palette, variant, patternAlt, exprAlt, accAlt, detailMissing, detailAdded, poseAlt } = v;
+  // Guaranteed binary pattern toggle: Plate A & Plate B are ALWAYS in opposite visual pattern states on pattern_swap
+  const pat = (variant % 2 === 1) !== patternAlt;
   const m1 = res.clay(c1, 0.56);
   const m2 = res.clay(c2, 0.54);
   const mAcc = res.clay(accent, 0.52);
@@ -75,36 +77,45 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
        SKY & AIR 3D MINIATURES
     ===================================================================== */
     case 'sunDisc': {
-      const sunMat = res.emissive(c1, c1, 0.55);
-      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.52, 20, 16)), sunMat, [0, 0, 0], [0, 0, 0], [1, 1, 0.6], false, false);
+      const sunGrp = new THREE.Group();
+      sunGrp.rotation.z = poseAlt ? 0.42 : 0;
+      const sunMat = pat ? res.patterned(c1, '#FFFFFF', 'dots', 2, 2, true) : res.emissive(c1, c1, 0.55);
+      addPart(sunGrp, res.trackGeo(new THREE.SphereGeometry(0.52, 20, 16)), sunMat, [0, 0, 0], [0, 0, 0], [1, 1, 0.6], false, false);
+      if (pat) {
+        addPart(sunGrp, res.trackGeo(new THREE.TorusGeometry(0.56, 0.09, 8, 24)), res.glossy('#1E1B2E', 0.22), [0, 0, 0.06], [0, 0, 0], [1, 1, 1], false, false);
+      }
       const rayCount = detailMissing ? 6 : 10;
       for (let i = 0; i < rayCount; i++) {
-        const a = (i / rayCount) * Math.PI * 2;
+        const a = (i / rayCount) * Math.PI * 2 + (poseAlt ? Math.PI / rayCount : 0);
+        const rayLen = pat ? (i % 2 === 0 ? 0.52 : 0.28) : 0.34;
         addPart(
-          g,
-          res.trackGeo(new THREE.ConeGeometry(0.11, 0.34, 8)),
-          res.glossy(c2, 0.25),
-          [Math.cos(a) * 0.74, Math.sin(a) * 0.74, 0],
+          sunGrp,
+          res.trackGeo(new THREE.ConeGeometry(pat && i % 2 === 0 ? 0.14 : 0.11, rayLen, 8)),
+          res.glossy(pat && i % 2 === 0 ? '#1E1B2E' : c2, 0.25),
+          [Math.cos(a) * (0.68 + rayLen * 0.2), Math.sin(a) * (0.68 + rayLen * 0.2), 0],
           [0, 0, a - Math.PI / 2],
           [1, 1, 0.7],
           false,
           false
         );
       }
-      addCartoonEyes3D(g, res, 0.08, 0.28, 0.16, 0.075, exprAlt);
+      addCartoonEyes3D(sunGrp, res, 0.08, 0.28, 0.16, 0.075, exprAlt);
       if (accAlt) {
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.24, 0.13, 0.08)), mDark, [-0.16, 0.08, 0.36], [0, 0, 0], [1, 1, 1], false, false);
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.24, 0.13, 0.08)), mDark, [0.16, 0.08, 0.36], [0, 0, 0], [1, 1, 1], false, false);
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.14, 0.04, 0.06)), mDark, [0, 0.09, 0.36], [0, 0, 0], [1, 1, 1], false, false);
+        addPart(sunGrp, res.trackGeo(new THREE.BoxGeometry(0.24, 0.13, 0.08)), mDark, [-0.16, 0.08, 0.36], [0, 0, 0], [1, 1, 1], false, false);
+        addPart(sunGrp, res.trackGeo(new THREE.BoxGeometry(0.24, 0.13, 0.08)), mDark, [0.16, 0.08, 0.36], [0, 0, 0], [1, 1, 1], false, false);
+        addPart(sunGrp, res.trackGeo(new THREE.BoxGeometry(0.14, 0.04, 0.06)), mDark, [0, 0.09, 0.36], [0, 0, 0], [1, 1, 1], false, false);
       }
+      g.add(sunGrp);
       if (detailAdded) addStar3D(g, res, [0.72, 0.64, 0.15]);
       break;
     }
 
     case 'crescentMoon': {
-      // Sculpted 3D crescent from partial torus
+      // Sculpted 3D crescent from partial torus (poseAlt rocks crescent noticeably!)
+      const moonGrp = new THREE.Group();
+      moonGrp.rotation.z = poseAlt ? -0.52 : 0.08;
       addPart(
-        g,
+        moonGrp,
         res.trackGeo(new THREE.TorusGeometry(0.46, 0.2, 14, 26, Math.PI * 1.38)),
         res.emissive(c1, c1, 0.45),
         [0.08, 0, 0],
@@ -113,14 +124,17 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
         false,
         false
       );
+      // Cute cartoon eye on the crescent cheek (exprAlt swaps open vs cheeky wink!)
+      addCartoonEyes3D(moonGrp, res, 0.04, 0.16, 0.11, 0.065, exprAlt);
       if (!detailMissing) {
-        addStar3D(g, res, [0.46, 0.24, 0.12], c2, 1.15);
+        addStar3D(moonGrp, res, [0.46, 0.24, 0.12], c2, 1.15);
       }
       if (accAlt) {
         // Cozy sleeping nightcap on moon tip!
-        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.24, 0.56, 12)), mPop, [0.12, 0.64, 0.04], [0, 0, -0.45], [1, 1, 1], false, false);
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.11, 8, 8)), mWhite, [0.34, 0.88, 0.04], [0, 0, 0], [1, 1, 1], false, false);
+        addPart(moonGrp, res.trackGeo(new THREE.ConeGeometry(0.24, 0.56, 12)), mPop, [0.12, 0.64, 0.04], [0, 0, -0.45], [1, 1, 1], false, false);
+        addPart(moonGrp, res.trackGeo(new THREE.SphereGeometry(0.11, 8, 8)), mWhite, [0.34, 0.88, 0.04], [0, 0, 0], [1, 1, 1], false, false);
       }
+      g.add(moonGrp);
       if (detailAdded) addStar3D(g, res, [-0.54, -0.36, 0.12], '#38BDF8', 0.9);
       break;
     }
@@ -139,12 +153,18 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       if (exprAlt) {
         addCartoonEyes3D(g, res, 0.02, 0.32, 0.18, 0.065, false);
       }
-      if (!detailMissing && variant === 1) {
-        [-0.24, 0, 0.24].forEach((rx) => {
-          addPart(g, res.trackGeo(new THREE.ConeGeometry(0.06, 0.22, 8)), res.glossy('#38BDF8', 0.2), [rx, -0.54, 0.05], [0, 0, 0], [1, 1, 1], false, false);
+      // Always render crisp raindrops when !detailMissing so detail_missing NEVER silently no-ops!
+      if (!detailMissing) {
+        [-0.26, 0, 0.26].forEach((rx) => {
+          addPart(g, res.trackGeo(new THREE.ConeGeometry(0.065, 0.24, 8)), res.glossy('#38BDF8', 0.2), [rx, -0.54, 0.05], [0, 0, 0], [1, 1, 1], false, false);
         });
       }
-      if (detailAdded) addStar3D(g, res, [0.58, 0.42, 0.12], '#FACC15', 1.1);
+      if (pat) {
+        // Bold golden sun + bright rainbow arch peeking right out from behind cloud!
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.36, 14, 12)), res.emissive('#FACC15', '#F59E0B', 0.8), [0.48, 0.36, -0.14], [0, 0, 0], [1, 1, 0.7], false, false);
+        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.46, 0.08, 8, 22, Math.PI)), res.emissive('#EF4444', '#EF4444', 0.45), [0.06, 0.22, -0.18], [0, 0, 0], [1, 1, 0.6], false, false);
+      }
+      if (detailAdded) addStar3D(g, res, [-0.56, 0.42, 0.12], '#FACC15', 1.1);
       break;
     }
 
@@ -168,19 +188,13 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'hotAirBalloon': {
-      // Plump ribbed 3D balloon envelope
-      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.56, 20, 16)), res.glossy(c1, 0.26, 0.7), [0, 0.28, 0], [0, 0, 0], [1, 1.14, 1]);
-      // Equatorial stripe / pattern
-      if (variant === 0) {
-        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.55, 0.085, 10, 24)), m2, [0, 0.28, 0], [Math.PI / 2, 0, 0]);
-      } else if (variant === 1) {
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          addPart(g, res.trackGeo(new THREE.SphereGeometry(0.11, 8, 8)), m2, [Math.cos(a) * 0.54, 0.28, Math.sin(a) * 0.54]);
-        }
-      } else {
-        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.52, 0.07, 8, 24)), mGold, [0, 0.42, 0], [Math.PI / 2, 0, 0]);
-        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.52, 0.07, 8, 24)), m2, [0, 0.14, 0], [Math.PI / 2, 0, 0]);
+      // Plump ribbed 3D balloon envelope — bold polka dots vs bold checkerboard/stripes!
+      const envMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'dots', 3, 2, true)
+        : res.patterned(c1, c2, 'vstripes', 4, 1, true);
+      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.56, 20, 16)), envMat, [0, 0.28, 0], [0, 0, 0], [1, 1.14, 1]);
+      if (pat) {
+        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.56, 0.075, 10, 24)), mGold, [0, 0.28, 0], [Math.PI / 2, 0, 0]);
       }
       // Skirt & burner
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.18, 0.18, 14)), mAcc, [0, -0.32, 0]);
@@ -205,12 +219,21 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'kite': {
-      // Sculpted 3D diamond kite
-      addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.52, 0)), res.glossy(c1, 0.24, 0.75), [0, 0.22, 0], [0, 0, 0], [0.85, 1.15, 0.22]);
-      addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.32, 0)), res.glossy(c2, 0.24, 0.75), [0, 0.22, 0.05], [0, 0, 0], [0.85, 1.15, 0.16]);
+      // Sculpted 3D diamond kite — bold checkerboard vs crisp solid + stripe!
+      const kiteMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'checker', 2, 2, true)
+        : res.glossy(c1, 0.24, 0.75);
+      addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.52, 0)), kiteMat, [0, 0.22, 0], [0, 0, 0], [0.85, 1.15, 0.22]);
+      if (pat) {
+        addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.28, 0)), mGold, [0, 0.22, 0.07], [0, 0, 0], [0.85, 1.15, 0.16]);
+      } else {
+        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.7, 0.2, 0.16)), res.glossy(c2, 0.24, 0.75), [0, 0.22, 0.06]);
+      }
       // Cross spars
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 6)), mWood, [0, 0.22, 0.08]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6)), mWood, [0, 0.22, 0.08], [0, 0, Math.PI / 2]);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 6)), mWood, [0, 0.22, 0.09]);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6)), mWood, [0, 0.22, 0.09], [0, 0, Math.PI / 2]);
+      // Cute cartoon eyes on kite face!
+      addCartoonEyes3D(g, res, 0.28, 0.14, 0.13, 0.065, exprAlt);
       // Curving string tail with bows
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, -0.36, 0),
@@ -227,29 +250,38 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'biplane': {
-      // Chunky 3D toy biplane fuselage
-      addPart(g, res.trackGeo(new THREE.CapsuleGeometry(0.22, 0.82, 8, 12)), res.glossy(c1, 0.22, 0.8), [0, 0, 0], [0, 0, Math.PI / 2]);
+      // Chunky 3D toy biplane fuselage (poseAlt banks/climbs dramatically!)
+      const planeGrp = new THREE.Group();
+      planeGrp.rotation.z = poseAlt ? 0.34 : -0.06;
+      const fuselageMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'checker', 3, 2, true)
+        : res.glossy(c1, 0.22, 0.8);
+      const wingMat = pat
+        ? res.patterned(c2, '#FFFFFF', 'vstripes', 3, 1, true)
+        : res.glossy(c2, 0.24, 0.7);
+      addPart(planeGrp, res.trackGeo(new THREE.CapsuleGeometry(0.22, 0.82, 8, 12)), fuselageMat, [0, 0, 0], [0, 0, Math.PI / 2]);
       // Double wings
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.36, 0.07, 1.18)), res.glossy(c2, 0.24, 0.7), [0.1, 0.32, 0]);
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.36, 0.07, 1.05)), res.glossy(c2, 0.24, 0.7), [0.1, -0.18, 0]);
+      addPart(planeGrp, res.trackGeo(new THREE.BoxGeometry(0.36, 0.07, 1.18)), wingMat, [0.1, 0.32, 0]);
+      addPart(planeGrp, res.trackGeo(new THREE.BoxGeometry(0.36, 0.07, 1.05)), wingMat, [0.1, -0.18, 0]);
       // Wing struts
       [-0.36, 0.36].forEach((sz) => {
-        addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6)), mDark, [0.1, 0.07, sz]);
+        addPart(planeGrp, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6)), mDark, [0.1, 0.07, sz]);
       });
       // Tail fin
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.28, 0.36, 0.07)), m1, [-0.54, 0.18, 0]);
+      addPart(planeGrp, res.trackGeo(new THREE.BoxGeometry(0.28, 0.36, 0.07)), m1, [-0.54, 0.18, 0]);
       // Propeller nose
-      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), mGold, [0.62, 0, 0]);
+      addPart(planeGrp, res.trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), mGold, [0.62, 0, 0]);
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.05, 0.56, 0.08)), mDark, [0.68, 0, 0], [poseAlt ? 0.6 : 0, 0, 0]);
+        addPart(planeGrp, res.trackGeo(new THREE.BoxGeometry(0.05, 0.56, 0.08)), mDark, [0.68, 0, 0], [poseAlt ? 0.6 : 0, 0, 0]);
       }
       // Landing wheels
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12)), mDark, [0.2, -0.34, 0.22], [Math.PI / 2, 0, 0]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12)), mDark, [0.2, -0.34, -0.22], [Math.PI / 2, 0, 0]);
+      addPart(planeGrp, res.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12)), mDark, [0.2, -0.34, 0.22], [Math.PI / 2, 0, 0]);
+      addPart(planeGrp, res.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12)), mDark, [0.2, -0.34, -0.22], [Math.PI / 2, 0, 0]);
       // Trailing scarf / banner on accAlt or detailAdded
       if (accAlt || detailAdded) {
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.55, 0.24, 0.05)), mPop, [-1.05, 0.04, 0]);
+        addPart(planeGrp, res.trackGeo(new THREE.BoxGeometry(0.55, 0.24, 0.05)), mPop, [-1.05, 0.04, 0]);
       }
+      g.add(planeGrp);
       break;
     }
 
@@ -260,15 +292,18 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
         new THREE.Vector3(0.92, 0.25, 0),
       ]);
       addPart(g, res.trackGeo(new THREE.TubeGeometry(rope, 16, 0.028, 6, false)), mDark, [0, 0, 0], [0, 0, 0], [1, 1, 1], false, false);
-      const cols = [c1, c2, accent, palette.popAccent, c1];
+      const cols = pat ? ['#1E1B2E', '#FACC15', '#1E1B2E', '#FACC15', '#1E1B2E'] : [c1, c2, accent, palette.popAccent, c1];
       for (let i = 0; i < 5; i++) {
         if (detailMissing && i === 2) continue;
         const t = (i + 0.5) / 5;
         const pt = rope.getPoint(t);
+        const flagMat = pat
+          ? res.patterned(cols[i], '#FFFFFF', 'dots', 1, 1, true)
+          : res.glossy(cols[i], 0.28);
         addPart(
           g,
-          res.trackGeo(new THREE.ConeGeometry(0.17, 0.34, 4)),
-          res.glossy(cols[i], 0.28),
+          res.trackGeo(new THREE.ConeGeometry(0.19, 0.36, 4)),
+          flagMat,
           [pt.x, pt.y - 0.18, pt.z],
           [Math.PI, 0, 0],
           [1, 1, 0.35],
@@ -306,18 +341,25 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'hangingLantern': {
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 6)), mDark, [0, 0.64, 0]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 14)), mDark, [0, 0.44, 0]);
-      // Glowing paper globe
-      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.42, 18, 14)), res.emissive(c1, c1, 0.65), [0, 0.04, 0], [0, 0, 0], [1, 1.08, 1]);
-      if (variant === 1) {
-        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.42, 0.04, 8, 20)), mGold, [0, 0.04, 0], [Math.PI / 2, 0, 0]);
+      const swing = new THREE.Group();
+      swing.position.set(0, 0.78, 0);
+      swing.rotation.z = poseAlt ? 0.34 : -0.06;
+      addPart(swing, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 6)), mDark, [0, -0.14, 0]);
+      addPart(swing, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 14)), mDark, [0, -0.34, 0]);
+      // Glowing paper globe — bold solid glow vs crisp black-and-white polka-dot/striped lantern!
+      const lanternMat = pat
+        ? res.patterned(c1, '#1E1B2E', 'hstripes', 1, 2, true)
+        : res.emissive(c1, c1, 0.65);
+      addPart(swing, res.trackGeo(new THREE.SphereGeometry(0.42, 18, 14)), lanternMat, [0, -0.74, 0], [0, 0, 0], [1, 1.08, 1]);
+      if (pat) {
+        addPart(swing, res.trackGeo(new THREE.TorusGeometry(0.44, 0.065, 8, 20)), mGold, [0, -0.74, 0], [Math.PI / 2, 0, 0]);
       }
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.2, 0.12, 14)), mDark, [0, -0.38, 0]);
+      addPart(swing, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.2, 0.12, 14)), mDark, [0, -1.16, 0]);
       // Tassel (detailMissing hides tassel)
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.11, 0.36, 10)), mGold, [0, -0.62, 0]);
+        addPart(swing, res.trackGeo(new THREE.ConeGeometry(0.11, 0.36, 10)), mGold, [0, -1.4, 0]);
       }
+      g.add(swing);
       if (detailAdded) addStar3D(g, res, [0.46, 0.32, 0.16]);
       break;
     }
@@ -349,8 +391,10 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       // Frame arch
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.96, 0.96, 0.22)), m2, [0, -0.2, 0]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.22, 20)), m2, [0, 0.28, 0], [Math.PI / 2, 0, 0]);
-      // Glowing glass panes
-      const paneMat = variant === 2 ? res.emissive('#FDE047', '#FACC15', 0.6) : res.glossy(c1, 0.18, 0.9);
+      // Glowing glass panes ALWAYS use c1 so color_shift is 100% visible; pat turns it into bold stained-glass checkerboard!
+      const paneMat = pat
+        ? res.patterned(c1, '#1E1B2E', 'checker', 2, 2, true)
+        : res.emissive(c1, c1, 0.48);
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.76, 0.8, 0.26)), paneMat, [0, -0.18, 0.02]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 20)), paneMat, [0, 0.22, 0.02], [Math.PI / 2, 0, 0]);
       // Mullion bars (detailMissing removes center bar)
@@ -367,16 +411,17 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'lighthouseTower': {
-      // Striped tapered 3D lighthouse tower
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.32, 0.46, 1.18, 18)), mWhite, [0, -0.18, 0]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.37, 0.41, 0.28, 18)), res.glossy(c1, 0.28), [0, -0.35, 0]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.33, 0.36, 0.26, 18)), res.glossy(c1, 0.28), [0, 0.12, 0]);
+      // Bold horizontal stripes vs unmistakable checkerboard lighthouse tower!
+      const towerMat = pat
+        ? res.patterned('#FFFFFF', c1, 'checker', 3, 3, true)
+        : res.patterned('#FFFFFF', c1, 'hstripes', 1, 2, true);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.32, 0.46, 1.18, 18)), towerMat, [0, -0.18, 0]);
       // Gallery deck
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.09, 18)), mDark, [0, 0.44, 0]);
       // Lantern glass room
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.26, 0.26, 0.34, 14)), res.emissive('#FEF08A', '#FACC15', 0.9), [0, 0.64, 0]);
-      // Red cupola dome
-      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.34, 0.34, 14)), res.glossy(c1, 0.25), [0, 0.96, 0]);
+      // Cupola dome
+      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.34, 0.34, 14)), pat ? mGold : res.glossy(c1, 0.25), [0, 0.96, 0]);
       // Door
       if (!detailMissing) {
         addPart(g, res.trackGeo(new THREE.BoxGeometry(0.2, 0.32, 0.12)), mWood, [0, -0.6, 0.42]);
@@ -398,15 +443,21 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'bistroAwning': {
-      // Striped angled 3D café canopy
-      const stripes = 5;
-      const w = 1.4 / stripes;
-      for (let i = 0; i < stripes; i++) {
-        const sx = -0.7 + w * (i + 0.5);
-        const smat = i % 2 === 0 ? res.glossy(c1, 0.3) : mWhite;
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(w - 0.01, 0.14, 0.72)), smat, [sx, 0.22, 0], [0.42, 0, 0]);
-        if (!detailMissing) {
-          addPart(g, res.trackGeo(new THREE.SphereGeometry(w * 0.48, 10, 8)), smat, [sx, 0.02, 0.32], [0, 0, 0], [1, 0.75, 0.55]);
+      // Classic wide stripes vs bold polka-dot awning + thick gold valence!
+      if (pat) {
+        const dotMat = res.patterned(c1, '#FFFFFF', 'dots', 3, 2, true);
+        addPart(g, res.trackGeo(new THREE.BoxGeometry(1.4, 0.16, 0.74)), dotMat, [0, 0.22, 0], [0.42, 0, 0]);
+        addPart(g, res.trackGeo(new THREE.BoxGeometry(1.46, 0.12, 0.14)), mGold, [0, 0.05, 0.35]);
+      } else {
+        const stripes = 5;
+        const w = 1.4 / stripes;
+        for (let i = 0; i < stripes; i++) {
+          const sx = -0.7 + w * (i + 0.5);
+          const smat = i % 2 === 0 ? res.glossy(c1, 0.3) : mWhite;
+          addPart(g, res.trackGeo(new THREE.BoxGeometry(w - 0.01, 0.14, 0.72)), smat, [sx, 0.22, 0], [0.42, 0, 0]);
+          if (!detailMissing) {
+            addPart(g, res.trackGeo(new THREE.SphereGeometry(w * 0.48, 10, 8)), smat, [sx, 0.02, 0.32], [0, 0, 0], [1, 0.75, 0.55]);
+          }
         }
       }
       // Side brackets
@@ -419,26 +470,36 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
 
     case 'lamppost': {
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.18, 0.26, 0.28, 12)), mDark, [0, -0.72, 0]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.06, 0.085, 1.25, 10)), mDark, [0, -0.02, 0]);
+      // Classic dark iron post vs bold red-and-white barber-pole striped post!
+      const poleMat = pat ? res.patterned('#EF4444', '#FFFFFF', 'hstripes', 1, 4, true) : mDark;
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(pat ? 0.095 : 0.065, pat ? 0.115 : 0.085, 1.25, 12)), poleMat, [0, -0.02, 0]);
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.46, 0.06, 0.06)), mDark, [0, 0.42, 0]);
+      // Hanging street sign / mini-plaque shifts left vs right on poseAlt!
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.32, 0.18, 0.06)), m2, [poseAlt ? -0.28 : 0.28, 0.28, 0.04]);
       // Glowing lantern head
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.16, 0.36, 6)), res.emissive(c1, c1, 0.85), [0, 0.72, 0]);
-      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.3, 0.22, 6)), mDark, [0, 0.98, 0]);
+      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.3, 0.22, 6)), pat ? mGold : mDark, [0, 0.98, 0]);
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), mGold, [0, 1.12, 0]);
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.13, 8, 8)), mGold, [0, 1.15, 0]);
       }
-      if (accAlt) addBowtie3D(g, res, [0, 0.36, 0.08], palette.popAccent, 0.95);
+      if (accAlt) addBowtie3D(g, res, [0, 0.36, 0.08], palette.popAccent, 1.0);
       if (detailAdded) addStar3D(g, res, [0.36, 0.86, 0.12]);
       break;
     }
 
     case 'chaletGable': {
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(1.1, 0.72, 0.75)), mWood, [0, -0.32, 0]);
-      // Pitched snow-covered alpine roof
-      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.95, 0.68, 4)), res.clay(c1, 0.6), [0, 0.38, 0], [0, Math.PI / 4, 0]);
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(1.1, 0.72, 0.75)), pat ? res.patterned('#92400E', '#FEF3C7', 'vstripes', 3, 1, false) : mWood, [0, -0.32, 0]);
+      // Pitched snow-covered alpine roof — solid vs bold checkered roof!
+      const roofMat = pat ? res.patterned(c1, '#FFFFFF', 'checker', 3, 2, false) : res.clay(c1, 0.6);
+      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.95, 0.68, 4)), roofMat, [0, 0.38, 0], [0, Math.PI / 4, 0]);
       addPart(g, res.trackGeo(new THREE.ConeGeometry(0.98, 0.22, 4)), mWhite, [0, 0.62, 0], [0, Math.PI / 4, 0]);
       // Glowing chalet window
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.38, 0.34, 0.1)), res.emissive('#FEF08A', '#FACC15', 0.7), [0, -0.22, 0.38]);
+      if (pat) {
+        // Bold bright shutters flanking window!
+        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.2, 0.38, 0.12)), res.glossy('#EF4444', 0.25), [-0.3, -0.22, 0.39]);
+        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.2, 0.38, 0.12)), res.glossy('#EF4444', 0.25), [0.3, -0.22, 0.39]);
+      }
       // Chimney with puff (detailMissing hides chimney)
       if (!detailMissing) {
         addPart(g, res.trackGeo(new THREE.BoxGeometry(0.22, 0.38, 0.22)), res.clay('#B91C1C', 0.7), [0.36, 0.66, -0.1]);
@@ -490,14 +551,18 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'clockDial': {
-      // Sculpted brass clock bezel & cream dial face
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 24)), mGold, [0, 0, 0], [Math.PI / 2, 0, 0]);
+      // Sculpted enameled clock bezel (uses c1 so color_shift pops!) & cream dial face
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.64, 0.64, 0.2, 24)), res.glossy(c1, 0.24, 0.78), [0, 0, 0], [Math.PI / 2, 0, 0]);
+      addPart(g, res.trackGeo(new THREE.TorusGeometry(0.55, 0.045, 8, 24)), mGold, [0, 0, 0.1]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 0.23, 24)), mCream, [0, 0, 0.01], [Math.PI / 2, 0, 0]);
-      // Hour dots (detailMissing skips 12 o'clock ruby)
+      // Top brass hanging ring + 12 o'clock ruby (detailMissing hides both!)
+      if (!detailMissing) {
+        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.15, 0.042, 8, 16)), mGold, [0, 0.74, 0]);
+      }
       for (let i = 0; i < 4; i++) {
         if (detailMissing && i === 0) continue;
         const a = (i / 4) * Math.PI * 2;
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.055, 8, 8)), i === 0 ? mPop : mDark, [Math.sin(a) * 0.4, Math.cos(a) * 0.4, 0.14]);
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.072, 8, 8)), i === 0 ? mPop : mDark, [Math.sin(a) * 0.4, Math.cos(a) * 0.4, 0.14]);
       }
       // Clock hands (poseAlt shifts time dramatically!)
       const hAng = poseAlt ? -1.4 : 0.45;
@@ -511,7 +576,9 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
 
     case 'grandfatherClock': {
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.66, 1.48, 0.42)), mWood, [0, -0.06, 0]);
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.76, 0.24, 0.48)), mWood, [0, 0.72, 0]);
+      // Painted hood crown uses c1 so color_shift is clearly visible!
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.78, 0.26, 0.5)), res.glossy(c1, 0.28), [0, 0.72, 0]);
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.74, 0.16, 0.46)), res.glossy(c1, 0.28), [0, -0.74, 0]);
       // Dial
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 18)), mCream, [0, 0.38, 0.21], [Math.PI / 2, 0, 0]);
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.04, 0.18, 0.04)), mDark, [0, 0.42, 0.26], [0, 0, poseAlt ? 1.2 : -0.5]);
@@ -537,17 +604,26 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'circusTent': {
-      // Chunky striped Big Top tent!
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.7, 0.74, 0.56, 16)), mWhite, [0, -0.42, 0]);
-      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.84, 0.78, 12)), res.glossy(c1, 0.28), [0, 0.24, 0]);
+      // Chunky Big Top tent — bold vertical carnival stripes vs bold polka dots & checkered walls!
+      const wallMat = pat ? res.patterned('#FFFFFF', c1, 'checker', 4, 1, true) : mWhite;
+      const tentRoofMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'dots', 4, 2, true)
+        : res.patterned(c1, '#FFFFFF', 'vstripes', 5, 1, true);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.7, 0.74, 0.56, 16)), wallMat, [0, -0.42, 0]);
+      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.84, 0.78, 16)), tentRoofMat, [0, 0.24, 0]);
       // Decorative ring bands
       addPart(g, res.trackGeo(new THREE.TorusGeometry(0.75, 0.075, 8, 20)), mGold, [0, -0.14, 0], [Math.PI / 2, 0, 0]);
-      // Tent doorway
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.32, 0.42, 0.18)), mDark, [0, -0.48, 0.68]);
-      // Top flag pennant (detailMissing removes flag)
+      // Tent doorway (poseAlt opens wide golden curtain flaps!)
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(poseAlt ? 0.48 : 0.32, 0.42, 0.18)), mDark, [0, -0.48, 0.68]);
+      if (poseAlt) {
+        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.14, 0.44, 6)), mGold, [-0.28, -0.46, 0.74], [0, 0, 0.25]);
+        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.14, 0.44, 6)), mGold, [0.28, -0.46, 0.74], [0, 0, -0.25]);
+      }
+      // Top flag pennant (detailMissing removes flag; poseAlt flips pennant wind direction!)
       if (!detailMissing) {
         addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 6)), mGold, [0, 0.78, 0]);
-        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.14, 0.32, 4)), m2, [0.16, 0.88, 0], [0, 0, -Math.PI / 2]);
+        const fDir = poseAlt ? -1 : 1;
+        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.14, 0.32, 4)), m2, [fDir * 0.16, 0.88, 0], [0, 0, -fDir * Math.PI / 2]);
       }
       if (detailAdded) addStar3D(g, res, [0, 0.34, 0.46]);
       break;
@@ -593,28 +669,41 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
        VEHICLES & NAUTICAL 3D MINIATURES
     ===================================================================== */
     case 'sailboat': {
+      const boatGrp = new THREE.Group();
+      boatGrp.rotation.z = poseAlt ? -0.22 : 0.05;
       // Sculpted boat hull
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.68, 0.48, 0.34, 16)), res.glossy(c1, 0.26, 0.7), [0, -0.46, 0], [0, 0, 0], [1.25, 1, 0.65]);
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(1.45, 0.08, 0.62)), mWhite, [0, -0.32, 0]);
+      addPart(boatGrp, res.trackGeo(new THREE.CylinderGeometry(0.68, 0.48, 0.34, 16)), res.glossy(c1, 0.26, 0.7), [0, -0.46, 0], [0, 0, 0], [1.25, 1, 0.65]);
+      addPart(boatGrp, res.trackGeo(new THREE.BoxGeometry(1.45, 0.08, 0.62)), mWhite, [0, -0.32, 0]);
       // Mast
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.04, 0.045, 1.25, 8)), mWood, [-0.04, 0.26, 0]);
-      // Main billowing sail
-      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.52, 0.96, 3)), mWhite, [0.24, 0.28, 0.05], [0, 0, -0.15], [1, 1, 0.22]);
+      addPart(boatGrp, res.trackGeo(new THREE.CylinderGeometry(0.04, 0.045, 1.25, 8)), mWood, [-0.04, 0.26, 0]);
+      // Main billowing sail — plain white sail vs bold nautical candy-striped sail!
+      const sailMat = pat ? res.patterned('#FFFFFF', c1, 'hstripes', 1, 3, true) : mWhite;
+      addPart(boatGrp, res.trackGeo(new THREE.ConeGeometry(0.52, 0.96, 3)), sailMat, [0.24, 0.28, 0.05], [0, 0, -0.15], [1, 1, 0.22]);
       // Jib sail (detailMissing hides jib sail)
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.32, 0.72, 3)), res.glossy(c2, 0.28), [-0.28, 0.18, 0.04], [0, 0, 0.2], [1, 1, 0.2]);
+        addPart(boatGrp, res.trackGeo(new THREE.ConeGeometry(0.32, 0.72, 3)), res.glossy(c2, 0.28), [-0.28, 0.18, 0.04], [0, 0, 0.2], [1, 1, 0.2]);
       }
-      // Top pennant
-      addPart(g, res.trackGeo(new THREE.ConeGeometry(0.09, 0.26, 4)), mPop, [0.1, 0.88, 0], [0, 0, -Math.PI / 2]);
+      // Top pennant (flips wind direction on poseAlt!)
+      const pDir = poseAlt ? -1 : 1;
+      addPart(boatGrp, res.trackGeo(new THREE.ConeGeometry(0.09, 0.28, 4)), mPop, [pDir * 0.12, 0.88, 0], [0, 0, -pDir * Math.PI / 2]);
+      g.add(boatGrp);
       if (detailAdded) addPart(g, res.trackGeo(new THREE.TorusGeometry(0.14, 0.05, 8, 16)), mPop, [0.42, -0.44, 0.4]);
       break;
     }
 
     case 'steamTrain': {
-      // Chunky toy locomotive boiler & cab
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.76, 16)), res.glossy(c1, 0.24, 0.8), [0.14, -0.06, 0], [0, 0, Math.PI / 2]);
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.48, 0.64, 0.56)), res.glossy(c2, 0.26, 0.7), [-0.42, 0.06, 0]);
+      // Chunky toy locomotive boiler & cab — solid vs bold checkered boiler + striped cab!
+      const boilerMat = pat ? res.patterned(c1, '#FFFFFF', 'hstripes', 1, 3, true) : res.glossy(c1, 0.24, 0.8);
+      const cabMat = pat ? res.patterned(c2, '#FFFFFF', 'dots', 2, 2, true) : res.glossy(c2, 0.26, 0.7);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.76, 16)), boilerMat, [0.14, -0.06, 0], [0, 0, Math.PI / 2]);
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.48, 0.64, 0.56)), cabMat, [-0.42, 0.06, 0]);
       addPart(g, res.trackGeo(new THREE.BoxGeometry(0.56, 0.1, 0.62)), mDark, [-0.42, 0.4, 0]);
+      // Cute friendly cab window with cartoon eyes (exprAlt winks!)
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.32, 0.26, 0.06)), mCream, [-0.42, 0.16, 0.28]);
+      const cabEyes = new THREE.Group();
+      cabEyes.position.set(-0.42, 0, 0);
+      addCartoonEyes3D(cabEyes, res, 0.18, 0.31, 0.085, 0.055, exprAlt);
+      g.add(cabEyes);
       // Brass smokestack + steam puff (detailMissing hides puff)
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.13, 0.09, 0.34, 12)), mGold, [0.36, 0.34, 0]);
       if (!detailMissing) {
@@ -648,6 +737,12 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       // Front basket (detailMissing hides basket)
       if (!detailMissing) {
         addPart(g, res.trackGeo(new THREE.BoxGeometry(0.28, 0.24, 0.3)), mGold, [0.54, 0.28, 0]);
+      }
+      // Handlebar pennant flag + brass bell on accAlt!
+      if (accAlt) {
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), mGold, [0.28, 0.48, 0.16]);
+        addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.52, 6)), mSilver, [-0.52, 0.38, 0]);
+        addPart(g, res.trackGeo(new THREE.ConeGeometry(0.14, 0.34, 4)), mPop, [-0.36, 0.56, 0], [0, 0, -Math.PI / 2]);
       }
       if (detailAdded) addPart(g, res.trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), mPop, [0.54, 0.46, 0]);
       break;
@@ -684,14 +779,20 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       g.add(lid);
       // Center lock (detailMissing hides lock)
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.18, 0.22, 0.12)), mGold, [0, -0.1, 0.36]);
+        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.22, 0.26, 0.14)), mGold, [0, -0.1, 0.37]);
       }
-      // Sparkling gold coins & gem
-      if (poseAlt || detailAdded) {
+      // Sparkling gold coins inside when lid is open (poseAlt)
+      if (poseAlt) {
         [-0.24, 0, 0.24].forEach((cx) => {
           addPart(g, res.trackGeo(new THREE.SphereGeometry(0.13, 10, 8)), mGold, [cx, 0.04, 0.08]);
         });
-        addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.14, 0)), mPop, [0, 0.16, 0.16]);
+        addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.15, 0)), mPop, [0, 0.18, 0.16]);
+      }
+      // Sparkling gem & gold coin pile clearly visible OUTSIDE on top & beside closed chest on detailAdded!
+      if (detailAdded) {
+        addPart(g, res.trackGeo(new THREE.OctahedronGeometry(0.18, 0)), res.emissive('#38BDF8', '#0EA5E9', 0.55), [0, 0.44, 0.06]);
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.12, 10, 8)), mGold, [0.64, -0.46, 0.22]);
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), mGold, [0.52, -0.5, 0.36]);
       }
       break;
     }
@@ -700,7 +801,11 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
        TABLETOP, WORKSHOP, COZY & CARNIVAL 3D MINIATURES
     ===================================================================== */
     case 'wateringCan': {
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.38, 0.44, 0.68, 16)), res.glossy(c1, 0.24, 0.8), [0, -0.22, 0]);
+      const canMat = pat ? res.patterned(c1, '#FFFFFF', 'dots', 3, 2, true) : res.glossy(c1, 0.24, 0.8);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.38, 0.44, 0.68, 16)), canMat, [0, -0.22, 0]);
+      if (pat) {
+        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.43, 0.06, 8, 20)), mGold, [0, -0.22, 0], [Math.PI / 2, 0, 0]);
+      }
       // Handle torus
       addPart(g, res.trackGeo(new THREE.TorusGeometry(0.3, 0.06, 8, 18, Math.PI * 1.2)), m2, [-0.42, -0.16, 0], [0, 0, Math.PI * 0.45]);
       // Spout + rose nozzle
@@ -717,12 +822,13 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       [-0.32, 0, 0.32].forEach((lx, i) => {
         addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.04, 0.05, 0.92, 8)), mWood, [lx, -0.44, i === 1 ? -0.18 : 0.14], [i === 1 ? -0.2 : 0.15, 0, -lx * 0.65]);
       });
-      // Brass optical tube (poseAlt tilts higher)
+      // Enameled c1 optical tube with brass rings (so color_shift pops!) & poseAlt tilts higher
       const tube = new THREE.Group();
       tube.position.set(0, 0.16, 0);
-      tube.rotation.z = poseAlt ? 0.62 : 0.22;
-      addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.2, 0.11, 1.15, 16)), mGold, [0, 0, 0], [0, 0, -Math.PI / 2]);
-      addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.23, 0.23, 0.14, 16)), mBrass, [0.56, 0, 0], [0, 0, -Math.PI / 2]);
+      tube.rotation.z = poseAlt ? 0.64 : 0.18;
+      addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.2, 0.11, 1.15, 16)), res.glossy(c1, 0.22, 0.85), [0, 0, 0], [0, 0, -Math.PI / 2]);
+      addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.23, 0.23, 0.14, 16)), mGold, [0.56, 0, 0], [0, 0, -Math.PI / 2]);
+      addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16)), mGold, [-0.15, 0, 0], [0, 0, -Math.PI / 2]);
       addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 16)), mGlass, [0.62, 0, 0], [0, 0, -Math.PI / 2]);
       if (!detailMissing) {
         addPart(tube, res.trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 0.42, 10)), mDark, [0.1, 0.26, 0], [0, 0, -Math.PI / 2]);
@@ -739,38 +845,45 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       addPart(g, res.trackGeo(new THREE.SphereGeometry(0.24, 16, 14)), res.emissive('#FACC15', '#F59E0B', 0.8), [0, 0.18, 0]);
       // Orbit rings & mini planets
       addPart(g, res.trackGeo(new THREE.TorusGeometry(0.56, 0.03, 8, 28)), mGold, [0, 0.18, 0], [Math.PI * 0.4, 0.2, 0]);
-      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.13, 12, 10)), res.glossy(c1, 0.22), [poseAlt ? -0.54 : 0.54, 0.22, 0.14]);
+      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.15, 12, 10)), res.glossy(c1, 0.22), [poseAlt ? -0.54 : 0.54, 0.22, 0.14]);
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), res.glossy(c2, 0.22), [poseAlt ? 0.36 : -0.36, 0.36, -0.18]);
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.11, 10, 8)), res.glossy(c2, 0.22), [poseAlt ? 0.36 : -0.36, 0.36, -0.18]);
       }
       if (detailAdded) addStar3D(g, res, [0, 0.64, 0.1]);
       break;
     }
 
     case 'constellationFrame': {
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(1.12, 0.88, 0.14)), mGold, [0, 0, 0]);
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.94, 0.72, 0.17)), res.clay('#1E1B4B', 0.6), [0, 0, 0.01]);
-      const pts: [number, number][] = [[-0.32, 0.18], [-0.08, 0.04], [0.16, 0.2], [0.32, -0.12]];
+      const fr = new THREE.Group();
+      fr.rotation.z = poseAlt ? 0.24 : -0.04;
+      // Painted frame uses c1 so color_shift pops!
+      addPart(fr, res.trackGeo(new THREE.BoxGeometry(1.14, 0.9, 0.14)), res.glossy(c1, 0.26, 0.72), [0, 0, 0]);
+      addPart(fr, res.trackGeo(new THREE.BoxGeometry(0.94, 0.72, 0.17)), res.clay('#1E1B4B', 0.6), [0, 0, 0.01]);
+      const pts: [number, number][] = poseAlt
+        ? [[-0.32, -0.16], [-0.06, 0.16], [0.16, -0.08], [0.32, 0.2]]
+        : [[-0.32, 0.18], [-0.08, 0.04], [0.16, 0.2], [0.32, -0.12]];
       pts.forEach(([sx, sy], i) => {
         if (detailMissing && i === 2) return;
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.075, 8, 8)), res.emissive('#FEF08A', '#FACC15', 0.9), [sx, sy, 0.12]);
+        addPart(fr, res.trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), res.emissive('#FEF08A', '#FACC15', 0.9), [sx, sy, 0.12]);
       });
+      g.add(fr);
       if (detailAdded) addStar3D(g, res, [0.46, 0.38, 0.16]);
       break;
     }
 
     case 'bistroTable': {
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.68, 0.68, 0.1, 22)), mWhite, [0, 0.14, 0]);
-      addPart(g, res.trackGeo(new THREE.TorusGeometry(0.68, 0.045, 8, 24)), mGold, [0, 0.14, 0], [Math.PI / 2, 0, 0]);
+      // Draped colorful tablecloth uses c1 so color_shift is unmistakably obvious!
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.68, 0.7, 0.14, 22)), res.clay(c1, 0.56), [0, 0.14, 0]);
+      addPart(g, res.trackGeo(new THREE.TorusGeometry(0.69, 0.05, 8, 24)), mWhite, [0, 0.08, 0], [Math.PI / 2, 0, 0]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 0.86, 10)), mDark, [0, -0.32, 0]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.36, 0.42, 0.09, 14)), mDark, [0, -0.74, 0]);
       // Little café cup on top (detailMissing hides cup)
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.13, 0.1, 0.18, 12)), res.glossy(c1, 0.2), [0.18, 0.28, 0.12]);
+        addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.13, 0.1, 0.18, 12)), mWhite, [0.18, 0.3, 0.12]);
       }
       if (detailAdded) {
         // Croissant / cake on table!
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), mPop, [-0.22, 0.27, 0.16]);
+        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), mPop, [-0.22, 0.29, 0.16]);
       }
       break;
     }
@@ -804,21 +917,24 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
         }
         g.add(gg);
       };
-      makeGear(0.38, mGold, [-0.18, -0.1, 0], poseAlt ? 0.4 : 0);
+      // Main gear uses metallic c1 so color_shift pops clearly!
+      makeGear(0.38, res.metal(c1, 0.26, 0.72), [-0.18, -0.1, 0], poseAlt ? 0.55 : 0);
       if (!detailMissing) {
-        makeGear(0.24, mBrass, [0.42, 0.28, 0.08], poseAlt ? -0.35 : 0.2);
+        // Small gear shifts to bottom-right vs top-right on poseAlt!
+        makeGear(0.24, mGold, [0.42, poseAlt ? -0.34 : 0.28, 0.08], poseAlt ? -0.45 : 0.2);
       }
       if (detailAdded) addStar3D(g, res, [-0.52, 0.44, 0.14]);
       break;
     }
 
     case 'clayAmphora': {
-      // Sculpted rounded terracotta vase
-      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.46, 18, 14)), m1, [0, -0.18, 0], [0, 0, 0], [0.95, 1.15, 0.95]);
+      // Sculpted rounded terracotta vase — bold zigzag chevron pottery vs crisp polka-dot pottery!
+      const vaseMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'zigzag', 2, 2, false)
+        : res.patterned(c1, '#1E1B2E', 'dots', 3, 2, false);
+      addPart(g, res.trackGeo(new THREE.SphereGeometry(0.46, 18, 14)), vaseMat, [0, -0.18, 0], [0, 0, 0], [0.95, 1.15, 0.95]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.2, 0.24, 0.42, 14)), m1, [0, 0.44, 0]);
       addPart(g, res.trackGeo(new THREE.TorusGeometry(0.23, 0.055, 8, 18)), m2, [0, 0.64, 0], [Math.PI / 2, 0, 0]);
-      // Decorative stripe band
-      addPart(g, res.trackGeo(new THREE.TorusGeometry(0.44, 0.055, 8, 20)), m2, [0, -0.16, 0], [Math.PI / 2, 0, 0]);
       // Side handles (detailMissing hides right handle)
       addPart(g, res.trackGeo(new THREE.TorusGeometry(0.18, 0.045, 8, 14)), m1, [-0.36, 0.26, 0]);
       if (!detailMissing) {
@@ -867,8 +983,9 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     case 'teaCup': {
       // Saucer
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.62, 0.44, 0.1, 20)), mWhite, [0, -0.46, 0]);
-      // Rounded ceramic teacup
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.42, 0.3, 0.52, 18)), res.glossy(c1, 0.2, 0.85), [0, -0.16, 0]);
+      // Rounded ceramic teacup — solid ceramic vs bold polka-dot teacup!
+      const cupMat = pat ? res.patterned(c1, '#FFFFFF', 'dots', 3, 2, true) : res.glossy(c1, 0.2, 0.85);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.42, 0.3, 0.52, 18)), cupMat, [0, -0.16, 0]);
       addPart(g, res.trackGeo(new THREE.TorusGeometry(0.2, 0.055, 8, 16)), res.glossy(c1, 0.2, 0.85), [0.42, -0.14, 0]);
       // Hot tea top surface
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 16)), res.glossy('#92400E', 0.15, 0.9), [0, 0.08, 0]);
@@ -877,22 +994,31 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
         addPart(g, res.trackGeo(new THREE.SphereGeometry(0.12, 10, 8)), mWhite, [-0.08, 0.38, 0]);
         addPart(g, res.trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), mWhite, [0.1, 0.62, 0]);
       }
-      if (variant === 1) {
-        addPart(g, res.trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), mGold, [0, -0.14, 0.38]);
+      if (pat) {
+        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.43, 0.048, 8, 20)), mGold, [0, 0.08, 0], [Math.PI / 2, 0, 0]);
       }
       if (detailAdded) addLadybug3D(g, res, [-0.44, -0.38, 0.28], 1.0);
       break;
     }
 
     case 'bookStack': {
-      // 3 Stacked chunky colorful storybook volumes
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(1.06, 0.24, 0.72)), res.glossy(c1, 0.3), [0, -0.42, 0], [0, 0.08, 0]);
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.96, 0.24, 0.68)), res.glossy(c2, 0.3), [-0.04, -0.18, 0], [0, -0.1, 0]);
+      // 3 Stacked chunky colorful storybook volumes — solid covers vs bold striped/checkered spines!
+      const b1Mat = pat ? res.patterned(c1, '#FFFFFF', 'vstripes', 3, 1, true) : res.glossy(c1, 0.3);
+      const b2Mat = pat ? res.patterned(c2, '#FFFFFF', 'checker', 3, 1, true) : res.glossy(c2, 0.3);
+      const b3Mat = pat ? res.patterned(accent, '#1E1B2E', 'dots', 3, 1, true) : res.glossy(accent, 0.3);
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(1.06, 0.24, 0.72)), b1Mat, [0, -0.42, 0], [0, 0.08, 0]);
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.96, 0.24, 0.68)), b2Mat, [-0.04, -0.18, 0], [0, -0.1, 0]);
       if (!detailMissing) {
-        addPart(g, res.trackGeo(new THREE.BoxGeometry(0.84, 0.22, 0.62)), res.glossy(accent, 0.3), [0.06, 0.06, 0], [0, 0.12, 0]);
+        addPart(
+          g,
+          res.trackGeo(new THREE.BoxGeometry(0.84, 0.22, 0.62)),
+          b3Mat,
+          [poseAlt ? -0.22 : 0.08, 0.06, 0],
+          [0, poseAlt ? -0.35 : 0.12, poseAlt ? 0.14 : 0]
+        );
       }
       // Little bookmark ribbon
-      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.1, 0.26, 0.05)), mGold, [0.22, -0.32, 0.38]);
+      addPart(g, res.trackGeo(new THREE.BoxGeometry(0.1, 0.28, 0.06)), mGold, [poseAlt ? -0.28 : 0.24, -0.32, 0.38]);
       if (detailAdded) addPart(g, res.trackGeo(new THREE.SphereGeometry(0.15, 10, 8)), res.glossy('#EF4444', 0.18, 0.9), [0, 0.3, 0]);
       break;
     }
@@ -901,9 +1027,14 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       // Pedestal
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.66, 0.62, 0.09, 20)), mWhite, [0, -0.24, 0]);
       addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.12, 0.32, 0.4, 14)), mWhite, [0, -0.48, 0]);
-      // Two-tier frosted cartoon cake!
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.5, 0.5, 0.36, 18)), res.glossy(c1, 0.28), [0, -0.02, 0]);
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.3, 18)), res.glossy(c2, 0.28), [0, 0.3, 0]);
+      // Two-tier frosted cartoon cake — smooth frosted vs bold polka-dot & striped celebration cake!
+      const tier1Mat = pat ? res.patterned(c1, '#FFFFFF', 'dots', 4, 2, true) : res.glossy(c1, 0.28);
+      const tier2Mat = pat ? res.patterned(c2, '#FFFFFF', 'vstripes', 4, 1, true) : res.glossy(c2, 0.28);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.5, 0.5, 0.36, 18)), tier1Mat, [0, -0.02, 0]);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.3, 18)), tier2Mat, [0, 0.3, 0]);
+      if (pat) {
+        addPart(g, res.trackGeo(new THREE.TorusGeometry(0.37, 0.055, 8, 20)), mGold, [0, 0.18, 0], [Math.PI / 2, 0, 0]);
+      }
       // Glossy red cherry on top (detailMissing removes cherry!)
       if (!detailMissing) {
         addPart(g, res.trackGeo(new THREE.SphereGeometry(0.14, 12, 10)), res.glossy('#EF4444', 0.12, 0.95), [0, 0.56, 0]);
@@ -936,18 +1067,22 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
     }
 
     case 'popcornBucket': {
-      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.46, 0.34, 0.74, 16)), res.glossy(c1, 0.26), [0, -0.22, 0]);
-      addPart(g, res.trackGeo(new THREE.TorusGeometry(0.42, 0.055, 8, 20)), mWhite, [0, -0.18, 0], [Math.PI / 2, 0, 0]);
-      // Overflowing fluffy popcorn puffs!
+      // Bold vertical carnival stripes vs bold polka-dot popcorn bucket!
+      const bucketMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'vstripes', 4, 1, true)
+        : res.patterned(c1, '#FACC15', 'dots', 3, 2, true);
+      addPart(g, res.trackGeo(new THREE.CylinderGeometry(0.46, 0.34, 0.74, 18)), bucketMat, [0, -0.22, 0]);
+      addPart(g, res.trackGeo(new THREE.TorusGeometry(0.42, 0.055, 8, 20)), pat ? mGold : mWhite, [0, -0.18, 0], [Math.PI / 2, 0, 0]);
+      // Overflowing fluffy popcorn puffs! (detailMissing removes top 2 center puffs!)
       const puffs: [number, number, number][] = [
         [-0.22, 0.24, 0.1],
-        [0.02, 0.34, 0.04],
+        [0.02, 0.38, 0.04],
         [0.24, 0.22, 0.12],
         [-0.1, 0.22, -0.14],
-        [0.14, 0.28, -0.12],
+        [0.14, 0.34, -0.06],
       ];
       puffs.forEach(([px, py, pz], i) => {
-        if (detailMissing && i === 1) return;
+        if (detailMissing && (i === 1 || i === 4)) return;
         addPart(g, res.trackGeo(new THREE.SphereGeometry(0.17, 10, 8)), res.clay(i % 2 === 0 ? '#FEF08A' : '#FFFBEB', 0.68), [px, py, pz]);
       });
       if (detailAdded) addStar3D(g, res, [0.44, 0.48, 0.14]);
@@ -959,14 +1094,16 @@ function buildWorldProp3D(kind: PropKind, v: Prop3DVisuals, res: Scene3DResource
       const u = new THREE.Group();
       u.rotation.z = tilt;
       addPart(u, res.trackGeo(new THREE.CylinderGeometry(0.045, 0.045, 1.38, 8)), mWhite, [0, -0.08, 0]);
-      addPart(u, res.trackGeo(new THREE.ConeGeometry(0.84, 0.42, 8)), res.glossy(c1, 0.28), [0, 0.56, 0]);
-      // Alternate stripe ribs
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2;
-        addPart(u, res.trackGeo(new THREE.ConeGeometry(0.24, 0.44, 4)), res.glossy(c2, 0.28), [Math.cos(a) * 0.22, 0.55, Math.sin(a) * 0.22], [0, -a, 0]);
+      // Wide alternating beach stripes vs bold polka-dot canopy + gold rim!
+      const canopyMat = pat
+        ? res.patterned(c1, '#FFFFFF', 'dots', 4, 2, true)
+        : res.patterned(c1, '#FFFFFF', 'vstripes', 5, 1, true);
+      addPart(u, res.trackGeo(new THREE.ConeGeometry(0.84, 0.42, 16)), canopyMat, [0, 0.56, 0]);
+      if (pat) {
+        addPart(u, res.trackGeo(new THREE.TorusGeometry(0.82, 0.065, 8, 22)), mGold, [0, 0.36, 0], [Math.PI / 2, 0, 0]);
       }
       if (!detailMissing) {
-        addPart(u, res.trackGeo(new THREE.SphereGeometry(0.1, 8, 8)), mGold, [0, 0.8, 0]);
+        addPart(u, res.trackGeo(new THREE.SphereGeometry(0.14, 8, 8)), mGold, [0, 0.82, 0]);
       }
       g.add(u);
       if (detailAdded) {
@@ -1004,18 +1141,17 @@ export function buildProp3D(
   const isMutActive = Boolean(diff && isAltered);
   const c1 = isMutActive && mut === 'color_shift' && diff?.altColor ? diff.altColor : prop.primaryColor;
   const accent = isMutActive && mut === 'color_shift' && diff?.altAccent ? diff.altAccent : prop.accentColor;
-  const variant =
-    isMutActive && mut === 'pattern_swap' && diff?.altVariant !== undefined
-      ? diff.altVariant
-      : prop.variant;
 
+  // Keep prop.variant constant across both plates so `pat = (variant % 2 === 1) !== patternAlt`
+  // is mathematically guaranteed to flip cleanly 100% of the time without double-negation!
   const visuals: Prop3DVisuals = {
     c1,
     c2: prop.secondaryColor,
     accent,
     ink: palette.ink,
     palette,
-    variant,
+    variant: prop.variant,
+    patternAlt: isMutActive && mut === 'pattern_swap',
     exprAlt: isMutActive && mut === 'expression_swap',
     accAlt: isMutActive && mut === 'accessory_swap',
     detailMissing: isMutActive && mut === 'detail_missing',

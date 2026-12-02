@@ -857,6 +857,24 @@ export function resolveSeoForPath(rawPath: string, origin = SITE_ORIGIN): RouteS
   const normalized = normalizePathname(rawPath);
   void origin;
 
+  // Unlisted Keypop live-stream chat keyword overlay route (noindex, no site links)
+  if (normalized === "/popup" || normalized === "/popup/overlay") {
+    return {
+      canonicalPath: normalized,
+      title: "Keypop — Live Stream Chat Keyword Overlay",
+      description:
+        "Transparent live-streaming overlay that connects directly to chat, detects keywords and combinations, and renders animated kinetic pop-ups.",
+      keywords: "keypop, live stream keyword overlay, transparent browser source",
+      ogImagePath: DEFAULT_OG_IMAGE_PATH,
+      ogImageAlt: "Keypop Live Stream Chat Keyword Overlay",
+      robots: "noindex, nofollow",
+      heading: "Keypop — Live Stream Chat Keyword Overlay",
+      summary:
+        "Transparent live-streaming keyword overlay with customizable kinetic typography styles.",
+      breadcrumbs: [],
+    };
+  }
+
   // Handle transparent /overlay browser-source URLs (must be noindex)
   if (normalized.endsWith("/overlay")) {
     const basePath = normalized.slice(0, -"/overlay".length) || "/interactive-games";

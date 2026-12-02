@@ -152,6 +152,18 @@ export interface ThemePalette {
   popAccent: string;
 }
 
+export type PoisonDartFrogMorph = 'azureus' | 'bumblebee' | 'strawberry';
+
+export interface BonusFrogTarget {
+  x: number;
+  y: number;
+  scale: number;
+  morph: PoisonDartFrogMorph;
+  morphName: string;
+  facing: 1 | -1;
+  hitRadius: number;
+}
+
 export interface DailyPuzzle {
   date: string; // YYYY-MM-DD
   issueNumber: number;
@@ -164,6 +176,7 @@ export interface DailyPuzzle {
   palette: ThemePalette;
   props: SceneProp[];
   differences: DifferenceTarget[];
+  bonusFrog: BonusFrogTarget;
   seed: number;
 }
 
@@ -178,6 +191,7 @@ export interface DifferenceCompletion {
   mistakes: number;
   stars: 1 | 2 | 3;
   attempts: number;
+  foundBonusFrog?: boolean;
   completedAtIso: string;
 }
 
@@ -186,6 +200,7 @@ export interface ScoreBreakdown {
   comboBonus: number;
   speedBonus: number;
   accuracyBonus: number;
+  frogBonus: number;
   hintPenalty: number;
   mistakePenalty: number;
   finalScore: number;

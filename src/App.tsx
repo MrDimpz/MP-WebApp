@@ -100,6 +100,7 @@ const TowGamePage = lazyWithRetry(() => import('@/routes/tow-game'));
 const GrandWheelGamePage = lazyWithRetry(() => import('@/routes/grandwheel-game'));
 const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
+const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
 
 import {
   buildStructuredData,
@@ -167,6 +168,8 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/feud/overlay',
   '/interactive-games/feudint',
   '/interactive-games/feudint/overlay',
+  '/popup',
+  '/popup/overlay',
 ]);
 
 function RouteFallback({ transparent = false }: { transparent?: boolean }) {
@@ -207,8 +210,12 @@ function upsertRouteJsonLd(data: Record<string, unknown>) {
 
 function AppShell() {
   const location = useLocation();
-  const isStandaloneGame = STANDALONE_GAME_PATHS.has(location.pathname);
-  const isOverlayRoute = location.pathname.endsWith('/overlay');
+  const normalizedPathname = location.pathname.replace(/\/+$/, '') || '/';
+  const isStandaloneGame = STANDALONE_GAME_PATHS.has(normalizedPathname);
+  const isPopupRoute = normalizedPathname === '/popup' || normalizedPathname === '/popup/overlay';
+  const isOverlayRoute =
+    normalizedPathname.endsWith('/overlay') ||
+    (isPopupRoute && new URLSearchParams(location.search).get('mode') === 'overlay');
 
   useEffect(() => {
     const origin =
@@ -259,9 +266,11 @@ function AppShell() {
   if (isStandaloneGame) {
     return (
       <>
-        <MobileHeaderDrawer />
+        {!isPopupRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>
+          <Route path="/popup" element={<PopupPage />} />
+          <Route path="/popup/overlay" element={<PopupPage />} />
           <Route path="/solo-games/rebus" element={<RebusPage />} />
           <Route path="/solo-games/squared" element={<SquaredPage />} />
           <Route path="/solo-games/thematix" element={<ThematixPage />} />
