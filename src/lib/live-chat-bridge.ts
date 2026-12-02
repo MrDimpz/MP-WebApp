@@ -1,5 +1,11 @@
 import { io, Socket } from "socket.io-client";
-import { getLiveConnectionSessionId } from "./unified-game-auth";
+import {
+  captureLiveTikTokPlayerAvatar,
+  findAccountByTikTokHandle,
+  getCachedTikTokAvatar,
+  getLiveConnectionSessionId,
+  isPlaceholderAvatarUrl,
+} from "./unified-game-auth";
 import { touchActiveInteractiveStreamerSession } from "./interactive-key-auth";
 
 export interface LiveChatCommentEvent {
@@ -131,11 +137,26 @@ export function normalizeIncomingChatPayload(raw: any): {
   const rawAvatar = String(
     raw.profilePictureUrl || raw.avatar || nested.profilePictureUrl || nested.avatar || "",
   ).trim();
-  const profilePictureUrl = rawAvatar.startsWith("//")
+  const normalizedRawAvatar = rawAvatar.startsWith("//")
     ? `https:${rawAvatar}`
-    : rawAvatar.startsWith("http")
-      ? rawAvatar
-      : `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+    : rawAvatar;
+  const cachedTikTokAvatar =
+    uniqueId && uniqueId.toLowerCase() !== "viewer"
+      ? getCachedTikTokAvatar(uniqueId)
+      : "";
+  const isRegisteredTikTokPlayer =
+    uniqueId && uniqueId.toLowerCase() !== "viewer"
+      ? Boolean(findAccountByTikTokHandle(uniqueId))
+      : false;
+  const profilePictureUrl =
+    normalizedRawAvatar.startsWith("http") && !isPlaceholderAvatarUrl(normalizedRawAvatar)
+      ? normalizedRawAvatar
+      : cachedTikTokAvatar ||
+        (isRegisteredTikTokPlayer
+          ? `/api/tiktok/avatar/${encodeURIComponent(uniqueId.toLowerCase())}`
+          : normalizedRawAvatar.startsWith("http")
+            ? normalizedRawAvatar
+            : `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`);
   return {
     id: String(
       raw.id ||
@@ -285,6 +306,10 @@ export function attachResilientChatListeners(params: {
       liveChatBridge.onChat((ev) => {
         const normalized = normalizeIncomingChatPayload(ev) || ev;
         if (dedup.shouldProcess("chat", normalized)) {
+          captureLiveTikTokPlayerAvatar(
+            normalized?.uniqueId || ev?.username,
+            normalized?.profilePictureUrl || ev?.avatar,
+          );
           params.onChat?.(normalized);
         }
       }),
@@ -294,6 +319,10 @@ export function attachResilientChatListeners(params: {
     unsubs.push(
       liveChatBridge.onLike((ev) => {
         if (dedup.shouldProcess("like", ev)) {
+          captureLiveTikTokPlayerAvatar(
+            ev?.uniqueId || ev?.username,
+            ev?.profilePictureUrl || ev?.avatar,
+          );
           params.onLike?.(ev);
         }
       }),
@@ -303,6 +332,10 @@ export function attachResilientChatListeners(params: {
     unsubs.push(
       liveChatBridge.onGift((ev) => {
         if (dedup.shouldProcess("gift", ev)) {
+          captureLiveTikTokPlayerAvatar(
+            ev?.uniqueId || ev?.username,
+            ev?.profilePictureUrl || ev?.avatar,
+          );
           params.onGift?.(ev);
         }
       }),

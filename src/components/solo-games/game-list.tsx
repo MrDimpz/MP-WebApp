@@ -49,8 +49,8 @@ export function SoloGameList() {
           twin-plate spot-the-difference challenges, UK supermarket basket price-guessing in
           TEKSCOdle, 4-in-1 layered word puzzles in Going Deep, 3D mechanical vault cracking in
           WORDLOCK, tactile 3×3 crossword jigsaw assembly in CrossJig, 24-wedge prize wheel
-          phrase solving in Grand Wheel, and interactive 3D Rubik&apos;s-style word cube solving
-          in LexiCube.
+          phrase solving in Grand Wheel, interactive 3D Rubik&apos;s-style word cube solving in
+          LexiCube, and 5-tier concentric radial word puzzles up to 64 segments in Grand Tier.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <a
@@ -101,8 +101,8 @@ export function SoloGameList() {
                 <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5">
                   Your Google / Email login is synced across Crossword, Missing Rebus, Squared,
                   Thematix, DeStack, MP Colossal, Unolingo, WiKirecTangled, WikiContexto, MP Search,
-                  MP Difference, TEKSCOdle, Word Hunt, Going Deep, WORDLOCK, CrossJig &amp; Grand
-                  Wheel.
+                  MP Difference, TEKSCOdle, Word Hunt, Going Deep, WORDLOCK, CrossJig, Grand Wheel,
+                  LexiCube &amp; Grand Tier.
                 </p>
               </>
             ) : (
@@ -964,6 +964,50 @@ export function SoloGameList() {
             <button
               type="button"
               onClick={() => openModal('lexicube', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">19 /</span>
+          </div>
+          <Link
+            to="/solo-games/grandtier"
+            className="game-art game-art-thumb"
+            aria-label="Open Grand Tier XXL Radial Word Puzzle"
+          >
+            <img
+              className="game-thumbnail"
+              src="/grandtier-website-thumbnail.svg"
+              alt="Grand Tier — XXL Radial Word Puzzle website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>Grand Tier — Radial Word Cake</h3>
+          <p>
+            Solve word clues to lock radial cake segments across 5 expanding concentric tiers —
+            from a 4-slice starter core all the way to a colossal 64-segment outer ring. Choose
+            Easy (16), Medium (32), or Hard (64) with Loupe Zoom, sector jumper, progressive hints,
+            and cloud leaderboards.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/grandtier">
+              Play Grand Tier{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('grandtier', 'leaderboards')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
             >
               <Trophy size={13} />

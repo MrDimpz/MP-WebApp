@@ -219,14 +219,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 2
               </div>
               <div>
-                <h2 className="text-sm font-bold">85% Fuzzy &amp; Synonym Matching</h2>
+                <h2 className="text-sm font-bold">TV-Show Fuzzy &amp; Synonym Matching</h2>
                 <p
                   className={`text-xs sm:text-sm mt-0.5 leading-relaxed ${
                     darkMode ? 'text-[#C8B2DE]' : 'text-[#6B4A8A]'
                   }`}
                 >
-                  Typos and natural phrasing are matched automatically — “puppy” matches “dog” and
-                  “bateries” matches “batteries” with Levenshtein + synonym intelligence.
+                  Close answers, typos, and natural phrasing match automatically — “puppy” matches
+                  “dog”, “phoen” matches “phone”, and paraphrases score like the TV game show.
                 </p>
               </div>
             </div>
@@ -242,8 +242,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     darkMode ? 'text-[#C8B2DE]' : 'text-[#6B4A8A]'
                   }`}
                 >
-                  Once 2+ players cross the point target, Finalists battle The Remaining Chat in a
-                  rapid-fire 45-second Top 10 showdown for the Hall of Fame crown.
+                  Once 2+ players cross the point target, Finalists battle The Remaining Chat with
+                  unlimited hidden guesses — results &amp; split-colored pills reveal when time is up!
                 </p>
               </div>
             </div>

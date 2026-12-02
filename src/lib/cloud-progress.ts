@@ -51,7 +51,8 @@ export type ProgressBucketId =
   | "wordlock"
   | "crossjig"
   | "grandwheel"
-  | "lexicube";
+  | "lexicube"
+  | "grandtier";
 
 export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "daily_streaks",
@@ -72,6 +73,7 @@ export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "crossjig",
   "grandwheel",
   "lexicube",
+  "grandtier",
 ]);
 
 export const CLOUD_HYDRATED_EVENT = "mp-cloud-progress-hydrated";
@@ -138,6 +140,25 @@ function normalizeHandle(raw: unknown): string {
   return /^@[a-zA-Z0-9_.-]+$/.test(formatted) && formatted.length <= 40
     ? formatted
     : "";
+}
+
+function sanitizeCanonicalAvatarUrl(
+  raw: unknown,
+  linkedTikTokHandle?: string,
+): string {
+  const cleanHandle = normalizeHandle(linkedTikTokHandle || "").replace(/^@+/, "");
+  if (cleanHandle && /^[a-z0-9_.-]+$/.test(cleanHandle)) {
+    return `/api/tiktok/avatar/${cleanHandle}`;
+  }
+  const str = typeof raw === "string" ? raw.trim() : "";
+  if (!str || str.length > 512) return "";
+  if (
+    /^\/api\/tiktok\/avatar\/[a-z0-9_.-]+$/.test(str) ||
+    /^https:\/\/[^\s]+$/.test(str)
+  ) {
+    return str;
+  }
+  return "";
 }
 
 function sanitizeDisplayName(raw: unknown): string {
@@ -252,6 +273,7 @@ export async function ensureUserProfileDoc(
   overrides?: {
     displayName?: string | null;
     linkedTikTokHandle?: string | null;
+    avatarUrl?: string | null;
     preferredLanguage?: DictionaryLanguageCode;
     darkMode?: boolean;
   },
@@ -270,6 +292,10 @@ export async function ensureUserProfileDoc(
       overrides?.displayName || fbUser.displayName || fbUser.email?.split("@")[0],
     );
     const fallbackHandle = normalizeHandle(overrides?.linkedTikTokHandle || "");
+    const fallbackAvatar = sanitizeCanonicalAvatarUrl(
+      overrides?.avatarUrl ?? fbUser.photoURL,
+      fallbackHandle,
+    );
     const localLang = overrides?.preferredLanguage || getDictionaryLanguage();
     const localDark =
       typeof overrides?.darkMode === "boolean" ? overrides.darkMode : getSafeDarkMode();
@@ -282,6 +308,7 @@ export async function ensureUserProfileDoc(
           const created = await mysqlUpsertProfile({
             displayName: fallbackName,
             linkedTikTokHandle: fallbackHandle,
+            avatarUrl: fallbackAvatar,
             preferredLanguage: localLang,
             darkMode: localDark,
           });
@@ -298,6 +325,12 @@ export async function ensureUserProfileDoc(
             overrides.linkedTikTokHandle !== undefined
               ? normalizeHandle(overrides.linkedTikTokHandle)
               : normalizeHandle(existing.linkedTikTokHandle);
+          const nextAvatar = sanitizeCanonicalAvatarUrl(
+            overrides.avatarUrl !== undefined
+              ? overrides.avatarUrl
+              : existing.avatarUrl ?? fbUser.photoURL,
+            nextHandle,
+          );
           const nextLang =
             overrides.preferredLanguage !== undefined
               ? normalizeDictionaryLanguage(overrides.preferredLanguage)
@@ -311,6 +344,7 @@ export async function ensureUserProfileDoc(
           if (
             nextName !== existing.displayName ||
             nextHandle !== (existing.linkedTikTokHandle || "") ||
+            nextAvatar !== (existing.avatarUrl || "") ||
             nextLang !== existing.preferredLanguage ||
             nextDark !== existing.darkMode
           ) {
@@ -318,6 +352,7 @@ export async function ensureUserProfileDoc(
               (await mysqlUpsertProfile({
                 displayName: nextName,
                 linkedTikTokHandle: nextHandle,
+                avatarUrl: nextAvatar,
                 preferredLanguage: nextLang,
                 darkMode: nextDark,
               })) || existing
@@ -341,6 +376,7 @@ export async function ensureUserProfileDoc(
           userId: uid,
           displayName: fallbackName,
           linkedTikTokHandle: fallbackHandle,
+          avatarUrl: fallbackAvatar,
           preferredLanguage: localLang,
           darkMode: localDark,
           createdAt: serverTimestamp(),
@@ -362,6 +398,12 @@ export async function ensureUserProfileDoc(
           overrides.linkedTikTokHandle !== undefined
             ? normalizeHandle(overrides.linkedTikTokHandle)
             : normalizeHandle(existingData.linkedTikTokHandle);
+        const nextAvatar = sanitizeCanonicalAvatarUrl(
+          overrides.avatarUrl !== undefined
+            ? overrides.avatarUrl
+            : existingData.avatarUrl ?? fbUser.photoURL,
+          nextHandle,
+        );
         const nextLang =
           overrides.preferredLanguage !== undefined
             ? normalizeDictionaryLanguage(overrides.preferredLanguage)
@@ -377,6 +419,7 @@ export async function ensureUserProfileDoc(
           !isFirestoreWritePaused() &&
           (nextName !== existingData.displayName ||
             nextHandle !== (existingData.linkedTikTokHandle || "") ||
+            nextAvatar !== (existingData.avatarUrl || "") ||
             nextLang !== existingData.preferredLanguage ||
             nextDark !== existingData.darkMode)
         ) {
@@ -384,6 +427,7 @@ export async function ensureUserProfileDoc(
             userId: existingData.userId,
             displayName: nextName,
             linkedTikTokHandle: nextHandle,
+            avatarUrl: nextAvatar,
             preferredLanguage: nextLang,
             darkMode: nextDark,
             createdAt: existingData.createdAt,
@@ -393,6 +437,7 @@ export async function ensureUserProfileDoc(
             ...existingData,
             displayName: nextName,
             linkedTikTokHandle: nextHandle,
+            avatarUrl: nextAvatar,
             preferredLanguage: nextLang,
             darkMode: nextDark,
           };
@@ -418,6 +463,7 @@ export async function ensureUserProfileDoc(
 export async function saveUserProfilePreferences(params: {
   displayName?: string | null;
   linkedTikTokHandle?: string | null;
+  avatarUrl?: string | null;
   preferredLanguage?: DictionaryLanguageCode;
   darkMode?: boolean;
 }): Promise<void> {
@@ -1298,6 +1344,49 @@ export function mergeCloudBucketPayloads(
             Number(iStats.cubesSolved || 0),
           ),
           bestTimes,
+          lastSolvedDate:
+            String(iStats.lastSolvedDate || "") >= String(eStats.lastSolvedDate || "")
+              ? iStats.lastSolvedDate || eStats.lastSolvedDate || null
+              : eStats.lastSolvedDate || null,
+          solvedDates,
+        },
+      };
+    }
+
+    case "grandtier": {
+      const eStats = isPlainObject(existing.stats) ? (existing.stats as Record<string, any>) : {};
+      const iStats = isPlainObject(incoming.stats) ? (incoming.stats as Record<string, any>) : {};
+      const solvedDates = Array.from(
+        new Set([
+          ...(Array.isArray(eStats.solvedDates) ? eStats.solvedDates : []),
+          ...(Array.isArray(iStats.solvedDates) ? iStats.solvedDates : []),
+        ]),
+      ).sort();
+      const modeRank: Record<string, number> = { easy: 1, medium: 2, hard: 3 };
+      const eMode = typeof eStats.highestModeCompleted === "string" ? eStats.highestModeCompleted : null;
+      const iMode = typeof iStats.highestModeCompleted === "string" ? iStats.highestModeCompleted : null;
+      const highestModeCompleted =
+        (modeRank[iMode || ""] || 0) >= (modeRank[eMode || ""] || 0)
+          ? iMode || eMode || null
+          : eMode;
+      return {
+        stats: {
+          bestScore: Math.max(Number(eStats.bestScore || 0), Number(iStats.bestScore || 0)),
+          totalScore: Math.max(Number(eStats.totalScore || 0), Number(iStats.totalScore || 0)),
+          segmentsSolved: Math.max(
+            Number(eStats.segmentsSolved || 0),
+            Number(iStats.segmentsSolved || 0),
+          ),
+          tiersCompleted: Math.max(
+            Number(eStats.tiersCompleted || 0),
+            Number(iStats.tiersCompleted || 0),
+          ),
+          cakesCompleted: Math.max(
+            Number(eStats.cakesCompleted || 0),
+            Number(iStats.cakesCompleted || 0),
+          ),
+          bestStreak: Math.max(Number(eStats.bestStreak || 0), Number(iStats.bestStreak || 0)),
+          highestModeCompleted,
           lastSolvedDate:
             String(iStats.lastSolvedDate || "") >= String(eStats.lastSolvedDate || "")
               ? iStats.lastSolvedDate || eStats.lastSolvedDate || null
@@ -2531,6 +2620,43 @@ function mergeBucketWithLocal(
         !cloudPayload ||
         Number(combinedLocal?.bestScore || 0) > Number(rStats?.bestScore || 0) ||
         Number(combinedLocal?.cubesSolved || 0) > Number(rStats?.cubesSolved || 0);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
+    }
+
+    case "grandtier": {
+      const statsKey = `grandtier_stats_v1_${userPrefix}`;
+      const lStats = readJsonLocal<Record<string, any>>(statsKey);
+      const rStats = isPlainObject(cloudPayload?.stats)
+        ? (cloudPayload!.stats as Record<string, any>)
+        : null;
+      let guestStats: Record<string, any> | null = null;
+      for (const gp of guestPrefixes) {
+        const g = readJsonLocal<Record<string, any>>(`grandtier_stats_v1_${gp}`);
+        if (g && isPlainObject(g)) {
+          guestStats = guestStats
+            ? (mergeCloudBucketPayloads("grandtier", { stats: guestStats }, { stats: g }).stats as Record<string, any>)
+            : g;
+        }
+      }
+      const combinedLocal =
+        lStats && guestStats
+          ? (mergeCloudBucketPayloads("grandtier", { stats: guestStats }, { stats: lStats }).stats as Record<string, any>)
+          : lStats || guestStats;
+      if (!combinedLocal && !rStats) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+      const mergedPayload = mergeCloudBucketPayloads(
+        "grandtier",
+        { stats: rStats || {} },
+        { stats: combinedLocal || {} },
+      );
+      if (isPlainObject(mergedPayload.stats)) {
+        writeJsonLocal(statsKey, mergedPayload.stats);
+      }
+      const localHadExtra =
+        !cloudPayload ||
+        Number(combinedLocal?.bestScore || 0) > Number(rStats?.bestScore || 0) ||
+        Number(combinedLocal?.segmentsSolved || 0) > Number(rStats?.segmentsSolved || 0);
       return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
     }
 

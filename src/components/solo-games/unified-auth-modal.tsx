@@ -166,6 +166,12 @@ const SOLO_GAME_META: Record<
     shortTitle: 'LexiCube',
     subtitle: '3×3, 4×4 & 5×5 Interactive 3D Word Cube Solve Scores',
   },
+  grandtier: {
+    number: '19',
+    title: 'Grand Tier — Radial Word Cake',
+    shortTitle: 'Grand Tier',
+    subtitle: '5-Tier Concentric Radial Cake Word Puzzle Scores (4 to 64 Segments)',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -187,6 +193,7 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'crossjig',
   'grandwheel',
   'lexicube',
+  'grandtier',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -223,6 +230,7 @@ export function UnifiedLeaderboardPanel({
     crossjig: [],
     grandwheel: [],
     lexicube: [],
+    grandtier: [],
     cruciverbalist: [],
     crossword: [],
   });

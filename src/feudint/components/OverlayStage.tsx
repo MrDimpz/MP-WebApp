@@ -1,23 +1,75 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Clock, Crown, Flame, MessageSquare, Trophy } from 'lucide-react';
 import type { FeudOverlaySnapshot } from '../types/game';
 import { FeudBoard } from './FeudBoard';
 import { RedXOverlay } from './RedXOverlay';
 import { LeaderboardPopupModal } from './LeaderboardPopupModal';
+import { FinalWinnerPopup } from './FinalWinnerPopup';
+import { FinalScoreboardModal } from './FinalScoreboardModal';
+import { FinalTransitionModal } from './FinalTransitionModal';
 
 interface OverlayStageProps {
   snapshot: FeudOverlaySnapshot;
   isTransparent: boolean;
 }
 
+const OverlayMiniAvatar: React.FC<{
+  handle?: string;
+  label: string;
+  avatarUrl?: string;
+}> = ({ handle, label, avatarUrl }) => {
+  const cleanHandle = (handle || '').trim().replace(/^@+/, '').toLowerCase();
+  const proxyUrl = cleanHandle
+    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
+    : '';
+  const initialSrc = avatarUrl || proxyUrl;
+  const [src, setSrc] = useState<string>(initialSrc);
+  const [failed, setFailed] = useState<boolean>(!initialSrc);
+
+  useEffect(() => {
+    const next = avatarUrl || proxyUrl;
+    setSrc(next);
+    setFailed(!next);
+  }, [avatarUrl, proxyUrl]);
+
+  const handleError = () => {
+    if (proxyUrl && src !== proxyUrl) {
+      setSrc(proxyUrl);
+      return;
+    }
+    setFailed(true);
+  };
+
+  if (!failed && src) {
+    return (
+      <img
+        src={src}
+        alt={label}
+        referrerPolicy="no-referrer"
+        onError={handleError}
+        className="w-4 h-4 rounded-full object-cover border border-[#F6C915]/55 bg-[#2B0944] shrink-0"
+      />
+    );
+  }
+
+  return (
+    <span className="w-4 h-4 rounded-full bg-[#3D1260] border border-[#F6C915]/45 text-[9px] font-black text-[#FFE47A] flex items-center justify-center shrink-0">
+      {(label || '?').slice(0, 1).toUpperCase()}
+    </span>
+  );
+};
+
 export const OverlayStage: React.FC<OverlayStageProps> = ({
   snapshot,
   isTransparent,
 }) => {
   const isFinalPhase =
+    snapshot.phase === 'FINAL_TRANSITION' ||
     snapshot.phase === 'FINAL_GUESSING' ||
     snapshot.phase === 'FINAL_REVEALING' ||
+    snapshot.phase === 'FINAL_WINNER_CELEBRATION' ||
     snapshot.phase === 'GAME_OVER';
+  const hideFinalScores = snapshot.phase === 'FINAL_GUESSING';
   const isGuessing =
     snapshot.phase === 'MAIN_GUESSING' || snapshot.phase === 'FINAL_GUESSING';
   const timerPct =
@@ -26,13 +78,27 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
       : 0;
   const isUrgent = isGuessing && snapshot.timeLeft <= 5 && snapshot.timeLeft > 0;
 
+  const hasFullModalOpen = Boolean(
+    snapshot.leaderboardPopupPage ||
+      snapshot.phase === 'GAME_OVER' ||
+      snapshot.phase === 'FINAL_TRANSITION' ||
+      (snapshot.phase === 'FINAL_WINNER_CELEBRATION' && snapshot.winnerCelebration)
+  );
+
+  const overlayFinalists = snapshot.topPlayers.filter((p) => p.isFinalist);
+  const overlayRemainingChat = snapshot.topPlayers.filter((p) => !p.isFinalist);
+
   return (
     <div
       className={`feudint-root relative w-full min-h-screen flex items-center justify-center p-2.5 ${
         isTransparent ? 'bg-transparent' : 'feud-stage-dark'
       }`}
     >
-      <div className="relative w-full max-w-[540px] rounded-2xl border border-[#F6C915]/45 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 p-3.5 flex flex-col gap-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden">
+      <div
+        className={`relative w-full max-w-[540px] rounded-2xl border border-[#F6C915]/45 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 p-3.5 flex flex-col gap-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden ${
+          hasFullModalOpen ? 'min-h-[600px]' : ''
+        }`}
+      >
         {/* Top Broadcast Bar */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -107,6 +173,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
         <FeudBoard
           tiles={snapshot.tiles}
           isFinalRound={isFinalPhase}
+          hideFinalScores={hideFinalScores}
           strikesCount={snapshot.strikesCount}
           finalistsRoundScore={snapshot.finalistsRoundScore}
           chatRoundScore={snapshot.chatRoundScore}
@@ -120,26 +187,46 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           </div>
         )}
 
-        {/* Compact Top 3 Leaders + Latest Guesses */}
+        {/* Live Session Leaderboard (Top 5 with Avatars) + Live Chat */}
         <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-[#140322]/90 border border-white/12 p-2.5 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FFE47A]">
-              <Trophy className="w-3 h-3 text-[#F6C915]" />
-              <span>Top Leaders</span>
+          <div className="rounded-xl bg-[#140322]/90 border border-[#F6C915]/25 p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FFE47A]">
+              <span className="inline-flex items-center gap-1">
+                <Trophy className="w-3 h-3 text-[#F6C915]" />
+                <span>Session Leaders</span>
+              </span>
+              <span className="text-[9px] text-[#C8B2DE] font-mono">TOP 5</span>
             </div>
             {snapshot.topPlayers.length === 0 ? (
               <p className="text-[11px] text-[#B39AC9]">Waiting for chat guesses…</p>
             ) : (
               <div className="space-y-1">
-                {snapshot.topPlayers.slice(0, 3).map((p, idx) => (
+                {snapshot.topPlayers.slice(0, 5).map((p, idx) => (
                   <div
                     key={p.id}
                     className="flex items-center justify-between gap-1.5 text-[11px]"
                   >
-                    <span className="truncate font-semibold text-white">
-                      <span className="text-[#F6C915] font-black mr-1">#{idx + 1}</span>
-                      {p.name}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`font-black text-[10px] w-4 shrink-0 ${
+                          idx === 0
+                            ? 'text-[#F6C915]'
+                            : idx === 1
+                            ? 'text-slate-300'
+                            : idx === 2
+                            ? 'text-amber-400'
+                            : 'text-[#B39AC9]'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <OverlayMiniAvatar
+                        handle={p.username || p.name}
+                        label={p.name}
+                        avatarUrl={p.avatarUrl}
+                      />
+                      <span className="truncate font-semibold text-white">{p.name}</span>
+                    </div>
                     <span className="font-feud-mono font-bold text-emerald-300 tabular-nums shrink-0">
                       {p.score}
                     </span>
@@ -158,7 +245,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
               <p className="text-[11px] text-[#B39AC9]">Type your answer in chat!</p>
             ) : (
               <div className="space-y-1">
-                {snapshot.recentSubmissions.slice(-3).map((s) => (
+                {snapshot.recentSubmissions.slice(-5).map((s) => (
                   <div
                     key={s.id}
                     className="flex items-center justify-between gap-1 text-[11px]"
@@ -166,7 +253,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                     <span className="truncate text-[#E5D8F5]">
                       <strong className="text-[#FFE47A]">{s.playerName}:</strong> {s.guess}
                     </span>
-                    {s.status === 'hit' && s.pointsAwarded ? (
+                    {!hideFinalScores && s.status === 'hit' && s.pointsAwarded ? (
                       <span className="font-feud-mono font-bold text-emerald-300 shrink-0 tabular-nums">
                         +{s.pointsAwarded}
                       </span>
@@ -178,14 +265,85 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           </div>
         </div>
 
+        {/* All-Time Hall of Fame Leaderboard Strip */}
+        {snapshot.hofTop10.length > 0 && (
+          <div className="rounded-xl bg-[#140322]/90 border border-[#F6C915]/25 px-2.5 py-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FFE47A]">
+              <span className="inline-flex items-center gap-1">
+                <Crown className="w-3 h-3 text-[#F6C915]" />
+                <span>All-Time Hall of Fame</span>
+              </span>
+              <span className="text-[9px] text-[#C8B2DE] font-mono">CHAMPIONS</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {snapshot.hofTop10.slice(0, 3).map((entry, idx) => (
+                <div
+                  key={`${entry.key || entry.name}_${idx}`}
+                  className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-[#24073D]/85 border border-[#F6C915]/25 min-w-0"
+                >
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="text-[10px] font-black text-[#F6C915] shrink-0">
+                      #{idx + 1}
+                    </span>
+                    <OverlayMiniAvatar
+                      handle={entry.key || entry.name}
+                      label={entry.name}
+                      avatarUrl={entry.avatarUrl}
+                    />
+                    <span className="text-[10px] font-bold text-white truncate">
+                      {entry.name}
+                    </span>
+                  </div>
+                  <span className="font-feud-mono text-[10px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
+                    {entry.wins}W
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Dramatic Red X Overlay */}
         <RedXOverlay count={snapshot.redXOverlay} contained />
 
-        {/* Synced Top 10 Session / All-Time Leaderboard Pop-Up */}
+        {/* Synced Top 10 Finale Qualification Roster */}
+        {snapshot.phase === 'FINAL_TRANSITION' && !snapshot.leaderboardPopupPage && (
+          <FinalTransitionModal
+            finalists={overlayFinalists}
+            remainingChat={overlayRemainingChat}
+            threshold={snapshot.threshold}
+            finalTimer={snapshot.maxTimer}
+            compact
+            readOnly
+          />
+        )}
+
+        {/* Synced 8-Second Grand Champion Celebration Popup */}
+        {snapshot.phase === 'FINAL_WINNER_CELEBRATION' && snapshot.winnerCelebration && (
+          <FinalWinnerPopup
+            data={snapshot.winnerCelebration}
+            compact
+            readOnly
+          />
+        )}
+
+        {/* Synced Final Scoreboard & Finalist Leaderboard (GAME_OVER) */}
+        {snapshot.phase === 'GAME_OVER' && !snapshot.leaderboardPopupPage && (
+          <FinalScoreboardModal
+            players={snapshot.topPlayers}
+            finalistsRoundScore={snapshot.finalistsRoundScore}
+            chatRoundScore={snapshot.chatRoundScore}
+            compact
+            readOnly
+          />
+        )}
+
+        {/* Synced Top 10 Session / All-Time Leaderboard Pop-Up (stacks above all modals) */}
         <LeaderboardPopupModal
           page={snapshot.leaderboardPopupPage}
           sessionPlayers={snapshot.topPlayers}
           allTimePlayers={snapshot.hofTop10}
+          roundScoreboardTitle={snapshot.roundScoreboardTitle}
           compact
           readOnly
         />

@@ -11,7 +11,6 @@ import {
   ChevronDown,
   Radio,
   LogIn,
-  User as UserIcon,
 } from 'lucide-react';
 import { GameState, GameStats } from '../types';
 import { soundManager } from '../utils/audio';
@@ -22,6 +21,7 @@ import {
   type User,
 } from '@/lib/unified-game-auth';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 import { useDailyStreak } from '@/lib/daily-streak';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LanguageMenu } from '@/components/language-menu';
@@ -228,7 +228,7 @@ export const Header: React.FC<HeaderProps> = ({
             title="Account & Linked TikTok @"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-purple-100 dark:bg-purple-900/50 hover:bg-purple-200 dark:hover:bg-purple-800/60 border border-purple-300/70 dark:border-purple-700/60 text-[#3b0d47] dark:text-amber-300 text-xs font-bold transition-colors cursor-pointer"
           >
-            <UserIcon className="w-3.5 h-3.5 shrink-0" />
+            <UserProfileIcon user={currentUser} className="w-4 h-4 shrink-0" />
             <span className="hidden md:inline max-w-[100px] truncate">
               {getCleanDisplayName(currentUser)}
             </span>

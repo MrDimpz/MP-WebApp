@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Lock, LogIn, LogOut, Mail, User, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Lock, LogIn, LogOut, Mail, UserPlus, Users } from 'lucide-react';
 import {
   clearActiveInteractiveStreamerSession,
   useInteractiveAuthStore,
@@ -24,6 +24,7 @@ import {
 import { AdminPortalModal } from '@/components/interactive-games/admin-portal-modal';
 import { AdminPanelModal } from '@/components/admin-panel-modal';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 import { GorillaShackTile } from '@/components/gorilla-shack-tile';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { SeoGuideSection } from '@/components/seo-guide-section';
@@ -214,7 +215,7 @@ export function InteractiveGamesPage() {
                   onClick={() => openAuthModal('login')}
                   className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/40 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
                 >
-                  <User size={15} />
+                  <UserProfileIcon user={siteUser} className="w-4 h-4 shrink-0" />
                   <span>
                     {siteUser.linkedTikTokHandle
                       ? `Linked ${normalizeTikTokHandle(siteUser.linkedTikTokHandle)}`

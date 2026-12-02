@@ -817,6 +817,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "LexiCube", path: "/solo-games/lexicube" },
     ],
   },
+  "/solo-games/grandtier": {
+    canonicalPath: "/solo-games/grandtier",
+    title: "Grand Tier — Free XXL Radial Word Cake Puzzle",
+    description:
+      "Solve word clues to seal radial cake segments across 5 expanding concentric tiers from 4 to 64 segments in Grand Tier. Choose Easy (16), Medium (32), or Hard (64) with Loupe Zoom, progressive hints, and live leaderboards.",
+    keywords:
+      "grand tier, radial word puzzle, concentric word cake game, 64 segment word puzzle, progressive clue puzzle, free browser word game",
+    ogImagePath: "/grandtier-website-thumbnail.svg",
+    ogImageAlt: "Grand Tier 5-tier concentric radial word cake puzzle",
+    robots: DEFAULT_ROBOTS,
+    heading: "Grand Tier — XXL Radial Word Cake",
+    summary:
+      "Unlock and seal concentric radial cake tiers from 4 up to 64 word segments across Easy, Medium, and Hard modes with Loupe Zoom, sector navigation, progressive hints, and cloud progress.",
+    gameGenre: "Radial Word & Clue Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Grand Tier", path: "/solo-games/grandtier" },
+    ],
+  },
 };
 
 const ALIAS_TO_CANONICAL: Record<string, string> = {
@@ -980,6 +1002,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 15, name: "CrossJig", url: `${origin}/solo-games/crossjig` },
           { "@type": "ListItem", position: 16, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
           { "@type": "ListItem", position: 17, name: "LexiCube", url: `${origin}/solo-games/lexicube` },
+          { "@type": "ListItem", position: 18, name: "Grand Tier", url: `${origin}/solo-games/grandtier` },
         ],
       },
     });

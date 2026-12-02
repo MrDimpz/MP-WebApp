@@ -26,6 +26,7 @@ import {
 import { useSiteTheme } from "../../lib/site-theme";
 import { AdminPortalModal } from "./admin-portal-modal";
 import { UnifiedAuthModal } from "../solo-games/unified-auth-modal";
+import { UserProfileIcon } from "../user-profile-icon";
 import { getOverlayConfigFromLocation } from "../../lib/live-overlay";
 
 interface InteractiveStreamGateProps {
@@ -718,7 +719,7 @@ function InteractiveStreamGateInner({
                   compactMobileHeader ? "px-2 py-1 sm:px-2.5 sm:py-1.5" : "px-2.5 py-1.5"
                 }`}
               >
-                <span>👤</span>
+                <UserProfileIcon user={siteUser} className="w-4 h-4 shrink-0" />
                 <span className={compactMobileHeader ? "hidden sm:inline" : ""}>
                   {`${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : " · Link TikTok @"}`}
                 </span>
@@ -903,9 +904,11 @@ function InteractiveStreamGateInner({
                         }}
                         className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/30 dark:border-purple-400/45 text-[#2b0938] dark:text-purple-100 font-bold cursor-pointer"
                       >
-                        <span className="truncate">
-                          👤{" "}
-                          {`${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : ""}`}
+                        <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                          <UserProfileIcon user={siteUser} className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            {`${siteUser.displayName}${siteUser.linkedTikTokHandle ? ` (${normalizeTikTokHandle(siteUser.linkedTikTokHandle)})` : ""}`}
+                          </span>
                         </span>
                         {profileScores && profileScores.totalPoints > 0 && (
                           <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 dark:bg-[#3b2a0e] dark:text-amber-300 font-mono text-[10px] shrink-0">
@@ -997,9 +1000,10 @@ function InteractiveStreamGateInner({
                 window.dispatchEvent(new Event("close-mp-mobile-header-drawer"));
                 openAuthModal("login");
               }}
-              className="px-2 py-1.5 rounded-lg bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/25 dark:border-purple-400/40 text-[#2b0938] dark:text-purple-100 font-bold truncate cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/25 dark:border-purple-400/40 text-[#2b0938] dark:text-purple-100 font-bold truncate cursor-pointer"
             >
-              👤 {siteUser.displayName}
+              <UserProfileIcon user={siteUser} className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{siteUser.displayName}</span>
             </button>
             <button
               type="button"

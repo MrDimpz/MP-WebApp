@@ -2,12 +2,23 @@ import React, { useEffect, useRef } from 'react';
 import { Crown, RotateCcw, SlidersHorizontal, Trophy, Users } from 'lucide-react';
 import type { Player } from '../types/game';
 
+export type ScoreboardPlayerLike = Pick<
+  Player,
+  'id' | 'name' | 'score' | 'isFinalist' | 'finalRoundScore'
+> & {
+  username?: string;
+  avatarUrl?: string;
+  isHuman?: boolean;
+};
+
 interface FinalScoreboardModalProps {
-  players: Player[];
+  players: ScoreboardPlayerLike[];
   finalistsRoundScore: number;
   chatRoundScore: number;
-  onPlayAgain: () => void;
-  onBackToSetup: () => void;
+  compact?: boolean;
+  readOnly?: boolean;
+  onPlayAgain?: () => void;
+  onBackToSetup?: () => void;
 }
 
 interface ConfettiPiece {
@@ -26,6 +37,8 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
   players,
   finalistsRoundScore,
   chatRoundScore,
+  compact = false,
+  readOnly = false,
   onPlayAgain,
   onBackToSetup,
 }) => {
@@ -41,19 +54,25 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
     if (!ctx) return;
 
     const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      if (compact && canvas.parentElement) {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+      } else {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
     };
     resize();
     window.addEventListener('resize', resize);
 
     const palette = ['#F6C915', '#FFE47A', '#FFFFFF', '#A855F7', '#10B981', '#F43F5E'];
-    const pieces: ConfettiPiece[] = Array.from({ length: 120 }, () => ({
-      x: Math.random() * canvas.width,
-      y: -20 - Math.random() * canvas.height * 0.75,
-      vx: (Math.random() - 0.5) * 2.4,
-      vy: 2.2 + Math.random() * 3.2,
-      w: 7 + Math.random() * 6,
+    const count = compact ? 65 : 120;
+    const pieces: ConfettiPiece[] = Array.from({ length: count }, () => ({
+      x: Math.random() * Math.max(canvas.width, 320),
+      y: -20 - Math.random() * Math.max(canvas.height, 420) * 0.75,
+      vx: (Math.random() - 0.5) * 2.2,
+      vy: 2.0 + Math.random() * 2.8,
+      w: 6 + Math.random() * 5,
       h: 4 + Math.random() * 4,
       rot: Math.random() * Math.PI * 2,
       vrot: (Math.random() - 0.5) * 0.14,
@@ -86,7 +105,7 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, []);
+  }, [compact]);
 
   const rankedAll = [...players].sort(
     (a, b) => b.score - a.score || b.finalRoundScore - a.finalRoundScore || a.name.localeCompare(b.name)
@@ -105,37 +124,61 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
       ? 'The Remaining Chat stole the Top 10!'
       : 'Dead heat between Finalists & Chat!';
 
+  const tableRows = (finalists.length > 0 ? finalists : rankedAll).slice(0, compact ? 8 : 10);
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#12031E]/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className={
+        compact
+          ? 'absolute inset-0 z-40 bg-[#12031E]/88 backdrop-blur-sm flex items-center justify-center p-2.5 overflow-y-auto rounded-2xl'
+          : 'fixed inset-0 z-50 bg-[#12031E]/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
+      }
       role="dialog"
       aria-modal="true"
       aria-labelledby="final-scoreboard-title"
     >
       <canvas
         ref={canvasRef}
-        className="fixed inset-0 pointer-events-none z-0"
+        className={compact ? 'absolute inset-0 pointer-events-none z-0' : 'fixed inset-0 pointer-events-none z-0'}
         aria-hidden="true"
       />
 
-      <div className="relative z-10 feud-gold-bezel feud-pop-in rounded-2xl p-[3px] w-full max-w-2xl my-auto">
-        <div className="bg-gradient-to-b from-[#2B0944] via-[#1B052F] to-[#130320] rounded-[14px] p-6 sm:p-8 space-y-6 text-white">
+      <div
+        className={`relative z-10 feud-gold-bezel feud-pop-in rounded-2xl p-[3px] w-full my-auto ${
+          compact ? 'max-w-[480px] max-h-full' : 'max-w-2xl'
+        }`}
+      >
+        <div
+          className={`bg-gradient-to-b from-[#2B0944] via-[#1B052F] to-[#130320] rounded-[14px] text-white ${
+            compact ? 'p-4 space-y-3.5 max-h-full overflow-y-auto feud-scroll' : 'p-6 sm:p-8 space-y-6'
+          }`}
+        >
           {/* Grand Champion Header */}
-          <div className="text-center space-y-2">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow-[0_0_32px_rgba(246,201,21,0.55)]">
-              <Trophy className="w-8 h-8" />
+          <div className="text-center space-y-1.5">
+            <div
+              className={`${
+                compact ? 'w-11 h-11 rounded-xl' : 'w-16 h-16 rounded-2xl'
+              } mx-auto bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow-[0_0_32px_rgba(246,201,21,0.55)]`}
+            >
+              <Trophy className={compact ? 'w-5 h-5' : 'w-8 h-8'} />
             </div>
-            <p className="text-xs font-extrabold uppercase tracking-widest text-[#FFE47A] pt-1">
-              Grand Champion · The Missing Piece Feud Live
+            <p className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-[#FFE47A] pt-0.5">
+              Grand Champion · Feud Live Final Scoreboard
             </p>
             <h2
               id="final-scoreboard-title"
-              className="font-feud-display text-3xl sm:text-5xl font-bold uppercase tracking-wide text-white"
+              className={`font-feud-display font-bold uppercase tracking-wide text-white truncate ${
+                compact ? 'text-2xl' : 'text-3xl sm:text-5xl'
+              }`}
             >
               {overallWinner?.name ?? 'Champion'}
             </h2>
-            <p className="font-feud-mono text-lg sm:text-xl font-bold text-[#FFE47A] tabular-nums">
-              {overallWinner?.score ?? 0} Total Points
+            <p
+              className={`font-feud-mono font-bold text-[#FFE47A] tabular-nums ${
+                compact ? 'text-sm' : 'text-lg sm:text-xl'
+              }`}
+            >
+              {(overallWinner?.score ?? 0).toLocaleString()} Total Points
               {overallWinner && overallWinner.finalRoundScore > 0
                 ? ` · +${overallWinner.finalRoundScore} in Top 10`
                 : ''}
@@ -143,99 +186,161 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
           </div>
 
           {/* Finalists vs. The Chat Comparison Breakdown */}
-          <div className="space-y-3">
+          <div className={compact ? 'space-y-2' : 'space-y-3'}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-feud-display text-lg font-bold uppercase tracking-wide text-white">
+              <h3
+                className={`font-feud-display font-bold uppercase tracking-wide text-white ${
+                  compact ? 'text-sm' : 'text-lg'
+                }`}
+              >
                 Finalists vs. The Chat
               </h3>
-              <span className="text-xs font-bold text-[#FFE47A]">{duelHeadline}</span>
+              <span className="text-[11px] font-bold text-[#FFE47A]">{duelHeadline}</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
               <div
-                className={`p-4 rounded-xl border ${
+                className={`${compact ? 'p-2.5' : 'p-4'} rounded-xl border ${
                   finalistsRoundScore >= chatRoundScore
                     ? 'bg-[#380E5C] border-[#F6C915]'
                     : 'bg-[#24073D] border-white/12'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-sm font-bold text-[#FFE47A]">
-                    <Crown className="w-4 h-4 text-[#F6C915]" />
-                    Finalists Team
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-bold text-[#FFE47A] ${
+                      compact ? 'text-xs' : 'text-sm'
+                    }`}
+                  >
+                    <Crown className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+                    <span className="truncate">Finalists</span>
                   </span>
-                  <span className="font-feud-mono text-2xl font-bold text-white tabular-nums">
-                    {finalistsRoundScore} pts
+                  <span
+                    className={`font-feud-mono font-bold text-white tabular-nums shrink-0 ${
+                      compact ? 'text-base' : 'text-2xl'
+                    }`}
+                  >
+                    {finalistsRoundScore}
                   </span>
                 </div>
-                <p className="text-xs text-[#D8C5EC] mt-1.5">
-                  Top 10 points scored across {finalists.length} qualified{' '}
-                  {finalists.length === 1 ? 'finalist' : 'finalists'}.
-                </p>
+                {!compact && (
+                  <p className="text-xs text-[#D8C5EC] mt-1.5">
+                    Top 10 points scored across {finalists.length} qualified{' '}
+                    {finalists.length === 1 ? 'finalist' : 'finalists'}.
+                  </p>
+                )}
               </div>
 
               <div
-                className={`p-4 rounded-xl border ${
+                className={`${compact ? 'p-2.5' : 'p-4'} rounded-xl border ${
                   chatRoundScore > finalistsRoundScore
                     ? 'bg-emerald-950/75 border-emerald-400'
                     : 'bg-[#24073D] border-white/12'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-sm font-bold text-emerald-300">
-                    <Users className="w-4 h-4" />
-                    The Remaining Chat
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-bold text-emerald-300 ${
+                      compact ? 'text-xs' : 'text-sm'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">The Chat</span>
                   </span>
-                  <span className="font-feud-mono text-2xl font-bold text-white tabular-nums">
-                    {chatRoundScore} pts
+                  <span
+                    className={`font-feud-mono font-bold text-white tabular-nums shrink-0 ${
+                      compact ? 'text-base' : 'text-2xl'
+                    }`}
+                  >
+                    {chatRoundScore}
                   </span>
                 </div>
-                <p className="text-xs text-[#D8C5EC] mt-1.5">
-                  {topChatChallenger
-                    ? `Top challenger: ${topChatChallenger.name} (+${topChatChallenger.finalRoundScore} pts)`
-                    : 'Collective score from remaining chat players.'}
-                </p>
+                {!compact && (
+                  <p className="text-xs text-[#D8C5EC] mt-1.5">
+                    {topChatChallenger
+                      ? `Top challenger: ${topChatChallenger.name} (+${topChatChallenger.finalRoundScore} pts)`
+                      : 'Collective score from remaining chat players.'}
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
           {/* Finalist Rankings Table */}
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#C8B2DE]">
-              Finalist Standings
+          <div className="space-y-1.5">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#C8B2DE]">
+              Final Leaderboard
             </h3>
             <div className="rounded-xl border border-[#F6C915]/25 overflow-hidden bg-[#140322]">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-[#C8B2DE]">
-                    <th className="py-2.5 px-4 font-bold">Rank</th>
-                    <th className="py-2.5 px-4 font-bold">Player</th>
-                    <th className="py-2.5 px-4 font-bold text-right">Top 10</th>
-                    <th className="py-2.5 px-4 font-bold text-right">Total</th>
+                  <tr className="border-b border-white/10 text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C8B2DE]">
+                    <th className={compact ? 'py-1.5 px-2.5 font-bold' : 'py-2.5 px-4 font-bold'}>
+                      Rank
+                    </th>
+                    <th className={compact ? 'py-1.5 px-2.5 font-bold' : 'py-2.5 px-4 font-bold'}>
+                      Player
+                    </th>
+                    <th
+                      className={`${
+                        compact ? 'py-1.5 px-2.5' : 'py-2.5 px-4'
+                      } font-bold text-right`}
+                    >
+                      Top 10
+                    </th>
+                    <th
+                      className={`${
+                        compact ? 'py-1.5 px-2.5' : 'py-2.5 px-4'
+                      } font-bold text-right`}
+                    >
+                      Total
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/8 text-sm">
-                  {(finalists.length > 0 ? finalists : rankedAll.slice(0, 6)).map((p, idx) => (
+                <tbody className={`divide-y divide-white/8 ${compact ? 'text-xs' : 'text-sm'}`}>
+                  {tableRows.map((p, idx) => (
                     <tr
                       key={p.id}
-                      className={p.isHuman ? 'bg-[#340A54]/70' : undefined}
+                      className={
+                        idx === 0
+                          ? 'bg-[#3D1260]/65'
+                          : p.isHuman
+                          ? 'bg-[#340A54]/70'
+                          : undefined
+                      }
                     >
-                      <td className="py-2.5 px-4 font-feud-mono text-xs text-[#C8B2DE] tabular-nums">
+                      <td
+                        className={`${
+                          compact ? 'py-1.5 px-2.5' : 'py-2.5 px-4'
+                        } font-feud-mono text-xs text-[#C8B2DE] tabular-nums`}
+                      >
                         #{idx + 1}
                       </td>
-                      <td className="py-2.5 px-4 font-bold text-white">
+                      <td
+                        className={`${
+                          compact ? 'py-1.5 px-2.5' : 'py-2.5 px-4'
+                        } font-bold text-white max-w-[160px] truncate`}
+                      >
                         {p.name}
-                        {p.isHuman && (
+                        {p.isHuman && !readOnly && (
                           <span className="ml-2 text-xs font-semibold text-[#FFE47A]">
                             (You)
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-feud-mono text-xs text-emerald-300 tabular-nums">
+                      <td
+                        className={`${
+                          compact ? 'py-1.5 px-2.5' : 'py-2.5 px-4'
+                        } text-right font-feud-mono text-xs text-emerald-300 tabular-nums`}
+                      >
                         +{p.finalRoundScore}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-feud-mono font-bold text-[#FFE47A] tabular-nums">
-                        {p.score}
+                      <td
+                        className={`${
+                          compact ? 'py-1.5 px-2.5' : 'py-2.5 px-4'
+                        } text-right font-feud-mono font-bold text-[#FFE47A] tabular-nums`}
+                      >
+                        {p.score.toLocaleString()}
                       </td>
                     </tr>
                   ))}
@@ -244,25 +349,31 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onPlayAgain}
-              className="w-full sm:flex-1 py-3 px-6 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-lg font-bold uppercase tracking-wider hover:brightness-105 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer shadow-lg"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Play Again</span>
-            </button>
-            <button
-              type="button"
-              onClick={onBackToSetup}
-              className="w-full sm:w-auto py-3 px-5 rounded-xl bg-white/10 hover:bg-white/16 border border-[#F6C915]/35 text-[#FFE47A] text-sm font-bold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Host Setup</span>
-            </button>
-          </div>
+          {/* Actions (Host view only) */}
+          {!readOnly && (
+            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
+              {onPlayAgain && (
+                <button
+                  type="button"
+                  onClick={onPlayAgain}
+                  className="w-full sm:flex-1 py-3 px-6 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-lg font-bold uppercase tracking-wider hover:brightness-105 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer shadow-lg"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Play Again</span>
+                </button>
+              )}
+              {onBackToSetup && (
+                <button
+                  type="button"
+                  onClick={onBackToSetup}
+                  className="w-full sm:w-auto py-3 px-5 rounded-xl bg-white/10 hover:bg-white/16 border border-[#F6C915]/35 text-[#FFE47A] text-sm font-bold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  <span>Host Setup</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

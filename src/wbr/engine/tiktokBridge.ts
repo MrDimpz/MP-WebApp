@@ -1,4 +1,5 @@
 import { ChatMessagePayload, WsConnectionState } from '../types/game';
+import { captureLiveTikTokPlayerAvatar } from '@/lib/unified-game-auth';
 
 declare global {
   interface Window {
@@ -76,6 +77,7 @@ export class TikTokBridgeClient {
       const displayName = (ext?.nickname || ext?.username || ext?.uniqueId || '').trim();
       const handle = (ext?.uniqueId || ext?.username || ext?.nickname || '').trim();
       if (!ext || !displayName || !ext.comment) return;
+      captureLiveTikTokPlayerAvatar(handle || displayName, ext.avatarUrl);
       this.onMessage({
         username: displayName,
         nickname: displayName,
@@ -113,6 +115,7 @@ export class TikTokBridgeClient {
           const parsed = JSON.parse(String(event.data));
           const chat = parseBridgePayload(parsed);
           if (chat) {
+            captureLiveTikTokPlayerAvatar(chat.handle || chat.username, chat.avatarUrl);
             this.onMessage(chat);
           }
         } catch {

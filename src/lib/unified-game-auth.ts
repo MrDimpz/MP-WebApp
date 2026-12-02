@@ -76,6 +76,7 @@ export type SoloGameId =
   | "crossjig"
   | "grandwheel"
   | "lexicube"
+  | "grandtier"
   | "cruciverbalist"
   | "crossword";
 
@@ -184,6 +185,10 @@ export const SOLO_GAME_LABELS: Record<
     title: "LexiCube",
     metric: "3D Word Cube Score",
   },
+  grandtier: {
+    title: "Grand Tier",
+    metric: "Radial Word Cake Score",
+  },
   cruciverbalist: {
     title: "Cruciverbalist Crossword",
     metric: "Crossword Rating",
@@ -224,6 +229,7 @@ export interface RegisteredUserRecord {
   displayName: string;
   tiktokConnected: boolean;
   linkedTikTokHandle: string;
+  avatarUrl?: string;
   authProvider: "email" | "google" | "site";
   createdAt: number;
   updatedAt: number;
@@ -254,7 +260,45 @@ export function normalizeTikTokHandle(raw: string | null | undefined): string {
   return cleaned ? `@${cleaned}` : "";
 }
 
+export function sanitizeCanonicalAvatarUrl(
+  raw: unknown,
+  linkedTikTokHandle?: string | null,
+): string {
+  const cleanHandle = normalizeTikTokHandle(linkedTikTokHandle).replace(/^@+/, "");
+  if (cleanHandle && /^[a-z0-9_.-]+$/.test(cleanHandle) && cleanHandle.length <= 40) {
+    return `/api/tiktok/avatar/${cleanHandle}`;
+  }
+  const str = typeof raw === "string" ? raw.trim() : "";
+  if (!str || str.length > 512) return "";
+  if (
+    /^\/api\/tiktok\/avatar\/[a-z0-9_.-]+$/.test(str) ||
+    /^https:\/\/[^\s]+$/.test(str)
+  ) {
+    return str;
+  }
+  return "";
+}
+
+export function isPlaceholderAvatarUrl(url: string | null | undefined): boolean {
+  const s = (url || "").trim().toLowerCase();
+  if (!s) return true;
+  return (
+    s.includes("pravatar.cc") ||
+    s.includes("dicebear.com") ||
+    s.includes("ui-avatars.com") ||
+    s.includes("gravatar.com/avatar/")
+  );
+}
+
 const clientAvatarFetchInFlight = new Map<string, Promise<string>>();
+const liveAvatarCaptureCooldown = new Map<string, number>();
+let registeredDirectoryHydratedOnce = false;
+
+function ensureRegisteredDirectoryHydratedOnce(): void {
+  if (typeof window === "undefined" || registeredDirectoryHydratedOnce) return;
+  registeredDirectoryHydratedOnce = true;
+  void fetchRegisteredUsersDirectory().catch(() => {});
+}
 
 function readTikTokAvatarCache(): Record<string, string> {
   if (typeof window === "undefined") return {};
@@ -282,6 +326,139 @@ export function getCachedTikTokAvatar(rawHandle: string | null | undefined): str
   if (!normalized) return "";
   const cache = readTikTokAvatarCache();
   return cache[normalized] || "";
+}
+
+function applyDownloadedAvatarLocally(normalized: string, downloadedUrl: string): void {
+  if (typeof window === "undefined" || !normalized || !downloadedUrl) return;
+  const cleanUsername = normalized.replace(/^@+/, "");
+  const canonicalEndpoint = `/api/tiktok/avatar/${cleanUsername}`;
+
+  const cache = readTikTokAvatarCache();
+  cache[normalized] = downloadedUrl;
+  writeTikTokAvatarCache(cache);
+
+  // Update stored site accounts that have this TikTok handle
+  const accounts = getStoredAccounts();
+  let accountsChanged = false;
+  const updatedAccounts = accounts.map((acc) => {
+    if (normalizeTikTokHandle(acc.linkedTikTokHandle) === normalized) {
+      accountsChanged = true;
+      return { ...acc, photoURL: downloadedUrl };
+    }
+    return acc;
+  });
+  if (accountsChanged) {
+    saveStoredAccounts(updatedAccounts);
+  }
+
+  // Update stored registered users directory entries matching this handle
+  try {
+    const dirMap = readStoredDirectoryMap();
+    let dirChanged = false;
+    for (const [uid, rec] of dirMap.entries()) {
+      if (
+        normalizeTikTokHandle(rec.linkedTikTokHandle) === normalized &&
+        rec.avatarUrl !== canonicalEndpoint
+      ) {
+        dirMap.set(uid, { ...rec, avatarUrl: canonicalEndpoint });
+        dirChanged = true;
+      }
+    }
+    if (dirChanged) {
+      saveStoredDirectoryList(
+        Array.from(dirMap.values()).sort((a, b) => b.updatedAt - a.updatedAt),
+      );
+    }
+  } catch {
+    // ignore
+  }
+
+  // Update active session if it belongs to this TikTok handle
+  try {
+    const rawSession = window.localStorage.getItem(LOCAL_ACTIVE_SESSION_KEY);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as UnifiedPlayerUser;
+      const sessionHandle =
+        getLinkedTikTokHandle(parsed?.uid) ||
+        normalizeTikTokHandle(parsed?.linkedTikTokHandle);
+      if (sessionHandle === normalized && parsed.photoURL !== downloadedUrl) {
+        parsed.photoURL = downloadedUrl;
+        window.localStorage.setItem(
+          LOCAL_ACTIVE_SESSION_KEY,
+          JSON.stringify(parsed),
+        );
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  window.dispatchEvent(new Event("mp-tiktok-avatar-updated"));
+  window.dispatchEvent(new Event("mp-site-auth-updated"));
+}
+
+/**
+ * Called whenever a viewer/player participates in ANY interactive game (via direct TikTok LIVE,
+ * webhook relay, InkStream, Word Hunt Extreme, or local TikFinity WebSocket).
+ * Downloads and permanently stores their real TikTok profile picture on the server and associates
+ * it with any matching registered website account.
+ */
+export function captureLiveTikTokPlayerAvatar(
+  rawHandle: string | null | undefined,
+  liveProfilePictureUrl?: string | null,
+): void {
+  if (typeof window === "undefined") return;
+  const normalized = normalizeTikTokHandle(rawHandle);
+  if (!normalized || normalized === "@viewer") return;
+  const cleanUsername = normalized.replace(/^@+/, "");
+  if (!/^[a-z0-9_.-]+$/.test(cleanUsername) || cleanUsername.length > 40) return;
+
+  ensureRegisteredDirectoryHydratedOnce();
+
+  const rawLive = (liveProfilePictureUrl || "").trim();
+  const normalizedLiveUrl = rawLive.startsWith("//") ? `https:${rawLive}` : rawLive;
+  const hasRealLiveUrl =
+    /^https:\/\/[^\s]+$/i.test(normalizedLiveUrl) &&
+    !isPlaceholderAvatarUrl(normalizedLiveUrl);
+
+  const matchedAccount = findAccountByTikTokHandle(normalized);
+  if (!hasRealLiveUrl && !matchedAccount) {
+    return;
+  }
+
+  const now = Date.now();
+  const existingCached = getCachedTikTokAvatar(normalized);
+  const lastCapture = liveAvatarCaptureCooldown.get(normalized) || 0;
+  const cooldownMs = existingCached.startsWith("data:image/") ? 10 * 60 * 1000 : 60 * 1000;
+  if (now - lastCapture < cooldownMs) {
+    return;
+  }
+  liveAvatarCaptureCooldown.set(normalized, now);
+
+  void fetch("/api/tiktok/profile-avatar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username: cleanUsername,
+      ...(hasRealLiveUrl ? { sourceUrl: normalizedLiveUrl } : {}),
+    }),
+  })
+    .then(async (res) => {
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      const downloadedUrl =
+        typeof data?.avatarUrl === "string" && data.avatarUrl.startsWith("data:image/")
+          ? data.avatarUrl
+          : typeof data?.endpointUrl === "string"
+            ? data.endpointUrl
+            : "";
+      if (downloadedUrl) {
+        applyDownloadedAvatarLocally(normalized, downloadedUrl);
+      }
+    })
+    .catch(() => {
+      // ignore background capture failure
+    });
 }
 
 export async function downloadAndCacheTikTokAvatar(
@@ -318,46 +495,7 @@ export async function downloadAndCacheTikTokAvatar(
               ? data.endpointUrl
               : "";
         if (downloadedUrl) {
-          const cache = readTikTokAvatarCache();
-          cache[normalized] = downloadedUrl;
-          writeTikTokAvatarCache(cache);
-
-          // Update stored site accounts that have this TikTok handle
-          const accounts = getStoredAccounts();
-          let accountsChanged = false;
-          const updatedAccounts = accounts.map((acc) => {
-            if (normalizeTikTokHandle(acc.linkedTikTokHandle) === normalized) {
-              accountsChanged = true;
-              return { ...acc, photoURL: downloadedUrl };
-            }
-            return acc;
-          });
-          if (accountsChanged) {
-            saveStoredAccounts(updatedAccounts);
-          }
-
-          // Update active session if it belongs to this TikTok handle
-          try {
-            const rawSession = window.localStorage.getItem(LOCAL_ACTIVE_SESSION_KEY);
-            if (rawSession) {
-              const parsed = JSON.parse(rawSession) as UnifiedPlayerUser;
-              const sessionHandle =
-                getLinkedTikTokHandle(parsed?.uid) ||
-                normalizeTikTokHandle(parsed?.linkedTikTokHandle);
-              if (sessionHandle === normalized && parsed.photoURL !== downloadedUrl) {
-                parsed.photoURL = downloadedUrl;
-                window.localStorage.setItem(
-                  LOCAL_ACTIVE_SESSION_KEY,
-                  JSON.stringify(parsed),
-                );
-              }
-            }
-          } catch {
-            // ignore
-          }
-
-          window.dispatchEvent(new Event("mp-tiktok-avatar-updated"));
-          window.dispatchEvent(new Event("mp-site-auth-updated"));
+          applyDownloadedAvatarLocally(normalized, downloadedUrl);
           return downloadedUrl;
         }
       }
@@ -374,9 +512,9 @@ export async function downloadAndCacheTikTokAvatar(
 }
 
 /**
- * Resolves the profile icon to display in solo games for a user.
- * If the user has registered/linked a TikTok @ handle, their downloaded
- * TikTok profile icon is always prioritized over the default icon.
+ * Resolves the profile icon to display across solo games, interactive games, leaderboards,
+ * and admin views for a user. If the user has registered/linked a TikTok @ handle, their
+ * downloaded TikTok profile picture is always prioritized over the default icon.
  */
 export function getUserProfileAvatarUrl(
   user?:
@@ -401,9 +539,13 @@ export function getUserProfileAvatarUrl(
   }
   if (!targetUser) return "";
   const uid = (targetUser as { uid?: string }).uid || "";
+  const dirRecord = uid ? readStoredDirectoryMap().get(uid) : undefined;
   const explicitHandle = (targetUser as { linkedTikTokHandle?: string | null }).linkedTikTokHandle;
   const linkedHandle = normalizeTikTokHandle(
-    explicitHandle || (uid ? getLinkedTikTokHandle(uid) : ""),
+    explicitHandle ||
+      (uid ? getLinkedTikTokHandle(uid) : "") ||
+      dirRecord?.linkedTikTokHandle ||
+      "",
   );
 
   if (linkedHandle) {
@@ -414,7 +556,7 @@ export function getUserProfileAvatarUrl(
     return `/api/tiktok/avatar/${encodeURIComponent(clean)}`;
   }
 
-  return (targetUser as { photoURL?: string | null }).photoURL || "";
+  return (targetUser as { photoURL?: string | null }).photoURL || dirRecord?.avatarUrl || "";
 }
 
 export function sanitizePublicIdentity(
@@ -488,6 +630,8 @@ const KNOWN_GAME_SAVE_PREFIXES = [
   "crossjig_stats_v1_",
   "grandwheel_stats_v1_",
   "lexicube_stats_v1_",
+  "grandtier_stats_v1_",
+  "grandtier_board_v1_",
 ];
 
 function getOrRecoverPersistentGuestId(): string {
@@ -684,12 +828,14 @@ function readStoredDirectoryMap(): Map<string, RegisteredUserRecord> {
       const uid = String(item.uid).trim();
       if (!uid) continue;
       const handle = normalizeTikTokHandle(item.linkedTikTokHandle);
+      const avatarUrl = sanitizeCanonicalAvatarUrl(item.avatarUrl, handle);
       const now = Date.now();
       map.set(uid, {
         uid,
         displayName: sanitizePublicIdentity(item.displayName, "Player"),
         tiktokConnected: Boolean(handle),
         linkedTikTokHandle: handle,
+        ...(avatarUrl ? { avatarUrl } : {}),
         authProvider:
           item.authProvider === "google" || item.authProvider === "email"
             ? item.authProvider
@@ -771,6 +917,10 @@ export async function syncFirebaseRegisteredUser(
     0,
     40,
   );
+  const safeAvatarPreview = sanitizeCanonicalAvatarUrl(
+    record.avatarUrl,
+    safeHandlePreview,
+  );
   const safeProviderPreview =
     record.authProvider === "google" ||
     record.authProvider === "email" ||
@@ -779,7 +929,7 @@ export async function syncFirebaseRegisteredUser(
       : uid.startsWith("google_")
         ? "google"
         : "email";
-  const syncSignature = `${uid}|${safeNamePreview}|${safeHandlePreview}|${safeProviderPreview}`;
+  const syncSignature = `${uid}|${safeNamePreview}|${safeHandlePreview}|${safeAvatarPreview}|${safeProviderPreview}`;
   if (!explicitTikTokUpdate && syncedRegisteredUserSignatures.has(syncSignature)) {
     return;
   }
@@ -798,6 +948,10 @@ export async function syncFirebaseRegisteredUser(
         0,
         40,
       );
+      const safeAvatar = sanitizeCanonicalAvatarUrl(
+        record.avatarUrl || fbUser.photoURL,
+        safeHandle,
+      );
       const safeProvider: "email" | "google" | "site" =
         record.authProvider === "google" ||
         record.authProvider === "email" ||
@@ -811,6 +965,7 @@ export async function syncFirebaseRegisteredUser(
         const ok = await mysqlUpsertRegisteredUser({
           displayName: safeName,
           linkedTikTokHandle: safeHandle,
+          avatarUrl: safeAvatar,
           authProvider: safeProvider,
           explicitTikTokUpdate,
         });
@@ -831,6 +986,7 @@ export async function syncFirebaseRegisteredUser(
             displayName: safeName,
             tiktokConnected: Boolean(safeHandle),
             linkedTikTokHandle: safeHandle,
+            avatarUrl: safeAvatar,
             authProvider: safeProvider,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -842,6 +998,10 @@ export async function syncFirebaseRegisteredUser(
           const finalHandle = explicitTikTokUpdate
             ? safeHandle
             : safeHandle || prevHandle;
+          const finalAvatar = sanitizeCanonicalAvatarUrl(
+            safeAvatar || existing?.avatarUrl || fbUser.photoURL,
+            finalHandle,
+          );
           const prevName = sanitizePublicIdentity(existing?.displayName, "Player");
           const isGenericIncoming =
             safeName === "Player" || safeName === "Puzzle Seeker";
@@ -859,6 +1019,7 @@ export async function syncFirebaseRegisteredUser(
             existing?.displayName !== finalName ||
             existing?.linkedTikTokHandle !== finalHandle ||
             existing?.tiktokConnected !== Boolean(finalHandle) ||
+            (existing?.avatarUrl || "") !== finalAvatar ||
             existing?.authProvider !== finalProvider;
 
           if (shouldUpdate) {
@@ -868,13 +1029,14 @@ export async function syncFirebaseRegisteredUser(
               displayName: finalName,
               tiktokConnected: Boolean(finalHandle),
               linkedTikTokHandle: finalHandle,
+              avatarUrl: finalAvatar,
               authProvider: finalProvider,
               updatedAt: serverTimestamp(),
             });
           }
           syncedRegisteredUserSignatures.add(syncSignature);
           syncedRegisteredUserSignatures.add(
-            `${uid}|${finalName}|${finalHandle}|${finalProvider}`,
+            `${uid}|${finalName}|${finalHandle}|${finalAvatar}|${finalProvider}`,
           );
         }
       } catch (err) {
@@ -894,6 +1056,7 @@ export function recordRegisteredUser(params: {
   uid: string;
   displayName?: string | null;
   linkedTikTokHandle?: string | null;
+  avatarUrl?: string | null;
   authProvider?: "email" | "google" | "site";
   createdAt?: number;
   explicitTikTokUpdate?: boolean;
@@ -914,6 +1077,11 @@ export function recordRegisteredUser(params: {
           prev?.linkedTikTokHandle,
       );
 
+  const resolvedAvatar = sanitizeCanonicalAvatarUrl(
+    params.avatarUrl || prev?.avatarUrl || (auth.currentUser?.uid === uid ? auth.currentUser.photoURL : ""),
+    resolvedHandle,
+  );
+
   const incomingCleanName = sanitizePublicIdentity(params.displayName, "Player");
   const prevCleanName = prev?.displayName
     ? sanitizePublicIdentity(prev.displayName, "Player")
@@ -932,6 +1100,7 @@ export function recordRegisteredUser(params: {
     displayName: resolvedName,
     linkedTikTokHandle: resolvedHandle,
     tiktokConnected: Boolean(resolvedHandle),
+    ...(resolvedAvatar ? { avatarUrl: resolvedAvatar } : {}),
     authProvider:
       params.authProvider && params.authProvider !== "site"
         ? params.authProvider
@@ -1141,6 +1310,7 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
     uid: string;
     displayName: unknown;
     linkedTikTokHandle?: unknown;
+    avatarUrl?: unknown;
     authProvider?: unknown;
     createdAt?: unknown;
     updatedAt?: unknown;
@@ -1160,6 +1330,10 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
       docHandle ||
       (prev?.linkedTikTokHandle ?? "") ||
       normalizeTikTokHandle(localLink?.tiktokHandle);
+    const resolvedAvatar = sanitizeCanonicalAvatarUrl(
+      raw.avatarUrl || prev?.avatarUrl,
+      resolvedHandle,
+    );
     const createdAt = Math.min(
       prev?.createdAt || Number.MAX_SAFE_INTEGER,
       toMillisSafe(raw.createdAt, Date.now()),
@@ -1183,6 +1357,7 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
       ),
       linkedTikTokHandle: resolvedHandle,
       tiktokConnected: Boolean(resolvedHandle),
+      ...(resolvedAvatar ? { avatarUrl: resolvedAvatar } : {}),
       authProvider: provider,
       createdAt:
         createdAt === Number.MAX_SAFE_INTEGER ? Date.now() : createdAt,
@@ -1203,6 +1378,7 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
         uid: String(d?.userId || docSnap.id || ""),
         displayName: d?.displayName,
         linkedTikTokHandle: d?.linkedTikTokHandle,
+        avatarUrl: d?.avatarUrl,
         authProvider: d?.authProvider,
         createdAt: d?.createdAt,
         updatedAt: d?.updatedAt,
@@ -1245,6 +1421,7 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
         mergeDocUser({
           uid,
           displayName: d.displayName,
+          avatarUrl: d.avatarUrl,
           createdAt: d.createdAt,
           updatedAt: d.updatedAt,
         });
@@ -1271,6 +1448,7 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
         "Player",
       ),
       linkedTikTokHandle: getLinkedTikTokHandle(fb.uid),
+      avatarUrl: fb.photoURL,
       authProvider: isGoogle ? "google" : "email",
       createdAt: fb.metadata?.creationTime || Date.now(),
       updatedAt: fb.metadata?.lastSignInTime || Date.now(),
@@ -1338,11 +1516,16 @@ export async function fetchRegisteredUsersDirectory(): Promise<
             ? incomingName || prevName || "Player"
             : prevName || incomingName || "Player";
 
+      const resolvedAvatar = sanitizeCanonicalAvatarUrl(
+        rawItem.avatarUrl || rawItem.tiktokAvatarUrl || prev?.avatarUrl,
+        handle,
+      );
       const candidate: RegisteredUserRecord = {
         uid,
         displayName: chosenName,
         linkedTikTokHandle: handle,
         tiktokConnected: Boolean(handle),
+        ...(resolvedAvatar ? { avatarUrl: resolvedAvatar } : {}),
         authProvider:
           rawItem.authProvider === "google" || rawItem.authProvider === "email"
             ? rawItem.authProvider
@@ -1461,6 +1644,10 @@ export function getLinkedTikTokHandle(uid: string | null | undefined): string {
     if (record.uid === uid) {
       return normalizeTikTokHandle(record.tiktokHandle);
     }
+  }
+  const dirRecord = readStoredDirectoryMap().get(uid);
+  if (dirRecord?.linkedTikTokHandle) {
+    return normalizeTikTokHandle(dirRecord.linkedTikTokHandle);
   }
   return "";
 }
@@ -1591,6 +1778,17 @@ export function findAccountByTikTokHandle(
     };
   }
 
+  const directoryMap = readStoredDirectoryMap();
+  for (const rec of directoryMap.values()) {
+    if (normalizeTikTokHandle(rec.linkedTikTokHandle) === normalized) {
+      return {
+        uid: rec.uid,
+        displayName: sanitizePublicIdentity(rec.displayName, "Player"),
+        tiktokHandle: normalized,
+      };
+    }
+  }
+
   return null;
 }
 
@@ -1636,13 +1834,16 @@ export function creditInteractiveScoreByTikTokHandle(params: {
   gameId: InteractiveGameId;
   pointsEarned: number;
   reason?: string;
+  avatarUrl?: string;
 }): InteractiveCreditedScoreEvent | null {
-  const { tiktokUsername, gameId, pointsEarned, reason = "Interactive score" } =
+  const { tiktokUsername, gameId, pointsEarned, reason = "Interactive score", avatarUrl } =
     params;
-  if (!pointsEarned || pointsEarned <= 0) return null;
-
   const normalized = normalizeTikTokHandle(tiktokUsername);
   if (!normalized) return null;
+
+  captureLiveTikTokPlayerAvatar(normalized, avatarUrl);
+
+  if (!pointsEarned || pointsEarned <= 0) return null;
 
   const linkedAccount = findAccountByTikTokHandle(normalized);
   if (!linkedAccount) return null;
@@ -2421,6 +2622,11 @@ export async function saveUnifiedLeaderboardScore(params: {
   const safeSubMetric = String(params.subMetricLabel || meta.metric).slice(0, 80);
   const safeScore = Math.max(0, Math.min(1000000, Math.round(score)));
   const safeDisplayName = displayName.slice(0, 60) || "Player";
+  const safeCanonicalAvatar = sanitizeCanonicalAvatarUrl(
+    auth.currentUser.photoURL,
+    getLinkedTikTokHandle(auth.currentUser.uid) ||
+      (activeUser as UnifiedPlayerUser | null)?.linkedTikTokHandle,
+  );
   const firestoreGameId =
     normalizedGameId === "cruciverbalist" ? "crossword" : normalizedGameId;
 
@@ -2439,6 +2645,7 @@ export async function saveUnifiedLeaderboardScore(params: {
       metricLabel: safeMetric,
       subMetricLabel: safeSubMetric,
       displayName: safeDisplayName,
+      avatarUrl: safeCanonicalAvatar,
     });
     return result;
   }
@@ -2458,6 +2665,7 @@ export async function saveUnifiedLeaderboardScore(params: {
         await setDoc(docRef, {
           userId: auth.currentUser.uid,
           displayName: safeDisplayName,
+          avatarUrl: safeCanonicalAvatar,
           gameId: firestoreGameId,
           puzzleId: safePuzzleId,
           puzzleTitle: safeTitle,
@@ -2475,6 +2683,7 @@ export async function saveUnifiedLeaderboardScore(params: {
           await updateDoc(docRef, {
             userId: existingData.userId,
             displayName: safeDisplayName,
+            avatarUrl: safeCanonicalAvatar,
             gameId: existingData.gameId,
             puzzleId: existingData.puzzleId,
             puzzleTitle: safeTitle,
@@ -2524,6 +2733,7 @@ export function subscribeToAllLeaderboards(
       crossjig: [],
       grandwheel: [],
       lexicube: [],
+      grandtier: [],
       cruciverbalist: [],
       crossword: [],
     };
@@ -2593,7 +2803,10 @@ export function subscribeToAllLeaderboards(
         id: data.id,
         uid: entryUid,
         displayName: sanitizePublicIdentity(data.displayName, "Player"),
-        photoURL: getUserProfileAvatarUrl({ uid: entryUid }),
+        photoURL: getUserProfileAvatarUrl({
+          uid: entryUid,
+          photoURL: typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
+        }),
         gameId: gid,
         gameTitle: SOLO_GAME_LABELS[gid]?.title || String(data.puzzleTitle || ""),
         score: data.score,
@@ -2638,7 +2851,11 @@ export function subscribeToAllLeaderboards(
                   id: docSnap.id,
                   uid: entryUid,
                   displayName: sanitizePublicIdentity(data.displayName, "Player"),
-                  photoURL: getUserProfileAvatarUrl({ uid: entryUid }),
+                  photoURL: getUserProfileAvatarUrl({
+                    uid: entryUid,
+                    photoURL:
+                      typeof data.avatarUrl === "string" ? data.avatarUrl : undefined,
+                  }),
                   gameId: gid,
                   gameTitle:
                     SOLO_GAME_LABELS[gid]?.title || String(data.puzzleTitle || ""),

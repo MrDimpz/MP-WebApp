@@ -1,3 +1,10 @@
+import {
+  captureLiveTikTokPlayerAvatar,
+  findAccountByTikTokHandle,
+  getCachedTikTokAvatar,
+  isPlaceholderAvatarUrl,
+} from './unified-game-auth';
+
 const STORAGE_PREFIX = 'mp_interactive_win_tally_v1_';
 const CHANNEL_NAME = 'mp_interactive_win_tally_sync_v1';
 
@@ -60,6 +67,31 @@ function writeMap(gameId: string, map: WinTallyMap): void {
   }
 }
 
+function resolveDurableWinnerAvatar(
+  winnerName: string,
+  incomingAvatarUrl?: string,
+  existingAvatarUrl?: string
+): string | undefined {
+  const cleanKey = normalizeWinnerKey(winnerName);
+  if (cleanKey) {
+    captureLiveTikTokPlayerAvatar(cleanKey, incomingAvatarUrl);
+    const cached = getCachedTikTokAvatar(cleanKey);
+    if (cached && cached.startsWith('data:image/')) {
+      return cached;
+    }
+    if (findAccountByTikTokHandle(cleanKey) && /^[a-z0-9_.-]+$/.test(cleanKey)) {
+      return `/api/tiktok/avatar/${encodeURIComponent(cleanKey)}`;
+    }
+  }
+  if (incomingAvatarUrl && !isPlaceholderAvatarUrl(incomingAvatarUrl)) {
+    return incomingAvatarUrl;
+  }
+  if (existingAvatarUrl && !isPlaceholderAvatarUrl(existingAvatarUrl)) {
+    return existingAvatarUrl;
+  }
+  return incomingAvatarUrl || existingAvatarUrl;
+}
+
 export function recordInteractiveWin(
   gameId: string,
   winnerName: string,
@@ -74,7 +106,7 @@ export function recordInteractiveWin(
     key,
     name: cleanWinnerDisplayName(winnerName),
     wins: nextWins,
-    avatarUrl: avatarUrl || existing?.avatarUrl,
+    avatarUrl: resolveDurableWinnerAvatar(winnerName, avatarUrl, existing?.avatarUrl),
     lastWonAt: Date.now(),
   };
   writeMap(gameId, map);
@@ -99,7 +131,7 @@ export function recordInteractiveWins(
       key,
       name: cleanWinnerDisplayName(w.name),
       wins: nextWins,
-      avatarUrl: w.avatarUrl || existing?.avatarUrl,
+      avatarUrl: resolveDurableWinnerAvatar(w.name, w.avatarUrl, existing?.avatarUrl),
       lastWonAt: Date.now(),
     };
     counts[key] = nextWins;

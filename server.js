@@ -157,7 +157,11 @@ var SharedTikTokLivePool = class {
     this.globalLastRateLimitMessage = "";
     this.totalDirectConnects = 0;
     this.totalRateLimitHits = 0;
+    this.avatarObserver = null;
     resolveTikTokSignConfig();
+  }
+  setAvatarObserver(observer) {
+    this.avatarObserver = observer;
   }
   getSnapshot(room) {
     return {
@@ -234,7 +238,14 @@ var SharedTikTokLivePool = class {
       const nickname = nicknameRaw || uniqueId || "Viewer";
       const comment = String(data?.comment || data?.content || "").trim();
       if (!comment) return;
-      const profilePictureUrl = extractTikTokProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+      const extractedPfp = extractTikTokProfilePicture(data);
+      if (extractedPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+        try {
+          this.avatarObserver?.(uniqueId, extractedPfp);
+        } catch {
+        }
+      }
+      const profilePictureUrl = extractedPfp || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
       const chatPayload = {
         id: data?.msgId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         userId: uniqueId,
@@ -262,7 +273,14 @@ var SharedTikTokLivePool = class {
       const nickname = String(
         data?.user?.nickname || data?.nickname || uniqueId || "Viewer"
       ).trim().replace(/^@+/, "");
-      const profilePictureUrl = extractTikTokProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+      const extractedPfp = extractTikTokProfilePicture(data);
+      if (extractedPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+        try {
+          this.avatarObserver?.(uniqueId, extractedPfp);
+        } catch {
+        }
+      }
+      const profilePictureUrl = extractedPfp || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
       const likeCount = Number(data?.likeCount) || 1;
       const totalLikeCount = Number(data?.totalLikeCount) || likeCount;
       const likePayload = {
@@ -292,7 +310,14 @@ var SharedTikTokLivePool = class {
       const nickname = String(
         data?.user?.nickname || data?.nickname || uniqueId || "Viewer"
       ).trim().replace(/^@+/, "");
-      const profilePictureUrl = extractTikTokProfilePicture(data) || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
+      const extractedPfp = extractTikTokProfilePicture(data);
+      if (extractedPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+        try {
+          this.avatarObserver?.(uniqueId, extractedPfp);
+        } catch {
+        }
+      }
+      const profilePictureUrl = extractedPfp || `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
       const repeatCount = Number(data?.repeatCount) || 1;
       const diamondCount = Number(data?.diamondCount) || 1;
       const giftPayload = {
@@ -16632,6 +16657,25 @@ var SEO_ROUTES = {
       { name: "Grand Wheel Live", path: "/interactive-games/grandwheel" }
     ]
   },
+  "/interactive-games/feud": {
+    canonicalPath: "/interactive-games/feud",
+    title: "Feud Live \u2014 TikTok LIVE Interactive Survey Game Show",
+    description: "Host Feud Live on TikTok! Battle across 20 classic TV survey boards and custom questions with 3 timed tries, Red X strikes, 85% fuzzy matching, Top 10 Finalists vs. The Chat showdowns, and a synced 9:16 LIVE Studio overlay.",
+    keywords: "feud live, family feud tiktok live, tiktok live survey game show, interactive chat feud game, top 10 survey finale stream game",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Feud Live TikTok interactive 2-column gold-bezel survey board and Red X strike show",
+    robots: DEFAULT_ROBOTS,
+    heading: "Feud Live \u2014 TikTok LIVE Interactive Survey Show",
+    summary: "Interactive TikTok LIVE survey game show with 20 classic surveys, custom host surveys, 85% fuzzy & synonym matching, Top 10 Finalists vs. The Chat showdowns, Hall of Fame pop-ups, and a synced 9:16 transparent overlay.",
+    gameGenre: "Trivia & Word Game",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "TikTok Interactive Games", path: "/interactive-games" },
+      { name: "Feud Live", path: "/interactive-games/feud" }
+    ]
+  },
   "/solo-games/mpcolossal": {
     canonicalPath: "/solo-games/mpcolossal",
     title: "MP Colossal \u2014 200\xD7200 Giant Crossword Word Game",
@@ -17076,7 +17120,8 @@ function buildStructuredData(meta, origin = SITE_ORIGIN) {
           { "@type": "ListItem", position: 9, name: "Word Hunt Extreme", url: `${origin}/interactive-games/mpwh` },
           { "@type": "ListItem", position: 10, name: "Short Fuse", url: `${origin}/interactive-games/short-fuse` },
           { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` },
-          { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` }
+          { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` },
+          { "@type": "ListItem", position: 13, name: "Feud Live", url: `${origin}/interactive-games/feud` }
         ]
       }
     });
@@ -17296,16 +17341,60 @@ var REGISTERED_USERS_FILE = path6.join(DATA_DIR3, "registered_users.json");
 var AVATARS_DIR = path6.join(DATA_DIR3, "tiktok_avatars");
 var avatarFetchInFlight = /* @__PURE__ */ new Map();
 var liveAvatarCaptureLastAttempt = /* @__PURE__ */ new Map();
+var ALLOWED_TIKTOK_IMAGE_HOST_SUFFIXES = [
+  "tiktokcdn.com",
+  "tiktokcdn-us.com",
+  "tiktokcdn-eu.com",
+  "tiktokcdn-in.com",
+  "tiktokv.com",
+  "muscdn.com",
+  "byteoversea.com",
+  "ibytedtos.com",
+  "ibyteimg.com",
+  "ttwstatic.com",
+  "tikwm.com",
+  "unavatar.io"
+];
+function isSafeTikTokImageUrl(rawUrl) {
+  if (!rawUrl || rawUrl.length > 2048) return false;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host) return false;
+  if (host === "localhost" || host === "0.0.0.0" || host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+    return false;
+  }
+  return ALLOWED_TIKTOK_IMAGE_HOST_SUFFIXES.some(
+    (suffix) => host === suffix || host.endsWith(`.${suffix}`)
+  );
+}
 function cleanTikTokHandleForAvatar(rawUsername) {
-  return String(rawUsername || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+  const cleaned = String(rawUsername || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 40);
+  if (!cleaned || cleaned === "." || cleaned === ".." || cleaned.includes("..")) {
+    return "";
+  }
+  return cleaned;
+}
+function resolveAvatarFilePath(cleanUsername, ext) {
+  const safe = cleanTikTokHandleForAvatar(cleanUsername);
+  if (!safe) return null;
+  const baseDir = path6.resolve(AVATARS_DIR);
+  const resolved = path6.resolve(baseDir, `${safe}.${ext}`);
+  if (!resolved.startsWith(baseDir + path6.sep)) return null;
+  return resolved;
 }
 function buildTikTokAvatarEndpoint(cleanUsername) {
   return cleanUsername ? `/api/tiktok/avatar/${encodeURIComponent(cleanUsername)}` : "";
 }
 function getCachedTikTokAvatarFromDisk(cleanUsername) {
   try {
-    const file = path6.join(AVATARS_DIR, `${cleanUsername}.json`);
-    if (fs6.existsSync(file)) {
+    const file = resolveAvatarFilePath(cleanUsername, "json");
+    if (file && fs6.existsSync(file)) {
       const parsed = JSON.parse(fs6.readFileSync(file, "utf8"));
       if (parsed && typeof parsed.dataUrl === "string" && parsed.dataUrl.startsWith("data:image/")) {
         return parsed;
@@ -17320,45 +17409,89 @@ function persistTikTokAvatarToDisk(cleanUsername, record, buf) {
     if (!fs6.existsSync(AVATARS_DIR)) {
       fs6.mkdirSync(AVATARS_DIR, { recursive: true });
     }
-    fs6.writeFileSync(
-      path6.join(AVATARS_DIR, `${cleanUsername}.json`),
-      JSON.stringify(record),
-      "utf8"
-    );
+    const jsonPath = resolveAvatarFilePath(cleanUsername, "json");
+    const imgPath = resolveAvatarFilePath(cleanUsername, "jpg");
+    if (!jsonPath || !imgPath) return;
+    fs6.writeFileSync(jsonPath, JSON.stringify(record), "utf8");
     if (buf) {
-      fs6.writeFileSync(path6.join(AVATARS_DIR, `${cleanUsername}.jpg`), buf);
+      fs6.writeFileSync(imgPath, buf);
     } else if (record.dataUrl.includes(",")) {
       const rawB64 = record.dataUrl.slice(record.dataUrl.indexOf(",") + 1);
-      fs6.writeFileSync(path6.join(AVATARS_DIR, `${cleanUsername}.jpg`), Buffer.from(rawB64, "base64"));
+      fs6.writeFileSync(imgPath, Buffer.from(rawB64, "base64"));
+    }
+  } catch {
+  }
+}
+function associateCachedAvatarWithRegisteredUsers(cleanUsername) {
+  const safe = cleanTikTokHandleForAvatar(cleanUsername);
+  if (!safe) return;
+  const targetHandle = `@${safe}`;
+  const endpoint = buildTikTokAvatarEndpoint(safe);
+  try {
+    const users = loadServerRegisteredUsers();
+    let changed = false;
+    const updated = users.map((u) => {
+      if (normalizeServerTikTokHandle(u.linkedTikTokHandle) === targetHandle) {
+        if (u.avatarUrl !== endpoint || u.tiktokAvatarUrl !== endpoint) {
+          changed = true;
+          return {
+            ...u,
+            avatarUrl: endpoint,
+            tiktokAvatarUrl: endpoint,
+            updatedAt: Math.max(u.updatedAt || 0, Date.now())
+          };
+        }
+      }
+      return u;
+    });
+    if (changed) {
+      saveServerRegisteredUsers(updated);
     }
   } catch {
   }
 }
 async function fetchImageAsCachedAvatar(cleanUsername, candidateUrl) {
-  if (!candidateUrl || !candidateUrl.startsWith("http")) return null;
+  const safe = cleanTikTokHandleForAvatar(cleanUsername);
+  if (!safe || !isSafeTikTokImageUrl(candidateUrl)) return null;
   try {
-    const imgRes = await fetch(candidateUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Referer: "https://www.tiktok.com/",
-        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+    let currentUrl = candidateUrl;
+    let imgRes = null;
+    for (let hops = 0; hops < 3; hops += 1) {
+      if (!isSafeTikTokImageUrl(currentUrl)) return null;
+      const res = await fetch(currentUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(6e3),
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Referer: "https://www.tiktok.com/",
+          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+        }
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) return null;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
       }
-    });
-    if (!imgRes.ok) return null;
-    const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
-    if (!ct.startsWith("image/")) return null;
+      imgRes = res;
+      break;
+    }
+    if (!imgRes || !imgRes.ok) return null;
+    const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim().toLowerCase();
+    if (!ct.startsWith("image/") || ct === "image/svg+xml") return null;
     const buf = Buffer.from(await imgRes.arrayBuffer());
     if (buf.length < 200 || buf.length > 2 * 1024 * 1024) return null;
     const dataUrl = `data:${ct};base64,${buf.toString("base64")}`;
     const record = {
-      username: `@${cleanUsername}`,
+      username: `@${safe}`,
       contentType: ct,
       dataUrl,
       updatedAt: Date.now()
     };
-    persistTikTokAvatarToDisk(cleanUsername, record, buf);
+    persistTikTokAvatarToDisk(safe, record, buf);
+    associateCachedAvatarWithRegisteredUsers(safe);
     void saveMysqlTikTokAvatar({
-      cleanUsername,
+      cleanUsername: safe,
       contentType: ct,
       dataUrl,
       updatedAt: record.updatedAt
@@ -17371,7 +17504,7 @@ async function fetchImageAsCachedAvatar(cleanUsername, candidateUrl) {
 function cacheTikTokAvatarFromLiveUrl(rawUsername, profilePictureUrl) {
   const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
   const url = cleanUrl3(profilePictureUrl);
-  if (!cleanUsername || !url) return;
+  if (!cleanUsername || !url || !isSafeTikTokImageUrl(url)) return;
   if (url.includes("pravatar.cc") || url.includes("dicebear.com") || url.includes("ui-avatars.com")) {
     return;
   }
@@ -17381,6 +17514,7 @@ function cacheTikTokAvatarFromLiveUrl(rawUsername, profilePictureUrl) {
   const existing = getCachedTikTokAvatarFromDisk(cleanUsername);
   if (existing && now - (existing.updatedAt || 0) < 24 * 60 * 60 * 1e3) {
     liveAvatarCaptureLastAttempt.set(cleanUsername, now);
+    associateCachedAvatarWithRegisteredUsers(cleanUsername);
     return;
   }
   liveAvatarCaptureLastAttempt.set(cleanUsername, now);
@@ -17390,6 +17524,9 @@ function cacheTikTokAvatarFromLiveUrl(rawUsername, profilePictureUrl) {
   }
   void fetchImageAsCachedAvatar(cleanUsername, url);
 }
+tiktokLivePool.setAvatarObserver((uniqueId, pfpUrl) => {
+  cacheTikTokAvatarFromLiveUrl(uniqueId, pfpUrl);
+});
 async function downloadTikTokProfileAvatar(rawUsername, forceRefresh = false) {
   const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
   if (!cleanUsername) return null;
@@ -18718,13 +18855,26 @@ async function startServer() {
   });
   app.post("/api/tiktok/profile-avatar", async (req, res) => {
     const rawUsername = req.body?.username || req.body?.handle || "";
+    const rawSourceUrl = cleanUrl3(req.body?.sourceUrl || req.body?.profilePictureUrl || "");
     const force = Boolean(req.body?.force);
-    const clean = String(rawUsername || "").trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+    const clean = cleanTikTokHandleForAvatar(rawUsername);
     if (!clean) {
       res.status(400).json({ ok: false, error: "TikTok username required" });
       return;
     }
-    const downloaded = await downloadTikTokProfileAvatar(clean, force);
+    let downloaded = null;
+    if (rawSourceUrl && isSafeTikTokImageUrl(rawSourceUrl)) {
+      const existing = !force ? getCachedTikTokAvatarFromDisk(clean) : null;
+      if (existing && Date.now() - (existing.updatedAt || 0) < 6 * 60 * 60 * 1e3) {
+        associateCachedAvatarWithRegisteredUsers(clean);
+        downloaded = existing;
+      } else {
+        downloaded = await fetchImageAsCachedAvatar(clean, rawSourceUrl);
+      }
+    }
+    if (!downloaded) {
+      downloaded = await downloadTikTokProfileAvatar(clean, force);
+    }
     if (downloaded && downloaded.dataUrl) {
       res.json({
         ok: true,
@@ -18755,7 +18905,7 @@ async function startServer() {
         const base64 = downloaded.dataUrl.slice(commaIdx + 1);
         const buf = Buffer.from(base64, "base64");
         res.setHeader("Content-Type", downloaded.contentType || "image/jpeg");
-        res.setHeader("Cache-Control", force ? "no-store" : "public, max-age=3600");
+        res.setHeader("Cache-Control", force ? "no-store" : "public, max-age=300");
         res.send(buf);
         return;
       }

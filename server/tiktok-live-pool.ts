@@ -312,9 +312,16 @@ class SharedTikTokLivePool {
   private globalLastRateLimitMessage = "";
   private totalDirectConnects = 0;
   private totalRateLimitHits = 0;
+  private avatarObserver: ((uniqueId: string, profilePictureUrl: string) => void) | null = null;
 
   constructor() {
     resolveTikTokSignConfig();
+  }
+
+  public setAvatarObserver(
+    observer: ((uniqueId: string, profilePictureUrl: string) => void) | null,
+  ): void {
+    this.avatarObserver = observer;
   }
 
   private getSnapshot(room: UpstreamRoom): UpstreamStatusSnapshot {
@@ -420,8 +427,16 @@ class SharedTikTokLivePool {
       const comment = String(data?.comment || data?.content || "").trim();
       if (!comment) return;
 
+      const extractedPfp = extractTikTokProfilePicture(data);
+      if (extractedPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+        try {
+          this.avatarObserver?.(uniqueId, extractedPfp);
+        } catch {
+          // ignore observer errors
+        }
+      }
       const profilePictureUrl =
-        extractTikTokProfilePicture(data) ||
+        extractedPfp ||
         `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
 
       const chatPayload: NormalizedTikTokChat = {
@@ -460,8 +475,16 @@ class SharedTikTokLivePool {
       )
         .trim()
         .replace(/^@+/, "");
+      const extractedPfp = extractTikTokProfilePicture(data);
+      if (extractedPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+        try {
+          this.avatarObserver?.(uniqueId, extractedPfp);
+        } catch {
+          // ignore observer errors
+        }
+      }
       const profilePictureUrl =
-        extractTikTokProfilePicture(data) ||
+        extractedPfp ||
         `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
       const likeCount = Number(data?.likeCount) || 1;
       const totalLikeCount = Number(data?.totalLikeCount) || likeCount;
@@ -500,8 +523,16 @@ class SharedTikTokLivePool {
       )
         .trim()
         .replace(/^@+/, "");
+      const extractedPfp = extractTikTokProfilePicture(data);
+      if (extractedPfp && uniqueId && uniqueId.toLowerCase() !== "viewer") {
+        try {
+          this.avatarObserver?.(uniqueId, extractedPfp);
+        } catch {
+          // ignore observer errors
+        }
+      }
       const profilePictureUrl =
-        extractTikTokProfilePicture(data) ||
+        extractedPfp ||
         `https://i.pravatar.cc/150?u=${encodeURIComponent(uniqueId || nickname)}`;
       const repeatCount = Number(data?.repeatCount) || 1;
       const diamondCount = Number(data?.diamondCount) || 1;

@@ -8,7 +8,6 @@ import {
   VolumeX,
   Sun,
   Moon,
-  User,
   Edit3,
   Eye,
   SkipForward,
@@ -55,12 +54,14 @@ import {
 } from '@/lib/live-chat-bridge';
 import { useSiteTheme } from '@/lib/site-theme';
 import {
+  captureLiveTikTokPlayerAvatar,
   creditInteractiveScoreByTikTokHandle,
   getCleanDisplayName,
   getLiveConnectionSessionId,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 import {
   recordDailyPuzzleSolved,
   useDailyStreak,
@@ -1616,6 +1617,9 @@ export default function GrandWheelInteractiveApp() {
         if (typeof event.data !== 'string') return;
         const parsed = parseIncomingTikFinityMessage(event.data);
         if (parsed) {
+          if (parsed.username) {
+            captureLiveTikTokPlayerAvatar(parsed.username, parsed.avatarUrl);
+          }
           setWsMessageCount((c) => c + 1);
           handleIncomingEventRef.current(parsed);
         }
@@ -1971,7 +1975,7 @@ export default function GrandWheelInteractiveApp() {
                 : 'bg-[#F4ECFC] hover:bg-[#EADBF9] border-[#D7C4EC] text-[#220636]'
             }`}
           >
-            <User className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+            <UserProfileIcon user={currentUser} className="w-4 h-4 text-[#F6C915] shrink-0" />
             <span className="truncate hidden sm:inline">{memberLabel}</span>
           </button>
 
@@ -3428,7 +3432,7 @@ export default function GrandWheelInteractiveApp() {
                       : 'bg-white border-[#D7C4EC] text-[#220636]'
                   }`}
                 >
-                  <User className="w-4 h-4 text-[#F6C915]" />
+                  <UserProfileIcon user={currentUser} className="w-4 h-4 text-[#F6C915] shrink-0" />
                   <span className="truncate">{memberLabel}</span>
                 </button>
 

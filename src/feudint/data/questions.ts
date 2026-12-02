@@ -1,11 +1,12 @@
 import type { SurveyQuestion } from '../types/game';
+import { EXTRA_FINAL_QUESTIONS, EXTRA_MAIN_QUESTIONS } from './extraQuestions';
 
 /**
- * 20 authentic classic Family Feud survey questions:
- * - 15 Main Round questions (6–8 answers each, summing to 100 points)
- * - 5 Top 10 Final Round questions (10 answers each, summing to 100 points)
+ * 80 authentic classic Family Feud survey questions:
+ * - 60 Main Round questions (6–8 answers each, summing to 100 points)
+ * - 20 Top 10 Final Round questions (10 answers each, summing to 100 points)
  */
-export const QUESTION_BANK: SurveyQuestion[] = [
+const CORE_QUESTIONS: SurveyQuestion[] = [
   // ================= MAIN ROUND QUESTIONS (15) =================
   {
     id: 'main-1',
@@ -290,7 +291,7 @@ export const QUESTION_BANK: SurveyQuestion[] = [
       { id: 'f3-a4', rank: 4, text: 'Pay off debt', points: 11, synonyms: ['debt', 'mortgage', 'student loans', 'bills', 'loans'] },
       { id: 'f3-a5', rank: 5, text: 'Boat/yacht', points: 8, synonyms: ['boat', 'yacht', 'sail boat'] },
       { id: 'f3-a6', rank: 6, text: 'Investments/stocks', points: 7, synonyms: ['stocks', 'invest', 'investments', 'crypto', 'gold', 'business'] },
-      { id: 'f3-a7', rank: 7, text: 'Jewelry/watches', points: 6, synonyms: ['jewelry', 'diamonds', 'rolex', 'watch', 'ring', 'gold'] },
+      { id: 'f3-a7', rank: 7, text: 'Jewelry/watches', points: 6, synonyms: ['jewelry', 'diamonds', 'rolex', 'watch', 'ring', 'necklace'] },
       { id: 'f3-a8', rank: 8, text: 'Designer clothes', points: 5, synonyms: ['clothes', 'shoes', 'shopping spree', 'wardrobe', 'handbags'] },
       { id: 'f3-a9', rank: 9, text: 'Gifts for family', points: 4, synonyms: ['family', 'charity', 'donate', 'parents house', 'help family'] },
       { id: 'f3-a10', rank: 10, text: 'Private jet/island', points: 3, synonyms: ['private jet', 'plane', 'jet', 'island', 'private island'] },
@@ -312,7 +313,7 @@ export const QUESTION_BANK: SurveyQuestion[] = [
       { id: 'f4-a7', rank: 7, text: 'Cheese', points: 7, synonyms: ['cheddar', 'mozzarella'] },
       { id: 'f4-a8', rank: 8, text: 'Cereal', points: 5, synonyms: ['oatmeal', 'breakfast'] },
       { id: 'f4-a9', rank: 9, text: 'Chips/snacks', points: 5, synonyms: ['chips', 'snacks', 'crackers', 'cookies', 'popcorn'] },
-      { id: 'f4-a10', rank: 10, text: 'Toilet paper', points: 4, synonyms: ['paper towels', 'tp', 'tissues', 'butter', 'pasta'] },
+      { id: 'f4-a10', rank: 10, text: 'Toilet paper', points: 4, synonyms: ['paper towels', 'tp', 'tissues', 'loo roll'] },
     ],
     botDecoys: ['coffee', 'soda', 'water', 'rice', 'soup', 'ice cream', 'yogurt', 'juice', 'peanut butter', 'soap'],
   },
@@ -335,6 +336,12 @@ export const QUESTION_BANK: SurveyQuestion[] = [
     ],
     botDecoys: ['pet the dog', 'call a friend', 'get a massage', 'journal', 'sit on couch', 'sit outside', 'knit', 'draw', 'hot tub'],
   },
+];
+
+export const QUESTION_BANK: SurveyQuestion[] = [
+  ...CORE_QUESTIONS,
+  ...EXTRA_MAIN_QUESTIONS,
+  ...EXTRA_FINAL_QUESTIONS,
 ];
 
 export const MAIN_QUESTIONS = QUESTION_BANK.filter((q) => q.type === 'main');

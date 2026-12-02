@@ -154,12 +154,66 @@ interface CachedTikTokAvatar {
 const avatarFetchInFlight = new Map<string, Promise<CachedTikTokAvatar | null>>();
 const liveAvatarCaptureLastAttempt = new Map<string, number>();
 
+const ALLOWED_TIKTOK_IMAGE_HOST_SUFFIXES = [
+  "tiktokcdn.com",
+  "tiktokcdn-us.com",
+  "tiktokcdn-eu.com",
+  "tiktokcdn-in.com",
+  "tiktokv.com",
+  "muscdn.com",
+  "byteoversea.com",
+  "ibytedtos.com",
+  "ibyteimg.com",
+  "ttwstatic.com",
+  "tikwm.com",
+  "unavatar.io",
+];
+
+function isSafeTikTokImageUrl(rawUrl: string): boolean {
+  if (!rawUrl || rawUrl.length > 2048) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host) return false;
+  // Block loopback, raw IPv4/IPv6, and metadata addresses
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host.includes(":") ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
+  ) {
+    return false;
+  }
+  return ALLOWED_TIKTOK_IMAGE_HOST_SUFFIXES.some(
+    (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+  );
+}
+
 function cleanTikTokHandleForAvatar(rawUsername: unknown): string {
-  return String(rawUsername || "")
+  const cleaned = String(rawUsername || "")
     .trim()
     .replace(/^@+/, "")
     .toLowerCase()
-    .replace(/[^a-z0-9_.-]/g, "");
+    .replace(/[^a-z0-9_.-]/g, "")
+    .slice(0, 40);
+  if (!cleaned || cleaned === "." || cleaned === ".." || cleaned.includes("..")) {
+    return "";
+  }
+  return cleaned;
+}
+
+function resolveAvatarFilePath(cleanUsername: string, ext: "json" | "jpg"): string | null {
+  const safe = cleanTikTokHandleForAvatar(cleanUsername);
+  if (!safe) return null;
+  const baseDir = path.resolve(AVATARS_DIR);
+  const resolved = path.resolve(baseDir, `${safe}.${ext}`);
+  if (!resolved.startsWith(baseDir + path.sep)) return null;
+  return resolved;
 }
 
 function buildTikTokAvatarEndpoint(cleanUsername: string): string {
@@ -168,8 +222,8 @@ function buildTikTokAvatarEndpoint(cleanUsername: string): string {
 
 function getCachedTikTokAvatarFromDisk(cleanUsername: string): CachedTikTokAvatar | null {
   try {
-    const file = path.join(AVATARS_DIR, `${cleanUsername}.json`);
-    if (fs.existsSync(file)) {
+    const file = resolveAvatarFilePath(cleanUsername, "json");
+    if (file && fs.existsSync(file)) {
       const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
       if (parsed && typeof parsed.dataUrl === "string" && parsed.dataUrl.startsWith("data:image/")) {
         return parsed as CachedTikTokAvatar;
@@ -186,19 +240,48 @@ function persistTikTokAvatarToDisk(cleanUsername: string, record: CachedTikTokAv
     if (!fs.existsSync(AVATARS_DIR)) {
       fs.mkdirSync(AVATARS_DIR, { recursive: true });
     }
-    fs.writeFileSync(
-      path.join(AVATARS_DIR, `${cleanUsername}.json`),
-      JSON.stringify(record),
-      "utf8",
-    );
+    const jsonPath = resolveAvatarFilePath(cleanUsername, "json");
+    const imgPath = resolveAvatarFilePath(cleanUsername, "jpg");
+    if (!jsonPath || !imgPath) return;
+    fs.writeFileSync(jsonPath, JSON.stringify(record), "utf8");
     if (buf) {
-      fs.writeFileSync(path.join(AVATARS_DIR, `${cleanUsername}.jpg`), buf);
+      fs.writeFileSync(imgPath, buf);
     } else if (record.dataUrl.includes(",")) {
       const rawB64 = record.dataUrl.slice(record.dataUrl.indexOf(",") + 1);
-      fs.writeFileSync(path.join(AVATARS_DIR, `${cleanUsername}.jpg`), Buffer.from(rawB64, "base64"));
+      fs.writeFileSync(imgPath, Buffer.from(rawB64, "base64"));
     }
   } catch {
     // ignore disk write error
+  }
+}
+
+function associateCachedAvatarWithRegisteredUsers(cleanUsername: string): void {
+  const safe = cleanTikTokHandleForAvatar(cleanUsername);
+  if (!safe) return;
+  const targetHandle = `@${safe}`;
+  const endpoint = buildTikTokAvatarEndpoint(safe);
+  try {
+    const users = loadServerRegisteredUsers();
+    let changed = false;
+    const updated = users.map((u) => {
+      if (normalizeServerTikTokHandle(u.linkedTikTokHandle) === targetHandle) {
+        if (u.avatarUrl !== endpoint || u.tiktokAvatarUrl !== endpoint) {
+          changed = true;
+          return {
+            ...u,
+            avatarUrl: endpoint,
+            tiktokAvatarUrl: endpoint,
+            updatedAt: Math.max(u.updatedAt || 0, Date.now()),
+          };
+        }
+      }
+      return u;
+    });
+    if (changed) {
+      saveServerRegisteredUsers(updated);
+    }
+  } catch {
+    // ignore
   }
 }
 
@@ -206,33 +289,50 @@ async function fetchImageAsCachedAvatar(
   cleanUsername: string,
   candidateUrl: string,
 ): Promise<CachedTikTokAvatar | null> {
-  if (!candidateUrl || !candidateUrl.startsWith("http")) return null;
+  const safe = cleanTikTokHandleForAvatar(cleanUsername);
+  if (!safe || !isSafeTikTokImageUrl(candidateUrl)) return null;
   try {
-    const imgRes = await fetch(candidateUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Referer: "https://www.tiktok.com/",
-        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-      },
-    });
-    if (!imgRes.ok) return null;
-    const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
-    if (!ct.startsWith("image/")) return null;
+    let currentUrl = candidateUrl;
+    let imgRes: Response | null = null;
+    for (let hops = 0; hops < 3; hops += 1) {
+      if (!isSafeTikTokImageUrl(currentUrl)) return null;
+      const res = await fetch(currentUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(6000),
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Referer: "https://www.tiktok.com/",
+          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) return null;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      imgRes = res;
+      break;
+    }
+    if (!imgRes || !imgRes.ok) return null;
+    const ct = (imgRes.headers.get("content-type") || "image/jpeg").split(";")[0].trim().toLowerCase();
+    if (!ct.startsWith("image/") || ct === "image/svg+xml") return null;
     const buf = Buffer.from(await imgRes.arrayBuffer());
     if (buf.length < 200 || buf.length > 2 * 1024 * 1024) return null;
 
     const dataUrl = `data:${ct};base64,${buf.toString("base64")}`;
     const record: CachedTikTokAvatar = {
-      username: `@${cleanUsername}`,
+      username: `@${safe}`,
       contentType: ct,
       dataUrl,
       updatedAt: Date.now(),
     };
 
-    persistTikTokAvatarToDisk(cleanUsername, record, buf);
+    persistTikTokAvatarToDisk(safe, record, buf);
+    associateCachedAvatarWithRegisteredUsers(safe);
     void saveMysqlTikTokAvatar({
-      cleanUsername,
+      cleanUsername: safe,
       contentType: ct,
       dataUrl,
       updatedAt: record.updatedAt,
@@ -250,7 +350,7 @@ async function fetchImageAsCachedAvatar(
 function cacheTikTokAvatarFromLiveUrl(rawUsername: unknown, profilePictureUrl: unknown): void {
   const cleanUsername = cleanTikTokHandleForAvatar(rawUsername);
   const url = cleanUrl(profilePictureUrl);
-  if (!cleanUsername || !url) return;
+  if (!cleanUsername || !url || !isSafeTikTokImageUrl(url)) return;
   if (url.includes("pravatar.cc") || url.includes("dicebear.com") || url.includes("ui-avatars.com")) {
     return;
   }
@@ -261,6 +361,7 @@ function cacheTikTokAvatarFromLiveUrl(rawUsername: unknown, profilePictureUrl: u
   const existing = getCachedTikTokAvatarFromDisk(cleanUsername);
   if (existing && now - (existing.updatedAt || 0) < 24 * 60 * 60 * 1000) {
     liveAvatarCaptureLastAttempt.set(cleanUsername, now);
+    associateCachedAvatarWithRegisteredUsers(cleanUsername);
     return;
   }
 
@@ -272,6 +373,11 @@ function cacheTikTokAvatarFromLiveUrl(rawUsername: unknown, profilePictureUrl: u
 
   void fetchImageAsCachedAvatar(cleanUsername, url);
 }
+
+// Capture live TikTok avatars across ALL games sharing tiktokLivePool (including InkStream & Word Hunt Extreme)
+tiktokLivePool.setAvatarObserver((uniqueId, pfpUrl) => {
+  cacheTikTokAvatarFromLiveUrl(uniqueId, pfpUrl);
+});
 
 async function downloadTikTokProfileAvatar(
   rawUsername: unknown,
@@ -2027,17 +2133,28 @@ async function startServer() {
 
   app.post("/api/tiktok/profile-avatar", async (req, res) => {
     const rawUsername = req.body?.username || req.body?.handle || "";
+    const rawSourceUrl = cleanUrl(req.body?.sourceUrl || req.body?.profilePictureUrl || "");
     const force = Boolean(req.body?.force);
-    const clean = String(rawUsername || "")
-      .trim()
-      .replace(/^@+/, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9_.-]/g, "");
+    const clean = cleanTikTokHandleForAvatar(rawUsername);
     if (!clean) {
       res.status(400).json({ ok: false, error: "TikTok username required" });
       return;
     }
-    const downloaded = await downloadTikTokProfileAvatar(clean, force);
+
+    let downloaded: CachedTikTokAvatar | null = null;
+    if (rawSourceUrl && isSafeTikTokImageUrl(rawSourceUrl)) {
+      const existing = !force ? getCachedTikTokAvatarFromDisk(clean) : null;
+      if (existing && Date.now() - (existing.updatedAt || 0) < 6 * 60 * 60 * 1000) {
+        associateCachedAvatarWithRegisteredUsers(clean);
+        downloaded = existing;
+      } else {
+        downloaded = await fetchImageAsCachedAvatar(clean, rawSourceUrl);
+      }
+    }
+    if (!downloaded) {
+      downloaded = await downloadTikTokProfileAvatar(clean, force);
+    }
+
     if (downloaded && downloaded.dataUrl) {
       res.json({
         ok: true,
@@ -2069,7 +2186,7 @@ async function startServer() {
         const base64 = downloaded.dataUrl.slice(commaIdx + 1);
         const buf = Buffer.from(base64, "base64");
         res.setHeader("Content-Type", downloaded.contentType || "image/jpeg");
-        res.setHeader("Cache-Control", force ? "no-store" : "public, max-age=3600");
+        res.setHeader("Cache-Control", force ? "no-store" : "public, max-age=300");
         res.send(buf);
         return;
       }

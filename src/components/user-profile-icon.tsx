@@ -40,10 +40,12 @@ export function UserProfileIcon({
     sync();
     window.addEventListener('mp-tiktok-avatar-updated', sync);
     window.addEventListener('mp-tiktok-link-updated', sync);
+    window.addEventListener('mp-registered-users-updated', sync);
     window.addEventListener('mp-site-auth-updated', sync);
     return () => {
       window.removeEventListener('mp-tiktok-avatar-updated', sync);
       window.removeEventListener('mp-tiktok-link-updated', sync);
+      window.removeEventListener('mp-registered-users-updated', sync);
       window.removeEventListener('mp-site-auth-updated', sync);
     };
   }, [

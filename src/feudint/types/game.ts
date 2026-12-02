@@ -8,6 +8,7 @@ export type GamePhase =
   | 'FINAL_TRANSITION'
   | 'FINAL_GUESSING'
   | 'FINAL_REVEALING'
+  | 'FINAL_WINNER_CELEBRATION'
   | 'GAME_OVER';
 
 export type FeudWsStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
@@ -62,6 +63,15 @@ export interface ChatSubmission {
   similarity?: number;
 }
 
+export interface TileGuesser {
+  id: string;
+  name: string;
+  username?: string;
+  avatarUrl?: string;
+  avatarColor?: string;
+  isFinalist?: boolean;
+}
+
 export interface TileState {
   answer: SurveyAnswer;
   revealed: boolean;
@@ -69,8 +79,12 @@ export interface TileState {
   missed: boolean;
   /** Players who scored on this tile */
   hitByNames: string[];
-  /** In Final Round, which side claimed the tile */
-  claimedBySide?: 'finalists' | 'chat';
+  /** Full player profiles (with avatars) who guessed this answer */
+  hitByPlayers?: TileGuesser[];
+  /** After 5 seconds of full-size answer text, shrink text to top-left and display guesser profile pictures */
+  showGuesserAvatars?: boolean;
+  /** In Final Round, which side(s) guessed the tile: only finalists, only chat, or both (50/50 split) */
+  claimedBySide?: 'finalists' | 'chat' | 'both';
 }
 
 export interface GameConfig {
@@ -86,6 +100,20 @@ export interface FeudHofEntry {
   name: string;
   wins: number;
   avatarUrl?: string;
+}
+
+export interface FinalWinnerCelebrationData {
+  championId: string;
+  championName: string;
+  championUsername?: string;
+  championAvatarUrl?: string;
+  championAvatarColor?: string;
+  championScore: number;
+  championFinalScore: number;
+  finalistsRoundScore: number;
+  chatRoundScore: number;
+  duelHeadline: string;
+  secondsLeft: number;
 }
 
 export interface FeudOverlaySnapshot {
@@ -116,6 +144,8 @@ export interface FeudOverlaySnapshot {
   }>;
   hofTop10: FeudHofEntry[];
   leaderboardPopupPage: FeudLeaderboardPopupPage | null;
+  roundScoreboardTitle?: string | null;
+  winnerCelebration?: FinalWinnerCelebrationData | null;
   recentSubmissions: Array<{
     id: string;
     playerName: string;

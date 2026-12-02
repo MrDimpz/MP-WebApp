@@ -129,6 +129,7 @@ export async function mysqlGetProfile(): Promise<Record<string, unknown> | null>
 export async function mysqlUpsertProfile(payload: {
   displayName?: string;
   linkedTikTokHandle?: string;
+  avatarUrl?: string;
   preferredLanguage?: string;
   darkMode?: boolean;
 }): Promise<Record<string, unknown> | null> {
@@ -189,6 +190,7 @@ export interface MysqlLeaderboardRow {
   id: string;
   userId: string;
   displayName: string;
+  avatarUrl?: string;
   gameId: string;
   puzzleId: string;
   puzzleTitle: string;
@@ -219,6 +221,7 @@ export async function mysqlUpsertLeaderboard(payload: {
   metricLabel: string;
   subMetricLabel: string;
   displayName: string;
+  avatarUrl?: string;
 }): Promise<boolean> {
   const headers = await getFirebaseAuthHeaders();
   if (!headers) return false;
@@ -294,6 +297,7 @@ export interface MysqlRegisteredUserItem {
   displayName: string;
   tiktokConnected: boolean;
   linkedTikTokHandle: string;
+  avatarUrl?: string;
   authProvider: "email" | "google" | "site";
   createdAt: number;
   updatedAt: number;
@@ -315,6 +319,7 @@ export async function mysqlGetRegisteredUsers(): Promise<
 export async function mysqlUpsertRegisteredUser(payload: {
   displayName: string;
   linkedTikTokHandle: string;
+  avatarUrl?: string;
   authProvider: "email" | "google" | "site";
   explicitTikTokUpdate?: boolean;
 }): Promise<boolean> {

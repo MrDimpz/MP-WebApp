@@ -1,10 +1,11 @@
 import './index.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Moon, Radio, Sun, User } from 'lucide-react';
+import { ArrowLeft, Moon, Radio, Sun } from 'lucide-react';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 import { triggerVictoryConfetti } from '@/lib/confetti';
 import { useSiteTheme } from '@/lib/site-theme';
 import {
@@ -31,6 +32,7 @@ import {
 } from '@/lib/live-chat-bridge';
 import { useOverlayConfig, useOverlaySync } from '@/lib/live-overlay';
 import {
+  captureLiveTikTokPlayerAvatar,
   creditInteractiveScoreByTikTokHandle,
   getCleanDisplayName,
   getLiveConnectionSessionId,
@@ -218,6 +220,7 @@ export default function App() {
       const cleanUser = msg.username.trim().replace(/^@+/, '');
       if (cleanUser) {
         realViewerUsernamesRef.current.add(cleanUser.toLowerCase());
+        captureLiveTikTokPlayerAvatar(cleanUser, msg.avatarUrl);
       }
       const res = gameEngine.processChatMessage(msg);
       if (res.outcome === 'VALID' && cleanUser) {
@@ -226,6 +229,7 @@ export default function App() {
           gameId: 'tow',
           pointsEarned: 25,
           reason: `Tug of Words hit (${res.word || 'word'})`,
+          avatarUrl: msg.avatarUrl,
         });
       }
     },
@@ -567,7 +571,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#F4ECFC] dark:bg-[#2B0938] hover:bg-[#EADBF9] dark:hover:bg-[#3A0F4D] border border-[#D7C4EC] dark:border-[#F6C915]/30 text-[#2B0938] dark:text-white text-xs font-bold transition-colors cursor-pointer max-w-[140px]"
               title="Account & Interactive Scores"
             >
-              <User className="w-3.5 h-3.5 text-[#9A6E00] dark:text-[#F6C915] shrink-0" />
+              <UserProfileIcon user={currentUser} className="w-4 h-4 text-[#9A6E00] dark:text-[#F6C915] shrink-0" />
               <span className="truncate hidden sm:inline">{memberLabel}</span>
             </button>
           </div>

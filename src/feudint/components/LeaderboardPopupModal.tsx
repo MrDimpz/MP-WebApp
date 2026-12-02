@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Crown, Trophy, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Crown, Flame, Trophy, X } from 'lucide-react';
 import type { FeudHofEntry, FeudLeaderboardPopupPage } from '../types/game';
 
 export interface FeudPopupSessionPlayer {
@@ -17,8 +17,12 @@ interface LeaderboardPopupModalProps {
   page: FeudLeaderboardPopupPage | null;
   sessionPlayers: FeudPopupSessionPlayer[];
   allTimePlayers: FeudHofEntry[];
+  roundScoreboardTitle?: string | null;
+  primaryActionLabel?: string | null;
+  primaryActionIsFinale?: boolean;
   compact?: boolean;
   readOnly?: boolean;
+  onPrimaryAction?: () => void;
   onChangePage?: (page: FeudLeaderboardPopupPage) => void;
   onClose?: () => void;
 }
@@ -128,8 +132,12 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
   page,
   sessionPlayers,
   allTimePlayers,
+  roundScoreboardTitle = null,
+  primaryActionLabel = null,
+  primaryActionIsFinale = false,
   compact = false,
   readOnly = false,
+  onPrimaryAction,
   onChangePage,
   onClose,
 }) => {
@@ -150,7 +158,7 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 bg-[#12031E]/80 backdrop-blur-xs rounded-2xl"
+      className="absolute inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#12031E]/80 backdrop-blur-xs rounded-2xl"
       role="dialog"
       aria-modal="true"
       aria-label={isSession ? 'Top 10 Session Leaderboard' : 'Top 10 All-Time Champions'}
@@ -158,7 +166,7 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
     >
       <div
         className={`feud-pop-in relative w-full max-h-full flex flex-col ${
-          compact ? 'max-w-[460px]' : 'max-w-[660px]'
+          compact ? 'max-w-[460px]' : 'max-w-[680px]'
         } rounded-2xl p-[3px] feud-gold-bezel shadow-[0_24px_70px_rgba(0,0,0,0.9)]`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -183,14 +191,20 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-[#FFE47A]/90 tracking-wide">
-                  {isSession ? 'Page 1 of 2 · Live Session' : 'Page 2 of 2 · All-Time Hall of Fame'}
+                  {isSession
+                    ? roundScoreboardTitle
+                      ? `Current Round Scoreboard · Page 1 of 2`
+                      : 'Page 1 of 2 · Live Session'
+                    : 'Page 2 of 2 · All-Time Hall of Fame'}
                 </div>
                 <h2
                   className={`font-feud-display font-bold uppercase tracking-wider text-white truncate ${
                     compact ? 'text-lg' : 'text-xl sm:text-2xl'
                   }`}
                 >
-                  {isSession ? 'Top 10 · Session Standings' : 'Top 10 · All-Time Champions'}
+                  {isSession
+                    ? roundScoreboardTitle || 'Top 10 · Session Standings'
+                    : 'Top 10 · All-Time Champions'}
                 </h2>
               </div>
             </div>
@@ -260,12 +274,11 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
                             </div>
                             <div className="text-[10px] font-semibold text-[#C8B2DE] truncate">
                               {player.isFinalist ? 'Finalist' : 'Contestant'}
-                              {player.lastRoundDelta > 0 ? ` · +${player.lastRoundDelta} last` : ''}
                             </div>
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 flex flex-col items-end leading-tight">
                           <div
                             className={`font-feud-mono font-bold text-[#FFE47A] tabular-nums ${
                               compact ? 'text-xs' : 'text-sm'
@@ -273,6 +286,15 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
                           >
                             {player.score.toLocaleString()} pts
                           </div>
+                          {player.lastRoundDelta > 0 ? (
+                            <span className="font-feud-mono text-[10px] font-extrabold text-emerald-300 tabular-nums">
+                              +{player.lastRoundDelta} this round
+                            </span>
+                          ) : (
+                            <span className="font-feud-mono text-[10px] text-[#9E85B8] tabular-nums">
+                              +0 this round
+                            </span>
+                          )}
                         </div>
                       </div>
                     );
@@ -351,24 +373,38 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
 
           {/* Footer Controls */}
           {!readOnly ? (
-            <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2 shrink-0">
+            <div className="pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 shrink-0">
               {isSession ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#E5D8F5] text-xs font-bold cursor-pointer transition-colors"
-                  >
-                    Close
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangePage?.('alltime')}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 text-[#1D0830] text-xs sm:text-sm font-extrabold uppercase tracking-wider cursor-pointer shadow-lg inline-flex items-center gap-1.5"
-                  >
-                    <span>Next: Top 10 All Time</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#E5D8F5] text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangePage?.('alltime')}
+                      className="px-3.5 py-2 rounded-xl bg-[#2B0944] hover:bg-[#3A0F5C] border border-[#F6C915]/40 text-[#FFE47A] text-xs font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <span>Top 10 All Time</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {primaryActionLabel && onPrimaryAction ? (
+                    <button
+                      type="button"
+                      onClick={onPrimaryAction}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 text-[#1D0830] text-xs sm:text-sm font-extrabold uppercase tracking-wider cursor-pointer shadow-lg inline-flex items-center gap-1.5"
+                    >
+                      {primaryActionIsFinale && <Flame className="w-4 h-4" />}
+                      <span>{primaryActionLabel}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -380,19 +416,33 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Top 10 Session</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 text-[#1D0830] text-xs sm:text-sm font-extrabold uppercase tracking-wider cursor-pointer shadow-lg"
-                  >
-                    Done
-                  </button>
+                  {primaryActionLabel && onPrimaryAction ? (
+                    <button
+                      type="button"
+                      onClick={onPrimaryAction}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 text-[#1D0830] text-xs sm:text-sm font-extrabold uppercase tracking-wider cursor-pointer shadow-lg inline-flex items-center gap-1.5"
+                    >
+                      {primaryActionIsFinale && <Flame className="w-4 h-4" />}
+                      <span>{primaryActionLabel}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] hover:brightness-105 text-[#1D0830] text-xs sm:text-sm font-extrabold uppercase tracking-wider cursor-pointer shadow-lg"
+                    >
+                      Done
+                    </button>
+                  )}
                 </>
               )}
             </div>
           ) : (
             <div className="pt-1.5 border-t border-white/15 text-center text-[10px] font-bold uppercase tracking-widest text-[#FFE47A]/90 shrink-0">
-              {isSession ? 'Feud Live · Session Top 10' : 'Feud Live · All-Time Top 10'}
+              {isSession
+                ? roundScoreboardTitle || 'Feud Live · Session Top 10'
+                : 'Feud Live · All-Time Top 10'}
             </div>
           )}
         </div>

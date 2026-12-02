@@ -25,7 +25,6 @@ import {
   Sun,
   Trophy,
   Type,
-  User as UserIcon,
   Users,
   Volume2,
   VolumeX,
@@ -42,6 +41,7 @@ import {
   saveUnifiedLeaderboardScore,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 import {
   recordInteractiveRoundCompleted,
   tryConsumeOrCheckNextRound,
@@ -1359,7 +1359,7 @@ export default function MPSearchInteractiveApp() {
               >
                 {currentUser ? (
                   <>
-                    <UserIcon className="w-3.5 h-3.5 text-amber-300" />
+                    <UserProfileIcon user={currentUser} className="w-4 h-4 text-amber-300 shrink-0" />
                     <span className="hidden md:inline max-w-[96px] truncate">
                       {getCleanDisplayName(currentUser)}
                     </span>

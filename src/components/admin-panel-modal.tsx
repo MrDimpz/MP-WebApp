@@ -25,6 +25,7 @@ import {
   useRegisteredUsersDirectory,
   type RegisteredUserRecord,
 } from '@/lib/unified-game-auth';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 
 interface AdminPanelModalProps {
   open?: boolean;
@@ -387,28 +388,38 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
                 >
                   {/* Display Name + Provider + Joined */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: '180px', flex: '1 1 200px' }}>
-                    <div
-                      style={{
-                        width: '34px',
-                        height: '34px',
-                        borderRadius: '9px',
-                        backgroundColor: user.tiktokConnected
-                          ? 'rgba(16, 185, 129, 0.16)'
-                          : 'rgba(56, 189, 248, 0.14)',
-                        border: user.tiktokConnected
-                          ? '1px solid rgba(16, 185, 129, 0.4)'
-                          : '1px solid rgba(56, 189, 248, 0.35)',
-                        color: user.tiktokConnected ? '#34d399' : '#38bdf8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 800,
-                        fontSize: '0.84rem',
-                        flexShrink: 0,
+                    <UserProfileIcon
+                      user={{
+                        uid: user.uid,
+                        photoURL: user.avatarUrl || null,
+                        linkedTikTokHandle: user.linkedTikTokHandle || null,
                       }}
-                    >
-                      {initial}
-                    </div>
+                      imgClassName="w-[34px] h-[34px] rounded-[9px] object-cover border border-emerald-400/50 shrink-0"
+                      fallback={
+                        <div
+                          style={{
+                            width: '34px',
+                            height: '34px',
+                            borderRadius: '9px',
+                            backgroundColor: user.tiktokConnected
+                              ? 'rgba(16, 185, 129, 0.16)'
+                              : 'rgba(56, 189, 248, 0.14)',
+                            border: user.tiktokConnected
+                              ? '1px solid rgba(16, 185, 129, 0.4)'
+                              : '1px solid rgba(56, 189, 248, 0.35)',
+                            color: user.tiktokConnected ? '#34d399' : '#38bdf8',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 800,
+                            fontSize: '0.84rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {initial}
+                        </div>
+                      }
+                    />
                     <div style={{ minWidth: 0 }}>
                       <div
                         style={{

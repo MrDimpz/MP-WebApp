@@ -69,10 +69,12 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   }, [submissions.length]);
 
   const isGuessingActive = phase === 'MAIN_GUESSING' || phase === 'FINAL_GUESSING';
+  const hideFinalSpoilers = phase === 'FINAL_GUESSING';
   const isFinal =
     phase === 'FINAL_TRANSITION' ||
     phase === 'FINAL_GUESSING' ||
     phase === 'FINAL_REVEALING' ||
+    phase === 'FINAL_WINNER_CELEBRATION' ||
     phase === 'GAME_OVER';
 
   const handleSimulatedSubmit = (e: React.FormEvent) => {
@@ -150,7 +152,9 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             <p
               className={`text-xs mt-1 ${darkMode ? 'text-[#B79AD4]' : 'text-[#6B4A8A]'}`}
             >
-              {mode === 'tiktok'
+              {phase === 'FINAL_GUESSING'
+                ? 'Fire as many guesses as you can! Results stay hidden until time is up.'
+                : mode === 'tiktok'
                 ? 'TikTok viewers: type your survey guess in chat!'
                 : mode === 'simulated'
                 ? 'Type your survey guess below before time runs out.'
@@ -159,9 +163,9 @@ export const SidePanel: React.FC<SidePanelProps> = ({
           </div>
         ) : (
           submissions.map((sub) => {
-            const isHit = sub.status === 'hit';
-            const isDup = sub.status === 'duplicate';
-            const isMiss = sub.status === 'miss';
+            const isHit = !hideFinalSpoilers && sub.status === 'hit';
+            const isDup = !hideFinalSpoilers && sub.status === 'duplicate';
+            const isMiss = !hideFinalSpoilers && sub.status === 'miss';
             return (
               <div
                 key={sub.id}
@@ -218,6 +222,10 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                     <span className="font-feud-mono text-xs font-bold text-emerald-500 dark:text-emerald-300 whitespace-nowrap shrink-0 tabular-nums">
                       +{sub.pointsAwarded}
                     </span>
+                  ) : hideFinalSpoilers ? (
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#C8B2DE] shrink-0">
+                      Locked
+                    </span>
                   ) : null}
                 </div>
                 {(isHit || isDup || isMiss) && (
@@ -229,7 +237,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                     )}
                     {isDup && (
                       <span className="text-amber-700 dark:text-[#FFE47A]">
-                        Already revealed ({sub.matchedAnswerText})
+                        Already counted ({sub.matchedAnswerText})
                       </span>
                     )}
                     {isMiss && (
@@ -268,7 +276,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                   disabled={!isGuessingActive}
                   placeholder={
                     phase === 'FINAL_GUESSING'
-                      ? 'Rapid-fire Top 10 guess...'
+                      ? 'Unlimited Top 10 guesses (hidden until end)...'
                       : isGuessingActive
                       ? `Your Try ${tryNumber} guess...`
                       : 'Revealing answers...'
@@ -300,8 +308,8 @@ export const SidePanel: React.FC<SidePanelProps> = ({
               </span>
               <span>
                 {phase === 'FINAL_GUESSING'
-                  ? 'Multiple guesses enabled'
-                  : '1 guess per try · Fuzzy ≥85%'}
+                  ? 'Unlimited guesses · Revealed at 0s'
+                  : '1 guess per try · TV-show fuzzy match'}
               </span>
             </div>
           </div>

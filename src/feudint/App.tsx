@@ -13,7 +13,6 @@ import {
   SlidersHorizontal,
   Sun,
   Trophy,
-  User,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -25,10 +24,12 @@ import type {
   FeudLeaderboardPopupPage,
   FeudOverlaySnapshot,
   FeudWsStatus,
+  FinalWinnerCelebrationData,
   GameConfig,
   GamePhase,
   Player,
   SurveyQuestion,
+  TileGuesser,
   TileState,
 } from './types/game';
 import {
@@ -45,6 +46,7 @@ import { FeudBoard } from './components/FeudBoard';
 import { SidePanel } from './components/SidePanel';
 import { RedXOverlay } from './components/RedXOverlay';
 import { FinalTransitionModal } from './components/FinalTransitionModal';
+import { FinalWinnerPopup } from './components/FinalWinnerPopup';
 import { FinalScoreboardModal } from './components/FinalScoreboardModal';
 import { HostDrawer } from './components/HostDrawer';
 import { LeaderboardPopupModal } from './components/LeaderboardPopupModal';
@@ -59,12 +61,14 @@ import {
 } from '@/lib/live-chat-bridge';
 import { useSiteTheme } from '@/lib/site-theme';
 import {
+  captureLiveTikTokPlayerAvatar,
   creditInteractiveScoreByTikTokHandle,
   getCleanDisplayName,
   getLiveConnectionSessionId,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
+import { UserProfileIcon } from '@/components/user-profile-icon';
 import { recordDailyPuzzleSolved, useDailyStreak } from '@/lib/daily-streak';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
@@ -104,7 +108,20 @@ function createInitialTiles(question: SurveyQuestion): TileState[] {
     revealed: false,
     missed: false,
     hitByNames: [],
+    hitByPlayers: [],
+    showGuesserAvatars: false,
   }));
+}
+
+function toTileGuesser(p: Player): TileGuesser {
+  return {
+    id: p.id,
+    name: p.name,
+    username: p.username,
+    avatarUrl: p.avatarUrl,
+    avatarColor: p.avatarColor,
+    isFinalist: p.isFinalist,
+  };
 }
 
 export default function FeudInteractiveApp() {
@@ -147,6 +164,11 @@ export default function FeudInteractiveApp() {
   const [finalistsRoundScore, setFinalistsRoundScore] = useState<number>(0);
   const [chatRoundScore, setChatRoundScore] = useState<number>(0);
   const [humanLastGuess, setHumanLastGuess] = useState<string | null>(null);
+  const [roundEndCountdown, setRoundEndCountdown] = useState<number | null>(null);
+  const [roundScoreboardTitle, setRoundScoreboardTitle] = useState<string | null>(null);
+  const [pendingFinaleAfterPopup, setPendingFinaleAfterPopup] = useState<boolean>(false);
+  const [winnerCelebration, setWinnerCelebration] =
+    useState<FinalWinnerCelebrationData | null>(null);
 
   // Hall of Fame (All-Time Win Tally)
   const [hofEntries, setHofEntries] = useState<FeudHofEntry[]>(() =>
@@ -224,7 +246,10 @@ export default function FeudInteractiveApp() {
   // Timers & intervals
   const countdownIntervalRef = useRef<number | null>(null);
   const timeoutsRef = useRef<number[]>([]);
+  // Separate timeout pool for 5s revealed-tile -> top-left+avatars transitions so Try 1->2 doesn't cancel them
+  const tileAvatarTimeoutsRef = useRef<number[]>([]);
   const finalFinishedRef = useRef<boolean>(false);
+  const winnerCelebrationStartedRef = useRef<boolean>(false);
 
   const registerTimeout = useCallback((fn: () => void, ms: number): number => {
     const id = window.setTimeout(() => {
@@ -233,6 +258,31 @@ export default function FeudInteractiveApp() {
     }, ms);
     timeoutsRef.current.push(id);
     return id;
+  }, []);
+
+  const clearTileAvatarTimers = useCallback(() => {
+    for (const id of tileAvatarTimeoutsRef.current) {
+      window.clearTimeout(id);
+    }
+    tileAvatarTimeoutsRef.current = [];
+  }, []);
+
+  const scheduleTileAvatarReveal = useCallback((answerIds: string[], delayMs = 5000) => {
+    if (answerIds.length === 0) return;
+    const idSet = new Set(answerIds);
+    const id = window.setTimeout(() => {
+      tileAvatarTimeoutsRef.current = tileAvatarTimeoutsRef.current.filter((t) => t !== id);
+      setTiles((prev) => {
+        const next = prev.map((t) =>
+          idSet.has(t.answer.id) && t.revealed && !t.missed
+            ? { ...t, showGuesserAvatars: true }
+            : t
+        );
+        tilesRef.current = next;
+        return next;
+      });
+    }, delayMs);
+    tileAvatarTimeoutsRef.current.push(id);
   }, []);
 
   const clearAllTimers = useCallback(() => {
@@ -249,12 +299,13 @@ export default function FeudInteractiveApp() {
   useEffect(() => {
     return () => {
       clearAllTimers();
+      clearTileAvatarTimers();
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, [clearAllTimers]);
+  }, [clearAllTimers, clearTileAvatarTimers]);
 
   // Pre-fill handle if streamer logs in after mount
   useEffect(() => {
@@ -363,50 +414,39 @@ export default function FeudInteractiveApp() {
   );
 
   // =========================================================================
-  // FINAL ROUND LOGIC (TOP 10 RAPID FIRE)
+  // FINAL ROUND LOGIC (TOP 10 HIDDEN RAPID FIRE -> SPLIT REVEAL -> 8s WINNER POPUP)
   // =========================================================================
-  const finishFinalRound = useCallback(() => {
-    if (finalFinishedRef.current) return;
-    finalFinishedRef.current = true;
+  const openFinalScoreboardNow = useCallback(() => {
     clearAllTimers();
+    setWinnerCelebration(null);
+    setPhase('GAME_OVER');
+    phaseRef.current = 'GAME_OVER';
+    setRoundBannerNote('Top 10 Final Round Complete!');
+  }, [clearAllTimers]);
 
-    setPhase('FINAL_REVEALING');
-    phaseRef.current = 'FINAL_REVEALING';
-    setRoundBannerNote('Time is up! Revealing unclaimed Top 10 answers...');
+  const launchWinnerCelebration = useCallback(
+    (finalistsTeamPts: number, chatTeamPts: number) => {
+      if (winnerCelebrationStartedRef.current) return;
+      winnerCelebrationStartedRef.current = true;
+      clearAllTimers();
 
-    const unrevealedIds = tilesRef.current
-      .filter((t) => !t.revealed)
-      .map((t) => t.answer.id);
-
-    unrevealedIds.forEach((ansId, idx) => {
-      registerTimeout(() => {
-        soundEngine.playRevealSoft();
-        setTiles((prev) => {
-          const next = prev.map((t) =>
-            t.answer.id === ansId ? { ...t, revealed: true, missed: true } : t
-          );
-          tilesRef.current = next;
-          return next;
-        });
-      }, 320 + idx * 240);
-    });
-
-    const totalDelay = 320 + unrevealedIds.length * 240 + 950;
-    registerTimeout(() => {
-      setPhase('GAME_OVER');
-      phaseRef.current = 'GAME_OVER';
-      setRoundBannerNote('Top 10 Final Round Complete!');
-      soundEngine.playVictoryFanfare();
-
-      // Record Grand Champion in Hall of Fame & Daily Streak
       const ranked = [...playersRef.current].sort(
         (a, b) =>
           b.score - a.score ||
           b.finalRoundScore - a.finalRoundScore ||
           a.name.localeCompare(b.name)
       );
-      const finalists = ranked.filter((p) => p.isFinalist);
-      const champion = finalists[0] ?? ranked[0];
+      const qualifiedFinalists = ranked.filter((p) => p.isFinalist);
+      const champion = qualifiedFinalists[0] ?? ranked[0];
+
+      const duelHeadline =
+        finalistsTeamPts > chatTeamPts
+          ? 'Finalists defended the board!'
+          : chatTeamPts > finalistsTeamPts
+          ? 'The Remaining Chat stole the Top 10!'
+          : 'Dead heat between Finalists & Chat!';
+
+      // Record Grand Champion in Hall of Fame & Daily Streak
       if (champion && champion.score > 0) {
         recordInteractiveWin('feudint', champion.name, champion.avatarUrl);
       }
@@ -415,156 +455,296 @@ export default function FeudInteractiveApp() {
         'feudint',
         `feud_final_${currentQuestionRef.current?.id || Date.now()}`
       );
-    }, totalDelay);
-  }, [clearAllTimers, registerTimeout]);
 
-  const processFinalGuess = useCallback(
-    (player: Player, rawGuess: string) => {
-      if (phaseRef.current !== 'FINAL_GUESSING') return;
-      const question = currentQuestionRef.current;
-      if (!question) return;
-      const trimmed = rawGuess.trim();
-      if (!trimmed || trimmed.startsWith('@')) return;
+      const initialCelebration: FinalWinnerCelebrationData = {
+        championId: champion?.id || 'champion',
+        championName: champion?.name || 'Grand Champion',
+        championUsername: champion?.username,
+        championAvatarUrl: champion?.avatarUrl,
+        championAvatarColor: champion?.avatarColor || '#F6C915',
+        championScore: champion?.score ?? 0,
+        championFinalScore: champion?.finalRoundScore ?? 0,
+        finalistsRoundScore: finalistsTeamPts,
+        chatRoundScore: chatTeamPts,
+        duelHeadline,
+        secondsLeft: 8,
+      };
 
-      const validation = validateAnswer(trimmed, question.answers, { threshold: 0.85 });
-      const currentTiles = tilesRef.current;
+      setWinnerCelebration(initialCelebration);
+      setPhase('FINAL_WINNER_CELEBRATION');
+      phaseRef.current = 'FINAL_WINNER_CELEBRATION';
+      setRoundBannerNote(
+        `GRAND CHAMPION: ${initialCelebration.championName}! Full scoreboard in 8s...`
+      );
+      soundEngine.playVictoryFanfare();
 
+      let secs = 8;
+      countdownIntervalRef.current = window.setInterval(() => {
+        secs -= 1;
+        if (secs <= 0) {
+          if (countdownIntervalRef.current !== null) {
+            window.clearInterval(countdownIntervalRef.current);
+            countdownIntervalRef.current = null;
+          }
+          openFinalScoreboardNow();
+          return;
+        }
+        setWinnerCelebration((prev) => (prev ? { ...prev, secondsLeft: secs } : prev));
+        setRoundBannerNote(
+          `GRAND CHAMPION: ${initialCelebration.championName}! Full scoreboard in ${secs}s...`
+        );
+      }, 1000);
+    },
+    [clearAllTimers, openFinalScoreboardNow]
+  );
+
+  const finishFinalRound = useCallback(() => {
+    if (finalFinishedRef.current) return;
+    finalFinishedRef.current = true;
+    clearAllTimers();
+
+    const question = currentQuestionRef.current;
+    if (!question) return;
+
+    setPhase('FINAL_REVEALING');
+    phaseRef.current = 'FINAL_REVEALING';
+    setRoundBannerNote(
+      'Time is up! Grading all Finalists & Chat guesses and colouring the Top 10 board...'
+    );
+
+    // Evaluate all final-round guesses together (unlimited guesses, deduplicated per player per answer)
+    const finalistHittersByAnswer = new Map<string, Map<string, Player>>();
+    const chatHittersByAnswer = new Map<string, Map<string, Player>>();
+    const playerScoredAnswers = new Map<string, Set<string>>();
+    const playerPointsGained = new Map<string, number>();
+
+    const evaluatedSubs: ChatSubmission[] = submissionsRef.current.map((sub) => {
+      if (sub.phase !== 'final') return sub;
+      const validation = validateAnswer(sub.guess, question.answers);
       if (validation.matched && validation.answer) {
-        const targetTile = currentTiles.find((t) => t.answer.id === validation.answer!.id);
-        if (targetTile && !targetTile.revealed) {
-          const side: 'finalists' | 'chat' = player.isFinalist ? 'finalists' : 'chat';
-          const pts = targetTile.answer.points;
+        const ans = validation.answer;
+        const playerObj = playersRef.current.find((p) => p.id === sub.playerId);
+        if (!playerObj) {
+          return { ...sub, status: 'miss' };
+        }
 
-          const revealedBefore = currentTiles.filter((t) => t.revealed).length;
-          soundEngine.playDing(revealedBefore);
+        let scoredSet = playerScoredAnswers.get(playerObj.id);
+        if (!scoredSet) {
+          scoredSet = new Set<string>();
+          playerScoredAnswers.set(playerObj.id, scoredSet);
+        }
 
-          const nextTiles = currentTiles.map((t) =>
-            t.answer.id === targetTile.answer.id
+        if (scoredSet.has(ans.id)) {
+          return {
+            ...sub,
+            status: 'duplicate',
+            matchedAnswerId: ans.id,
+            matchedAnswerText: ans.text,
+            similarity: validation.similarity,
+          };
+        }
+
+        scoredSet.add(ans.id);
+        playerPointsGained.set(
+          playerObj.id,
+          (playerPointsGained.get(playerObj.id) ?? 0) + ans.points
+        );
+
+        const targetMap = playerObj.isFinalist
+          ? finalistHittersByAnswer
+          : chatHittersByAnswer;
+        let bucket = targetMap.get(ans.id);
+        if (!bucket) {
+          bucket = new Map<string, Player>();
+          targetMap.set(ans.id, bucket);
+        }
+        bucket.set(playerObj.id, playerObj);
+
+        return {
+          ...sub,
+          status: 'hit',
+          matchedAnswerId: ans.id,
+          matchedAnswerText: ans.text,
+          pointsAwarded: ans.points,
+          similarity: validation.similarity,
+        };
+      }
+      return { ...sub, status: 'miss' };
+    });
+
+    submissionsRef.current = evaluatedSubs;
+    setSubmissions(evaluatedSubs);
+
+    // Compute Finalists vs Chat team totals & per-tile split coloring
+    let finalistsTeamTotal = 0;
+    let chatTeamTotal = 0;
+
+    const tileRevealPlans = question.answers.map((ans) => {
+      const fList = Array.from(finalistHittersByAnswer.get(ans.id)?.values() ?? []);
+      const cList = Array.from(chatHittersByAnswer.get(ans.id)?.values() ?? []);
+      const hasFinalists = fList.length > 0;
+      const hasChat = cList.length > 0;
+      if (hasFinalists) finalistsTeamTotal += ans.points;
+      if (hasChat) chatTeamTotal += ans.points;
+
+      const claimedBySide: TileState['claimedBySide'] =
+        hasFinalists && hasChat
+          ? 'both'
+          : hasFinalists
+          ? 'finalists'
+          : hasChat
+          ? 'chat'
+          : undefined;
+      const allHitters = [...fList, ...cList];
+
+      return {
+        answer: ans,
+        missed: !hasFinalists && !hasChat,
+        claimedBySide,
+        hitByNames: allHitters.map((p) => p.name),
+        hitByPlayers: allHitters.map(toTileGuesser),
+      };
+    });
+
+    // Apply player score updates & credit linked TikTok accounts
+    if (playerPointsGained.size > 0) {
+      const nextPlayers = playersRef.current.map((p) => {
+        const gained = playerPointsGained.get(p.id) ?? 0;
+        if (gained <= 0) return p;
+        return {
+          ...p,
+          score: p.score + gained,
+          lastRoundDelta: p.lastRoundDelta + gained,
+          finalRoundScore: p.finalRoundScore + gained,
+        };
+      });
+      playersRef.current = nextPlayers;
+      setPlayers(nextPlayers);
+
+      for (const [pid, gained] of playerPointsGained.entries()) {
+        const playerObj = nextPlayers.find((p) => p.id === pid);
+        if (playerObj && !playerObj.isBot && playerObj.username && gained > 0) {
+          creditInteractiveScoreByTikTokHandle({
+            tiktokUsername: playerObj.username,
+            gameId: 'feudint',
+            pointsEarned: gained,
+            reason: `Feud Live Top 10 Finale (+${gained} pts)`,
+          });
+        }
+      }
+    }
+
+    setFinalistsRoundScore(finalistsTeamTotal);
+    setChatRoundScore(chatTeamTotal);
+
+    // Stagger-reveal all 10 Top 10 answers, then shrink hit words into top-left + show guesser avatars after 5s
+    let hitDingIdx = 0;
+    tileRevealPlans.forEach((plan, idx) => {
+      const flipDelay = 300 + idx * 280;
+      registerTimeout(() => {
+        if (!plan.missed) {
+          soundEngine.playDing(hitDingIdx);
+          hitDingIdx += 1;
+        } else {
+          soundEngine.playRevealSoft();
+        }
+
+        setTiles((prev) => {
+          const next = prev.map((t) =>
+            t.answer.id === plan.answer.id
               ? {
                   ...t,
                   revealed: true,
-                  missed: false,
-                  hitByNames: [player.name],
-                  claimedBySide: side,
+                  missed: plan.missed,
+                  claimedBySide: plan.claimedBySide,
+                  hitByNames: plan.hitByNames,
+                  hitByPlayers: plan.hitByPlayers,
+                  showGuesserAvatars: false,
                 }
               : t
           );
-          tilesRef.current = nextTiles;
-          setTiles(nextTiles);
+          tilesRef.current = next;
+          return next;
+        });
 
-          const nextPlayers = playersRef.current.map((p) =>
-            p.id === player.id
-              ? {
-                  ...p,
-                  score: p.score + pts,
-                  lastRoundDelta: p.lastRoundDelta + pts,
-                  finalRoundScore: p.finalRoundScore + pts,
-                }
-              : p
-          );
-          playersRef.current = nextPlayers;
-          setPlayers(nextPlayers);
-
-          if (side === 'finalists') {
-            setFinalistsRoundScore((prev) => prev + pts);
-          } else {
-            setChatRoundScore((prev) => prev + pts);
-          }
-
-          if (!player.isBot && player.username) {
-            creditInteractiveScoreByTikTokHandle({
-              tiktokUsername: player.username,
-              gameId: 'feudint',
-              pointsEarned: pts,
-              reason: `Feud Live Top 10 Finale: "${targetTile.answer.text}" (+${pts} pts)`,
-            });
-          }
-
-          const sub: ChatSubmission = {
-            id: makeId('sub'),
-            playerId: player.id,
-            playerName: player.name,
-            avatarUrl: player.avatarUrl,
-            isHuman: player.isHuman,
-            isFinalist: player.isFinalist,
-            guess: trimmed,
-            timestamp: Date.now(),
-            phase: 'final',
-            status: 'hit',
-            matchedAnswerId: targetTile.answer.id,
-            matchedAnswerText: targetTile.answer.text,
-            pointsAwarded: pts,
-            similarity: validation.similarity,
-          };
-          setSubmissions((prev) => [...prev.slice(-119), sub]);
-
-          // Check if all 10 Top 10 tiles are now revealed
-          if (nextTiles.every((t) => t.revealed)) {
-            setRoundBannerNote('All 10 Top 10 answers found! Tallying final scores...');
-            registerTimeout(() => finishFinalRound(), 850);
-          }
-          return;
+        if (!plan.missed && plan.hitByPlayers.length > 0) {
+          scheduleTileAvatarReveal([plan.answer.id], 5000);
         }
+      }, flipDelay);
+    });
 
-        if (targetTile && targetTile.revealed) {
-          soundEngine.playDuplicate();
-          const sub: ChatSubmission = {
-            id: makeId('sub'),
-            playerId: player.id,
-            playerName: player.name,
-            avatarUrl: player.avatarUrl,
-            isHuman: player.isHuman,
-            isFinalist: player.isFinalist,
-            guess: trimmed,
-            timestamp: Date.now(),
-            phase: 'final',
-            status: 'duplicate',
-            matchedAnswerId: targetTile.answer.id,
-            matchedAnswerText: targetTile.answer.text,
-            similarity: validation.similarity,
-          };
-          setSubmissions((prev) => [...prev.slice(-119), sub]);
-          return;
-        }
-      }
+    const lastFlipDelay = 300 + Math.max(0, tileRevealPlans.length - 1) * 280;
+    registerTimeout(() => {
+      setRoundBannerNote(
+        `Top 10 revealed! Finalists ${finalistsTeamTotal} pts vs. Chat ${chatTeamTotal} pts — crowning Grand Champion shortly...`
+      );
+    }, lastFlipDelay + 350);
 
-      const missSub: ChatSubmission = {
-        id: makeId('sub'),
-        playerId: player.id,
-        playerName: player.name,
-        avatarUrl: player.avatarUrl,
-        isHuman: player.isHuman,
-        isFinalist: player.isFinalist,
-        guess: trimmed,
-        timestamp: Date.now(),
-        phase: 'final',
-        status: 'miss',
-      };
-      setSubmissions((prev) => [...prev.slice(-119), missSub]);
-    },
-    [finishFinalRound, registerTimeout]
-  );
+    // Wait so viewers see all 10 answers + the 5s transition to guesser profile pictures, then launch 8s Winner Popup
+    const celebrationDelay = lastFlipDelay + 7800;
+    registerTimeout(() => {
+      launchWinnerCelebration(finalistsTeamTotal, chatTeamTotal);
+    }, celebrationDelay);
+  }, [clearAllTimers, launchWinnerCelebration, registerTimeout, scheduleTileAvatarReveal]);
+
+  const processFinalGuess = useCallback((player: Player, rawGuess: string) => {
+    if (phaseRef.current !== 'FINAL_GUESSING') return;
+    if (!currentQuestionRef.current) return;
+    const trimmed = rawGuess.trim();
+    if (!trimmed || trimmed.startsWith('@')) return;
+
+    // During FINAL_GUESSING: do NOT reveal answers or spoil hit/miss!
+    // Store unlimited guesses silently until time expires.
+    const sub: ChatSubmission = {
+      id: makeId('sub'),
+      playerId: player.id,
+      playerName: player.name,
+      avatarUrl: player.avatarUrl,
+      isHuman: player.isHuman,
+      isFinalist: player.isFinalist,
+      guess: trimmed,
+      timestamp: Date.now(),
+      phase: 'final',
+      status: 'pending',
+    };
+    const nextSubs = [...submissionsRef.current.slice(-399), sub];
+    submissionsRef.current = nextSubs;
+    setSubmissions(nextSubs);
+
+    const finalCount = nextSubs.filter((s) => s.phase === 'final').length;
+    setRoundBannerNote(
+      `TOP 10 FINALE LIVE! Unlimited guesses — answers stay hidden until 0s (${finalCount} guesses locked in)`
+    );
+  }, []);
 
   const scheduleFinalBots = useCallback(
     (question: SurveyQuestion, durationSec: number) => {
       const bots = playersRef.current.filter((p) => p.isBot);
       if (bots.length === 0) return;
 
+      const botPickedAnswers = new Map<string, Set<string>>();
       const totalMs = durationSec * 1000;
-      let cursor = 1500;
-      while (cursor < totalMs - 1400) {
-        const delay = cursor + Math.floor(Math.random() * 900);
+      let cursor = 1300;
+      while (cursor < totalMs - 1200) {
+        const delay = cursor + Math.floor(Math.random() * 800);
         registerTimeout(() => {
           if (phaseRef.current !== 'FINAL_GUESSING') return;
           const bot = bots[Math.floor(Math.random() * bots.length)];
-          const unrevealed = tilesRef.current
-            .filter((t) => !t.revealed)
-            .map((t) => t.answer);
-          if (unrevealed.length === 0) return;
-          const guess = generateBotFinalGuess(bot, question, unrevealed);
+          let picked = botPickedAnswers.get(bot.id);
+          if (!picked) {
+            picked = new Set<string>();
+            botPickedAnswers.set(bot.id, picked);
+          }
+          const remainingForBot = question.answers.filter((a) => !picked!.has(a.id));
+          const pool = remainingForBot.length > 0 ? remainingForBot : question.answers;
+          const guess = generateBotFinalGuess(bot, question, pool);
+          const matched = validateAnswer(guess, question.answers);
+          if (matched.matched && matched.answer) {
+            picked.add(matched.answer.id);
+          }
           processFinalGuess(bot, guess);
         }, delay);
-        cursor += 1650 + Math.floor(Math.random() * 1450);
+        cursor += 1350 + Math.floor(Math.random() * 1250);
       }
     },
     [processFinalGuess, registerTimeout]
@@ -573,7 +753,9 @@ export default function FeudInteractiveApp() {
   const startFinalRound = useCallback(
     (customFinalQuestion?: SurveyQuestion) => {
       clearAllTimers();
+      clearTileAvatarTimers();
       finalFinishedRef.current = false;
+      winnerCelebrationStartedRef.current = false;
 
       const question = customFinalQuestion || pullNextFinalQuestion();
       const initialTiles = createInitialTiles(question);
@@ -590,6 +772,11 @@ export default function FeudInteractiveApp() {
       setFinalistsRoundScore(0);
       setChatRoundScore(0);
       setHumanLastGuess(null);
+      setRoundEndCountdown(null);
+      setRoundScoreboardTitle(null);
+      setPendingFinaleAfterPopup(false);
+      setWinnerCelebration(null);
+      setLeaderboardPopupPage(null);
 
       // Reset finalRoundScore & lastRoundDelta for clean Finale tally
       const resetPlayers = playersRef.current.map((p) => ({
@@ -603,7 +790,7 @@ export default function FeudInteractiveApp() {
       setPhase('FINAL_GUESSING');
       phaseRef.current = 'FINAL_GUESSING';
       setRoundBannerNote(
-        `TOP 10 FINALE LIVE! Rapid-fire guesses open for ${duration}s — Finalists vs. The Chat!`
+        `TOP 10 FINALE LIVE! Fire as many guesses as possible in ${duration}s — answers stay hidden until time is up!`
       );
       soundEngine.playRoundStart();
 
@@ -614,6 +801,7 @@ export default function FeudInteractiveApp() {
     },
     [
       clearAllTimers,
+      clearTileAvatarTimers,
       finishFinalRound,
       pullNextFinalQuestion,
       scheduleFinalBots,
@@ -622,13 +810,16 @@ export default function FeudInteractiveApp() {
   );
 
   // =========================================================================
-  // MAIN ROUND LOOP (3 TRIES + STAGGERED REVEAL + 1/2/3 RED X STRIKES)
+  // MAIN ROUND LOOP (3 TRIES + 5s AVATAR SHRINK + 15s ANSWER HOLD -> SCOREBOARD)
   // =========================================================================
   const beginMainTryRef = useRef<
     (tryNum: 1 | 2 | 3, question: SurveyQuestion, currentTiles: TileState[]) => void
   >(() => {});
 
   const finalizeMainRound = useCallback(() => {
+    clearAllTimers();
+    setRoundEndCountdown(null);
+
     const q = currentQuestionRef.current;
     recordInteractiveRoundCompleted(
       'feudint',
@@ -645,22 +836,52 @@ export default function FeudInteractiveApp() {
       }));
       playersRef.current = updatedPlayers;
       setPlayers(updatedPlayers);
-      setPhase('FINAL_TRANSITION');
-      phaseRef.current = 'FINAL_TRANSITION';
+      setPendingFinaleAfterPopup(true);
+      setPhase('MAIN_ROUND_END');
+      phaseRef.current = 'MAIN_ROUND_END';
+      setRoundScoreboardTitle(`Round ${roundNumberRef.current} · Top 10 Finale Unlocked!`);
+      setLeaderboardPopupPage('session');
       setRoundBannerNote(
         `${qualifiers.length} players reached ${threshold}+ pts — Top 10 Final Round unlocked!`
       );
       soundEngine.playVictoryFanfare();
     } else {
+      setPendingFinaleAfterPopup(false);
       setPhase('MAIN_ROUND_END');
       phaseRef.current = 'MAIN_ROUND_END';
+      setRoundScoreboardTitle(`Round ${roundNumberRef.current} · Current Round Scores`);
+      setLeaderboardPopupPage('session');
       setRoundBannerNote(
         qualifiers.length === 1
           ? `${qualifiers[0].name} hit ${threshold}+ pts! Need 1 more qualifier to launch the Top 10 Finale.`
-          : `Round ${roundNumberRef.current} complete! Start the next survey to keep building scores.`
+          : `Round ${roundNumberRef.current} complete! Review current round scores or start the next survey.`
       );
     }
-  }, []);
+  }, [clearAllTimers]);
+
+  const startRoundEndAnswerHold = useCallback(
+    (leadMessage: string) => {
+      clearAllTimers();
+      let remaining = 15;
+      setRoundEndCountdown(remaining);
+      setRoundBannerNote(`${leadMessage} Round scoreboard pops up in ${remaining}s...`);
+
+      countdownIntervalRef.current = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          if (countdownIntervalRef.current !== null) {
+            window.clearInterval(countdownIntervalRef.current);
+            countdownIntervalRef.current = null;
+          }
+          finalizeMainRound();
+          return;
+        }
+        setRoundEndCountdown(remaining);
+        setRoundBannerNote(`${leadMessage} Round scoreboard pops up in ${remaining}s...`);
+      }, 1000);
+    },
+    [clearAllTimers, finalizeMainRound]
+  );
 
   const resolveMainTry = useCallback(
     (tryNum: 1 | 2 | 3) => {
@@ -689,7 +910,7 @@ export default function FeudInteractiveApp() {
         if (sub.phase !== 'main' || sub.tryNumber !== tryNum || sub.status !== 'pending') {
           return sub;
         }
-        const validation = validateAnswer(sub.guess, question.answers, { threshold: 0.85 });
+        const validation = validateAnswer(sub.guess, question.answers);
         if (validation.matched && validation.answer) {
           const ans = validation.answer;
           if (alreadyRevealedIds.has(ans.id)) {
@@ -735,12 +956,13 @@ export default function FeudInteractiveApp() {
         (a, b) => a.answer.rank - b.answer.rank
       );
 
-      // Staggered 3D tile flips + ascending Ding + live score crediting
+      // Staggered 3D tile flips + ascending Ding + live score crediting + 5s word->top-left+avatars reveal
       newlyHitList.forEach((item, idx) => {
         registerTimeout(() => {
           soundEngine.playDing(idx);
 
           const names = item.hitPlayers.map((p) => p.name);
+          const guessers = item.hitPlayers.map(toTileGuesser);
           const pts = item.answer.points;
 
           setTiles((prev) => {
@@ -751,12 +973,17 @@ export default function FeudInteractiveApp() {
                     revealed: true,
                     missed: false,
                     hitByNames: names,
+                    hitByPlayers: guessers,
+                    showGuesserAvatars: false,
                   }
                 : t
             );
             tilesRef.current = next;
             return next;
           });
+
+          // Show full answer words for 5 seconds, then shrink to top-left & display guesser profile pictures
+          scheduleTileAvatarReveal([item.answer.id], 5000);
 
           const hitIds = new Set(item.hitPlayers.map((p) => p.id));
           setPlayers((prev) => {
@@ -793,8 +1020,7 @@ export default function FeudInteractiveApp() {
       registerTimeout(() => {
         const allRevealedNow = tilesRef.current.every((t) => t.revealed);
         if (allRevealedNow) {
-          setRoundBannerNote('Board completely cleared! Every survey answer was found!');
-          registerTimeout(() => finalizeMainRound(), 1000);
+          startRoundEndAnswerHold('Board cleared!');
           return;
         }
 
@@ -810,7 +1036,7 @@ export default function FeudInteractiveApp() {
             const nextTry = (tryNum + 1) as 2 | 3;
             beginMainTryRef.current(nextTry, question, tilesRef.current);
           } else {
-            // End of Try 3: softly reveal unclaimed answers for 0 points
+            // End of Try 3: softly reveal unclaimed answers for 0 points, then hold board for 15s before scoreboard popup
             const missedIds = tilesRef.current
               .filter((t) => !t.revealed)
               .map((t) => t.answer.id);
@@ -834,17 +1060,17 @@ export default function FeudInteractiveApp() {
                 }, 260 + mIdx * 260);
               });
               registerTimeout(
-                () => finalizeMainRound(),
-                260 + missedIds.length * 260 + 850
+                () => startRoundEndAnswerHold(`Round ${roundNumberRef.current} answers revealed!`),
+                260 + missedIds.length * 260 + 600
               );
             } else {
-              finalizeMainRound();
+              startRoundEndAnswerHold(`Round ${roundNumberRef.current} answers revealed!`);
             }
           }
         }, 1500);
       }, afterFlipsDelay);
     },
-    [clearAllTimers, finalizeMainRound, registerTimeout]
+    [clearAllTimers, registerTimeout, scheduleTileAvatarReveal, startRoundEndAnswerHold]
   );
 
   const scheduleMainBots = useCallback(
@@ -917,6 +1143,7 @@ export default function FeudInteractiveApp() {
   const startMainRound = useCallback(
     (question: SurveyQuestion, nextRoundNumber: number) => {
       clearAllTimers();
+      clearTileAvatarTimers();
       const initialTiles = createInitialTiles(question);
 
       currentQuestionRef.current = question;
@@ -929,6 +1156,10 @@ export default function FeudInteractiveApp() {
       setRedXOverlay(null);
       setSubmissions([]);
       submissionsRef.current = [];
+      setRoundEndCountdown(null);
+      setRoundScoreboardTitle(null);
+      setPendingFinaleAfterPopup(false);
+      setLeaderboardPopupPage(null);
 
       const clearedDeltas = playersRef.current.map((p) => ({
         ...p,
@@ -940,7 +1171,7 @@ export default function FeudInteractiveApp() {
       soundEngine.playRoundStart();
       beginMainTry(1, question, initialTiles);
     },
-    [beginMainTry, clearAllTimers]
+    [beginMainTry, clearAllTimers, clearTileAvatarTimers]
   );
 
   // Start / Restart Full Show
@@ -950,6 +1181,7 @@ export default function FeudInteractiveApp() {
     if (!allowed) return;
 
     clearAllTimers();
+    clearTileAvatarTimers();
     mainQueueRef.current = shuffleArray(MAIN_QUESTIONS);
     finalQueueRef.current = shuffleArray(FINAL_QUESTIONS);
 
@@ -967,17 +1199,29 @@ export default function FeudInteractiveApp() {
     setFinalistsRoundScore(0);
     setChatRoundScore(0);
     setLeaderboardPopupPage(null);
+    setRoundEndCountdown(null);
+    setRoundScoreboardTitle(null);
+    setPendingFinaleAfterPopup(false);
+    setWinnerCelebration(null);
 
     const firstQuestion = pullNextMainQuestion();
     startMainRound(firstQuestion, 1);
-  }, [clearAllTimers, pullNextMainQuestion, startMainRound]);
+  }, [clearAllTimers, clearTileAvatarTimers, pullNextMainQuestion, startMainRound]);
 
   const handleNextMainRound = useCallback(() => {
     const allowed = tryConsumeOrCheckNextRound('feudint');
     if (!allowed) return;
+    setLeaderboardPopupPage(null);
     const nextQ = pullNextMainQuestion();
     startMainRound(nextQ, roundNumberRef.current + 1);
   }, [pullNextMainQuestion, startMainRound]);
+
+  const handleOpenFinalTransition = useCallback(() => {
+    setLeaderboardPopupPage(null);
+    setPendingFinaleAfterPopup(false);
+    setPhase('FINAL_TRANSITION');
+    phaseRef.current = 'FINAL_TRANSITION';
+  }, []);
 
   // =========================================================================
   // SUBMISSIONS: LIVE TIKTOK CHAT, HUMAN PLAYER, HOST MANUAL & BULK PASTE
@@ -1079,6 +1323,9 @@ export default function FeudInteractiveApp() {
   const handleIncomingTikTokEvent = useCallback(
     (ev: IncomingTikTokChatEvent) => {
       if (isOverlay) return;
+      if (ev.username) {
+        captureLiveTikTokPlayerAvatar(ev.username, ev.avatarUrl);
+      }
       if (ev.type !== 'chat') return;
       const comment = (ev.comment || '').trim();
       if (!comment || comment.startsWith('@')) return;
@@ -1255,6 +1502,9 @@ export default function FeudInteractiveApp() {
         if (typeof event.data !== 'string') return;
         const parsed = parseIncomingTikFinityMessage(event.data);
         if (parsed) {
+          if (parsed.username) {
+            captureLiveTikTokPlayerAvatar(parsed.username, parsed.avatarUrl);
+          }
           setWsMessageCount((c) => c + 1);
           handleIncomingRef.current(parsed);
         }
@@ -1277,6 +1527,7 @@ export default function FeudInteractiveApp() {
 
   // Host Extra Utilities: Click-to-Reveal Tile, Custom Question, Test Chat Burst
   const handleHostRevealTile = useCallback((answerId: string) => {
+    if (phaseRef.current === 'FINAL_GUESSING') return;
     soundEngine.unlock();
     soundEngine.playDing(0);
     setTiles((prev) => {
@@ -1361,6 +1612,7 @@ export default function FeudInteractiveApp() {
     phase === 'FINAL_TRANSITION' ||
     phase === 'FINAL_GUESSING' ||
     phase === 'FINAL_REVEALING' ||
+    phase === 'FINAL_WINNER_CELEBRATION' ||
     phase === 'GAME_OVER';
   const isGuessing = phase === 'MAIN_GUESSING' || phase === 'FINAL_GUESSING';
   const maxTimer = isFinalPhase ? config.finalTimer : config.guessTimer;
@@ -1398,6 +1650,8 @@ export default function FeudInteractiveApp() {
       })),
       hofTop10: hofEntries.slice(0, 10),
       leaderboardPopupPage,
+      roundScoreboardTitle,
+      winnerCelebration,
       recentSubmissions: submissions.slice(-6).map((s) => ({
         id: s.id,
         playerName: s.playerName,
@@ -1429,6 +1683,8 @@ export default function FeudInteractiveApp() {
     sortedPlayers,
     hofEntries,
     leaderboardPopupPage,
+    roundScoreboardTitle,
+    winnerCelebration,
     submissions,
     isLiveConnected,
     liveHandle,
@@ -1634,7 +1890,7 @@ export default function FeudInteractiveApp() {
                 : 'bg-[#F4ECFC] hover:bg-[#EADBF9] border-[#D7C4EC] text-[#220636]'
             }`}
           >
-            <User className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+            <UserProfileIcon user={currentUser} className="w-4 h-4 text-[#F6C915] shrink-0" />
             <span className="truncate hidden xl:inline">{memberLabel}</span>
           </button>
 
@@ -1642,6 +1898,9 @@ export default function FeudInteractiveApp() {
             type="button"
             onClick={() => {
               clearAllTimers();
+              clearTileAvatarTimers();
+              setRoundEndCountdown(null);
+              setWinnerCelebration(null);
               setPhase('SETUP');
               phaseRef.current = 'SETUP';
             }}
@@ -1769,6 +2028,7 @@ export default function FeudInteractiveApp() {
           <FeudBoard
             tiles={tiles}
             isFinalRound={isFinalPhase}
+            hideFinalScores={phase === 'FINAL_GUESSING'}
             strikesCount={strikesCount}
             finalistsRoundScore={finalistsRoundScore}
             chatRoundScore={chatRoundScore}
@@ -1787,16 +2047,54 @@ export default function FeudInteractiveApp() {
               {roundBannerNote || 'Host tip: click any unrevealed tile to manually flip it open.'}
             </p>
 
-            {phase === 'MAIN_ROUND_END' && (
-              <button
-                type="button"
-                onClick={handleNextMainRound}
-                className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-base font-bold uppercase tracking-wider shadow-lg hover:brightness-105 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <span>Next Survey Round</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {roundEndCountdown !== null && phase === 'MAIN_REVEALING' && (
+                <button
+                  type="button"
+                  onClick={finalizeMainRound}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-sm font-bold uppercase tracking-wider shadow hover:brightness-105 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>Show Scoreboard ({roundEndCountdown}s)</span>
+                </button>
+              )}
+
+              {phase === 'FINAL_REVEALING' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    launchWinnerCelebration(finalistsRoundScore, chatRoundScore)
+                  }
+                  className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-sm font-bold uppercase tracking-wider shadow hover:brightness-105 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Crown Winner Now</span>
+                </button>
+              )}
+
+              {phase === 'MAIN_ROUND_END' && pendingFinaleAfterPopup && (
+                <button
+                  type="button"
+                  onClick={handleOpenFinalTransition}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-base font-bold uppercase tracking-wider shadow-lg hover:brightness-105 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <Flame className="w-4 h-4" />
+                  <span>Launch Top 10 Finale</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+
+              {phase === 'MAIN_ROUND_END' && !pendingFinaleAfterPopup && (
+                <button
+                  type="button"
+                  onClick={handleNextMainRound}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-base font-bold uppercase tracking-wider shadow-lg hover:brightness-105 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <span>Next Survey Round</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Centered Leaderboard Pop-Up over the Main Board */}
@@ -1804,6 +2102,22 @@ export default function FeudInteractiveApp() {
             page={leaderboardPopupPage}
             sessionPlayers={sortedPlayers.slice(0, 10)}
             allTimePlayers={hofEntries.slice(0, 10)}
+            roundScoreboardTitle={roundScoreboardTitle}
+            primaryActionLabel={
+              phase === 'MAIN_ROUND_END'
+                ? pendingFinaleAfterPopup
+                  ? 'Launch Top 10 Finale'
+                  : 'Next Survey Round'
+                : null
+            }
+            primaryActionIsFinale={phase === 'MAIN_ROUND_END' && pendingFinaleAfterPopup}
+            onPrimaryAction={
+              phase === 'MAIN_ROUND_END'
+                ? pendingFinaleAfterPopup
+                  ? handleOpenFinalTransition
+                  : handleNextMainRound
+                : undefined
+            }
             onChangePage={(p) => setLeaderboardPopupPage(p)}
             onClose={() => setLeaderboardPopupPage(null)}
           />
@@ -1848,6 +2162,14 @@ export default function FeudInteractiveApp() {
         />
       )}
 
+      {/* 8-Second Final Winner Celebration Popup -> Auto-transitions to Scoreboard */}
+      {phase === 'FINAL_WINNER_CELEBRATION' && winnerCelebration && (
+        <FinalWinnerPopup
+          data={winnerCelebration}
+          onViewScoreboardNow={openFinalScoreboardNow}
+        />
+      )}
+
       {/* Celebratory Grand Champion & Finalists vs. Chat Scoreboard Modal */}
       {phase === 'GAME_OVER' && (
         <FinalScoreboardModal
@@ -1857,6 +2179,8 @@ export default function FeudInteractiveApp() {
           onPlayAgain={startNewGame}
           onBackToSetup={() => {
             clearAllTimers();
+            clearTileAvatarTimers();
+            setWinnerCelebration(null);
             setPhase('SETUP');
             phaseRef.current = 'SETUP';
           }}
