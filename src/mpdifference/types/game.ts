@@ -6,63 +6,104 @@ export type PuzzleTheme =
   | 'chalet'
   | 'clockshop'
   | 'mesa'
-  | 'jazzrooftop';
+  | 'jazzrooftop'
+  | 'carnival'
+  | 'piratecove';
 
 export type PuzzleDifficulty = 'Standard' | 'Challenging' | 'Master';
 
 export type MutationType =
+  | 'expression_swap'
+  | 'accessory_swap'
+  | 'detail_missing'
+  | 'detail_added'
+  | 'pattern_swap'
+  | 'clock_or_pose'
   | 'color_shift'
+  | 'flip'
   | 'missing'
   | 'added'
-  | 'flip'
-  | 'pattern_swap'
   | 'position_shift';
 
+export type PropLayer = 'sky' | 'far' | 'mid' | 'fg' | 'micro';
+
 export type PropKind =
+  // Sky & Air
   | 'sunDisc'
   | 'crescentMoon'
   | 'cloudCluster'
   | 'birdFlock'
   | 'hotAirBalloon'
-  | 'weathervane'
+  | 'kite'
+  | 'biplane'
+  | 'buntingBanner'
+  | 'rainbowArc'
   | 'hangingLantern'
-  | 'pottedMonstera'
-  | 'wateringCan'
-  | 'butterfly'
+  // Architecture & Landmarks
+  | 'weathervane'
   | 'archWindow'
   | 'lighthouseTower'
+  | 'bistroAwning'
+  | 'lamppost'
+  | 'chaletGable'
+  | 'windmill'
+  | 'waterTower'
+  | 'clockDial'
+  | 'grandfatherClock'
+  | 'mesaButte'
+  | 'circusTent'
+  | 'signPost'
+  | 'mailbox'
+  // Vehicles & Nautical
   | 'sailboat'
-  | 'seagull'
+  | 'steamTrain'
+  | 'bicycle'
   | 'buoy'
+  | 'pirateChest'
+  // Characters & Critters (expressive cartoon faces & poses!)
+  | 'cartoonCat'
+  | 'cartoonDog'
+  | 'cartoonOwl'
+  | 'cartoonFrog'
+  | 'cartoonFox'
+  | 'cartoonCrab'
+  | 'cartoonParrot'
+  | 'cartoonPenguin'
+  | 'cartoonChef'
+  | 'cartoonRobot'
+  | 'seagull'
+  | 'butterfly'
+  | 'beeHive'
+  // Nature & Botanical
+  | 'pottedMonstera'
+  | 'pineTree'
+  | 'saguaro'
+  | 'mushroomCluster'
+  | 'flowerBox'
+  | 'sunflowerPot'
+  | 'palmTree'
+  // Tabletop, Workshop & Cozy Props
+  | 'wateringCan'
   | 'telescope'
   | 'orrery'
   | 'constellationFrame'
-  | 'owl'
-  | 'bistroAwning'
   | 'bistroTable'
-  | 'bicycle'
-  | 'lamppost'
-  | 'steamTrain'
-  | 'pineTree'
-  | 'chaletGable'
-  | 'grandfatherClock'
   | 'pocketWatch'
   | 'gearCluster'
-  | 'mesaButte'
-  | 'saguaro'
   | 'clayAmphora'
-  | 'waterTower'
   | 'saxophone'
   | 'vinylShelf'
-  | 'catSilhouette'
   | 'teaCup'
   | 'bookStack'
-  | 'flowerBox'
-  | 'clockDial';
+  | 'cakeStand'
+  | 'iceCreamCart'
+  | 'popcornBucket'
+  | 'beachUmbrella';
 
 export interface SceneProp {
   id: string;
   kind: PropKind;
+  layer: PropLayer;
   x: number;
   y: number;
   scale: number;
@@ -108,6 +149,7 @@ export interface ThemePalette {
   warmAccent: string;
   coolAccent: string;
   highlight: string;
+  popAccent: string;
 }
 
 export interface DailyPuzzle {

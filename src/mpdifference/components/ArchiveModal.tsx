@@ -27,6 +27,8 @@ const THEME_FILTERS: { id: 'all' | PuzzleTheme; label: string }[] = [
   { id: 'clockshop', label: 'Clockmaker' },
   { id: 'mesa', label: 'Canyon Mesa' },
   { id: 'jazzrooftop', label: 'Rooftop Jazz' },
+  { id: 'carnival', label: 'Boardwalk Funfair' },
+  { id: 'piratecove', label: 'Pirate Cove' },
 ];
 
 export const ArchiveModal: React.FC<ArchiveModalProps> = ({

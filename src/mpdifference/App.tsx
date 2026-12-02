@@ -760,7 +760,7 @@ export default function MPDifferenceApp() {
                 The Missing Piece · Daily Spot the Difference
               </p>
               <p className="text-xs sm:text-base text-slate-600 dark:text-purple-100/80 mb-4 sm:mb-5 leading-relaxed">
-                Inspect paired illustrated pictures with a <strong>2.2× optical loupe</strong>. Spot missing elements, palette shifts, flipped orientations, and swapped details faster to build combo streaks and climb the leaderboard.
+                Inspect packed <strong>3D cartoon dioramas</strong> with a <strong>2.4× optical loupe</strong>. Spot sneaky expression swaps, hat &amp; accessory changes, tiny missing details, shifted clock hands, pattern tweaks, and hidden critters to build streaks and climb the leaderboard.
               </p>
 
               {/* Today's Edition Metadata */}
@@ -895,7 +895,7 @@ export default function MPDifferenceApp() {
                 <div className="mt-2.5 pt-2 border-t border-purple-100 dark:border-purple-800/60 flex items-center justify-between text-xs text-slate-600 dark:text-purple-200/80 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     <SearchCheck className="w-3.5 h-3.5 text-amber-500" />
-                    2.2× Synchronized Loupe
+                    2.4× Synchronized Loupe
                   </span>
                   <span className="font-mono-tabular font-bold text-[#3b0d47] dark:text-amber-300">
                     {todayPuzzle.differences.length} differences
@@ -968,7 +968,7 @@ export default function MPDifferenceApp() {
                   soundEngine.playClick();
                   setLoupeActive((l) => !l);
                 }}
-                title="Toggle 2.2× Synchronized Optical Loupe (Z)"
+                title="Toggle 2.4× Synchronized Optical Loupe (Z)"
                 className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                   loupeActive
                     ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#2d0938] border-amber-500 shadow-xs'
@@ -1295,10 +1295,10 @@ export default function MPDifferenceApp() {
               </p>
               <ul className="space-y-2 text-xs sm:text-sm list-disc pl-5">
                 <li>
-                  <strong className="text-white">6 Mutation Types:</strong> Watch for missing objects, added props, color palette shifts, flipped orientations, swapped patterns, and shifted positions.
+                  <strong className="text-white">Clever 3D Cartoon Differences:</strong> Watch closely for changed facial expressions, swapped hats or bowties, missing micro-details (like cherries, steam, or spots), extra hidden critters, shifted clock hands or poses, pattern swaps, colour shifts, and flipped 3D objects.
                 </li>
                 <li>
-                  <strong className="text-white">2.2× Optical Loupe (Z):</strong> Activate the synchronized magnifier to inspect fine details simultaneously across both plates.
+                  <strong className="text-white">2.4× Optical Loupe (Z):</strong> Activate the synchronized magnifier to inspect tiny 3D sculpted details simultaneously across both plates.
                 </li>
                 <li>
                   <strong className="text-white">Streaks &amp; Accuracy:</strong> Consecutive accurate hits build a streak bonus (+140 pts per chain); misses reset streaks (-85 pts).

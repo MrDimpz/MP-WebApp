@@ -4,6 +4,7 @@ import type {
   DifferenceTarget,
   MutationType,
   PropKind,
+  PropLayer,
   PuzzleDifficulty,
   PuzzleTheme,
   SceneProp,
@@ -90,422 +91,630 @@ interface ThemeSpec {
   titleAdjectives: string[];
   titleNouns: string[];
   skyPool: PropKind[];
+  farPool: PropKind[];
   midPool: PropKind[];
   fgPool: PropKind[];
+  microPool: PropKind[];
 }
 
 const THEME_SPECS: ThemeSpec[] = [
   {
     id: 'conservatory',
     label: 'Botanical Conservatory',
-    titleAdjectives: ['Glasshouse', 'Dewfall', 'Sunlit', 'Fernwood', 'Emerald', 'Morning'],
-    titleNouns: ['Palm Pavilion', 'Orchid Study', 'Terrarium', 'Botanica', 'Wintergarden', 'Atrium'],
+    titleAdjectives: ['Sunny', 'Dewdrop', 'Emerald', 'Blooming', 'Whimsical', 'Glasshouse'],
+    titleNouns: ['Palm Pavilion', 'Orchid Garden', 'Terrarium', 'Greenhouse', 'Botanica', 'Atrium'],
     palettes: [
       {
-        skyTop: '#244A52',
-        skyBottom: '#8BB8A8',
-        horizon: '#4F7E73',
-        ground: '#E7DEC8',
-        groundAccent: '#C9B99B',
-        structure: '#2A413B',
-        structureTrim: '#D7A859',
-        ink: '#1A2421',
-        warmAccent: '#D96B43',
-        coolAccent: '#3D8C7D',
-        highlight: '#F6E8C3',
+        skyTop: '#22B8CF',
+        skyBottom: '#A5F3FC',
+        horizon: '#34D399',
+        ground: '#FEF3C7',
+        groundAccent: '#FDE68A',
+        structure: '#0F766E',
+        structureTrim: '#F59E0B',
+        ink: '#1E112A',
+        warmAccent: '#F97316',
+        coolAccent: '#10B981',
+        highlight: '#FEF9C3',
+        popAccent: '#EC4899',
       },
       {
-        skyTop: '#2D3A4F',
-        skyBottom: '#D6A87C',
-        horizon: '#6B7E68',
-        ground: '#EDE4D3',
-        groundAccent: '#C6B79E',
-        structure: '#34473D',
-        structureTrim: '#E2B466',
-        ink: '#1E2326',
-        warmAccent: '#C95D4B',
-        coolAccent: '#4C8B84',
-        highlight: '#FBF0D4',
+        skyTop: '#38BDF8',
+        skyBottom: '#FDE68A',
+        horizon: '#4ADE80',
+        ground: '#FFEDD5',
+        groundAccent: '#FED7AA',
+        structure: '#15803D',
+        structureTrim: '#FACC15',
+        ink: '#1D1229',
+        warmAccent: '#EF4444',
+        coolAccent: '#06B6D4',
+        highlight: '#FFFBEB',
+        popAccent: '#A855F7',
       },
     ],
-    skyPool: ['sunDisc', 'crescentMoon', 'cloudCluster', 'butterfly', 'hangingLantern', 'birdFlock'],
-    midPool: ['archWindow', 'pottedMonstera', 'flowerBox', 'hangingLantern', 'clockDial'],
-    fgPool: ['pottedMonstera', 'wateringCan', 'teaCup', 'bookStack', 'catSilhouette', 'butterfly'],
+    skyPool: ['sunDisc', 'cloudCluster', 'rainbowArc', 'butterfly', 'hangingLantern', 'birdFlock', 'buntingBanner'],
+    farPool: ['archWindow', 'clockDial', 'flowerBox', 'hangingLantern', 'beeHive', 'windmill'],
+    midPool: ['pottedMonstera', 'sunflowerPot', 'cartoonFrog', 'cartoonCat', 'cartoonFox', 'wateringCan', 'signPost'],
+    fgPool: ['mushroomCluster', 'cartoonDog', 'teaCup', 'cakeStand', 'bookStack', 'pottedMonstera', 'butterfly', 'wateringCan'],
+    microPool: ['butterfly', 'teaCup', 'mushroomCluster', 'flowerBox', 'sunflowerPot'],
   },
   {
     id: 'lighthouse',
     label: 'Harbor Lighthouse',
-    titleAdjectives: ['Foghorn', 'Breakwater', 'Tidepool', 'Windward', 'Beacon', 'Saltmarsh'],
-    titleNouns: ['Point', 'Harbor', 'Headland', 'Jetty', 'Shoal', 'Promontory'],
+    titleAdjectives: ['Breezy', 'Foghorn', 'Breakwater', 'Splashing', 'Beacon', 'Sunny'],
+    titleNouns: ['Point', 'Harbor', 'Headland', 'Jetty', 'Cove', 'Pier'],
     palettes: [
       {
-        skyTop: '#1E3A54',
-        skyBottom: '#8EB5C9',
-        horizon: '#3B6E8C',
-        ground: '#2D5973',
-        groundAccent: '#D9C7A3',
-        structure: '#F2ECE1',
-        structureTrim: '#C94C38',
-        ink: '#17222D',
-        warmAccent: '#E08C45',
-        coolAccent: '#468BA3',
-        highlight: '#F7E7BD',
+        skyTop: '#0284C7',
+        skyBottom: '#7DD3FC',
+        horizon: '#10B981',
+        ground: '#0EA5E9',
+        groundAccent: '#0369A1',
+        structure: '#FFFFFF',
+        structureTrim: '#EF4444',
+        ink: '#161128',
+        warmAccent: '#F97316',
+        coolAccent: '#14B8A6',
+        highlight: '#FEF08A',
+        popAccent: '#F43F5E',
       },
       {
-        skyTop: '#2E2B48',
-        skyBottom: '#DF9B74',
-        horizon: '#4B637A',
-        ground: '#294861',
-        groundAccent: '#C9B491',
-        structure: '#EFE7DA',
-        structureTrim: '#2D6A73',
-        ink: '#1B1F29',
-        warmAccent: '#D96045',
-        coolAccent: '#5897A6',
-        highlight: '#FCE7BF',
+        skyTop: '#6366F1',
+        skyBottom: '#FDBA74',
+        horizon: '#2DD4BF',
+        ground: '#0284C7',
+        groundAccent: '#1D4ED8',
+        structure: '#FFFBEB',
+        structureTrim: '#EC4899',
+        ink: '#1A112A',
+        warmAccent: '#FB923C',
+        coolAccent: '#22D3EE',
+        highlight: '#FEF9C3',
+        popAccent: '#FACC15',
       },
     ],
-    skyPool: ['sunDisc', 'crescentMoon', 'cloudCluster', 'seagull', 'hotAirBalloon', 'birdFlock'],
-    midPool: ['lighthouseTower', 'sailboat', 'weathervane', 'cloudCluster'],
-    fgPool: ['buoy', 'sailboat', 'seagull', 'flowerBox', 'catSilhouette', 'teaCup'],
+    skyPool: ['sunDisc', 'cloudCluster', 'seagull', 'hotAirBalloon', 'biplane', 'kite', 'birdFlock'],
+    farPool: ['lighthouseTower', 'sailboat', 'weathervane', 'windmill', 'signPost', 'buntingBanner'],
+    midPool: ['sailboat', 'buoy', 'seagull', 'cartoonCrab', 'cartoonPenguin', 'beachUmbrella', 'lamppost'],
+    fgPool: ['cartoonCrab', 'cartoonCat', 'cartoonDog', 'pirateChest', 'buoy', 'seagull', 'teaCup', 'flowerBox'],
+    microPool: ['seagull', 'buoy', 'teaCup', 'butterfly', 'flowerBox'],
   },
   {
     id: 'observatory',
     label: 'Celestial Observatory',
-    titleAdjectives: ['Equinox', 'Meridian', 'Astral', 'Brass', 'Solstice', 'Zenith'],
-    titleNouns: ['Orrery', 'Rotunda', 'Star Chamber', 'Chartroom', 'Planisphere', 'Dome'],
+    titleAdjectives: ['Starry', 'Cosmic', 'Astral', 'Gilded', 'Moonlit', 'Comet'],
+    titleNouns: ['Orrery', 'Rotunda', 'Star Dome', 'Chartroom', 'Planisphere', 'Tower'],
     palettes: [
       {
-        skyTop: '#161D30',
-        skyBottom: '#35496B',
-        horizon: '#24324D',
-        ground: '#DDD3BE',
-        groundAccent: '#B5A385',
-        structure: '#2B364B',
-        structureTrim: '#D9A44E',
-        ink: '#131822',
-        warmAccent: '#D98245',
-        coolAccent: '#5587A6',
-        highlight: '#F8E3A3',
+        skyTop: '#1E1B4B',
+        skyBottom: '#4338CA',
+        horizon: '#312E81',
+        ground: '#FDE68A',
+        groundAccent: '#F59E0B',
+        structure: '#3730A3',
+        structureTrim: '#FACC15',
+        ink: '#140C24',
+        warmAccent: '#F97316',
+        coolAccent: '#38BDF8',
+        highlight: '#FEF08A',
+        popAccent: '#F472B6',
       },
       {
-        skyTop: '#1F1E33',
-        skyBottom: '#5B4E73',
-        horizon: '#363352',
-        ground: '#E3DAC7',
-        groundAccent: '#BAA98B',
-        structure: '#2D2C42',
-        structureTrim: '#E2B35B',
-        ink: '#171522',
-        warmAccent: '#CC6B49',
-        coolAccent: '#538E91',
-        highlight: '#FAF0CA',
+        skyTop: '#2E1065',
+        skyBottom: '#7E22CE',
+        horizon: '#4C1D95',
+        ground: '#FEF3C7',
+        groundAccent: '#FDBA74',
+        structure: '#581C87',
+        structureTrim: '#FDE047',
+        ink: '#150B26',
+        warmAccent: '#FB7185',
+        coolAccent: '#2DD4BF',
+        highlight: '#FEF9C3',
+        popAccent: '#38BDF8',
       },
     ],
-    skyPool: ['crescentMoon', 'sunDisc', 'cloudCluster', 'owl', 'constellationFrame'],
-    midPool: ['telescope', 'orrery', 'archWindow', 'constellationFrame', 'clockDial'],
-    fgPool: ['bookStack', 'teaCup', 'owl', 'catSilhouette', 'pocketWatch', 'pottedMonstera'],
+    skyPool: ['crescentMoon', 'cloudCluster', 'hangingLantern', 'constellationFrame', 'birdFlock', 'hotAirBalloon'],
+    farPool: ['telescope', 'orrery', 'archWindow', 'constellationFrame', 'clockDial', 'grandfatherClock'],
+    midPool: ['cartoonOwl', 'cartoonRobot', 'cartoonCat', 'orrery', 'telescope', 'gearCluster', 'vinylShelf'],
+    fgPool: ['bookStack', 'teaCup', 'pocketWatch', 'cartoonOwl', 'cartoonFox', 'pottedMonstera', 'cakeStand'],
+    microPool: ['pocketWatch', 'teaCup', 'bookStack', 'gearCluster', 'clockDial'],
   },
   {
     id: 'cafe',
     label: 'Canal Café Terrace',
-    titleAdjectives: ['Cobblestone', 'Espresso', 'Lantern', 'Canal', 'Terrace', 'Velvet'],
-    titleNouns: ['Bistro', 'Promenade', 'Corner', 'Patisserie', 'Arcade', 'Veranda'],
+    titleAdjectives: ['Croissant', 'Cobblestone', 'Espresso', 'Lantern', 'Bistro', 'Sunny'],
+    titleNouns: ['Terrace', 'Patisserie', 'Corner', 'Promenade', 'Square', 'Veranda'],
     palettes: [
       {
-        skyTop: '#315466',
-        skyBottom: '#D6B08C',
-        horizon: '#6B7E84',
-        ground: '#D4C7B2',
-        groundAccent: '#9F917C',
-        structure: '#EFE7D6',
-        structureTrim: '#B84A39',
-        ink: '#1E2024',
-        warmAccent: '#C9563C',
-        coolAccent: '#3E7A78',
-        highlight: '#F9E6B8',
+        skyTop: '#0EA5E9',
+        skyBottom: '#BAE6FD',
+        horizon: '#FDBA74',
+        ground: '#FDE68A',
+        groundAccent: '#E2C290',
+        structure: '#FFFBEB',
+        structureTrim: '#EF4444',
+        ink: '#1F112B',
+        warmAccent: '#F97316',
+        coolAccent: '#14B8A6',
+        highlight: '#FEF9C3',
+        popAccent: '#EC4899',
       },
       {
-        skyTop: '#243447',
-        skyBottom: '#7E98A8',
-        horizon: '#455A6B',
-        ground: '#CFC4B0',
-        groundAccent: '#988D79',
-        structure: '#EAE0CE',
-        structureTrim: '#2D6B68',
-        ink: '#1A1E24',
-        warmAccent: '#D67C3B',
-        coolAccent: '#3D7C8C',
-        highlight: '#FCE7BA',
+        skyTop: '#8B5CF6',
+        skyBottom: '#FBCFE8',
+        horizon: '#FDE68A',
+        ground: '#FEF3C7',
+        groundAccent: '#D6B78B',
+        structure: '#FFFFFF',
+        structureTrim: '#0EA5E9',
+        ink: '#1E112A',
+        warmAccent: '#F43F5E',
+        coolAccent: '#10B981',
+        highlight: '#FFFBEB',
+        popAccent: '#FACC15',
       },
     ],
-    skyPool: ['sunDisc', 'crescentMoon', 'cloudCluster', 'birdFlock', 'hangingLantern'],
-    midPool: ['bistroAwning', 'archWindow', 'lamppost', 'flowerBox', 'clockDial'],
-    fgPool: ['bistroTable', 'bicycle', 'teaCup', 'catSilhouette', 'pottedMonstera', 'bookStack'],
+    skyPool: ['sunDisc', 'cloudCluster', 'birdFlock', 'hangingLantern', 'buntingBanner', 'butterfly'],
+    farPool: ['bistroAwning', 'archWindow', 'lamppost', 'flowerBox', 'clockDial', 'signPost'],
+    midPool: ['cartoonChef', 'bistroTable', 'bicycle', 'iceCreamCart', 'mailbox', 'cartoonCat', 'pottedMonstera'],
+    fgPool: ['cakeStand', 'teaCup', 'cartoonDog', 'cartoonCat', 'bookStack', 'bistroTable', 'sunflowerPot', 'popcornBucket'],
+    microPool: ['teaCup', 'cakeStand', 'flowerBox', 'butterfly', 'bookStack'],
   },
   {
     id: 'chalet',
     label: 'Alpine Chalet & Rail',
-    titleAdjectives: ['Timberline', 'Glacier', 'Pinecrest', 'Viaduct', 'Highland', 'Summit'],
-    titleNouns: ['Chalet', 'Switchback', 'Station', 'Overlook', 'Lodge', 'Pass'],
+    titleAdjectives: ['Snowdrop', 'Timberline', 'Glacier', 'Pinecrest', 'Viaduct', 'Cozy'],
+    titleNouns: ['Chalet', 'Switchback', 'Station', 'Lodge', 'Village', 'Pass'],
     palettes: [
       {
-        skyTop: '#2A4D69',
-        skyBottom: '#B5D3DF',
-        horizon: '#557A8C',
-        ground: '#E8ECEB',
-        groundAccent: '#9EB3AE',
-        structure: '#734B36',
-        structureTrim: '#D99B43',
-        ink: '#1A2126',
-        warmAccent: '#C94E3A',
-        coolAccent: '#2E6B5E',
-        highlight: '#FAF1D6',
+        skyTop: '#2563EB',
+        skyBottom: '#BAE6FD',
+        horizon: '#60A5FA',
+        ground: '#F8FAFC',
+        groundAccent: '#CBD5E1',
+        structure: '#B45309',
+        structureTrim: '#F59E0B',
+        ink: '#171128',
+        warmAccent: '#EF4444',
+        coolAccent: '#10B981',
+        highlight: '#FEF08A',
+        popAccent: '#F97316',
       },
       {
-        skyTop: '#29354F',
-        skyBottom: '#DEAA85',
-        horizon: '#636A82',
-        ground: '#E5E7E6',
-        groundAccent: '#A6B0B5',
-        structure: '#694433',
-        structureTrim: '#E0AC52',
-        ink: '#1C1D24',
-        warmAccent: '#CE5942',
-        coolAccent: '#356E66',
-        highlight: '#FDF2D7',
+        skyTop: '#4F46E5',
+        skyBottom: '#FDBA74',
+        horizon: '#818CF8',
+        ground: '#F1F5F9',
+        groundAccent: '#CBD5E1',
+        structure: '#92400E',
+        structureTrim: '#FACC15',
+        ink: '#19112A',
+        warmAccent: '#F43F5E',
+        coolAccent: '#06B6D4',
+        highlight: '#FEF9C3',
+        popAccent: '#22C55E',
       },
     ],
-    skyPool: ['sunDisc', 'crescentMoon', 'cloudCluster', 'hotAirBalloon', 'birdFlock'],
-    midPool: ['chaletGable', 'pineTree', 'steamTrain', 'weathervane'],
-    fgPool: ['pineTree', 'flowerBox', 'wateringCan', 'catSilhouette', 'lamppost'],
+    skyPool: ['sunDisc', 'crescentMoon', 'cloudCluster', 'hotAirBalloon', 'biplane', 'birdFlock'],
+    farPool: ['chaletGable', 'pineTree', 'steamTrain', 'weathervane', 'signPost', 'lamppost'],
+    midPool: ['steamTrain', 'cartoonPenguin', 'cartoonFox', 'pineTree', 'mailbox', 'cartoonOwl', 'lamppost'],
+    fgPool: ['cartoonDog', 'cartoonPenguin', 'mushroomCluster', 'flowerBox', 'wateringCan', 'teaCup', 'cartoonCat', 'bookStack'],
+    microPool: ['teaCup', 'mushroomCluster', 'flowerBox', 'pocketWatch', 'butterfly'],
   },
   {
     id: 'clockshop',
     label: 'Clockmaker’s Atelier',
-    titleAdjectives: ['Pendulum', 'Mainspring', 'Gilded', 'Chronometer', 'Escapement', 'Ticking'],
-    titleNouns: ['Workshop', 'Horology', 'Gallery', 'Belfry', 'Atelier', 'Cabinet'],
+    titleAdjectives: ['Tick-Tock', 'Cuckoo', 'Gilded', 'Wind-Up', 'Brasswork', 'Whirring'],
+    titleNouns: ['Workshop', 'Clockshop', 'Gallery', 'Belfry', 'Atelier', 'Cabinet'],
     palettes: [
       {
-        skyTop: '#2B2420',
-        skyBottom: '#665242',
-        horizon: '#47382E',
-        ground: '#D9C9AE',
-        groundAccent: '#A8916E',
-        structure: '#4A3628',
-        structureTrim: '#D6A146',
-        ink: '#1A1411',
-        warmAccent: '#C95A3A',
-        coolAccent: '#467D7B',
-        highlight: '#F8E3AD',
+        skyTop: '#92400E',
+        skyBottom: '#FDE68A',
+        horizon: '#B45309',
+        ground: '#FED7AA',
+        groundAccent: '#D97706',
+        structure: '#78350F',
+        structureTrim: '#FACC15',
+        ink: '#1F1118',
+        warmAccent: '#EF4444',
+        coolAccent: '#0EA5E9',
+        highlight: '#FEF9C3',
+        popAccent: '#EC4899',
       },
       {
-        skyTop: '#1E2A33',
-        skyBottom: '#4E636E',
-        horizon: '#34454E',
-        ground: '#DFD2BA',
-        groundAccent: '#B19D7B',
-        structure: '#3B4248',
-        structureTrim: '#DEB057',
-        ink: '#15191D',
-        warmAccent: '#D16A43',
-        coolAccent: '#4D8882',
-        highlight: '#FAF0C8',
+        skyTop: '#1E3A8A',
+        skyBottom: '#93C5FD',
+        horizon: '#3B82F6',
+        ground: '#FEF3C7',
+        groundAccent: '#F59E0B',
+        structure: '#334155',
+        structureTrim: '#FDE047',
+        ink: '#171124',
+        warmAccent: '#F97316',
+        coolAccent: '#14B8A6',
+        highlight: '#FFFBEB',
+        popAccent: '#A855F7',
       },
     ],
-    skyPool: ['hangingLantern', 'gearCluster', 'clockDial', 'constellationFrame'],
-    midPool: ['grandfatherClock', 'archWindow', 'gearCluster', 'pocketWatch', 'clockDial'],
-    fgPool: ['pocketWatch', 'bookStack', 'teaCup', 'catSilhouette', 'owl', 'pottedMonstera'],
+    skyPool: ['hangingLantern', 'gearCluster', 'clockDial', 'constellationFrame', 'buntingBanner'],
+    farPool: ['grandfatherClock', 'archWindow', 'gearCluster', 'clockDial', 'pocketWatch', 'vinylShelf'],
+    midPool: ['cartoonRobot', 'cartoonOwl', 'cartoonCat', 'grandfatherClock', 'orrery', 'bistroTable', 'pottedMonstera'],
+    fgPool: ['pocketWatch', 'bookStack', 'teaCup', 'cakeStand', 'cartoonRobot', 'cartoonFox', 'gearCluster'],
+    microPool: ['pocketWatch', 'teaCup', 'gearCluster', 'clockDial', 'bookStack'],
   },
   {
     id: 'mesa',
     label: 'Canyon Mesa & Pueblo',
-    titleAdjectives: ['Terracotta', 'Redrock', 'Sundial', 'Arroyo', 'Juniper', 'Saguaro'],
-    titleNouns: ['Mesa', 'Canyon', 'Courtyard', 'Pueblo', 'Horizon', 'Basin'],
+    titleAdjectives: ['Redrock', 'Sundial', 'Saguaro', 'Terracotta', 'Fiesta', 'Canyon'],
+    titleNouns: ['Mesa', 'Courtyard', 'Pueblo', 'Trail', 'Horizon', 'Oasis'],
     palettes: [
       {
-        skyTop: '#2B5B73',
-        skyBottom: '#E7B98A',
-        horizon: '#C2744E',
-        ground: '#E0BC93',
-        groundAccent: '#BA8559',
-        structure: '#D99968',
-        structureTrim: '#3C7A75',
-        ink: '#241914',
-        warmAccent: '#C44D36',
-        coolAccent: '#3B7D77',
-        highlight: '#FBE8C2',
+        skyTop: '#0284C7',
+        skyBottom: '#FDE68A',
+        horizon: '#F97316',
+        ground: '#FDBA74',
+        groundAccent: '#EA580C',
+        structure: '#EA580C',
+        structureTrim: '#14B8A6',
+        ink: '#241118',
+        warmAccent: '#EF4444',
+        coolAccent: '#06B6D4',
+        highlight: '#FEF9C3',
+        popAccent: '#EC4899',
       },
       {
-        skyTop: '#283654',
-        skyBottom: '#DE8F6B',
-        horizon: '#A85C4A',
-        ground: '#D6AE88',
-        groundAccent: '#A6724E',
-        structure: '#CE8C62',
-        structureTrim: '#42807A',
-        ink: '#221716',
-        warmAccent: '#D15B3E',
-        coolAccent: '#458A80',
-        highlight: '#FCEAC7',
+        skyTop: '#7C3AED',
+        skyBottom: '#FB923C',
+        horizon: '#DC2626',
+        ground: '#FED7AA',
+        groundAccent: '#D97706',
+        structure: '#C2410C',
+        structureTrim: '#22C55E',
+        ink: '#22101A',
+        warmAccent: '#F43F5E',
+        coolAccent: '#0EA5E9',
+        highlight: '#FEF08A',
+        popAccent: '#FACC15',
       },
     ],
-    skyPool: ['sunDisc', 'crescentMoon', 'cloudCluster', 'birdFlock', 'hotAirBalloon'],
-    midPool: ['mesaButte', 'saguaro', 'archWindow', 'weathervane'],
-    fgPool: ['clayAmphora', 'saguaro', 'pottedMonstera', 'catSilhouette', 'flowerBox'],
+    skyPool: ['sunDisc', 'cloudCluster', 'hotAirBalloon', 'birdFlock', 'biplane', 'rainbowArc'],
+    farPool: ['mesaButte', 'saguaro', 'windmill', 'weathervane', 'archWindow', 'signPost'],
+    midPool: ['saguaro', 'cartoonFox', 'cartoonParrot', 'clayAmphora', 'bicycle', 'sunflowerPot', 'mailbox'],
+    fgPool: ['clayAmphora', 'saguaro', 'cartoonDog', 'cartoonCat', 'flowerBox', 'pottedMonstera', 'teaCup', 'bookStack'],
+    microPool: ['clayAmphora', 'sunflowerPot', 'butterfly', 'flowerBox', 'teaCup'],
   },
   {
     id: 'jazzrooftop',
     label: 'Midnight Rooftop Studio',
-    titleAdjectives: ['Velvet', 'Blue Note', 'Skyline', 'Nocturne', 'Brass', 'Moonlit'],
-    titleNouns: ['Rooftop', 'Loft', 'Session', 'Terrace', 'Penthouse', 'Studio'],
+    titleAdjectives: ['Groovy', 'Blue Note', 'Skyline', 'Velvet', 'Brass', 'Neon'],
+    titleNouns: ['Rooftop', 'Loft', 'Jam Session', 'Terrace', 'Penthouse', 'Studio'],
     palettes: [
       {
-        skyTop: '#131A2B',
-        skyBottom: '#394D6E',
-        horizon: '#24314A',
-        ground: '#2D3440',
-        groundAccent: '#4B5566',
-        structure: '#D9CFC1',
-        structureTrim: '#D99A43',
-        ink: '#11151E',
-        warmAccent: '#D96443',
-        coolAccent: '#4C918E',
-        highlight: '#F6E0A2',
+        skyTop: '#1E1B4B',
+        skyBottom: '#6366F1',
+        horizon: '#312E81',
+        ground: '#475569',
+        groundAccent: '#334155',
+        structure: '#FEF3C7',
+        structureTrim: '#FACC15',
+        ink: '#120C22',
+        warmAccent: '#F97316',
+        coolAccent: '#22D3EE',
+        highlight: '#FEF08A',
+        popAccent: '#F472B6',
       },
       {
-        skyTop: '#1E1A2E',
-        skyBottom: '#5A496B',
-        horizon: '#342C47',
-        ground: '#332E3D',
-        groundAccent: '#524961',
-        structure: '#E2D8C8',
-        structureTrim: '#E2A94F',
-        ink: '#14121D',
-        warmAccent: '#DF6E4B',
-        coolAccent: '#529396',
-        highlight: '#FAEAAD',
+        skyTop: '#3B0764',
+        skyBottom: '#A855F7',
+        horizon: '#581C87',
+        ground: '#4C1D95',
+        groundAccent: '#2E1065',
+        structure: '#FFFBEB',
+        structureTrim: '#FDE047',
+        ink: '#140B24',
+        warmAccent: '#FB7185',
+        coolAccent: '#38BDF8',
+        highlight: '#FEF9C3',
+        popAccent: '#4ADE80',
       },
     ],
-    skyPool: ['crescentMoon', 'cloudCluster', 'birdFlock', 'hangingLantern'],
-    midPool: ['waterTower', 'archWindow', 'vinylShelf', 'lamppost', 'clockDial'],
-    fgPool: ['saxophone', 'vinylShelf', 'pottedMonstera', 'teaCup', 'catSilhouette', 'bookStack'],
+    skyPool: ['crescentMoon', 'cloudCluster', 'hangingLantern', 'buntingBanner', 'birdFlock', 'hotAirBalloon'],
+    farPool: ['waterTower', 'archWindow', 'lamppost', 'clockDial', 'signPost', 'vinylShelf'],
+    midPool: ['saxophone', 'vinylShelf', 'cartoonCat', 'cartoonOwl', 'cartoonRobot', 'bistroTable', 'pottedMonstera'],
+    fgPool: ['saxophone', 'cartoonDog', 'cakeStand', 'teaCup', 'bookStack', 'popcornBucket', 'flowerBox', 'cartoonCat'],
+    microPool: ['teaCup', 'pocketWatch', 'bookStack', 'popcornBucket', 'butterfly'],
+  },
+  {
+    id: 'carnival',
+    label: 'Boardwalk Funfair',
+    titleAdjectives: ['Jolly', 'Dazzling', 'Big-Top', 'Breezy', 'Confetti', 'Starlight'],
+    titleNouns: ['Funfair', 'Boardwalk', 'Midway', 'Carnival', 'Festival', 'Arcade'],
+    palettes: [
+      {
+        skyTop: '#0EA5E9',
+        skyBottom: '#BAE6FD',
+        horizon: '#FDE047',
+        ground: '#FDBA74',
+        groundAccent: '#EA580C',
+        structure: '#EF4444',
+        structureTrim: '#FACC15',
+        ink: '#1C1028',
+        warmAccent: '#F43F5E',
+        coolAccent: '#06B6D4',
+        highlight: '#FEF08A',
+        popAccent: '#A855F7',
+      },
+      {
+        skyTop: '#7C3AED',
+        skyBottom: '#F9A8D4',
+        horizon: '#FDE68A',
+        ground: '#FED7AA',
+        groundAccent: '#D97706',
+        structure: '#EC4899',
+        structureTrim: '#FDE047',
+        ink: '#1A0E26',
+        warmAccent: '#F97316',
+        coolAccent: '#22C55E',
+        highlight: '#FFFBEB',
+        popAccent: '#38BDF8',
+      },
+    ],
+    skyPool: ['sunDisc', 'cloudCluster', 'hotAirBalloon', 'kite', 'rainbowArc', 'buntingBanner', 'biplane'],
+    farPool: ['circusTent', 'bistroAwning', 'lamppost', 'signPost', 'clockDial', 'hangingLantern'],
+    midPool: ['iceCreamCart', 'cartoonChef', 'cartoonRobot', 'cartoonDog', 'bicycle', 'popcornBucket', 'cartoonFrog'],
+    fgPool: ['popcornBucket', 'cakeStand', 'cartoonCat', 'cartoonPenguin', 'beachUmbrella', 'sunflowerPot', 'teaCup', 'flowerBox'],
+    microPool: ['popcornBucket', 'cakeStand', 'butterfly', 'teaCup', 'sunflowerPot'],
+  },
+  {
+    id: 'piratecove',
+    label: 'Pirate Cove Lagoon',
+    titleAdjectives: ['Treasure', 'Lagoon', 'Emerald', 'Buccaneer', 'Tropical', 'Sunny'],
+    titleNouns: ['Cove', 'Island', 'Atoll', 'Hideout', 'Bay', 'Reef'],
+    palettes: [
+      {
+        skyTop: '#0284C7',
+        skyBottom: '#67E8F9',
+        horizon: '#10B981',
+        ground: '#FDE68A',
+        groundAccent: '#F59E0B',
+        structure: '#92400E',
+        structureTrim: '#FACC15',
+        ink: '#181026',
+        warmAccent: '#EF4444',
+        coolAccent: '#14B8A6',
+        highlight: '#FEF9C3',
+        popAccent: '#EC4899',
+      },
+      {
+        skyTop: '#4F46E5',
+        skyBottom: '#FDBA74',
+        horizon: '#059669',
+        ground: '#FEF3C7',
+        groundAccent: '#EA580C',
+        structure: '#78350F',
+        structureTrim: '#FDE047',
+        ink: '#1A1026',
+        warmAccent: '#F97316',
+        coolAccent: '#06B6D4',
+        highlight: '#FFFBEB',
+        popAccent: '#F43F5E',
+      },
+    ],
+    skyPool: ['sunDisc', 'cloudCluster', 'seagull', 'rainbowArc', 'hotAirBalloon', 'birdFlock', 'kite'],
+    farPool: ['palmTree', 'sailboat', 'lighthouseTower', 'signPost', 'buntingBanner', 'weathervane'],
+    midPool: ['pirateChest', 'cartoonParrot', 'cartoonCrab', 'palmTree', 'beachUmbrella', 'buoy', 'cartoonFrog'],
+    fgPool: ['pirateChest', 'cartoonCrab', 'cartoonParrot', 'cartoonCat', 'clayAmphora', 'mushroomCluster', 'seagull', 'flowerBox'],
+    microPool: ['seagull', 'butterfly', 'clayAmphora', 'buoy', 'flowerBox'],
   },
 ];
 
 const PROP_LABELS: Record<PropKind, string> = {
-  sunDisc: 'Solar emblem',
-  crescentMoon: 'Crescent moon',
-  cloudCluster: 'Drifting cloud',
-  birdFlock: 'Migrating birds',
+  sunDisc: 'Smiling sun',
+  crescentMoon: 'Sleepy moon',
+  cloudCluster: 'Puffy cloud',
+  birdFlock: 'Flying swallows',
   hotAirBalloon: 'Hot air balloon',
+  kite: 'Diamond kite',
+  biplane: 'Vintage biplane',
+  buntingBanner: 'Festival bunting',
+  rainbowArc: 'Cartoon rainbow',
+  hangingLantern: 'Glowing lantern',
   weathervane: 'Roof weathervane',
-  hangingLantern: 'Brass lantern',
-  pottedMonstera: 'Potted botanical',
-  wateringCan: 'Copper watering can',
-  butterfly: 'Monarch butterfly',
   archWindow: 'Arched window',
   lighthouseTower: 'Lighthouse tower',
+  bistroAwning: 'Striped awning',
+  lamppost: 'Park streetlamp',
+  chaletGable: 'Alpine chalet',
+  windmill: 'Country windmill',
+  waterTower: 'Rooftop water tower',
+  clockDial: 'Wall clock',
+  grandfatherClock: 'Grandfather clock',
+  mesaButte: 'Redrock butte',
+  circusTent: 'Big-top tent',
+  signPost: 'Wooden signpost',
+  mailbox: 'Garden mailbox',
   sailboat: 'Harbor sailboat',
+  steamTrain: 'Steam locomotive',
+  bicycle: 'Vintage bicycle',
+  buoy: 'Harbor buoy',
+  pirateChest: 'Treasure chest',
+  cartoonCat: 'Cheeky cat',
+  cartoonDog: 'Happy pup',
+  cartoonOwl: 'Wide-eyed owl',
+  cartoonFrog: 'Lily-pad frog',
+  cartoonFox: 'Fluffy fox',
+  cartoonCrab: 'Snappy crab',
+  cartoonParrot: 'Pirate parrot',
+  cartoonPenguin: 'Chilly penguin',
+  cartoonChef: 'Jolly chef',
+  cartoonRobot: 'Retro robot',
   seagull: 'Coastal gull',
-  buoy: 'Channel buoy',
+  butterfly: 'Bright butterfly',
+  beeHive: 'Honey beehive',
+  pottedMonstera: 'Potted monstera',
+  pineTree: 'Snowy pine',
+  saguaro: 'Desert cactus',
+  mushroomCluster: 'Toadstool cluster',
+  flowerBox: 'Flower planter',
+  sunflowerPot: 'Smiling sunflower',
+  palmTree: 'Tropical palm',
+  wateringCan: 'Watering can',
   telescope: 'Brass telescope',
   orrery: 'Planetary orrery',
   constellationFrame: 'Star chart frame',
-  owl: 'Perched barn owl',
-  bistroAwning: 'Striped awning',
-  bistroTable: 'Café bistro table',
-  bicycle: 'Vintage bicycle',
-  lamppost: 'Iron streetlamp',
-  steamTrain: 'Mountain locomotive',
-  pineTree: 'Alpine pine',
-  chaletGable: 'Timber chalet',
-  grandfatherClock: 'Tallcase clock',
-  pocketWatch: 'Brass pocket watch',
-  gearCluster: 'Escapement gears',
-  mesaButte: 'Sandstone butte',
-  saguaro: 'Saguaro cactus',
+  bistroTable: 'Café table',
+  pocketWatch: 'Pocket watch',
+  gearCluster: 'Clockwork gears',
   clayAmphora: 'Painted amphora',
-  waterTower: 'Rooftop water tower',
-  saxophone: 'Tenor saxophone',
+  saxophone: 'Golden saxophone',
   vinylShelf: 'Record cabinet',
-  catSilhouette: 'Curious cat',
-  teaCup: 'Porcelain teacup',
-  bookStack: 'Bound folio stack',
-  flowerBox: 'Window flower box',
-  clockDial: 'Wall chronometer',
+  teaCup: 'Steaming teacup',
+  bookStack: 'Storybook stack',
+  cakeStand: 'Frosted layer cake',
+  iceCreamCart: 'Ice cream cart',
+  popcornBucket: 'Popcorn bucket',
+  beachUmbrella: 'Striped umbrella',
 };
 
 const MUTATION_PHRASES: Record<MutationType, (label: string) => string> = {
-  color_shift: (l) => `${l} palette altered`,
-  missing: (l) => `${l} missing in print`,
-  added: (l) => `Extra ${l.toLowerCase()} present`,
-  flip: (l) => `${l} orientation reversed`,
-  pattern_swap: (l) => `${l} pattern detail changed`,
-  position_shift: (l) => `${l} position shifted`,
+  expression_swap: (l) => `${l}'s facial expression changed`,
+  accessory_swap: (l) => `${l}'s accessory or hat swapped`,
+  detail_missing: (l) => `${l} is missing a fine detail`,
+  detail_added: (l) => `${l} gained an extra micro-detail`,
+  pattern_swap: (l) => `${l}'s pattern detail changed`,
+  clock_or_pose: (l) => `${l}'s pose or angle shifted`,
+  color_shift: (l) => `${l}'s colour palette changed`,
+  flip: (l) => `${l} is facing the opposite way`,
+  missing: (l) => `${l} vanished in the altered print`,
+  added: (l) => `Extra ${l.toLowerCase()} appeared`,
+  position_shift: (l) => `${l} moved slightly out of place`,
 };
 
 const PROP_BOUNDS: Record<PropKind, { w: number; h: number }> = {
   sunDisc: { w: 86, h: 86 },
-  crescentMoon: { w: 68, h: 68 },
-  cloudCluster: { w: 108, h: 56 },
-  birdFlock: { w: 78, h: 50 },
-  hotAirBalloon: { w: 72, h: 102 },
-  weathervane: { w: 68, h: 72 },
-  hangingLantern: { w: 46, h: 78 },
-  pottedMonstera: { w: 74, h: 98 },
-  wateringCan: { w: 84, h: 58 },
-  butterfly: { w: 66, h: 58 },
-  archWindow: { w: 76, h: 100 },
-  lighthouseTower: { w: 64, h: 136 },
-  sailboat: { w: 78, h: 82 },
-  seagull: { w: 62, h: 48 },
-  buoy: { w: 48, h: 72 },
-  telescope: { w: 86, h: 88 },
-  orrery: { w: 92, h: 76 },
-  constellationFrame: { w: 76, h: 64 },
-  owl: { w: 52, h: 64 },
-  bistroAwning: { w: 132, h: 52 },
-  bistroTable: { w: 76, h: 64 },
-  bicycle: { w: 94, h: 62 },
-  lamppost: { w: 42, h: 124 },
-  steamTrain: { w: 94, h: 76 },
-  pineTree: { w: 82, h: 108 },
-  chaletGable: { w: 108, h: 104 },
-  grandfatherClock: { w: 56, h: 118 },
-  pocketWatch: { w: 56, h: 64 },
-  gearCluster: { w: 72, h: 68 },
-  mesaButte: { w: 112, h: 68 },
-  saguaro: { w: 68, h: 90 },
-  clayAmphora: { w: 54, h: 74 },
-  waterTower: { w: 64, h: 106 },
-  saxophone: { w: 58, h: 86 },
-  vinylShelf: { w: 72, h: 60 },
-  catSilhouette: { w: 56, h: 66 },
-  teaCup: { w: 52, h: 48 },
-  bookStack: { w: 60, h: 48 },
-  flowerBox: { w: 72, h: 46 },
-  clockDial: { w: 60, h: 60 },
+  crescentMoon: { w: 70, h: 70 },
+  cloudCluster: { w: 108, h: 64 },
+  birdFlock: { w: 82, h: 52 },
+  hotAirBalloon: { w: 76, h: 108 },
+  kite: { w: 62, h: 98 },
+  biplane: { w: 100, h: 54 },
+  buntingBanner: { w: 104, h: 48 },
+  rainbowArc: { w: 96, h: 60 },
+  hangingLantern: { w: 48, h: 86 },
+  weathervane: { w: 72, h: 74 },
+  archWindow: { w: 82, h: 104 },
+  lighthouseTower: { w: 72, h: 140 },
+  bistroAwning: { w: 138, h: 58 },
+  lamppost: { w: 48, h: 130 },
+  chaletGable: { w: 114, h: 110 },
+  windmill: { w: 78, h: 112 },
+  waterTower: { w: 70, h: 110 },
+  clockDial: { w: 64, h: 68 },
+  grandfatherClock: { w: 58, h: 122 },
+  mesaButte: { w: 116, h: 74 },
+  circusTent: { w: 114, h: 104 },
+  signPost: { w: 74, h: 94 },
+  mailbox: { w: 64, h: 84 },
+  sailboat: { w: 84, h: 88 },
+  steamTrain: { w: 104, h: 82 },
+  bicycle: { w: 96, h: 66 },
+  buoy: { w: 54, h: 78 },
+  pirateChest: { w: 72, h: 66 },
+  cartoonCat: { w: 62, h: 72 },
+  cartoonDog: { w: 66, h: 68 },
+  cartoonOwl: { w: 58, h: 68 },
+  cartoonFrog: { w: 64, h: 60 },
+  cartoonFox: { w: 64, h: 72 },
+  cartoonCrab: { w: 70, h: 58 },
+  cartoonParrot: { w: 58, h: 78 },
+  cartoonPenguin: { w: 56, h: 68 },
+  cartoonChef: { w: 60, h: 80 },
+  cartoonRobot: { w: 58, h: 78 },
+  seagull: { w: 66, h: 52 },
+  butterfly: { w: 68, h: 60 },
+  beeHive: { w: 62, h: 62 },
+  pottedMonstera: { w: 76, h: 102 },
+  pineTree: { w: 84, h: 112 },
+  saguaro: { w: 70, h: 94 },
+  mushroomCluster: { w: 70, h: 58 },
+  flowerBox: { w: 76, h: 52 },
+  sunflowerPot: { w: 56, h: 80 },
+  palmTree: { w: 90, h: 104 },
+  wateringCan: { w: 88, h: 62 },
+  telescope: { w: 88, h: 90 },
+  orrery: { w: 94, h: 78 },
+  constellationFrame: { w: 78, h: 66 },
+  bistroTable: { w: 78, h: 68 },
+  pocketWatch: { w: 58, h: 68 },
+  gearCluster: { w: 74, h: 70 },
+  clayAmphora: { w: 56, h: 76 },
+  saxophone: { w: 64, h: 88 },
+  vinylShelf: { w: 74, h: 64 },
+  teaCup: { w: 54, h: 56 },
+  bookStack: { w: 64, h: 56 },
+  cakeStand: { w: 64, h: 62 },
+  iceCreamCart: { w: 88, h: 88 },
+  popcornBucket: { w: 54, h: 62 },
+  beachUmbrella: { w: 90, h: 88 },
 };
 
-const FLIPPABLE_PROPS = new Set<PropKind>([
-  'crescentMoon',
-  'birdFlock',
-  'weathervane',
-  'wateringCan',
-  'sailboat',
-  'seagull',
-  'telescope',
-  'constellationFrame',
-  'bicycle',
-  'steamTrain',
-  'saxophone',
-  'catSilhouette',
-  'teaCup',
-  'vinylShelf',
+// Exact capability sets matching CartoonProps.tsx & CartoonCharacters.tsx implementations
+const EXPRESSION_PROPS = new Set<PropKind>([
+  'sunDisc', 'crescentMoon', 'cloudCluster', 'kite', 'steamTrain',
+  'cartoonCat', 'cartoonDog', 'cartoonOwl', 'cartoonFrog', 'cartoonFox',
+  'cartoonCrab', 'cartoonParrot', 'cartoonPenguin', 'cartoonChef', 'cartoonRobot',
+  'seagull', 'saguaro', 'sunflowerPot',
 ]);
 
-const NO_COLOR_SHIFT_PROPS = new Set<PropKind>(['birdFlock']);
+const ACCESSORY_PROPS = new Set<PropKind>([
+  'sunDisc', 'crescentMoon', 'lamppost', 'bicycle',
+  'cartoonCat', 'cartoonDog', 'cartoonOwl', 'cartoonFrog', 'cartoonFox',
+  'cartoonCrab', 'cartoonParrot', 'cartoonPenguin', 'cartoonChef', 'cartoonRobot',
+  'seagull', 'saguaro',
+]);
+
+const POSE_PROPS = new Set<PropKind>([
+  'sunDisc', 'crescentMoon', 'birdFlock', 'kite', 'biplane', 'hangingLantern',
+  'weathervane', 'lighthouseTower', 'lamppost', 'windmill', 'clockDial',
+  'grandfatherClock', 'circusTent', 'signPost', 'mailbox', 'sailboat',
+  'pirateChest', 'telescope', 'orrery', 'constellationFrame', 'pocketWatch',
+  'gearCluster', 'bookStack', 'beachUmbrella',
+  'cartoonCat', 'cartoonDog', 'cartoonOwl', 'cartoonFrog', 'cartoonFox',
+  'cartoonCrab', 'cartoonParrot', 'cartoonPenguin', 'cartoonChef', 'cartoonRobot',
+  'seagull', 'butterfly', 'beeHive', 'saguaro',
+]);
+
+const PATTERN_PROPS = new Set<PropKind>([
+  'sunDisc', 'cloudCluster', 'hotAirBalloon', 'kite', 'biplane', 'buntingBanner',
+  'hangingLantern', 'weathervane', 'archWindow', 'lighthouseTower', 'bistroAwning',
+  'lamppost', 'chaletGable', 'windmill', 'waterTower', 'clockDial', 'grandfatherClock',
+  'mesaButte', 'circusTent', 'sailboat', 'steamTrain', 'bicycle', 'pirateChest',
+  'wateringCan', 'telescope', 'bistroTable', 'clayAmphora', 'vinylShelf', 'teaCup',
+  'bookStack', 'cakeStand', 'popcornBucket', 'beachUmbrella',
+  'cartoonCat', 'cartoonDog', 'cartoonOwl', 'cartoonFrog', 'cartoonFox',
+  'cartoonCrab', 'cartoonParrot', 'cartoonPenguin', 'cartoonChef', 'cartoonRobot',
+  'seagull', 'butterfly', 'beeHive', 'pottedMonstera', 'pineTree', 'mushroomCluster',
+  'flowerBox',
+]);
+
+const FLIPPABLE_PROPS = new Set<PropKind>([
+  'crescentMoon', 'birdFlock', 'biplane', 'weathervane', 'signPost', 'mailbox',
+  'sailboat', 'steamTrain', 'bicycle', 'wateringCan', 'telescope', 'constellationFrame',
+  'saxophone', 'vinylShelf', 'teaCup', 'iceCreamCart', 'beachUmbrella',
+  'cartoonCat', 'cartoonDog', 'cartoonFox', 'cartoonParrot', 'cartoonChef',
+  'cartoonRobot', 'seagull', 'palmTree',
+]);
+
+const SMALL_REMOVABLE_PROPS = new Set<PropKind>([
+  'birdFlock', 'kite', 'hangingLantern', 'clockDial', 'buoy', 'seagull',
+  'butterfly', 'beeHive', 'mushroomCluster', 'flowerBox', 'sunflowerPot',
+  'wateringCan', 'pocketWatch', 'gearCluster', 'clayAmphora', 'teaCup',
+  'bookStack', 'cakeStand', 'popcornBucket', 'cartoonFrog', 'cartoonCrab',
+]);
+
+const NO_COLOR_SHIFT_PROPS = new Set<PropKind>(['cloudCluster', 'birdFlock']);
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -519,36 +728,53 @@ function colorDistance(hexA: string, hexB: string): number {
   return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
 }
 
+// 5-Layer Cartoon Scene Composition Slots (32–36 props for rich visual density!)
 const SKY_SLOTS = [
-  { x: 115, y: 88 },
-  { x: 265, y: 74 },
-  { x: 420, y: 92 },
-  { x: 565, y: 76 },
-  { x: 695, y: 96 },
+  { x: 92, y: 74 },
+  { x: 215, y: 66 },
+  { x: 345, y: 82 },
+  { x: 472, y: 68 },
+  { x: 600, y: 80 },
+  { x: 718, y: 72 },
+];
+
+const FAR_SLOTS = [
+  { x: 86, y: 204 },
+  { x: 208, y: 196 },
+  { x: 332, y: 206 },
+  { x: 462, y: 198 },
+  { x: 588, y: 208 },
+  { x: 712, y: 198 },
 ];
 
 const MID_SLOTS = [
-  { x: 105, y: 245 },
-  { x: 255, y: 235 },
-  { x: 405, y: 225 },
-  { x: 555, y: 240 },
-  { x: 695, y: 230 },
+  { x: 78, y: 318 },
+  { x: 186, y: 328 },
+  { x: 294, y: 314 },
+  { x: 404, y: 330 },
+  { x: 512, y: 316 },
+  { x: 620, y: 326 },
+  { x: 724, y: 318 },
 ];
 
 const FG_SLOTS = [
-  { x: 95, y: 425 },
-  { x: 220, y: 455 },
-  { x: 350, y: 415 },
-  { x: 485, y: 450 },
-  { x: 615, y: 420 },
-  { x: 720, y: 465 },
+  { x: 78, y: 452 },
+  { x: 182, y: 498 },
+  { x: 288, y: 446 },
+  { x: 396, y: 508 },
+  { x: 502, y: 448 },
+  { x: 612, y: 502 },
+  { x: 720, y: 454 },
+  { x: 132, y: 552 },
+  { x: 668, y: 554 },
 ];
 
-const ACCENT_SLOTS = [
-  { x: 175, y: 335 },
-  { x: 325, y: 325 },
-  { x: 475, y: 340 },
-  { x: 635, y: 330 },
+const MICRO_SLOTS = [
+  { x: 146, y: 138 },
+  { x: 405, y: 136 },
+  { x: 658, y: 140 },
+  { x: 244, y: 546 },
+  { x: 556, y: 548 },
 ];
 
 function pickUnique<T>(pool: T[], count: number, rng: () => number): T[] {
@@ -562,7 +788,7 @@ function pickUnique<T>(pool: T[], count: number, rng: () => number): T[] {
 }
 
 export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKey()): DailyPuzzle {
-  const seed = hashDateString(`mp-difference-v1-${dateKey}`);
+  const seed = hashDateString(`mp-difference-v2-cartoon-${dateKey}`);
   const rng = createRng(seed);
 
   const startKey = getArchiveStartDateKey(todayKey);
@@ -577,129 +803,236 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
   const noun = spec.titleNouns[Math.floor(rng() * spec.titleNouns.length)];
   const title = `${adj} ${noun}`;
 
+  // Higher difference count & scaled par times for deeper gameplay
   const dayOfWeek = curDt.getDay();
   let difficulty: PuzzleDifficulty = 'Standard';
-  let diffCount = 5;
-  let parSeconds = 110;
+  let diffCount = 8;
+  let parSeconds = 150;
   if (dayOfWeek === 0 || dayOfWeek === 6) {
     difficulty = 'Master';
-    diffCount = 7;
-    parSeconds = 150;
+    diffCount = 10;
+    parSeconds = 200;
   } else if (dayOfWeek === 3 || dayOfWeek === 5) {
     difficulty = 'Challenging';
-    diffCount = 6;
-    parSeconds = 130;
+    diffCount = 9;
+    parSeconds = 175;
   }
 
+  const vibrantPool = [
+    palette.warmAccent,
+    palette.coolAccent,
+    palette.structureTrim,
+    palette.popAccent,
+    '#EF4444',
+    '#F59E0B',
+    '#10B981',
+    '#3B82F6',
+    '#A855F7',
+    '#EC4899',
+  ];
+
   const props: SceneProp[] = [];
+  const usedKindCounts = new Map<PropKind, number>();
+
+  const canPlaceWithoutCrowding = (x: number, y: number, minGap: number) => {
+    return !props.some((p) => Math.hypot(p.x - x, p.y - y) < minGap);
+  };
+
   const placeSlot = (
     slot: { x: number; y: number },
-    kind: PropKind,
+    pool: PropKind[],
+    layer: PropLayer,
     index: number,
-    zoneScale: number
+    baseScale: number,
+    minGap: number
   ) => {
-    const jitterX = (rng() - 0.5) * 28;
-    const jitterY = (rng() - 0.5) * 18;
-    const colorChoices = [
-      palette.warmAccent,
-      palette.coolAccent,
-      palette.structureTrim,
-      palette.highlight,
-    ];
-    const primaryColor = colorChoices[Math.floor(rng() * colorChoices.length)];
+    // Prefer kinds not yet placed (or used <= 1 time) so scenes feel richly varied
+    const ranked = [...pool].sort((a, b) => {
+      const ca = usedKindCounts.get(a) ?? 0;
+      const cb = usedKindCounts.get(b) ?? 0;
+      if (ca !== cb) return ca - cb;
+      return rng() - 0.5;
+    });
+    const kind = ranked[0];
+
+    let px = Math.round(slot.x + (rng() - 0.5) * 24);
+    let py = Math.round(slot.y + (rng() - 0.5) * 16);
+    px = Math.max(54, Math.min(746, px));
+    py = Math.max(52, Math.min(554, py));
+
+    if (!canPlaceWithoutCrowding(px, py, minGap)) {
+      return;
+    }
+
+    usedKindCounts.set(kind, (usedKindCounts.get(kind) ?? 0) + 1);
+
+    const primaryColor = vibrantPool[Math.floor(rng() * vibrantPool.length)];
+    const secondaryChoices = vibrantPool.filter((c) => colorDistance(c, primaryColor) >= 130);
     const secondaryColor =
-      colorChoices[(colorChoices.indexOf(primaryColor) + 1) % colorChoices.length];
+      secondaryChoices.length > 0
+        ? secondaryChoices[Math.floor(rng() * secondaryChoices.length)]
+        : palette.coolAccent;
     const accentColor = palette.structureTrim;
 
     props.push({
       id: `prop-${index}-${kind}`,
       kind,
-      x: Math.round(slot.x + jitterX),
-      y: Math.round(slot.y + jitterY),
-      scale: Number((zoneScale * (0.9 + rng() * 0.22)).toFixed(2)),
-      rotation: Math.round((rng() - 0.5) * 8),
+      layer,
+      x: px,
+      y: py,
+      scale: Number((baseScale * (0.9 + rng() * 0.18)).toFixed(2)),
+      rotation: Math.round((rng() - 0.5) * 7),
       primaryColor,
       secondaryColor,
       accentColor,
       variant: Math.floor(rng() * 3),
-      flipped: rng() > 0.5,
+      flipped: FLIPPABLE_PROPS.has(kind) ? rng() > 0.5 : false,
       label: PROP_LABELS[kind],
     });
   };
 
   let propIndex = 0;
 
-  const skyOrder = pickUnique(SKY_SLOTS, 4, rng);
-  skyOrder.forEach((slot, i) => {
-    const kind = spec.skyPool[(i + Math.floor(rng() * spec.skyPool.length)) % spec.skyPool.length];
-    placeSlot(slot, kind, propIndex++, 0.95);
+  // Layer 1: Sky (6 props)
+  pickUnique(SKY_SLOTS, 6, rng).forEach((slot) => {
+    placeSlot(slot, spec.skyPool, 'sky', propIndex++, 0.84, 72);
   });
 
-  const midOrder = pickUnique(MID_SLOTS, 5, rng);
-  midOrder.forEach((slot, i) => {
-    const kind = spec.midPool[(i + Math.floor(rng() * spec.midPool.length)) % spec.midPool.length];
-    placeSlot(slot, kind, propIndex++, 1.05);
+  // Layer 2: Far / Upper Mid Architecture (6 props)
+  pickUnique(FAR_SLOTS, 6, rng).forEach((slot) => {
+    placeSlot(slot, spec.farPool, 'far', propIndex++, 0.86, 76);
   });
 
-  const accOrder = pickUnique(ACCENT_SLOTS, 3, rng);
-  accOrder.forEach((slot, i) => {
-    const pool = i % 2 === 0 ? spec.midPool : spec.fgPool;
-    const kind = pool[Math.floor(rng() * pool.length)];
-    placeSlot(slot, kind, propIndex++, 0.9);
+  // Layer 3: Midground Characters & Landmarks (7 props)
+  pickUnique(MID_SLOTS, 7, rng).forEach((slot) => {
+    placeSlot(slot, spec.midPool, 'mid', propIndex++, 0.9, 76);
   });
 
-  const fgOrder = pickUnique(FG_SLOTS, 6, rng);
-  fgOrder.forEach((slot, i) => {
-    const kind = spec.fgPool[(i + Math.floor(rng() * spec.fgPool.length)) % spec.fgPool.length];
-    placeSlot(slot, kind, propIndex++, 1.02);
+  // Layer 4: Foreground Cozy Props & Critters (9 props)
+  pickUnique(FG_SLOTS, 9, rng).forEach((slot) => {
+    placeSlot(slot, spec.fgPool, 'fg', propIndex++, 0.92, 74);
   });
 
-  const candidateProps = [...props].sort(() => rng() - 0.5);
-  const selectedProps: SceneProp[] = [];
-  for (const cand of candidateProps) {
-    if (selectedProps.length >= diffCount) break;
-    const tooClose = selectedProps.some((existing) => {
-      const dx = existing.x - cand.x;
-      const dy = existing.y - cand.y;
-      return Math.hypot(dx, dy) < 115;
+  // Layer 5: Micro-Charm Scatter (5 smaller props)
+  pickUnique(MICRO_SLOTS, 5, rng).forEach((slot) => {
+    placeSlot(slot, spec.microPool, 'micro', propIndex++, 0.72, 62);
+  });
+
+  // Check if a prop is clearly visible (not occluded by a later-rendered prop on top of it)
+  const isPropClearlyVisible = (propIdx: number) => {
+    const target = props[propIdx];
+    const tb = PROP_BOUNDS[target.kind];
+    const tw = (tb.w * target.scale) * 0.42;
+    const th = (tb.h * target.scale) * 0.42;
+
+    for (let j = propIdx + 1; j < props.length; j++) {
+      const above = props[j];
+      const ab = PROP_BOUNDS[above.kind];
+      const aw = (ab.w * above.scale) * 0.45;
+      const ah = (ab.h * above.scale) * 0.45;
+      if (
+        Math.abs(target.x - above.x) < tw + aw * 0.75 &&
+        Math.abs(target.y - above.y) < th + ah * 0.75
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Prioritize visible props with rich subtle-mutation support (expressions, accessories, poses)
+  const candidateIndices = props
+    .map((_, idx) => idx)
+    .filter((idx) => isPropClearlyVisible(idx))
+    .sort((a, b) => {
+      const score = (k: PropKind) =>
+        (EXPRESSION_PROPS.has(k) ? 2 : 0) +
+        (ACCESSORY_PROPS.has(k) ? 2 : 0) +
+        (POSE_PROPS.has(k) ? 1.5 : 0) +
+        rng() * 3.5;
+      return score(props[b].kind) - score(props[a].kind);
     });
+
+  const selectedProps: SceneProp[] = [];
+  for (const idx of candidateIndices) {
+    if (selectedProps.length >= diffCount) break;
+    const cand = props[idx];
+    const tooClose = selectedProps.some(
+      (existing) => Math.hypot(existing.x - cand.x, existing.y - cand.y) < 96
+    );
     if (!tooClose) {
       selectedProps.push(cand);
     }
   }
-  for (const cand of candidateProps) {
+  // Fallback if density constrained spacing
+  for (const idx of candidateIndices) {
+    if (selectedProps.length >= diffCount) break;
+    const cand = props[idx];
+    if (!selectedProps.includes(cand)) {
+      selectedProps.push(cand);
+    }
+  }
+  for (const cand of props) {
     if (selectedProps.length >= diffCount) break;
     if (!selectedProps.includes(cand)) {
       selectedProps.push(cand);
     }
   }
 
-  const allMutations: MutationType[] = [
-    'color_shift',
-    'missing',
-    'added',
-    'flip',
-    'pattern_swap',
-    'position_shift',
-  ];
   const altColorSwatches = [
-    '#D63A3A',
-    '#1F8A8C',
-    '#F2B705',
-    '#6B4CE6',
-    '#F5F5F0',
-    '#1F3044',
-    '#2E9E5B',
+    '#EF4444',
+    '#06B6D4',
+    '#FACC15',
+    '#8B5CF6',
+    '#10B981',
+    '#EC4899',
+    '#F97316',
+    '#2563EB',
   ];
 
+  let wholeMissingOrAddedUsed = 0;
+  let positionShiftUsed = 0;
+  const mutationUsage = new Map<MutationType, number>();
+
   const differences: DifferenceTarget[] = selectedProps.map((prop, idx) => {
-    const allowedMutations = allMutations.filter((m) => {
-      if (m === 'flip' && !FLIPPABLE_PROPS.has(prop.kind)) return false;
-      if (m === 'color_shift' && NO_COLOR_SHIFT_PROPS.has(prop.kind)) return false;
-      return true;
+    const allowed: MutationType[] = ['detail_missing', 'detail_added'];
+    if (EXPRESSION_PROPS.has(prop.kind)) allowed.push('expression_swap');
+    if (ACCESSORY_PROPS.has(prop.kind)) allowed.push('accessory_swap');
+    if (POSE_PROPS.has(prop.kind)) allowed.push('clock_or_pose');
+    if (PATTERN_PROPS.has(prop.kind)) allowed.push('pattern_swap');
+    if (!NO_COLOR_SHIFT_PROPS.has(prop.kind)) allowed.push('color_shift');
+    if (FLIPPABLE_PROPS.has(prop.kind)) allowed.push('flip');
+    if (SMALL_REMOVABLE_PROPS.has(prop.kind) && wholeMissingOrAddedUsed < 2) {
+      allowed.push('missing', 'added');
+    }
+    if (positionShiftUsed < 1 && prop.layer !== 'far') {
+      allowed.push('position_shift');
+    }
+
+    // Weight subtle & clever mutations strongly over generic ones and ensure variety
+    const subtlePriority = new Set<MutationType>([
+      'expression_swap',
+      'accessory_swap',
+      'detail_missing',
+      'detail_added',
+      'clock_or_pose',
+      'pattern_swap',
+    ]);
+
+    const rankedMutations = [...allowed].sort((a, b) => {
+      const ua = mutationUsage.get(a) ?? 0;
+      const ub = mutationUsage.get(b) ?? 0;
+      if (ua !== ub) return ua - ub;
+      const pa = subtlePriority.has(a) ? 0 : 1;
+      const pb = subtlePriority.has(b) ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return rng() - 0.5;
     });
-    const mutation =
-      allowedMutations[(idx + Math.floor(rng() * allowedMutations.length)) % allowedMutations.length];
+
+    const mutation = rankedMutations[0];
+    mutationUsage.set(mutation, (mutationUsage.get(mutation) ?? 0) + 1);
+    if (mutation === 'missing' || mutation === 'added') wholeMissingOrAddedUsed++;
+    if (mutation === 'position_shift') positionShiftUsed++;
 
     const sortedColors = [...altColorSwatches].sort(
       (a, b) =>
@@ -707,31 +1040,31 @@ export function generatePuzzleForDate(dateKey: string, todayKey = getTodayDateKe
         colorDistance(b, prop.secondaryColor) * 0.5 -
         (colorDistance(a, prop.primaryColor) + colorDistance(a, prop.secondaryColor) * 0.5)
     );
-    const altColor = sortedColors[0] ?? '#F2B705';
+    const altColor = sortedColors[0] ?? '#FACC15';
     const altAccent =
       sortedColors.find((c) => c !== altColor && colorDistance(c, prop.secondaryColor) >= 140) ??
       sortedColors[1] ??
-      '#1F8A8C';
+      '#06B6D4';
 
     const dx =
       mutation === 'position_shift'
-        ? prop.x > 620
-          ? -44
-          : prop.x < 180
-            ? 44
-            : rng() > 0.5
-              ? 42
-              : -42
-        : 0;
-    const dy =
-      mutation === 'position_shift'
-        ? prop.y > 470
-          ? -34
-          : prop.y < 130
-            ? 34
+        ? prop.x > 640
+          ? -30
+          : prop.x < 160
+            ? 30
             : rng() > 0.5
               ? 28
               : -28
+        : 0;
+    const dy =
+      mutation === 'position_shift'
+        ? prop.y > 490
+          ? -24
+          : prop.y < 120
+            ? 24
+            : rng() > 0.5
+              ? 22
+              : -22
         : 0;
 
     const bounds = PROP_BOUNDS[prop.kind];
