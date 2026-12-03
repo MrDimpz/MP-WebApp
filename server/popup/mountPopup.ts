@@ -2,7 +2,13 @@ import type express from 'express';
 import fs from 'fs';
 import path from 'path';
 import type { Namespace, Server as SocketIOServer, Socket } from 'socket.io';
-import { ControlEvent, TikTokLiveConnection, WebcastEvent } from 'tiktok-live-connector';
+import {
+  ControlEvent,
+  SignConfig,
+  TikTokLiveConnection,
+  WebcastEvent,
+  createEulerClient,
+} from 'tiktok-live-connector';
 import { resolveTikTokSignConfig } from '../tiktok-live-pool.ts';
 import { DEFAULT_OVERLAY_SETTINGS, DEFAULT_RULES } from '../../src/popup/data/presets.ts';
 import { KeywordEngine } from '../../src/popup/lib/keywordEngine.ts';
@@ -29,6 +35,75 @@ const CONFIG_FILE_NAME = 'popup-keywords.json';
 const CONFIG_FILE_PATH = path.join(CONFIG_DIR, CONFIG_FILE_NAME);
 const CONFIG_PUBLIC_PATH = `config/${CONFIG_FILE_NAME}`;
 const TIKTOK_USERNAME_REGEX = /^[a-zA-Z0-9._]{2,24}$/;
+
+interface KeypopEulerConfig {
+  apiKey?: string;
+  basePath: string;
+  dedicated: boolean;
+}
+
+function resolveKeypopEulerConfig(): KeypopEulerConfig {
+  const dedicatedKey = (
+    process.env.KEYPOP_EULERSTREAM_API_KEY ||
+    process.env.KEYPOP_EULER_API_KEY ||
+    process.env.KEYPOP_SIGN_API_KEY ||
+    process.env.TIKTOK_SIGN_API_KEY ||
+    ''
+  ).trim();
+
+  const dedicatedUrl = (
+    process.env.KEYPOP_EULERSTREAM_API_URL ||
+    process.env.KEYPOP_EULER_API_URL ||
+    process.env.KEYPOP_SIGN_API_URL ||
+    process.env.TIKTOK_SIGN_SERVER_URL ||
+    ''
+  ).trim();
+
+  if (dedicatedKey) {
+    return {
+      apiKey: dedicatedKey,
+      basePath: dedicatedUrl || 'https://api.eulerstream.com',
+      dedicated: true,
+    };
+  }
+
+  const shared = resolveTikTokSignConfig();
+  return {
+    apiKey: shared.apiKey,
+    basePath: dedicatedUrl || shared.signServerUrl || 'https://api.eulerstream.com',
+    dedicated: false,
+  };
+}
+
+let cachedKeypopEulerSignature = '';
+let cachedKeypopEulerClient: ReturnType<typeof createEulerClient> | undefined;
+
+/**
+ * Builds an isolated EulerStream client dedicated to Keypop without mutating
+ * the main site's global SignConfig singleton or cachedInstance.
+ */
+function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig) {
+  const signature = `${cfg.apiKey ?? ''}|${cfg.basePath}`;
+  if (cachedKeypopEulerClient && cachedKeypopEulerSignature === signature) {
+    return cachedKeypopEulerClient;
+  }
+
+  const prevApiKey = SignConfig.apiKey;
+  const prevBasePath = SignConfig.basePath;
+  const prevCached = SignConfig.cachedInstance;
+  try {
+    SignConfig.apiKey = cfg.apiKey;
+    SignConfig.basePath = cfg.basePath;
+    SignConfig.cachedInstance = undefined;
+    cachedKeypopEulerClient = createEulerClient();
+    cachedKeypopEulerSignature = signature;
+    return cachedKeypopEulerClient;
+  } finally {
+    SignConfig.apiKey = prevApiKey;
+    SignConfig.basePath = prevBasePath;
+    SignConfig.cachedInstance = prevCached;
+  }
+}
 
 const VALID_STYLES = new Set<DesignStyleId>([
   'random',
@@ -307,7 +382,7 @@ class PopupTikTokBridgeService {
   }
 
   getPublicState() {
-    const signCfg = resolveTikTokSignConfig();
+    const eulerCfg = resolveKeypopEulerConfig();
     return {
       settings: this.state.settings,
       rules: this.state.rules,
@@ -316,7 +391,8 @@ class PopupTikTokBridgeService {
       statusDetail: this.chatStatusDetail,
       viewerCount: this.viewerCount,
       messages: this.recentMessages,
-      signKeyConfigured: signCfg.apiKeyConfigured,
+      signKeyConfigured: Boolean(eulerCfg.apiKey),
+      dedicatedSignKeyConfigured: eulerCfg.dedicated,
       connectedOverlays: this.clients.size,
       configPath: CONFIG_PUBLIC_PATH,
     };
@@ -573,11 +649,12 @@ class PopupTikTokBridgeService {
     this.setStatus('connecting', `Connecting backend to TikTok LIVE @${rawHandle}...`);
 
     try {
-      const signCfg = resolveTikTokSignConfig();
+      const eulerCfg = resolveKeypopEulerConfig();
+      const eulerApiInstance = getIsolatedKeypopEulerClient(eulerCfg);
       const connection = new TikTokLiveConnection(rawHandle, {
         processInitialData: false,
         enableExtendedGiftInfo: true,
-        ...(signCfg.apiKey ? { signApiKey: signCfg.apiKey } : {}),
+        eulerApiInstance,
       });
       this.tiktokConnection = connection;
 
@@ -692,7 +769,7 @@ class PopupTikTokBridgeService {
         friendly = `@${rawHandle} does not appear to be LIVE right now.`;
       } else if (/rate|sign|429|captcha/i.test(rawMessage)) {
         friendly =
-          'TikTok LIVE signing rate limit reached. Add an optional TIKTOK_SIGN_API_KEY in server env vars or retry shortly.';
+          'TikTok LIVE signing rate limit reached. Add KEYPOP_EULERSTREAM_API_KEY in server environment variables or retry shortly.';
       }
       this.setStatus('error', friendly);
       return { ok: false, error: friendly };
