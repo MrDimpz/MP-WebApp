@@ -102,32 +102,54 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    let rafId = 0;
     const updateStage = () => {
-      setStageDims({
-        width: el.clientWidth || 1000,
-        height: el.clientHeight || 700,
-      });
+      const width = el.clientWidth || 1000;
+      const height = el.clientHeight || 700;
+      setStageDims((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height }
+      );
     };
     updateStage();
-    const ro = new ResizeObserver(updateStage);
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        updateStage();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, []);
 
   // Measure viewport container
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    let rafId = 0;
     const updateSize = () => {
-      setContainerDims({
-        width: el.clientWidth || 1000,
-        height: el.clientHeight || 700,
-      });
+      const width = el.clientWidth || 1000;
+      const height = el.clientHeight || 700;
+      setContainerDims((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height }
+      );
     };
     updateSize();
-    const ro = new ResizeObserver(updateSize);
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        updateSize();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [streamMode, streamBoardPx]);
 
   // Re-clamp pan whenever viewport dimensions or zoom level change so edges stay flush with the screen

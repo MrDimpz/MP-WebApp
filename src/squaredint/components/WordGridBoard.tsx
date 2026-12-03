@@ -54,17 +54,26 @@ export const WordGridBoard: React.FC<WordGridBoardProps> = ({
     const el = boardRef.current;
     if (!el) return;
 
+    let rafId = 0;
     const updateSize = () => {
       if (el.clientWidth > 0) {
-        setBoardPx(el.clientWidth);
+        const nextWidth = el.clientWidth;
+        setBoardPx((prev) => (prev === nextWidth ? prev : nextWidth));
       }
     };
     updateSize();
 
-    const observer = new ResizeObserver(updateSize);
+    const observer = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        updateSize();
+      });
+    });
     observer.observe(el);
     window.addEventListener('resize', updateSize);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
       window.removeEventListener('resize', updateSize);
     };

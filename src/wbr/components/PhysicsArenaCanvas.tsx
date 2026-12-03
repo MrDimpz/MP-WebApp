@@ -56,12 +56,21 @@ export function PhysicsArenaCanvas({
     engineRef.current = engine;
     engine.start();
 
+    let resizeRafId = 0;
     const resizeObserver = new ResizeObserver(() => {
-      engine.resize();
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        engine.resize();
+      });
     });
     resizeObserver.observe(container);
 
     return () => {
+      if (resizeRafId) {
+        cancelAnimationFrame(resizeRafId);
+        resizeRafId = 0;
+      }
       resizeObserver.disconnect();
       engine.stop();
       engineRef.current = null;

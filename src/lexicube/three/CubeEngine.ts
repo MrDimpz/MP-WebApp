@@ -252,6 +252,7 @@ export class CubeEngine {
   private lastFrameTime = 0;
   private disposed = false;
   private resizeObserver: ResizeObserver;
+  private resizeRafId = 0;
 
   constructor(
     container: HTMLElement,
@@ -404,7 +405,13 @@ export class CubeEngine {
     dom.addEventListener('webglcontextlost', this.onContextLost);
     dom.addEventListener('webglcontextrestored', this.onContextRestored);
 
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.resizeRafId || this.disposed) return;
+      this.resizeRafId = requestAnimationFrame(() => {
+        this.resizeRafId = 0;
+        if (!this.disposed) this.handleResize();
+      });
+    });
     this.resizeObserver.observe(this.container);
 
     if (document.fonts && document.fonts.ready) {
@@ -1485,6 +1492,8 @@ export class CubeEngine {
   public dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
+    cancelAnimationFrame(this.resizeRafId);
+    this.resizeRafId = 0;
     clearTimeout(this.frameId);
     this.resizeObserver.disconnect();
 

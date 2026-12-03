@@ -103,23 +103,30 @@ export default function App() {
     const el = contentRef.current;
     if (!el) return;
 
+    let rafId = 0;
     const measure = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0) {
-        setContentWidth(Math.round(rect.width));
+        const nextWidth = Math.round(rect.width);
+        setContentWidth((prev) => (prev === nextWidth ? prev : nextWidth));
       }
     };
 
     measure();
 
     const observer = new ResizeObserver(() => {
-      measure();
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        measure();
+      });
     });
 
     observer.observe(el);
     window.addEventListener('resize', measure);
 
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };

@@ -111,14 +111,28 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
         viewportH - halfH - VIEWPORT_MARGIN_Y_PX
       );
 
-      setPlacement({ width, centerX, centerY });
+      setPlacement((prev) =>
+        prev &&
+        prev.width === width &&
+        prev.centerX === centerX &&
+        prev.centerY === centerY
+          ? prev
+          : { width, centerX, centerY }
+      );
     };
 
     updatePlacement();
 
+    let rafId = 0;
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(updatePlacement);
+      observer = new ResizeObserver(() => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          updatePlacement();
+        });
+      });
       if (boardContainerRef.current) observer.observe(boardContainerRef.current);
       if (cardRef.current) observer.observe(cardRef.current);
     }
@@ -126,6 +140,7 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
     window.addEventListener('resize', updatePlacement);
     window.addEventListener('scroll', updatePlacement, true);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       observer?.disconnect();
       window.removeEventListener('resize', updatePlacement);
       window.removeEventListener('scroll', updatePlacement, true);

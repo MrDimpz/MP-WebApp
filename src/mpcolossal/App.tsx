@@ -229,7 +229,14 @@ const DynamicClueText: React.FC<DynamicClueTextProps> = ({
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
-    const ro = new ResizeObserver(fitText);
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        fitText();
+      });
+    });
     ro.observe(box);
     let active = true;
     if (typeof document !== 'undefined' && document.fonts?.ready) {
@@ -239,6 +246,7 @@ const DynamicClueText: React.FC<DynamicClueTextProps> = ({
     }
     return () => {
       active = false;
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
   }, [fitText]);

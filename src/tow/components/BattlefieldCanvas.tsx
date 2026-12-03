@@ -43,7 +43,14 @@ export function BattlefieldCanvas() {
     };
 
     resize();
-    const ro = new ResizeObserver(resize);
+    let resizeRafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        resize();
+      });
+    });
     if (canvas.parentElement) ro.observe(canvas.parentElement);
 
     const renderFrame = (ts: number) => {
@@ -417,6 +424,7 @@ export function BattlefieldCanvas() {
     startLoop();
     return () => {
       if (animId) cancelAnimationFrame(animId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
     };

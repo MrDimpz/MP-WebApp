@@ -617,11 +617,19 @@ export const SpinningWheel = forwardRef<SpinningWheelHandle, SpinningWheelProps>
         drawWheel();
       };
 
+      let resizeRafId = 0;
       updateSize();
-      const observer = new ResizeObserver(updateSize);
+      const observer = new ResizeObserver(() => {
+        if (resizeRafId) return;
+        resizeRafId = requestAnimationFrame(() => {
+          resizeRafId = 0;
+          updateSize();
+        });
+      });
       observer.observe(container);
 
       return () => {
+        if (resizeRafId) cancelAnimationFrame(resizeRafId);
         observer.disconnect();
       };
     }, [drawWheel]);

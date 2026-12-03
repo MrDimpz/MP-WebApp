@@ -85,17 +85,28 @@ export const AtlasSidebar: React.FC<AtlasSidebarProps> = ({
     const el = clueScrollRef.current;
     if (!el || mode !== 'classic') return;
 
+    let rafId = 0;
     const updateHeight = () => {
       if (el.clientHeight > 0) {
-        setViewportHeight(el.clientHeight);
+        const nextHeight = el.clientHeight;
+        setViewportHeight((prev) => (prev === nextHeight ? prev : nextHeight));
       }
     };
     updateHeight();
 
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(updateHeight);
+      const ro = new ResizeObserver(() => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          updateHeight();
+        });
+      });
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        ro.disconnect();
+      };
     }
   }, [mode, isDesktopOpen, isOpenOnMobile]);
 

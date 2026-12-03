@@ -159,9 +159,16 @@ export const ThematikBoard: React.FC<ThematikBoardProps> = ({
       });
     }
 
+    let resizeRafId = 0;
     const observer =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => updateClueSize())
+        ? new ResizeObserver(() => {
+            if (resizeRafId) return;
+            resizeRafId = requestAnimationFrame(() => {
+              resizeRafId = 0;
+              if (isMounted) updateClueSize();
+            });
+          })
         : null;
     if (observer && tileRowRef.current) {
       observer.observe(tileRowRef.current);
@@ -169,6 +176,7 @@ export const ThematikBoard: React.FC<ThematikBoardProps> = ({
     window.addEventListener('resize', updateClueSize);
     return () => {
       isMounted = false;
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       observer?.disconnect();
       window.removeEventListener('resize', updateClueSize);
     };

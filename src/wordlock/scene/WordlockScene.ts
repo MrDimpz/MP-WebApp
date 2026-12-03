@@ -404,6 +404,7 @@ export class WordlockScene {
   private disposed = false;
   private contextLost = false;
   private resizeObserver: ResizeObserver | null = null;
+  private resizeRafId = 0;
 
   constructor(container: HTMLElement, callbacks: WordlockSceneCallbacks, initialDarkMode = true) {
     this.container = container;
@@ -2156,7 +2157,13 @@ export class WordlockScene {
     dom.addEventListener('webglcontextlost', this.handleContextLost);
     dom.addEventListener('webglcontextrestored', this.handleContextRestored);
 
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.resizeRafId || this.disposed) return;
+      this.resizeRafId = requestAnimationFrame(() => {
+        this.resizeRafId = 0;
+        if (!this.disposed) this.handleResize();
+      });
+    });
     this.resizeObserver.observe(this.container);
     window.addEventListener('resize', this.handleResize);
   }
@@ -2674,6 +2681,8 @@ export class WordlockScene {
     dom.removeEventListener('webglcontextlost', this.handleContextLost);
     dom.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
+    cancelAnimationFrame(this.resizeRafId);
+    this.resizeRafId = 0;
     this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);
 
