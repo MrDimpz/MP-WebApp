@@ -4,8 +4,12 @@ import path from 'path';
 import type { Namespace, Server as SocketIOServer, Socket } from 'socket.io';
 import {
   ControlEvent,
+  PremiumFeatureError,
+  SignAPIError,
   SignConfig,
+  SignatureRateLimitError,
   TikTokLiveConnection,
+  UserOfflineError,
   WebcastEvent,
   createEulerClient,
 } from 'tiktok-live-connector';
@@ -40,38 +44,82 @@ interface KeypopEulerConfig {
   apiKey?: string;
   basePath: string;
   dedicated: boolean;
+  keySource: string;
+}
+
+function cleanEnvValue(raw: string | undefined): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
+}
+
+const DEFAULT_EULER_BASE_PATH = 'https://tiktok.eulerstream.com';
+
+function resolveValidSignServerUrl(raw: string | undefined): string {
+  const cleaned = cleanEnvValue(raw);
+  if (!cleaned) return '';
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    const host = parsed.hostname.toLowerCase();
+    // Guard against accidentally pasting the website/app URL into the sign server URL env var
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('missingpiecepuzzles.fun') ||
+      host.endsWith('.run.app')
+    ) {
+      return '';
+    }
+    return parsed.origin;
+  } catch {
+    return '';
+  }
 }
 
 function resolveKeypopEulerConfig(): KeypopEulerConfig {
-  const dedicatedKey = (
-    process.env.KEYPOP_EULERSTREAM_API_KEY ||
-    process.env.KEYPOP_EULER_API_KEY ||
-    process.env.KEYPOP_SIGN_API_KEY ||
-    process.env.TIKTOK_SIGN_API_KEY ||
-    ''
-  ).trim();
+  const dedicatedCandidates: Array<[string, string | undefined]> = [
+    ['KEYPOP_EULERSTREAM_API_KEY', process.env.KEYPOP_EULERSTREAM_API_KEY],
+    ['KEYPOP_EULER_API_KEY', process.env.KEYPOP_EULER_API_KEY],
+    ['KEYPOP_SIGN_API_KEY', process.env.KEYPOP_SIGN_API_KEY],
+    ['TIKTOK_SIGN_API_KEY', process.env.TIKTOK_SIGN_API_KEY],
+  ];
 
-  const dedicatedUrl = (
-    process.env.KEYPOP_EULERSTREAM_API_URL ||
-    process.env.KEYPOP_EULER_API_URL ||
-    process.env.KEYPOP_SIGN_API_URL ||
-    process.env.TIKTOK_SIGN_SERVER_URL ||
-    ''
-  ).trim();
+  let dedicatedKey = '';
+  let dedicatedSource = 'none';
+  for (const [name, val] of dedicatedCandidates) {
+    const cleaned = cleanEnvValue(val);
+    if (cleaned) {
+      dedicatedKey = cleaned;
+      dedicatedSource = name;
+      break;
+    }
+  }
+
+  const dedicatedUrl =
+    resolveValidSignServerUrl(process.env.KEYPOP_EULERSTREAM_API_URL) ||
+    resolveValidSignServerUrl(process.env.KEYPOP_EULER_API_URL) ||
+    resolveValidSignServerUrl(process.env.KEYPOP_SIGN_API_URL) ||
+    resolveValidSignServerUrl(process.env.TIKTOK_SIGN_SERVER_URL);
 
   if (dedicatedKey) {
     return {
       apiKey: dedicatedKey,
-      basePath: dedicatedUrl || 'https://api.eulerstream.com',
+      basePath: dedicatedUrl || DEFAULT_EULER_BASE_PATH,
       dedicated: true,
+      keySource: dedicatedSource,
     };
   }
 
   const shared = resolveTikTokSignConfig();
+  const sharedKey = cleanEnvValue(shared.apiKey);
+  const sharedUrl = resolveValidSignServerUrl(shared.signServerUrl);
   return {
-    apiKey: shared.apiKey,
-    basePath: dedicatedUrl || shared.signServerUrl || 'https://api.eulerstream.com',
+    apiKey: sharedKey || undefined,
+    basePath: dedicatedUrl || sharedUrl || DEFAULT_EULER_BASE_PATH,
     dedicated: false,
+    keySource: sharedKey ? 'SIGN_API_KEY (shared)' : 'none',
   };
 }
 
@@ -79,8 +127,8 @@ let cachedKeypopEulerSignature = '';
 let cachedKeypopEulerClient: ReturnType<typeof createEulerClient> | undefined;
 
 /**
- * Builds an isolated EulerStream client dedicated to Keypop without mutating
- * the main site's global SignConfig singleton or cachedInstance.
+ * Builds an isolated EulerStream client dedicated to Keypop with its own deep-cloned
+ * baseOptions/headers so buildConfig() never mutates the main site's SignConfig headers.
  */
 function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig) {
   const signature = `${cfg.apiKey ?? ''}|${cfg.basePath}`;
@@ -90,10 +138,21 @@ function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig) {
 
   const prevApiKey = SignConfig.apiKey;
   const prevBasePath = SignConfig.basePath;
+  const prevBaseOptions = SignConfig.baseOptions;
   const prevCached = SignConfig.cachedInstance;
   try {
+    const baseHeaders: Record<string, string> = {
+      ...((prevBaseOptions?.headers as Record<string, string> | undefined) ?? {}),
+    };
+    delete baseHeaders['X-Api-Key'];
+    delete baseHeaders['x-api-key'];
+
     SignConfig.apiKey = cfg.apiKey;
     SignConfig.basePath = cfg.basePath;
+    SignConfig.baseOptions = {
+      ...prevBaseOptions,
+      headers: baseHeaders,
+    };
     SignConfig.cachedInstance = undefined;
     cachedKeypopEulerClient = createEulerClient();
     cachedKeypopEulerSignature = signature;
@@ -101,8 +160,19 @@ function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig) {
   } finally {
     SignConfig.apiKey = prevApiKey;
     SignConfig.basePath = prevBasePath;
+    SignConfig.baseOptions = prevBaseOptions;
     SignConfig.cachedInstance = prevCached;
   }
+}
+
+function extractCleanEulerMessage(rawMessage: string): string {
+  const lines = rawMessage
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^\+[-+]+\+$/.test(line) && !/^\|\s*\|$/.test(line) && !/^\+-+\s*SIGN SERVER MESSAGE\s*-+\+$/.test(line))
+    .map((line) => line.replace(/^\|\s*/, '').replace(/\s*\|$/, '').trim())
+    .filter(Boolean);
+  return lines.join(' — ').slice(0, 220);
 }
 
 const VALID_STYLES = new Set<DesignStyleId>([
@@ -393,6 +463,7 @@ class PopupTikTokBridgeService {
       messages: this.recentMessages,
       signKeyConfigured: Boolean(eulerCfg.apiKey),
       dedicatedSignKeyConfigured: eulerCfg.dedicated,
+      signKeySource: eulerCfg.keySource,
       connectedOverlays: this.clients.size,
       configPath: CONFIG_PUBLIC_PATH,
     };
@@ -653,7 +724,8 @@ class PopupTikTokBridgeService {
       const eulerApiInstance = getIsolatedKeypopEulerClient(eulerCfg);
       const connection = new TikTokLiveConnection(rawHandle, {
         processInitialData: false,
-        enableExtendedGiftInfo: true,
+        enableExtendedGiftInfo: false,
+        fetchRoomInfoOnConnect: true,
         eulerApiInstance,
       });
       this.tiktokConnection = connection;
@@ -763,13 +835,37 @@ class PopupTikTokBridgeService {
       return { ok: true };
     } catch (err) {
       this.disconnectTikTok(true);
+      const eulerCfg = resolveKeypopEulerConfig();
       const rawMessage = err instanceof Error ? err.message : String(err);
+      const cleanDetail = extractCleanEulerMessage(rawMessage);
+      console.error(
+        `[keypop] TikTok LIVE connect failed for @${rawHandle} (keySource=${eulerCfg.keySource}, basePath=${eulerCfg.basePath}):`,
+        cleanDetail
+      );
+
       let friendly = `Could not connect to @${rawHandle}. Make sure the creator is currently LIVE on TikTok.`;
-      if (/offline|not live|room id/i.test(rawMessage)) {
+      if (err instanceof UserOfflineError || /offline|not live|isn't online|room id/i.test(rawMessage)) {
         friendly = `@${rawHandle} does not appear to be LIVE right now.`;
-      } else if (/rate|sign|429|captcha/i.test(rawMessage)) {
-        friendly =
-          'TikTok LIVE signing rate limit reached. Add KEYPOP_EULERSTREAM_API_KEY in server environment variables or retry shortly.';
+      } else if (
+        err instanceof SignatureRateLimitError ||
+        /rate[\s_-]?limit|429|too many connections/i.test(rawMessage)
+      ) {
+        if (eulerCfg.apiKey) {
+          friendly = `EulerStream rate limit hit (${eulerCfg.keySource}): ${cleanDetail}`;
+        } else {
+          friendly =
+            'TikTok LIVE signing rate limit reached. Add KEYPOP_EULERSTREAM_API_KEY in server environment variables or retry shortly.';
+        }
+      } else if (err instanceof PremiumFeatureError) {
+        friendly = `EulerStream plan limit (${eulerCfg.keySource}): ${cleanDetail}`;
+      } else if (err instanceof SignAPIError || /sign|euler|401|403|unauthorized|forbidden|captcha/i.test(rawMessage)) {
+        if (eulerCfg.apiKey) {
+          friendly = `EulerStream signing error (${eulerCfg.keySource}): ${cleanDetail}`;
+        } else {
+          friendly = `TikTok LIVE sign server error: ${cleanDetail}. Add KEYPOP_EULERSTREAM_API_KEY in server environment variables.`;
+        }
+      } else if (cleanDetail) {
+        friendly = `Could not connect to @${rawHandle}: ${cleanDetail}`;
       }
       this.setStatus('error', friendly);
       return { ok: false, error: friendly };
@@ -790,6 +886,30 @@ export function mountPopup(app: express.Express, io: SocketIOServer) {
 
   app.get('/api/popup/state', (_req, res) => {
     res.json(bridge.getPublicState());
+  });
+
+  app.get('/api/popup/euler-check', async (_req, res) => {
+    const eulerCfg = resolveKeypopEulerConfig();
+    const client = getIsolatedKeypopEulerClient(eulerCfg);
+    try {
+      const rl = await client.accounts.getRateLimits();
+      res.json({
+        keySource: eulerCfg.keySource,
+        dedicated: eulerCfg.dedicated,
+        keyConfigured: Boolean(eulerCfg.apiKey),
+        basePath: eulerCfg.basePath,
+        httpStatus: rl.status,
+        data: rl.data,
+      });
+    } catch (err) {
+      res.json({
+        keySource: eulerCfg.keySource,
+        dedicated: eulerCfg.dedicated,
+        keyConfigured: Boolean(eulerCfg.apiKey),
+        basePath: eulerCfg.basePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 
   app.get('/api/popup/config/raw', (_req, res) => {
