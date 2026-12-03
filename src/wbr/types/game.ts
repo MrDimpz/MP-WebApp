@@ -7,6 +7,8 @@ export type GamePhase =
   | 'MEMORIAL'
   | 'VICTORY';
 
+export type GameMode = 'BATTLE' | 'RACE';
+
 export type PromptTier = 1 | 2 | 3;
 
 export type PromptRuleType =
@@ -171,6 +173,8 @@ export interface CosmeticItem {
 }
 
 export interface CustomGameRules {
+  gameMode: GameMode;
+  raceElimPercent: number;
   lobbyDurationSec: number;
   baseWaveDurationSec: number;
   waveDecaySec: number;
@@ -196,6 +200,10 @@ export interface Player {
   lastWordTimestamp?: number;
   eliminatedAt?: number;
   eliminatedWave?: number;
+  raceDistance?: number;
+  raceTotalDistance?: number;
+  raceBestWord?: string;
+  raceWordsCount?: number;
   isBot?: boolean;
   loadout: PlayerLoadout;
 }
@@ -228,10 +236,22 @@ export interface IncomingChatLog {
 export type WsConnectionState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
 export interface ArenaFeedbackEvent {
-  type: 'JOIN' | 'SAFE' | 'TAKEN' | 'INVALID' | 'BANNED' | 'BATTLE' | 'ELIMINATE' | 'REVIVE' | 'VICTORY';
+  type:
+    | 'JOIN'
+    | 'SAFE'
+    | 'RACE_CLIMB'
+    | 'TAKEN'
+    | 'INVALID'
+    | 'BANNED'
+    | 'BATTLE'
+    | 'RACE_ELIM'
+    | 'ELIMINATE'
+    | 'REVIVE'
+    | 'VICTORY';
   playerId?: string;
   playerIds?: string[];
   text?: string;
+  distanceDelta?: number;
   timestamp: number;
 }
 
@@ -242,5 +262,6 @@ export interface WordFlashEvent {
   username: string;
   avatarUrl?: string;
   color: string;
+  distanceDelta?: number;
   timestamp: number;
 }

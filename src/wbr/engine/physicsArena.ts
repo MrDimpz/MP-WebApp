@@ -1,6 +1,8 @@
 import { generateProfilePicture } from '../data/avatarGenerator';
+import { computeRaceStandings } from './raceLogic';
 import {
   ElimEffectId,
+  GameMode,
   GamePhase,
   HatCosmeticId,
   Player,
@@ -31,6 +33,9 @@ interface PhysicsBody {
   };
   trail: TrailPoint[];
   trailTick: number;
+  edgeState: 'NONE' | 'SHOOTING' | 'STUCK';
+  edgeSide?: 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT';
+  edgeRatio?: number;
   player: Player;
 }
 
@@ -97,6 +102,8 @@ export class PhysicsArenaEngine {
   private watermarkImg: HTMLImageElement | null = null;
 
   private phase: GamePhase = 'LOBBY';
+  private gameMode: GameMode = 'BATTLE';
+  private raceElimPercent: number = 30;
   private timeRemaining: number = 15;
   private isUrgent: boolean = false;
   private isOverlay: boolean = false;
@@ -113,6 +120,24 @@ export class PhysicsArenaEngine {
   private battleAnimatedCount: number = 0;
   private lastBattleSoundAt: number = 0;
   private onBattleHit?: () => void;
+
+  // Race mode state (vertical bottom-up climb & rear-cutoff elimination)
+  private raceOrder: string[] = [];
+  private raceVisualScaleMax: number = 44;
+  private raceTargetScaleMax: number = 44;
+  private raceCutoffDistance: number = 0;
+  private raceCutoffY: number = 0;
+  private raceHasCutoff: boolean = false;
+  private raceDangerIds: Set<string> = new Set();
+  private raceLeaderId: string | null = null;
+  private raceElimCount: number = 0;
+  private raceElimActive: boolean = false;
+  private raceElimQueue: string[] = [];
+  private raceElimDestroyedIds: Set<string> = new Set();
+  private raceElimElapsed: number = 0;
+  private raceElimDuration: number = 1.8;
+  private raceElimAnimatedCount: number = 0;
+  private raceSweepY: number = 0;
 
   private rafId: number | null = null;
   private lastFrameTime: number = 0;
@@ -202,7 +227,51 @@ export class PhysicsArenaEngine {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
+  public setGameMode(mode: GameMode, raceElimPercent: number = 30): void {
+    const modeChanged = this.gameMode !== mode;
+    this.gameMode = mode;
+    this.raceElimPercent = raceElimPercent;
+    if (!modeChanged) {
+      this.recomputeRaceStandings();
+      return;
+    }
+
+    this.battleActive = false;
+    this.battleUnsafeIds.clear();
+    this.battleDestroyedIds.clear();
+    this.raceElimActive = false;
+    this.raceElimQueue = [];
+    this.raceElimDestroyedIds.clear();
+    this.raceVisualScaleMax = 44;
+    this.raceTargetScaleMax = 44;
+    this.releaseAllEdgeBodies(false);
+
+    if (mode === 'RACE') {
+      const aliveIds = Array.from(this.bodies.keys());
+      this.raceOrder = aliveIds;
+      const raceRadius = this.computeRaceRadius(aliveIds.length);
+      for (const body of this.bodies.values()) {
+        body.vx = 0;
+        body.vy = 0;
+        body.targetRadius = raceRadius;
+        body.trail.length = 0;
+      }
+      this.recomputeRaceStandings();
+    } else {
+      const battleRadius = this.computeTargetRadius(this.bodies.size);
+      for (const body of this.bodies.values()) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 30 + Math.random() * 40;
+        body.vx = Math.cos(angle) * speed;
+        body.vy = Math.sin(angle) * speed;
+        body.targetRadius = battleRadius;
+        body.trail.length = 0;
+      }
+    }
+  }
+
   public setPhaseState(phase: GamePhase, timeRemaining: number): void {
+    const prevPhase = this.phase;
     this.phase = phase;
     this.timeRemaining = timeRemaining;
     this.isUrgent =
@@ -212,7 +281,261 @@ export class PhysicsArenaEngine {
       this.battleActive = false;
       this.battleUnsafeIds.clear();
       this.battleDestroyedIds.clear();
+      this.raceElimActive = false;
+      this.raceElimQueue = [];
+      this.raceElimDestroyedIds.clear();
     }
+    if (
+      this.gameMode === 'BATTLE' &&
+      (phase === 'LOBBY' ||
+        phase === 'WAVE_INTRO' ||
+        phase === 'MEMORIAL' ||
+        phase === 'VICTORY')
+    ) {
+      this.releaseAllEdgeBodies(phase === 'LOBBY' || phase === 'WAVE_INTRO');
+    }
+    if (
+      this.gameMode === 'RACE' &&
+      (phase === 'LOBBY' || (phase === 'WAVE_INTRO' && prevPhase !== 'WAVE_INTRO'))
+    ) {
+      this.raceVisualScaleMax = 44;
+      this.raceTargetScaleMax = 44;
+      this.raceHasCutoff = false;
+    }
+  }
+
+  private getBattleEdgeBounds(radius: number): {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  } {
+    const minX = 12 + radius;
+    const maxX = Math.max(minX, this.width - 12 - radius);
+    const minY = 14 + radius;
+    const maxY = Math.max(minY, this.height - 40 - radius);
+    return { minX, maxX, minY, maxY };
+  }
+
+  private edgePointFromSideRatio(
+    side: 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT',
+    ratio: number,
+    radius: number
+  ): { x: number; y: number } {
+    const { minX, maxX, minY, maxY } = this.getBattleEdgeBounds(radius);
+    const r = Math.max(0, Math.min(1, ratio));
+    switch (side) {
+      case 'TOP':
+        return { x: minX + r * (maxX - minX), y: minY };
+      case 'BOTTOM':
+        return { x: minX + r * (maxX - minX), y: maxY };
+      case 'LEFT':
+        return { x: minX, y: minY + r * (maxY - minY) };
+      case 'RIGHT':
+        return { x: maxX, y: minY + r * (maxY - minY) };
+    }
+  }
+
+  private perimeterToSideRatio(
+    pRaw: number,
+    radius: number
+  ): { side: 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT'; ratio: number; x: number; y: number } {
+    const { minX, maxX, minY, maxY } = this.getBattleEdgeBounds(radius);
+    const spanX = Math.max(1, maxX - minX);
+    const spanY = Math.max(1, maxY - minY);
+    const perim = 2 * (spanX + spanY);
+    const p = ((pRaw % perim) + perim) % perim;
+
+    if (p < spanX) {
+      const ratio = p / spanX;
+      return { side: 'TOP', ratio, x: minX + p, y: minY };
+    }
+    if (p < spanX + spanY) {
+      const d = p - spanX;
+      const ratio = d / spanY;
+      return { side: 'RIGHT', ratio, x: maxX, y: minY + d };
+    }
+    if (p < 2 * spanX + spanY) {
+      const d = p - (spanX + spanY);
+      const ratio = 1 - d / spanX;
+      return { side: 'BOTTOM', ratio, x: maxX - d, y: maxY };
+    }
+    const d = p - (2 * spanX + spanY);
+    const ratio = 1 - d / spanY;
+    return { side: 'LEFT', ratio, x: minX, y: maxY - d };
+  }
+
+  private launchBodyToEdge(body: PhysicsBody): void {
+    if (this.gameMode !== 'BATTLE') return;
+    if (body.edgeState === 'SHOOTING' || body.edgeState === 'STUCK') return;
+
+    const r = Math.max(body.radius, body.targetRadius);
+    const { minX, maxX, minY, maxY } = this.getBattleEdgeBounds(r);
+    const spanX = Math.max(1, maxX - minX);
+    const spanY = Math.max(1, maxY - minY);
+    const perim = 2 * (spanX + spanY);
+
+    // Project outward from stadium center through bubble's current position to hit the nearest edge
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    let dx = body.x - cx;
+    let dy = body.y - cy;
+    if (Math.hypot(dx, dy) < 8) {
+      const randAngle = Math.random() * Math.PI * 2;
+      dx = Math.cos(randAngle);
+      dy = Math.sin(randAngle);
+    }
+
+    let bestT = Infinity;
+    let hitSide: 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT' = 'TOP';
+    if (dx > 0.001) {
+      const t = (maxX - cx) / dx;
+      if (t > 0 && t < bestT) {
+        bestT = t;
+        hitSide = 'RIGHT';
+      }
+    } else if (dx < -0.001) {
+      const t = (minX - cx) / dx;
+      if (t > 0 && t < bestT) {
+        bestT = t;
+        hitSide = 'LEFT';
+      }
+    }
+    if (dy > 0.001) {
+      const t = (maxY - cy) / dy;
+      if (t > 0 && t < bestT) {
+        bestT = t;
+        hitSide = 'BOTTOM';
+      }
+    } else if (dy < -0.001) {
+      const t = (minY - cy) / dy;
+      if (t > 0 && t < bestT) {
+        bestT = t;
+        hitSide = 'TOP';
+      }
+    }
+
+    const hx = Math.max(minX, Math.min(maxX, cx + dx * bestT));
+    const hy = Math.max(minY, Math.min(maxY, cy + dy * bestT));
+
+    let p0 = 0;
+    if (hitSide === 'TOP') p0 = hx - minX;
+    else if (hitSide === 'RIGHT') p0 = spanX + (hy - minY);
+    else if (hitSide === 'BOTTOM') p0 = spanX + spanY + (maxX - hx);
+    else p0 = 2 * spanX + spanY + (maxY - hy);
+
+    // Collect already-claimed edge positions so safe bubbles spread cleanly around the edges
+    const occupied: Array<{ x: number; y: number }> = [];
+    for (const other of this.bodies.values()) {
+      if (
+        other.id !== body.id &&
+        (other.edgeState === 'SHOOTING' || other.edgeState === 'STUCK') &&
+        other.edgeSide &&
+        other.edgeRatio !== undefined
+      ) {
+        occupied.push(this.edgePointFromSideRatio(other.edgeSide, other.edgeRatio, other.radius));
+      }
+    }
+
+    const minSpacing = Math.max(16, r * 2.1);
+    const step = Math.max(14, r * 1.9);
+    const maxSteps = Math.ceil(perim / (2 * step)) + 1;
+
+    let chosen = this.perimeterToSideRatio(p0, r);
+    let bestFallbackMinDist = -1;
+
+    for (let k = 0; k <= maxSteps; k++) {
+      const offsets = k === 0 ? [0] : [k * step, -k * step];
+      let foundOpen = false;
+      for (const off of offsets) {
+        const cand = this.perimeterToSideRatio(p0 + off, r);
+        let nearestDist = Infinity;
+        for (const occ of occupied) {
+          const d = Math.hypot(cand.x - occ.x, cand.y - occ.y);
+          if (d < nearestDist) nearestDist = d;
+        }
+        if (nearestDist >= minSpacing) {
+          chosen = cand;
+          foundOpen = true;
+          break;
+        }
+        if (nearestDist > bestFallbackMinDist) {
+          bestFallbackMinDist = nearestDist;
+          chosen = cand;
+        }
+      }
+      if (foundOpen) break;
+    }
+
+    body.edgeState = 'SHOOTING';
+    body.edgeSide = chosen.side;
+    body.edgeRatio = chosen.ratio;
+
+    const toDx = chosen.x - body.x;
+    const toDy = chosen.y - body.y;
+    const toDist = Math.hypot(toDx, toDy) || 1;
+    const launchSpeed = 760;
+    body.vx = (toDx / toDist) * launchSpeed;
+    body.vy = (toDy / toDist) * launchSpeed;
+  }
+
+  private releaseAllEdgeBodies(pushInward: boolean): void {
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    for (const body of this.bodies.values()) {
+      const wasStuck = body.edgeState !== 'NONE';
+      body.edgeState = 'NONE';
+      body.edgeSide = undefined;
+      body.edgeRatio = undefined;
+      if (wasStuck && pushInward) {
+        const dx = cx - body.x;
+        const dy = cy - body.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const speed = 75 + Math.random() * 55;
+        body.vx = (dx / dist) * speed + (Math.random() - 0.5) * 40;
+        body.vy = (dy / dist) * speed + (Math.random() - 0.5) * 40;
+      }
+    }
+  }
+
+  private getRaceTrackBounds(): {
+    padX: number;
+    topTrackY: number;
+    bottomRowY: number;
+    trackHeight: number;
+  } {
+    const padX = 16;
+    const topTrackY = 48;
+    const bottomRowY = Math.max(topTrackY + 95, this.height - 56);
+    const trackHeight = Math.max(95, bottomRowY - topTrackY);
+    return { padX, topTrackY, bottomRowY, trackHeight };
+  }
+
+  private computeRaceRadius(count: number): number {
+    const { padX } = this.getRaceTrackBounds();
+    const usableW = Math.max(100, this.width - padX * 2);
+    const safeCount = Math.max(1, count);
+    const slotW = usableW / safeCount;
+    return Math.max(6.5, Math.min(28, slotW * 0.42));
+  }
+
+  private getRaceSlotX(index: number, count: number): number {
+    const { padX } = this.getRaceTrackBounds();
+    const usableW = Math.max(100, this.width - padX * 2);
+    return padX + ((index + 0.5) / Math.max(1, count)) * usableW;
+  }
+
+  private recomputeRaceStandings(): void {
+    const playersList = Array.from(this.bodies.values()).map((b) => b.player);
+    const standings = computeRaceStandings(playersList, this.raceElimPercent);
+    this.raceTargetScaleMax = Math.max(40, standings.maxDistance * 1.12);
+    this.raceDangerIds = standings.dangerIds;
+    this.raceElimCount = standings.elimCount;
+    this.raceLeaderId =
+      standings.maxDistance > 0 && standings.ranked.length > 0 ? standings.ranked[0].id : null;
+    this.raceHasCutoff =
+      !standings.isTotalWipeout && standings.elimCount > 0 && standings.ranked.length >= 2;
+    this.raceCutoffDistance = standings.cutoffDistance;
   }
 
   public syncPlayers(players: Player[]): void {
@@ -226,31 +549,71 @@ export class PhysicsArenaEngine {
       }
     }
 
-    const baseRadius = this.computeTargetRadius(alivePlayers.length);
+    // Keep stable lane ordering across the bottom row for Race Mode
+    this.raceOrder = this.raceOrder.filter((id) => activeIds.has(id));
+    const orderedSet = new Set(this.raceOrder);
+    for (const p of alivePlayers) {
+      if (!orderedSet.has(p.id)) {
+        this.raceOrder.push(p.id);
+        orderedSet.add(p.id);
+      }
+    }
+
+    const baseRadius =
+      this.gameMode === 'RACE'
+        ? this.computeRaceRadius(alivePlayers.length)
+        : this.computeTargetRadius(alivePlayers.length);
     const pad = Math.max(26, baseRadius + 14);
+    const { bottomRowY } = this.getRaceTrackBounds();
 
     for (const player of alivePlayers) {
-      // Do not respawn bodies already destroyed during the current battle sequence
+      // Do not respawn bodies already destroyed during the current elimination sequence
       if (this.battleActive && this.battleDestroyedIds.has(player.id)) {
+        continue;
+      }
+      if (this.raceElimActive && this.raceElimDestroyedIds.has(player.id)) {
         continue;
       }
       const existing = this.bodies.get(player.id);
       if (existing) {
         existing.player = player;
         existing.targetRadius = baseRadius;
+        if (this.gameMode === 'BATTLE') {
+          const isRoundActive = this.phase === 'ACTIVE_WAVE' || this.phase === 'LAG_GRACE';
+          if (player.safe && isRoundActive && existing.edgeState === 'NONE') {
+            this.launchBodyToEdge(existing);
+          } else if (!player.safe && existing.edgeState !== 'NONE') {
+            existing.edgeState = 'NONE';
+            existing.edgeSide = undefined;
+            existing.edgeRatio = undefined;
+          }
+        }
       } else {
-        // Spawn organically near center/upper arena with gentle velocity
-        const spawnX = pad + Math.random() * Math.max(20, this.width - pad * 2);
-        const spawnY = pad + Math.random() * Math.max(20, this.height - pad * 2);
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 28 + Math.random() * 44;
+        let spawnX: number;
+        let spawnY: number;
+        let vx = 0;
+        let vy = 0;
 
-        this.bodies.set(player.id, {
+        if (this.gameMode === 'RACE') {
+          const laneIndex = Math.max(0, this.raceOrder.indexOf(player.id));
+          spawnX = this.getRaceSlotX(laneIndex, this.raceOrder.length);
+          spawnY = bottomRowY;
+        } else {
+          // Spawn organically near center/upper arena with gentle velocity
+          spawnX = pad + Math.random() * Math.max(20, this.width - pad * 2);
+          spawnY = pad + Math.random() * Math.max(20, this.height - pad * 2);
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 28 + Math.random() * 44;
+          vx = Math.cos(angle) * speed;
+          vy = Math.sin(angle) * speed;
+        }
+
+        const createdBody: PhysicsBody = {
           id: player.id,
           x: spawnX,
           y: spawnY,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
+          vx,
+          vy,
           radius: baseRadius * 0.25,
           targetRadius: baseRadius,
           scale: 0.2,
@@ -258,8 +621,17 @@ export class PhysicsArenaEngine {
           safePopTimer: 0,
           trail: [],
           trailTick: 0,
+          edgeState: 'NONE',
           player,
-        });
+        };
+        this.bodies.set(player.id, createdBody);
+        if (
+          this.gameMode === 'BATTLE' &&
+          player.safe &&
+          (this.phase === 'ACTIVE_WAVE' || this.phase === 'LAG_GRACE')
+        ) {
+          this.launchBodyToEdge(createdBody);
+        }
 
         // Preload player's profile picture (or offline illustrated fallback avatar)
         const primaryUrl = player.avatarUrl || generateProfilePicture(player.username);
@@ -274,6 +646,10 @@ export class PhysicsArenaEngine {
         // Join burst particles
         this.spawnSimpleSparks(spawnX, spawnY, player.color, 7);
       }
+    }
+
+    if (this.gameMode === 'RACE') {
+      this.recomputeRaceStandings();
     }
   }
 
@@ -311,9 +687,10 @@ export class PhysicsArenaEngine {
     const body = this.bodies.get(playerId);
     if (!body) return;
 
-    // Bounce avatar upward enthusiastically!
-    body.vy = -170 - Math.random() * 60;
-    body.vx += (Math.random() - 0.5) * 90;
+    // In normal Battle mode, shoot the safe bubble outward to stick to the arena edge until round end!
+    if (this.gameMode !== 'RACE') {
+      this.launchBodyToEdge(body);
+    }
     body.safePopTimer = 0.45;
     body.wordBubble = {
       word,
@@ -332,6 +709,102 @@ export class PhysicsArenaEngine {
       life: 0.35,
       maxLife: 0.35,
     });
+  }
+
+  public triggerRaceClimb(playerId: string, word: string, distanceDelta: number): void {
+    const body = this.bodies.get(playerId);
+    if (!body) return;
+
+    body.safePopTimer = 0.45;
+    body.wordBubble = {
+      word: `${word} +${distanceDelta}m`,
+      timer: 2.1,
+      maxTimer: 2.1,
+    };
+
+    // Downward thruster boost sparks — longer words produce a larger jet burst!
+    const boostCount = Math.min(14, 5 + Math.floor(distanceDelta / 8));
+    const room = Math.max(0, this.maxParticleCount - this.particles.length);
+    const finalCount = Math.min(this.isOverlay ? Math.min(4, boostCount) : boostCount, room);
+    const burstColor = distanceDelta >= 30 ? '#38BDF8' : '#F6C915';
+
+    for (let i = 0; i < finalCount; i++) {
+      const spread = (Math.random() - 0.5) * 90;
+      const downSpeed = 90 + Math.random() * (80 + distanceDelta * 2);
+      this.particles.push({
+        x: body.x + (Math.random() - 0.5) * body.radius * 0.8,
+        y: body.y + body.radius * 0.65,
+        vx: spread,
+        vy: downSpeed,
+        size: 2.2 + Math.random() * 2.4,
+        color: i % 3 === 0 ? '#FFFFFF' : burstColor,
+        alpha: 1,
+        life: 0.32 + Math.random() * 0.25,
+        maxLife: 0.57,
+        shape: 'spark',
+        rotation: Math.PI / 2,
+        vRot: 0,
+        gravity: 140,
+      });
+    }
+
+    this.shockwaves.push({
+      x: body.x,
+      y: body.y,
+      radius: body.radius * 0.75,
+      maxRadius: body.radius * (distanceDelta >= 30 ? 3.0 : 2.3),
+      color: burstColor,
+      lineWidth: distanceDelta >= 30 ? 3 : 2.2,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+  }
+
+  public startRaceEliminationSequence(eliminatedIds: string[], durationSec: number = 1.8): void {
+    if (eliminatedIds.length === 0) return;
+    this.raceElimActive = true;
+    this.raceElimDestroyedIds = new Set();
+    this.raceElimElapsed = 0;
+    this.raceElimDuration = Math.max(1.0, durationSec);
+    this.raceElimAnimatedCount = 0;
+
+    // Sort rear-most (highest Y on screen) first so the rising cutoff bar pops them in order!
+    const sortedQueue = [...eliminatedIds].sort((a, b) => {
+      const ba = this.bodies.get(a);
+      const bb = this.bodies.get(b);
+      return (bb?.y ?? 0) - (ba?.y ?? 0);
+    });
+    this.raceElimQueue = sortedQueue;
+    const { bottomRowY } = this.getRaceTrackBounds();
+    this.raceSweepY = bottomRowY + 22;
+  }
+
+  private destroyRaceBody(id: string): void {
+    const body = this.bodies.get(id);
+    this.raceElimDestroyedIds.add(id);
+    if (!body) return;
+
+    const maxAnimatedElims = this.isOverlay ? 8 : 18;
+    if (this.raceElimAnimatedCount < maxAnimatedElims) {
+      this.spawnEliminationEffect(
+        body.x,
+        body.y,
+        Math.max(10, body.radius),
+        body.player.color,
+        body.player.loadout.elimEffect
+      );
+      this.raceElimAnimatedCount += 1;
+    } else {
+      this.spawnSimpleSparks(body.x, body.y, '#FF2A6D', 4);
+    }
+
+    const now = performance.now();
+    if (now - this.lastBattleSoundAt > 95) {
+      this.lastBattleSoundAt = now;
+      this.onBattleHit?.();
+    }
+
+    this.bodies.delete(id);
   }
 
   public triggerFeedback(
@@ -364,6 +837,8 @@ export class PhysicsArenaEngine {
     this.battleDuration = Math.max(1.2, durationSec);
     this.battleSweepCooldown = 0;
     this.battleAnimatedCount = 0;
+    // Unstick all safe bubbles from the edges so they peel off & charge into the battle!
+    this.releaseAllEdgeBodies(false);
 
     // Launch all balls into energetic bumper-car battle motion
     const unsafeBodies: PhysicsBody[] = [];
@@ -806,6 +1281,113 @@ export class PhysicsArenaEngine {
           );
         }
       }
+    } else if (this.gameMode === 'RACE') {
+      // Vertical Bottom-Up Climb Race Simulation (zero fighting / zero ball collisions)
+      const { topTrackY, bottomRowY, trackHeight } = this.getRaceTrackBounds();
+      const activeRaceOrder = this.raceOrder.filter((id) => this.bodies.has(id));
+      const laneCount = Math.max(1, activeRaceOrder.length);
+      const dynamicRadius = this.computeRaceRadius(laneCount);
+
+      // Smoothly adapt vertical distance scale so leaders glide near the top apex
+      this.raceVisualScaleMax +=
+        (this.raceTargetScaleMax - this.raceVisualScaleMax) * Math.min(1, dt * 5.5);
+      const scaleDenom = Math.max(1, this.raceVisualScaleMax);
+
+      // Smoothly update live elimination cutoff line Y
+      const targetCutoffY =
+        bottomRowY - Math.min(0.96, this.raceCutoffDistance / scaleDenom) * trackHeight;
+      if (this.raceCutoffY === 0) {
+        this.raceCutoffY = targetCutoffY;
+      } else {
+        this.raceCutoffY += (targetCutoffY - this.raceCutoffY) * Math.min(1, dt * 6.5);
+      }
+
+      const isClimbPhase =
+        this.phase === 'ACTIVE_WAVE' ||
+        this.phase === 'LAG_GRACE' ||
+        this.phase === 'ELIMINATION';
+
+      for (let idx = 0; idx < activeRaceOrder.length; idx++) {
+        const id = activeRaceOrder[idx];
+        const b = this.bodies.get(id);
+        if (!b) continue;
+
+        b.targetRadius = dynamicRadius;
+        b.radius += (b.targetRadius - b.radius) * Math.min(1, dt * 9);
+        b.scale += (1 - b.scale) * Math.min(1, dt * 10);
+
+        if (b.shakeTimer > 0) b.shakeTimer = Math.max(0, b.shakeTimer - dt);
+        if (b.safePopTimer > 0) b.safePopTimer = Math.max(0, b.safePopTimer - dt);
+        if (b.wordBubble) {
+          b.wordBubble.timer -= dt;
+          if (b.wordBubble.timer <= 0) {
+            b.wordBubble = undefined;
+          }
+        }
+
+        const targetX = this.getRaceSlotX(idx, laneCount);
+        let targetY = bottomRowY;
+        if (isClimbPhase) {
+          const dist = b.player.raceDistance ?? 0;
+          const norm = Math.min(1, dist / scaleDenom);
+          targetY = bottomRowY - norm * trackHeight;
+        } else {
+          // Subtle idle breathing along the bottom starting row in LOBBY / WAVE_INTRO
+          targetY = bottomRowY + Math.sin(this.elapsedTime * 3.0 + idx * 0.65) * 1.5;
+        }
+
+        const prevX = b.x;
+        const prevY = b.y;
+        b.x += (targetX - b.x) * Math.min(1, dt * 9.5);
+        b.y += (targetY - b.y) * Math.min(1, dt * 7.5);
+        b.vx = (b.x - prevX) / dt;
+        b.vy = (b.y - prevY) / dt;
+
+        // Keep strictly inside top/bottom bounds
+        if (b.y < topTrackY) b.y = topTrackY;
+
+        // Update cosmetic trail points as racers rocket upwards
+        if (b.player.loadout.trail !== 'none') {
+          b.trailTick += dt;
+          if (b.trailTick >= 0.028) {
+            b.trailTick = 0;
+            b.trail.push({ x: b.x, y: b.y, age: 0 });
+            if (b.trail.length > 12) b.trail.shift();
+          }
+          for (let t = b.trail.length - 1; t >= 0; t--) {
+            b.trail[t].age += dt;
+            if (b.trail[t].age > 0.38) {
+              b.trail.splice(t, 1);
+            }
+          }
+        } else if (b.trail.length > 0) {
+          b.trail.length = 0;
+        }
+      }
+
+      // Rear-cutoff elimination sweep (no fighting — rising cutoff line drops the rear pack)
+      if (this.phase === 'ELIMINATION' && this.raceElimActive) {
+        this.raceElimElapsed += dt;
+        const sweepDuration = Math.max(0.55, this.raceElimDuration - 0.35);
+        const t = Math.min(1, this.raceElimElapsed / sweepDuration);
+        const eased = 1 - Math.pow(1 - t, 2);
+        const sweepStart = bottomRowY + 22;
+        const sweepTarget = Math.min(bottomRowY - 6, this.raceCutoffY);
+        this.raceSweepY = sweepStart + (sweepTarget - sweepStart) * eased;
+
+        for (let q = this.raceElimQueue.length - 1; q >= 0; q--) {
+          const id = this.raceElimQueue[q];
+          const b = this.bodies.get(id);
+          if (!b) {
+            this.raceElimQueue.splice(q, 1);
+            continue;
+          }
+          if (b.y >= this.raceSweepY - 8 || this.raceElimElapsed >= this.raceElimDuration - 0.14) {
+            this.destroyRaceBody(id);
+            this.raceElimQueue.splice(q, 1);
+          }
+        }
+      }
     } else {
       // Standard 2D physics simulation (with high-energy battle collision mode during ELIMINATION)
       const isBattleMode = this.phase === 'ELIMINATION' && this.battleActive;
@@ -872,6 +1454,35 @@ export class PhysicsArenaEngine {
             b.vx += Math.cos(ang) * 180 * dt;
             b.vy += Math.sin(ang) * 180 * dt;
           }
+        } else if (b.edgeState === 'STUCK' && b.edgeSide && b.edgeRatio !== undefined) {
+          // Safe bubble stays stuck cleanly to the stadium edge until round end
+          const target = this.edgePointFromSideRatio(b.edgeSide, b.edgeRatio, b.radius);
+          b.x += (target.x - b.x) * Math.min(1, dt * 18);
+          b.y += (target.y - b.y) * Math.min(1, dt * 18);
+          b.vx = 0;
+          b.vy = 0;
+        } else if (b.edgeState === 'SHOOTING' && b.edgeSide && b.edgeRatio !== undefined) {
+          // Shoot safe bubble rapidly straight to its perimeter wall target and stick on impact!
+          const target = this.edgePointFromSideRatio(b.edgeSide, b.edgeRatio, b.radius);
+          const toDx = target.x - b.x;
+          const toDy = target.y - b.y;
+          const toDist = Math.hypot(toDx, toDy);
+          const shootSpeed = Math.min(920, Math.max(540, toDist * 9));
+
+          if (toDist <= Math.max(10, shootSpeed * dt * 1.35)) {
+            b.x = target.x;
+            b.y = target.y;
+            b.vx = 0;
+            b.vy = 0;
+            b.edgeState = 'STUCK';
+            b.safePopTimer = 0.25;
+            this.spawnSimpleSparks(b.x, b.y, '#F6C915', 7);
+          } else {
+            b.vx = (toDx / toDist) * shootSpeed;
+            b.vy = (toDy / toDist) * shootSpeed;
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+          }
         } else {
           // Gentle organic float / drift impulse so the arena always feels alive
           const jitterScale =
@@ -898,32 +1509,39 @@ export class PhysicsArenaEngine {
             b.vx += Math.cos(ang) * 14 * dt;
             b.vy += Math.sin(ang) * 14 * dt;
           }
+
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
         }
 
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
+        // Apply movement & stadium wall collisions for non-edge-locked bodies
+        if (isBattleMode || b.edgeState === 'NONE') {
+          if (isBattleMode) {
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+          }
 
-        // Stadium wall collisions
-        const minX = padX + b.radius;
-        const maxX = this.width - padX - b.radius;
-        const minY = padTop + b.radius;
-        const maxY = this.height - padBottom - b.radius;
-        const wallBounce = isBattleMode ? 0.96 : 0.88;
+          const minX = padX + b.radius;
+          const maxX = this.width - padX - b.radius;
+          const minY = padTop + b.radius;
+          const maxY = this.height - padBottom - b.radius;
+          const wallBounce = isBattleMode ? 0.96 : 0.88;
 
-        if (b.x < minX) {
-          b.x = minX;
-          b.vx = Math.abs(b.vx) * wallBounce;
-        } else if (b.x > maxX) {
-          b.x = maxX;
-          b.vx = -Math.abs(b.vx) * wallBounce;
-        }
+          if (b.x < minX) {
+            b.x = minX;
+            b.vx = Math.abs(b.vx) * wallBounce;
+          } else if (b.x > maxX) {
+            b.x = maxX;
+            b.vx = -Math.abs(b.vx) * wallBounce;
+          }
 
-        if (b.y < minY) {
-          b.y = minY;
-          b.vy = Math.abs(b.vy) * wallBounce;
-        } else if (b.y > maxY) {
-          b.y = maxY;
-          b.vy = -Math.abs(b.vy) * wallBounce;
+          if (b.y < minY) {
+            b.y = minY;
+            b.vy = Math.abs(b.vy) * wallBounce;
+          } else if (b.y > maxY) {
+            b.y = maxY;
+            b.vy = -Math.abs(b.vy) * wallBounce;
+          }
         }
 
         // Update cosmetic trail points
@@ -952,6 +1570,11 @@ export class PhysicsArenaEngine {
         const a = bodyArray[i];
         for (let j = i + 1; j < n; j++) {
           const b = bodyArray[j];
+          const aEdgeLocked = !isBattleMode && a.edgeState !== 'NONE';
+          const bEdgeLocked = !isBattleMode && b.edgeState !== 'NONE';
+          // Safe bubbles shooting to or stuck on the edge don't push each other off the wall
+          if (aEdgeLocked && bEdgeLocked) continue;
+
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const minDist = a.radius + b.radius + (isBattleMode ? 3 : 5);
@@ -961,12 +1584,35 @@ export class PhysicsArenaEngine {
             const dist = Math.sqrt(distSq) || 0.01;
             const nx = dx / dist;
             const ny = dy / dist;
-            const overlap = (minDist - dist) * 0.5;
+            const overlap = minDist - dist;
 
-            a.x -= nx * overlap;
-            a.y -= ny * overlap;
-            b.x += nx * overlap;
-            b.y += ny * overlap;
+            if (aEdgeLocked) {
+              // Only bounce the roaming unsafe bubble off the edge-stuck safe bubble
+              b.x += nx * overlap;
+              b.y += ny * overlap;
+              const velAlongNormal = b.vx * nx + b.vy * ny;
+              if (velAlongNormal < 0) {
+                b.vx -= 1.65 * velAlongNormal * nx;
+                b.vy -= 1.65 * velAlongNormal * ny;
+              }
+              continue;
+            }
+            if (bEdgeLocked) {
+              a.x -= nx * overlap;
+              a.y -= ny * overlap;
+              const velAlongNormal = -(a.vx * nx + a.vy * ny);
+              if (velAlongNormal < 0) {
+                a.vx += 1.65 * velAlongNormal * nx;
+                a.vy += 1.65 * velAlongNormal * ny;
+              }
+              continue;
+            }
+
+            const halfOverlap = overlap * 0.5;
+            a.x -= nx * halfOverlap;
+            a.y -= ny * halfOverlap;
+            b.x += nx * halfOverlap;
+            b.y += ny * halfOverlap;
 
             // Relative velocity along normal
             const rvx = b.vx - a.vx;
@@ -1092,6 +1738,10 @@ export class PhysicsArenaEngine {
 
     this.drawStadiumFloor(ctx);
 
+    if (this.gameMode === 'RACE') {
+      this.drawRaceTrackOverlay(ctx);
+    }
+
     // Draw Victory Spotlight Rays behind champion (host only to keep overlay ultra-smooth)
     if (!this.isOverlay && this.phase === 'VICTORY' && this.bodies.size === 1) {
       this.drawVictorySpotlight(ctx);
@@ -1110,8 +1760,12 @@ export class PhysicsArenaEngine {
       ctx.restore();
     }
 
-    // Draw avatar trails first (skipped in overlay mode to eliminate frame drops)
+    // Draw vertical race progress lanes + avatar trails
     const bodyArray = Array.from(this.bodies.values());
+    if (this.gameMode === 'RACE' && this.phase !== 'VICTORY') {
+      this.drawRaceClimbBeams(ctx, bodyArray);
+    }
+
     if (!this.isOverlay) {
       for (const b of bodyArray) {
         if (b.player.loadout.trail !== 'none' && b.trail.length > 1) {
@@ -1120,10 +1774,19 @@ export class PhysicsArenaEngine {
       }
     }
 
-    // Draw avatars (unsafe first, safe on top so word bubbles stand out)
-    bodyArray.sort((a, b) => Number(a.player.safe) - Number(b.player.safe));
+    // Draw avatars (in Race Mode: lower/rear first, leaders on top; in Battle Mode: unsafe first, safe on top)
+    if (this.gameMode === 'RACE') {
+      bodyArray.sort((a, b) => (a.player.raceDistance ?? 0) - (b.player.raceDistance ?? 0));
+    } else {
+      bodyArray.sort((a, b) => Number(a.player.safe) - Number(b.player.safe));
+    }
     for (const b of bodyArray) {
       this.drawAvatar(ctx, b);
+    }
+
+    // Draw rising red elimination sweep beam in Race Mode ELIMINATION
+    if (this.gameMode === 'RACE' && this.phase === 'ELIMINATION' && this.raceElimActive) {
+      this.drawRaceElimSweep(ctx);
     }
 
     // Draw word bubbles on very top layer so they are never occluded by neighbors
@@ -1227,27 +1890,30 @@ export class PhysicsArenaEngine {
     ctx.fillStyle = bgGrad;
     ctx.fill();
 
-    // Subtle concentric arena rings on floor
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
-    ctx.lineWidth = 1;
     const cx = this.width / 2;
     const cy = this.height / 2;
-    const r1 = Math.min(w, h) * 0.2;
-    const r2 = Math.min(w, h) * 0.38;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r1, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r2, 0, Math.PI * 2);
-    ctx.stroke();
 
-    // Crosshair lines
-    ctx.beginPath();
-    ctx.moveTo(cx - r2 - 14, cy);
-    ctx.lineTo(cx + r2 + 14, cy);
-    ctx.moveTo(cx, cy - r2 - 14);
-    ctx.lineTo(cx, cy + r2 + 14);
-    ctx.stroke();
+    // Subtle floor geometry: concentric arena rings in Battle Mode (Race Mode draws vertical track separately)
+    if (this.gameMode !== 'RACE') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+      ctx.lineWidth = 1;
+      const r1 = Math.min(w, h) * 0.2;
+      const r2 = Math.min(w, h) * 0.38;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crosshair lines
+      ctx.beginPath();
+      ctx.moveTo(cx - r2 - 14, cy);
+      ctx.lineTo(cx + r2 + 14, cy);
+      ctx.moveTo(cx, cy - r2 - 14);
+      ctx.lineTo(cx, cy + r2 + 14);
+      ctx.stroke();
+    }
 
     // 25% opacity Missing Piece 3D logo watermark centered on the game field
     if (
@@ -1289,6 +1955,174 @@ export class PhysicsArenaEngine {
     this.roundRect(ctx, pad, pad, w, h, cornerRadius);
     ctx.strokeStyle = rimColor;
     ctx.lineWidth = rimWidth;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawRaceTrackOverlay(ctx: CanvasRenderingContext2D): void {
+    const pad = 10;
+    const w = this.width - pad * 2;
+    const h = this.height - pad * 2;
+    const { padX, topTrackY, bottomRowY, trackHeight } = this.getRaceTrackBounds();
+    const leftX = padX;
+    const rightX = this.width - padX;
+
+    ctx.save();
+    this.roundRect(ctx, pad, pad, w, h, 24);
+    ctx.clip();
+
+    // 1) Horizontal distance milestone lines going upwards from start line
+    const milestones = [0.25, 0.5, 0.75];
+    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.textBaseline = 'middle';
+    for (const frac of milestones) {
+      const y = bottomRowY - frac * trackHeight;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(leftX, y);
+      ctx.lineTo(rightX, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const meters = Math.round(frac * this.raceVisualScaleMax);
+      ctx.fillStyle = 'rgba(226, 201, 242, 0.45)';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${meters}m`, leftX + 2, y - 7);
+    }
+
+    // 2) Top Apex / Lead Finish Line (checkered gold strip)
+    const checkerSize = 6;
+    const finishY = topTrackY - 12;
+    for (let x = leftX; x < rightX; x += checkerSize) {
+      const col = Math.floor((x - leftX) / checkerSize);
+      ctx.fillStyle = col % 2 === 0 ? 'rgba(246, 201, 21, 0.34)' : 'rgba(255, 255, 255, 0.08)';
+      ctx.fillRect(x, finishY, Math.min(checkerSize, rightX - x), 4);
+      ctx.fillStyle = col % 2 === 1 ? 'rgba(246, 201, 21, 0.34)' : 'rgba(255, 255, 255, 0.08)';
+      ctx.fillRect(x, finishY + 4, Math.min(checkerSize, rightX - x), 4);
+    }
+    ctx.fillStyle = 'rgba(246, 201, 21, 0.78)';
+    ctx.textAlign = 'right';
+    ctx.font = '800 9px "JetBrains Mono", monospace';
+    ctx.fillText('▲ LEAD APEX', rightX - 2, finishY - 6);
+
+    // 3) Live Elimination Cutoff Danger Zone (rear players below line drop!)
+    const showCutoff =
+      this.raceHasCutoff &&
+      (this.phase === 'ACTIVE_WAVE' ||
+        this.phase === 'LAG_GRACE' ||
+        this.phase === 'ELIMINATION');
+
+    if (showCutoff) {
+      const cy = Math.max(topTrackY + 8, Math.min(bottomRowY + 10, this.raceCutoffY));
+      const zoneGrad = ctx.createLinearGradient(0, cy, 0, bottomRowY + 26);
+      zoneGrad.addColorStop(0, 'rgba(255, 42, 109, 0.16)');
+      zoneGrad.addColorStop(1, 'rgba(255, 42, 109, 0.05)');
+      ctx.fillStyle = zoneGrad;
+      ctx.fillRect(pad, cy, w, bottomRowY + 26 - cy);
+
+      // Crisp dashed crimson cutoff bar
+      ctx.strokeStyle = 'rgba(255, 42, 109, 0.88)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(leftX, cy);
+      ctx.lineTo(rightX, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Right-aligned cutoff badge
+      const label = `CUTOFF · REAR ${this.raceElimCount} OUT`;
+      ctx.font = '800 9px "JetBrains Mono", monospace';
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 10;
+      const bh = 15;
+      const bx = rightX - bw;
+      const by = cy - bh - 3;
+      ctx.fillStyle = 'rgba(36, 6, 27, 0.92)';
+      this.roundRect(ctx, bx, by, bw, bh, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 42, 109, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FF5C8D';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + bw / 2, by + bh / 2 + 0.5);
+    }
+
+    // 4) Bottom Starting Line across the full track width
+    ctx.strokeStyle = 'rgba(246, 201, 21, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(leftX, bottomRowY + 12);
+    ctx.lineTo(rightX, bottomRowY + 12);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(246, 201, 21, 0.55)';
+    ctx.font = '800 8.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('START LINE', leftX + 2, bottomRowY + 15);
+
+    ctx.restore();
+  }
+
+  private drawRaceClimbBeams(ctx: CanvasRenderingContext2D, bodyArray: PhysicsBody[]): void {
+    const { bottomRowY } = this.getRaceTrackBounds();
+    ctx.save();
+    for (const b of bodyArray) {
+      const dist = b.player.raceDistance ?? 0;
+      if (dist <= 0 || b.y >= bottomRowY - 4) continue;
+      const inDanger = this.raceHasCutoff && this.raceDangerIds.has(b.id);
+      const isLeader = this.raceLeaderId === b.id;
+
+      const grad = ctx.createLinearGradient(b.x, b.y, b.x, bottomRowY + 10);
+      if (inDanger) {
+        grad.addColorStop(0, 'rgba(255, 42, 109, 0.45)');
+        grad.addColorStop(1, 'rgba(255, 42, 109, 0.03)');
+      } else if (isLeader) {
+        grad.addColorStop(0, 'rgba(255, 209, 102, 0.65)');
+        grad.addColorStop(1, 'rgba(246, 201, 21, 0.05)');
+      } else {
+        grad.addColorStop(0, 'rgba(52, 211, 153, 0.42)');
+        grad.addColorStop(1, 'rgba(52, 211, 153, 0.04)');
+      }
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.max(2, Math.min(5, b.radius * 0.34));
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y + b.radius * 0.6);
+      ctx.lineTo(b.x, bottomRowY + 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawRaceElimSweep(ctx: CanvasRenderingContext2D): void {
+    const pad = 10;
+    const w = this.width - pad * 2;
+    const { bottomRowY } = this.getRaceTrackBounds();
+    const sy = this.raceSweepY;
+
+    ctx.save();
+    this.roundRect(ctx, pad, pad, w, this.height - pad * 2, 24);
+    ctx.clip();
+
+    const grad = ctx.createLinearGradient(0, sy, 0, bottomRowY + 30);
+    grad.addColorStop(0, 'rgba(255, 42, 109, 0.38)');
+    grad.addColorStop(1, 'rgba(255, 42, 109, 0.08)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(pad, sy, w, Math.max(0, bottomRowY + 30 - sy));
+
+    ctx.strokeStyle = '#FF2A6D';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(pad, sy);
+    ctx.lineTo(pad + w, sy);
     ctx.stroke();
     ctx.restore();
   }
@@ -1386,13 +2220,33 @@ export class PhysicsArenaEngine {
 
     // 1) Status ring color & pulse (crisp stroke without GPU-heavy shadowBlur)
     let ringColor = '#F6C915';
-    let ringWidth = Math.max(2.2, finalR * 0.14);
+    let ringWidth = Math.max(2.0, finalR * 0.14);
+    const isRaceActive =
+      this.gameMode === 'RACE' &&
+      (this.phase === 'ACTIVE_WAVE' ||
+        this.phase === 'LAG_GRACE' ||
+        this.phase === 'ELIMINATION');
+    const isRaceDanger = isRaceActive && this.raceDangerIds.has(body.id);
+    const isRaceLeader = isRaceActive && this.raceLeaderId === body.id;
 
     if (this.phase === 'VICTORY') {
       ringColor = '#FFD166';
       ringWidth = 4.5;
     } else if (this.phase === 'LOBBY' || this.phase === 'WAVE_INTRO') {
       ringColor = '#F6C915';
+    } else if (this.gameMode === 'RACE') {
+      if (isRaceLeader) {
+        ringColor = '#FFD166';
+        ringWidth = Math.max(2.6, finalR * 0.2);
+      } else if (isRaceDanger) {
+        const pulseSpeed = this.isUrgent ? 12 : 6;
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * pulseSpeed + body.x);
+        ringColor = pulse > 0.5 ? '#FF2A6D' : '#FF6B35';
+        ringWidth = Math.max(2.2, finalR * (0.15 + pulse * 0.05));
+      } else {
+        ringColor = '#34D399';
+        ringWidth = Math.max(2.4, finalR * 0.17);
+      }
     } else if (player.safe) {
       ringColor = '#F6C915';
       ringWidth = Math.max(2.8, finalR * 0.17);
@@ -1442,16 +2296,19 @@ export class PhysicsArenaEngine {
     }
     ctx.restore();
 
-    // 3) Hat Cosmetic OR Victory Crown
+    // 3) Hat Cosmetic OR Victory/Leader Crown
     if (this.phase === 'VICTORY') {
       const bob = Math.sin(this.elapsedTime * 5) * 4;
       this.drawHat(ctx, 'neon_crown', finalR * 1.15, bob - finalR * 0.08);
+    } else if (isRaceLeader && player.loadout.hat === 'none') {
+      this.drawHat(ctx, 'neon_crown', Math.max(10, finalR * 0.95), -2);
     } else if (player.loadout.hat !== 'none') {
       this.drawHat(ctx, player.loadout.hat, finalR, 0);
     }
 
-    // 4) SAFE Checkmark Badge (top right)
+    // 4) SAFE Checkmark Badge (Battle Mode) OR Distance Tag (Race Mode)
     if (
+      this.gameMode !== 'RACE' &&
       player.safe &&
       (this.phase === 'ACTIVE_WAVE' || this.phase === 'LAG_GRACE' || this.phase === 'ELIMINATION')
     ) {
@@ -1478,29 +2335,67 @@ export class PhysicsArenaEngine {
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
-    }
+    } else if (isRaceActive && (player.raceDistance ?? 0) > 0 && (finalR >= 9.5 || isRaceLeader)) {
+      const distLabel = `${player.raceDistance}m`;
+      const distFontSize = finalR < 13 ? 8 : 9;
+      ctx.font = `800 ${distFontSize}px "JetBrains Mono", monospace`;
+      const dw = ctx.measureText(distLabel).width + 6;
+      const dh = distFontSize + 3;
+      const dy = -finalR - dh * 0.5 - 3;
 
-    // 5) Crisp Nickname label underneath (no @ prefix)
-    if (this.phase !== 'VICTORY') {
-      const labelFontSize = finalR < 15 ? 8.5 : finalR < 20 ? 9.5 : 10.5;
-      const rawName = player.username.replace(/^@/, '').trim();
-      const displayLabel =
-        rawName.length > 11 ? `${rawName.slice(0, 10)}…` : rawName;
-
-      ctx.font = `700 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
-      const tw = ctx.measureText(displayLabel).width;
-      const pillW = tw + 8;
-      const pillH = labelFontSize + 4;
-      const ly = finalR + pillH * 0.5 + 3;
-
-      ctx.fillStyle = 'rgba(24, 4, 36, 0.85)';
-      this.roundRect(ctx, -pillW / 2, ly - pillH / 2, pillW, pillH, 4);
+      ctx.fillStyle = isRaceDanger
+        ? 'rgba(255, 42, 109, 0.92)'
+        : isRaceLeader
+          ? 'rgba(246, 201, 21, 0.95)'
+          : 'rgba(16, 40, 34, 0.92)';
+      this.roundRect(ctx, -dw / 2, dy - dh / 2, dw, dh, 4);
       ctx.fill();
 
-      ctx.fillStyle = player.safe ? '#F6C915' : '#F8FAFC';
+      ctx.fillStyle = isRaceLeader ? '#160524' : '#FFFFFF';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(displayLabel, 0, ly + 0.5);
+      ctx.fillText(distLabel, 0, dy + 0.5);
+    }
+
+    // 5) Crisp Nickname label underneath (in Race Mode, avoid overlapping crowded bottom row unless moved or spacious)
+    if (this.phase !== 'VICTORY') {
+      const showRaceLabel =
+        this.gameMode !== 'RACE' ||
+        this.bodies.size <= 10 ||
+        isRaceLeader ||
+        (isRaceActive && (player.raceDistance ?? 0) > 0 && finalR >= 9);
+
+      if (showRaceLabel) {
+        const labelFontSize = finalR < 11 ? 7.5 : finalR < 15 ? 8.5 : finalR < 20 ? 9.5 : 10.5;
+        const maxChars = this.gameMode === 'RACE' && this.bodies.size > 12 ? 7 : 11;
+        const rawName = player.username.replace(/^@/, '').trim();
+        const displayLabel =
+          rawName.length > maxChars ? `${rawName.slice(0, maxChars - 1)}…` : rawName;
+
+        ctx.font = `700 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
+        const tw = ctx.measureText(displayLabel).width;
+        const pillW = tw + 7;
+        const pillH = labelFontSize + 4;
+        const ly = finalR + pillH * 0.5 + 3;
+
+        ctx.fillStyle = 'rgba(24, 4, 36, 0.85)';
+        this.roundRect(ctx, -pillW / 2, ly - pillH / 2, pillW, pillH, 4);
+        ctx.fill();
+
+        ctx.fillStyle =
+          this.gameMode === 'RACE'
+            ? isRaceDanger
+              ? '#FDA4AF'
+              : isRaceLeader
+                ? '#F6C915'
+                : '#A7F3D0'
+            : player.safe
+              ? '#F6C915'
+              : '#F8FAFC';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(displayLabel, 0, ly + 0.5);
+      }
     }
 
     ctx.restore();

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  Flag,
   Moon,
   Pause,
   Play,
@@ -13,15 +14,19 @@ import {
   SkipForward,
   SlidersHorizontal,
   Sun,
+  Swords,
   Terminal,
   Trash2,
   User,
 } from 'lucide-react';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
+import { GameMode } from '../types/game';
 
 export type HostDrawerTab = 'chat' | 'store' | 'rules' | 'bridge';
 
 interface BottomDockProps {
+  gameMode: GameMode;
+  onChangeGameMode: (mode: GameMode) => void;
   isPaused: boolean;
   waitingForStart?: boolean;
   controlsCollapsed: boolean;
@@ -43,6 +48,8 @@ interface BottomDockProps {
 }
 
 export function BottomDock({
+  gameMode,
+  onChangeGameMode,
   isPaused,
   waitingForStart = false,
   controlsCollapsed,
@@ -68,18 +75,53 @@ export function BottomDock({
 
   return (
     <footer className="w-full shrink-0 px-2.5 sm:px-3 py-1.5 sm:pt-1.5 sm:pb-2 flex flex-col gap-1.5 border-t border-[#F6C915]/25 bg-[#180424]/96 relative z-20">
-      {/* Compact Coins & Host Collapse Strip */}
-      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-purple-200/75">
-        <span className="font-mono tabular-nums text-[#F6C915]">
+      {/* Compact Coins, Mode Switcher & Host Collapse Strip */}
+      <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-purple-200/75">
+        <span className="font-mono tabular-nums text-[#F6C915] shrink-0">
           {coins} COINS
         </span>
+
+        {/* Quick Switchable Game Mode Toggle (Fight vs Race) */}
+        <div
+          role="group"
+          aria-label="Game mode"
+          className="inline-flex items-center rounded-md bg-[#28083F] border border-[#F6C915]/30 p-0.5 shrink-0"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeGameMode('BATTLE')}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9.5px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+              gameMode === 'BATTLE'
+                ? 'bg-[#F6C915] text-[#180424]'
+                : 'text-purple-200/80 hover:text-white'
+            }`}
+            title="Switch to Fight Arena mode"
+          >
+            <Swords className="w-2.5 h-2.5 shrink-0" />
+            <span>Fight</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeGameMode('RACE')}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9.5px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+              gameMode === 'RACE'
+                ? 'bg-[#F6C915] text-[#180424]'
+                : 'text-purple-200/80 hover:text-white'
+            }`}
+            title="Switch to Vertical Climb Race mode"
+          >
+            <Flag className="w-2.5 h-2.5 shrink-0" />
+            <span>Race</span>
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="flex items-center gap-0.5 text-purple-200/85 hover:text-[#F6C915] transition-colors cursor-pointer py-0.5"
+          className="flex items-center gap-0.5 text-purple-200/85 hover:text-[#F6C915] transition-colors cursor-pointer py-0.5 shrink-0"
           title={controlsCollapsed ? 'Expand host controls' : 'Collapse host controls'}
         >
-          <span>HOST CONTROLS</span>
+          <span>HOST</span>
           {controlsCollapsed ? (
             <ChevronUp className="w-3.5 h-3.5" />
           ) : (

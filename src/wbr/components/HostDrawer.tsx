@@ -5,6 +5,7 @@ import {
   Check,
   Coins,
   Copy,
+  Flag,
   MessageSquare,
   Plug,
   Radio,
@@ -14,6 +15,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
+  Swords,
   Unplug,
   UserPlus,
   X,
@@ -25,6 +27,7 @@ import {
   CosmeticCategory,
   CosmeticItem,
   CustomGameRules,
+  GameMode,
   GamePhase,
   GlobalWordCategory,
   IncomingChatLog,
@@ -83,6 +86,7 @@ interface HostDrawerProps {
   // Custom Rules
   customRules: CustomGameRules;
   onUpdateCustomRules: (next: CustomGameRules) => void;
+  onChangeGameMode: (mode: GameMode) => void;
 
   // Built-in Site TikTok LIVE Server Connection
   liveHandle: string;
@@ -130,6 +134,7 @@ export function HostDrawer({
   onBuyOrEquipCosmetic,
   customRules,
   onUpdateCustomRules,
+  onChangeGameMode,
   liveHandle,
   onChangeLiveHandle,
   isLiveConnected,
@@ -566,6 +571,83 @@ export function HostDrawer({
           {/* ==================== TAB 3: CUSTOMIZABLE GAME RULES ==================== */}
           {activeTab === 'rules' && (
             <>
+              {/* Game Mode Selector (Fight Arena vs Vertical Climb Race) */}
+              <div className="rounded-xl bg-[#26083B] border border-[#F6C915]/35 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+                      Game Mode
+                    </h3>
+                    <p className="text-[10.5px] text-slate-400">
+                      Switch between Fight Arena and Vertical Climb Race
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onChangeGameMode('BATTLE')}
+                    className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer flex flex-col gap-1 ${
+                      customRules.gameMode === 'BATTLE'
+                        ? 'bg-[#F6C915]/15 border-[#F6C915] text-white'
+                        : 'bg-[#140421] border-white/10 text-slate-300 hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase">
+                      <Swords className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+                      <span>Fight Arena</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-snug">
+                      Classic battle clash — submit a valid word or get knocked out.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onChangeGameMode('RACE')}
+                    className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer flex flex-col gap-1 ${
+                      customRules.gameMode === 'RACE'
+                        ? 'bg-[#F6C915]/15 border-[#F6C915] text-white'
+                        : 'bg-[#140421] border-white/10 text-slate-300 hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase">
+                      <Flag className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+                      <span>Climb Race</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-snug">
+                      No fighting — climb upwards with longer words; rear players drop each round.
+                    </p>
+                  </button>
+                </div>
+
+                {customRules.gameMode === 'RACE' && (
+                  <div className="space-y-1 pt-1 border-t border-white/8">
+                    <div className="flex justify-between text-[11px] font-bold">
+                      <span className="text-slate-300">Rear Eliminated Per Round</span>
+                      <span className="font-mono text-[#FF5C8D] tabular-nums">
+                        {customRules.raceElimPercent}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={55}
+                      step={5}
+                      value={customRules.raceElimPercent}
+                      onChange={(e) =>
+                        onUpdateCustomRules({
+                          ...customRules,
+                          raceElimPercent: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-[#FF2A6D] cursor-pointer"
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
@@ -577,7 +659,12 @@ export function HostDrawer({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onUpdateCustomRules({ ...DEFAULT_CUSTOM_RULES })}
+                  onClick={() =>
+                    onUpdateCustomRules({
+                      ...DEFAULT_CUSTOM_RULES,
+                      gameMode: customRules.gameMode,
+                    })
+                  }
                   className="px-2.5 py-1 rounded-lg bg-[#1B243B] hover:bg-[#263354] text-[11px] font-bold text-slate-200 flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />

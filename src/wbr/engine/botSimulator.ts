@@ -209,3 +209,100 @@ export function computeBotWaveAction(
     delayMs: minMs + (0.45 + Math.random() * 0.5) * (maxMs - minMs),
   };
 }
+
+/**
+ * Picks a realistic bot word for Race Mode where longer words move players further.
+ * Higher-skill bots seek longer matching words while lower-skill bots settle for shorter words.
+ */
+export function pickBotWordForRace(
+  rule: PromptRule,
+  customRules: CustomGameRules,
+  burnedWords: Set<string>,
+  recentBurnedList: string[],
+  botSkill: number
+): string | null {
+  const roll = Math.random();
+
+  if (roll < 0.08 && recentBurnedList.length > 0) {
+    const recent = recentBurnedList[Math.floor(Math.random() * Math.min(5, recentBurnedList.length))];
+    if (recent) return recent;
+  }
+
+  if (roll < 0.12) {
+    const mistakes = ['ZZZZ', 'WAIT', 'NOOO', 'FAST', 'HELP'];
+    return mistakes[Math.floor(Math.random() * mistakes.length)];
+  }
+
+  const validPool = getMatchingWordsForRule(rule, customRules);
+  if (validPool.length === 0) return null;
+
+  // Target word length scales with bot skill + randomness for natural race spread
+  const desiredMinLen =
+    botSkill > 0.8 ? 6 : botSkill > 0.65 ? 5 : botSkill > 0.5 ? 4 : 3;
+  const desiredMaxLen =
+    botSkill > 0.8 ? 11 : botSkill > 0.65 ? 9 : botSkill > 0.5 ? 7 : 5;
+
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const candidate = validPool[Math.floor(Math.random() * validPool.length)];
+    if (
+      !burnedWords.has(candidate) &&
+      candidate.length >= desiredMinLen &&
+      candidate.length <= desiredMaxLen
+    ) {
+      return candidate;
+    }
+  }
+
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const candidate = validPool[Math.floor(Math.random() * validPool.length)];
+    if (!burnedWords.has(candidate) && candidate.length <= 12) {
+      return candidate;
+    }
+  }
+
+  for (let i = 0; i < validPool.length; i++) {
+    if (!burnedWords.has(validPool[i])) {
+      return validPool[i];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Computes 0-2 staggered submission timings for a bot in a Race Mode round.
+ */
+export function computeBotRaceActions(
+  botSkill: number,
+  waveDurationSec: number
+): Array<{ delayMs: number; willSubmitValid: boolean }> {
+  const minMs = 900;
+  const maxMs = Math.max(2200, (waveDurationSec - 1.0) * 1000);
+  const actions: Array<{ delayMs: number; willSubmitValid: boolean }> = [];
+
+  // Most bots submit at least once in a race so the pack visibly climbs with varied distances
+  const submitChance = Math.max(0.55, Math.min(0.96, botSkill + 0.22));
+  if (Math.random() > submitChance) {
+    if (Math.random() < 0.35) {
+      actions.push({
+        delayMs: minMs + (0.4 + Math.random() * 0.5) * (maxMs - minMs),
+        willSubmitValid: false,
+      });
+    }
+    return actions;
+  }
+
+  const firstNormalized = Math.pow(Math.random(), 0.7 + (botSkill - 0.4) * 0.6);
+  const firstDelay = minMs + firstNormalized * ((maxMs - minMs) * 0.68);
+  actions.push({ delayMs: firstDelay, willSubmitValid: true });
+
+  // Faster/sharper bots may fire a second word later in the wave to push higher
+  const secondChance = Math.max(0.12, Math.min(0.68, (botSkill - 0.35) * 0.95));
+  if (Math.random() < secondChance && firstDelay + 1800 < maxMs) {
+    const secondDelay =
+      firstDelay + 1600 + Math.random() * Math.max(400, maxMs - firstDelay - 1600);
+    actions.push({ delayMs: secondDelay, willSubmitValid: true });
+  }
+
+  return actions;
+}

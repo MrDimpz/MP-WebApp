@@ -98,19 +98,27 @@ export function CommandDeck({
         <div className="w-full flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-purple-200/75 mb-0.5">
           <span className={`truncate ${isLagGrace ? 'text-amber-300' : ''}`}>
             {phase === 'LOBBY'
-              ? 'CHAT TO ENTER ARENA'
+              ? customRules.gameMode === 'RACE'
+                ? 'CHAT TO LINE UP AT START'
+                : 'CHAT TO ENTER ARENA'
               : phase === 'WAVE_INTRO'
                 ? isRuleLockedInIntro
-                  ? `WAVE ${wave} LOCKED · GET READY!`
-                  : `LOCKING WAVE ${wave} RULE...`
+                  ? `${customRules.gameMode === 'RACE' ? 'ROUND' : 'WAVE'} ${wave} LOCKED · GET READY!`
+                  : `LOCKING ${customRules.gameMode === 'RACE' ? 'ROUND' : 'WAVE'} ${wave} RULE...`
                 : isLagGrace
                   ? "TIME'S UP · STREAM LAG (+3S)"
                   : phase === 'ELIMINATION'
-                    ? 'BATTLE SEQUENCE · KNOCKOUT!'
+                    ? customRules.gameMode === 'RACE'
+                      ? 'REAR CUTOFF · SLOWEST DROPPED!'
+                      : 'BATTLE SEQUENCE · KNOCKOUT!'
                     : phase === 'MEMORIAL'
-                      ? 'IN MEMORIAM · FALLEN PLAYERS'
+                      ? customRules.gameMode === 'RACE'
+                        ? 'REAR PACK DROPPED'
+                        : 'IN MEMORIAM · FALLEN PLAYERS'
                       : phase === 'VICTORY'
-                        ? 'SOLE SURVIVOR CROWNED'
+                        ? customRules.gameMode === 'RACE'
+                          ? 'RACE CHAMPION CROWNED'
+                          : 'SOLE SURVIVOR CROWNED'
                         : tierLabel}
           </span>
           {isPaused ? (
@@ -120,7 +128,9 @@ export function CommandDeck({
           ) : (
             <span className="font-mono tabular-nums text-amber-200/90 shrink-0">
               {phase === 'ACTIVE_WAVE'
-                ? 'UNLIMITED GUESSES · NO REPEATS'
+                ? customRules.gameMode === 'RACE'
+                  ? 'LONGER WORDS = CLIMB FURTHER'
+                  : 'UNLIMITED GUESSES · NO REPEATS'
                 : isLagGrace
                   ? 'LATE WORDS ACCEPTED'
                   : `MAX ${customRules.maxPlayers}`}
@@ -141,7 +151,9 @@ export function CommandDeck({
             <p className="text-[10px] sm:text-[11px] font-semibold text-purple-100/85 mt-0.5 sm:mt-1">
               {waitingForStart
                 ? 'Holding in Lobby — press Start when ready to begin the countdown'
-                : 'Comment in TikTok LIVE chat to drop your avatar in the arena'}
+                : customRules.gameMode === 'RACE'
+                  ? 'Longer words rocket you higher — rear players drop each round!'
+                  : 'Comment in TikTok LIVE chat to drop your avatar in the arena'}
             </p>
           </div>
         ) : phase === 'VICTORY' ? (

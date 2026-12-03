@@ -1,9 +1,10 @@
-import { Bomb, Crown, Radio, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bomb, Crown, Flag, Radio, Users, Volume2, VolumeX } from 'lucide-react';
 import { generateProfilePicture } from '../data/avatarGenerator';
-import { GamePhase, HallOfFameEntry } from '../types/game';
+import { GameMode, GamePhase, HallOfFameEntry } from '../types/game';
 
 interface TopHeaderProps {
   phase: GamePhase;
+  gameMode: GameMode;
   wave: number;
   aliveCount: number;
   totalJoinedCount: number;
@@ -18,6 +19,7 @@ interface TopHeaderProps {
 
 export function TopHeader({
   phase,
+  gameMode,
   wave,
   aliveCount,
   totalJoinedCount,
@@ -29,8 +31,20 @@ export function TopHeader({
   liveHandle,
   isOverlay = false,
 }: TopHeaderProps) {
-  const phaseSubtitle =
-    phase === 'LOBBY'
+  const isRace = gameMode === 'RACE';
+  const phaseSubtitle = isRace
+    ? phase === 'LOBBY'
+      ? 'RACE · STARTING GRID'
+      : phase === 'VICTORY'
+        ? `RACE WINNER · ROUND ${wave}`
+        : phase === 'LAG_GRACE'
+          ? `ROUND ${wave} · FINAL SPRINT`
+          : phase === 'ELIMINATION'
+            ? `ROUND ${wave} · REAR CUTOFF`
+            : phase === 'MEMORIAL'
+              ? `ROUND ${wave} · DROPPED`
+              : `RACE · ROUND ${wave}`
+    : phase === 'LOBBY'
       ? 'LOBBY · OPEN ENTRY'
       : phase === 'VICTORY'
         ? `ROUND COMPLETE · WAVE ${wave}`
@@ -67,7 +81,11 @@ export function TopHeader({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-[#F6C915] via-[#F59E0B] to-[#D4A437] flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(246,201,21,0.45)] border border-amber-200/50">
-            <Bomb className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 text-[#1B042A] stroke-[2.5]" />
+            {isRace ? (
+              <Flag className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 text-[#1B042A] stroke-[2.5]" />
+            ) : (
+              <Bomb className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 text-[#1B042A] stroke-[2.5]" />
+            )}
           </div>
           <div className="min-w-0 leading-none">
             <h1 className="font-display font-black text-[15px] sm:text-[18px] tracking-tight text-white uppercase leading-none truncate">
@@ -97,9 +115,11 @@ export function TopHeader({
             </div>
             <div className="text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-wider text-purple-200/75 mt-0.5 tabular-nums">
               {phase === 'ACTIVE_WAVE' || phase === 'LAG_GRACE' ? (
-                <span className="text-emerald-300">{safeCount} SAFE</span>
+                <span className="text-emerald-300">
+                  {isRace ? `${safeCount} ADVANCING` : `${safeCount} SAFE`}
+                </span>
               ) : (
-                <span>ALIVE</span>
+                <span>{isRace ? 'RACERS' : 'ALIVE'}</span>
               )}
             </div>
           </div>

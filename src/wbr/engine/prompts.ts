@@ -6,6 +6,8 @@ import {
 } from '../types/game';
 
 export const DEFAULT_CUSTOM_RULES: CustomGameRules = {
+  gameMode: 'BATTLE',
+  raceElimPercent: 30,
   lobbyDurationSec: 50,
   baseWaveDurationSec: 40,
   waveDecaySec: 1.5,

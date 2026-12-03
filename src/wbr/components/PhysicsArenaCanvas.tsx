@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Crown, RotateCcw, Skull, Swords } from 'lucide-react';
+import { Crown, Flag, RotateCcw, Skull, Swords } from 'lucide-react';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
 import { SmoothMarquee } from '@/components/smooth-marquee';
 import { generateProfilePicture } from '../data/avatarGenerator';
 import { PhysicsArenaEngine } from '../engine/physicsArena';
 import { soundEngine } from '../engine/soundEngine';
-import { ArenaFeedbackEvent, GamePhase, Player, WordFlashEvent } from '../types/game';
+import { ArenaFeedbackEvent, GameMode, GamePhase, Player, WordFlashEvent } from '../types/game';
 
 interface PhysicsArenaCanvasProps {
   players: Player[];
   wave: number;
   phase: GamePhase;
+  gameMode: GameMode;
+  raceElimPercent: number;
   timeRemaining: number;
   feedbackEvent: ArenaFeedbackEvent | null;
   wordFlashes: WordFlashEvent[];
@@ -25,6 +27,8 @@ export function PhysicsArenaCanvas({
   players,
   wave,
   phase,
+  gameMode,
+  raceElimPercent,
   timeRemaining,
   feedbackEvent,
   wordFlashes,
@@ -69,6 +73,10 @@ export function PhysicsArenaCanvas({
   }, [isOverlay]);
 
   useEffect(() => {
+    engineRef.current?.setGameMode(gameMode, raceElimPercent);
+  }, [gameMode, raceElimPercent]);
+
+  useEffect(() => {
     engineRef.current?.setPhaseState(phase, timeRemaining);
   }, [phase, timeRemaining]);
 
@@ -86,6 +94,15 @@ export function PhysicsArenaCanvas({
       case 'SAFE':
         if (feedbackEvent.playerId && feedbackEvent.text) {
           engine.triggerSafeWord(feedbackEvent.playerId, feedbackEvent.text);
+        }
+        break;
+      case 'RACE_CLIMB':
+        if (feedbackEvent.playerId && feedbackEvent.text) {
+          engine.triggerRaceClimb(
+            feedbackEvent.playerId,
+            feedbackEvent.text,
+            feedbackEvent.distanceDelta ?? 0
+          );
         }
         break;
       case 'TAKEN':
@@ -110,6 +127,11 @@ export function PhysicsArenaCanvas({
       case 'BATTLE':
         if (feedbackEvent.playerIds && feedbackEvent.playerIds.length > 0) {
           engine.startBattleSequence(feedbackEvent.playerIds, 2.6);
+        }
+        break;
+      case 'RACE_ELIM':
+        if (feedbackEvent.playerIds && feedbackEvent.playerIds.length > 0) {
+          engine.startRaceEliminationSequence(feedbackEvent.playerIds, 1.8);
         }
         break;
       case 'ELIMINATE':
@@ -163,12 +185,19 @@ export function PhysicsArenaCanvas({
           className="w-6 h-6 rounded-full object-cover border-2 shrink-0"
           style={{ borderColor: flash.color || '#F6C915' }}
         />
-        <div className="min-w-0 text-left leading-tight">
+        <div className="min-w-0 text-left leading-tight flex-1">
           <div className="text-[9px] font-bold text-purple-200/90 truncate">
             {flash.username.replace(/^@/, '')}
           </div>
-          <div className="font-display font-black text-xs sm:text-sm leading-tight tracking-wide text-[#F6C915] uppercase truncate">
-            {flash.word}
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="font-display font-black text-xs sm:text-sm leading-tight tracking-wide text-[#F6C915] uppercase truncate">
+              {flash.word}
+            </span>
+            {typeof flash.distanceDelta === 'number' && flash.distanceDelta > 0 && (
+              <span className="font-mono text-[9.5px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
+                +{flash.distanceDelta}m
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -275,13 +304,27 @@ export function PhysicsArenaCanvas({
         </div>
       )}
 
-      {/* Subtle Battle Sequence Indicator */}
+      {/* Subtle Elimination Phase Indicator (Battle Clash vs Race Rear Cutoff) */}
       {phase === 'ELIMINATION' && !wipeoutMessage && waveEliminatedPlayers.length > 0 && (
         <div className="absolute inset-x-3 top-2 z-20 flex justify-center pointer-events-none">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[#24061B]/92 border border-[#FF2A6D] px-3 py-1 shadow-lg">
-            <Swords className="w-3.5 h-3.5 text-[#FF2A6D] shrink-0" />
+            {gameMode === 'RACE' ? (
+              <Flag className="w-3.5 h-3.5 text-[#FF2A6D] shrink-0" />
+            ) : (
+              <Swords className="w-3.5 h-3.5 text-[#FF2A6D] shrink-0" />
+            )}
             <span className="font-display font-black text-xs tracking-wider uppercase text-white">
-              ARENA BATTLE · <span className="text-[#FF2A6D]">{waveEliminatedPlayers.length} TARGETS</span>
+              {gameMode === 'RACE' ? (
+                <>
+                  REAR CUTOFF ·{' '}
+                  <span className="text-[#FF2A6D]">{waveEliminatedPlayers.length} DROPPED</span>
+                </>
+              ) : (
+                <>
+                  ARENA BATTLE ·{' '}
+                  <span className="text-[#FF2A6D]">{waveEliminatedPlayers.length} TARGETS</span>
+                </>
+              )}
             </span>
           </div>
         </div>
@@ -297,11 +340,16 @@ export function PhysicsArenaCanvas({
           <div className="w-full max-h-full rounded-2xl bg-[#160322]/96 border-2 border-[#FF2A6D]/80 px-2.5 py-2 shadow-2xl flex flex-col items-center overflow-hidden">
             <div className="flex items-center justify-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#FF2A6D] shrink-0">
               <Skull className="w-3.5 h-3.5 shrink-0" />
-              <span>IN MEMORIAM · WAVE {wave}</span>
+              <span>
+                {gameMode === 'RACE'
+                  ? `REAR PACK DROPPED · ROUND ${wave}`
+                  : `IN MEMORIAM · WAVE ${wave}`}
+              </span>
             </div>
             <div className="font-display font-black text-base sm:text-lg leading-tight text-white uppercase tracking-tight mt-0.5 shrink-0">
               {waveEliminatedPlayers.length}{' '}
-              {waveEliminatedPlayers.length === 1 ? 'PLAYER' : 'PLAYERS'} KNOCKED OUT
+              {waveEliminatedPlayers.length === 1 ? 'PLAYER' : 'PLAYERS'}{' '}
+              {gameMode === 'RACE' ? 'ELIMINATED' : 'KNOCKED OUT'}
             </div>
 
             <div
@@ -366,12 +414,18 @@ export function PhysicsArenaCanvas({
       {phase === 'LOBBY' && aliveCount === 0 && (
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-6 text-center">
           <p className="font-display font-black text-2xl uppercase tracking-wide text-[#F6C915]">
-            {waitingForStart ? 'LOBBY READY' : 'ARENA OPEN'}
+            {waitingForStart
+              ? 'LOBBY READY'
+              : gameMode === 'RACE'
+                ? 'RACE TRACK OPEN'
+                : 'ARENA OPEN'}
           </p>
           <p className="text-xs text-purple-200/85 mt-1 max-w-[245px]">
             {waitingForStart
               ? 'Viewers can type in chat to join. Press Start when ready to launch the countdown.'
-              : 'Waiting for TikTok LIVE chatters — or toggle Bot Simulator in the Host Drawer below.'}
+              : gameMode === 'RACE'
+                ? 'Chat to line up at the start — longer words climb higher, rear players drop each round!'
+                : 'Waiting for TikTok LIVE chatters — or toggle Bot Simulator in the Host Drawer below.'}
           </p>
         </div>
       )}

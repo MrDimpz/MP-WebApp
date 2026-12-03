@@ -1,7 +1,7 @@
 import './index.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Moon, Radio, Sun } from 'lucide-react';
+import { ArrowLeft, Flag, Moon, Radio, Sun, Swords } from 'lucide-react';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
@@ -47,8 +47,10 @@ import { isValidEnglishWord } from './data/dictionary';
 import {
   AVATAR_PALETTE,
   BOT_POOL,
+  computeBotRaceActions,
   computeBotWaveAction,
   getBotSubset,
+  pickBotWordForRace,
   pickBotWordForWave,
   pickRandomJoinMessage,
 } from './engine/botSimulator';
@@ -60,6 +62,7 @@ import {
   pickNextPromptRule,
   validatePromptRule,
 } from './engine/prompts';
+import { computeRaceStandings, computeRaceWordDistance } from './engine/raceLogic';
 import { soundEngine } from './engine/soundEngine';
 import { TikTokBridgeClient } from './engine/tiktokBridge';
 import {
@@ -67,6 +70,7 @@ import {
   ChatMessagePayload,
   CosmeticItem,
   CustomGameRules,
+  GameMode,
   GamePhase,
   HallOfFameEntry,
   IncomingChatLog,
@@ -83,12 +87,14 @@ const STORAGE_KEYS = {
   LOADOUT: 'wbr_loadout_v1',
   HOF: 'wbr_hof_v1',
   LIVE_HANDLE: 'wbr_live_handle_v1',
+  GAME_MODE: 'wbr_game_mode_v1',
 };
 
 const WAVE_INTRO_DURATION = 2.5;
 const POST_MEMORIAL_INTRO_DURATION = 6.0;
 const LAG_GRACE_DURATION = 3.0;
 const BATTLE_DURATION = 2.6;
+const RACE_ELIM_DURATION = 1.8;
 const MEMORIAL_DURATION = 3.0;
 const VICTORY_DURATION = 8.0;
 
@@ -165,7 +171,17 @@ export default function App() {
   // Core Game State Machine
   const [phase, setPhase] = useState<GamePhase>('LOBBY');
   const [wave, setWave] = useState<number>(1);
-  const [customRules, setCustomRules] = useState<CustomGameRules>(DEFAULT_CUSTOM_RULES);
+  const [customRules, setCustomRules] = useState<CustomGameRules>(() => {
+    try {
+      const savedMode = localStorage.getItem(STORAGE_KEYS.GAME_MODE);
+      if (savedMode === 'RACE' || savedMode === 'BATTLE') {
+        return { ...DEFAULT_CUSTOM_RULES, gameMode: savedMode };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_CUSTOM_RULES;
+  });
   const [timeRemaining, setTimeRemaining] = useState<number>(DEFAULT_CUSTOM_RULES.lobbyDurationSec);
   const [totalPhaseDuration, setTotalPhaseDuration] = useState<number>(
     DEFAULT_CUSTOM_RULES.lobbyDurationSec
@@ -325,6 +341,15 @@ export default function App() {
     }
   }, [liveHandle, isOverlay]);
 
+  useEffect(() => {
+    if (isOverlay) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.GAME_MODE, customRules.gameMode);
+    } catch {
+      // ignore
+    }
+  }, [customRules.gameMode, isOverlay]);
+
   // Sync testUsername with signed-in member name if untouched
   useEffect(() => {
     if (currentUser && testUsername === 'You Live') {
@@ -452,6 +477,9 @@ export default function App() {
           initials: makeInitials(displayName),
           alive: true,
           safe: false,
+          raceDistance: 0,
+          raceTotalDistance: 0,
+          raceWordsCount: 0,
           isBot: payload.isBot ?? false,
           loadout: isMyTestUser
             ? { ...playerLoadoutRef.current }
@@ -562,35 +590,67 @@ export default function App() {
         return;
       }
 
-      // VALID & UNIQUE WORD -> Mark player SAFE!
+      // VALID & UNIQUE WORD -> In Race Mode climb upwards proportional to word length; in Battle Mode mark SAFE!
       burnedWordsSetRef.current.add(cleanWord);
       const nextBurned = [cleanWord, ...burnedWordsListRef.current];
       burnedWordsListRef.current = nextBurned;
 
-      const nextPlayers = playersRef.current.map((p) =>
-        p.id === playerId
-          ? {
-              ...p,
-              username: displayName,
-              tiktokHandle: p.tiktokHandle || rawHandle,
-              safe: true,
-              lastWord: cleanWord,
-              lastWordTimestamp: Date.now(),
-            }
-          : p
-      );
+      const isRaceMode = rules.gameMode === 'RACE';
+      const gainedMeters = isRaceMode ? computeRaceWordDistance(cleanWord) : 0;
+
+      const nextPlayers = playersRef.current.map((p) => {
+        if (p.id !== playerId) return p;
+        if (isRaceMode) {
+          const nextDist = (p.raceDistance ?? 0) + gainedMeters;
+          const nextTotal = (p.raceTotalDistance ?? 0) + gainedMeters;
+          const nextBest =
+            !p.raceBestWord || cleanWord.length >= p.raceBestWord.length
+              ? cleanWord
+              : p.raceBestWord;
+          return {
+            ...p,
+            username: displayName,
+            tiktokHandle: p.tiktokHandle || rawHandle,
+            safe: true,
+            lastWord: cleanWord,
+            lastWordTimestamp: Date.now(),
+            raceDistance: nextDist,
+            raceTotalDistance: nextTotal,
+            raceWordsCount: (p.raceWordsCount ?? 0) + 1,
+            raceBestWord: nextBest,
+          };
+        }
+        return {
+          ...p,
+          username: displayName,
+          tiktokHandle: p.tiktokHandle || rawHandle,
+          safe: true,
+          lastWord: cleanWord,
+          lastWordTimestamp: Date.now(),
+        };
+      });
       playersRef.current = nextPlayers;
       setPlayers(nextPlayers);
 
       waveComboRef.current += 1;
       soundEngine.playSafe(waveComboRef.current);
 
-      setFeedbackEvent({
-        type: 'SAFE',
-        playerId,
-        text: cleanWord,
-        timestamp: Date.now() + Math.random(),
-      });
+      setFeedbackEvent(
+        isRaceMode
+          ? {
+              type: 'RACE_CLIMB',
+              playerId,
+              text: cleanWord,
+              distanceDelta: gainedMeters,
+              timestamp: Date.now() + Math.random(),
+            }
+          : {
+              type: 'SAFE',
+              playerId,
+              text: cleanWord,
+              timestamp: Date.now() + Math.random(),
+            }
+      );
 
       // Flash used word across the entire arena in 2 columns (10 simultaneous slots for busy games)
       const flashedAvatar =
@@ -629,6 +689,7 @@ export default function App() {
           username: displayName,
           avatarUrl: flashedAvatar,
           color: existingPlayer.color,
+          distanceDelta: isRaceMode ? gainedMeters : undefined,
           timestamp: nowMs,
         };
         return [...prev.filter((f) => f.slot !== chosenSlot), nextFlash];
@@ -639,7 +700,7 @@ export default function App() {
       }, 2200);
       wordFlashTimersRef.current.set(flashId, tid);
 
-      pushChatLog(displayName, cleanWord, 'SAFE');
+      pushChatLog(displayName, isRaceMode ? `${cleanWord} (+${gainedMeters}m)` : cleanWord, 'SAFE');
 
       // Award Fuse Coins + credit linked Missing Piece website account for real viewers
       if (!payload.isBot) {
@@ -648,14 +709,18 @@ export default function App() {
           tiktokUsername: existingPlayer.tiktokHandle || rawHandle,
           gameId: 'wbr',
           pointsEarned: 25,
-          reason: `Short Fuse safe word (${cleanWord})`,
+          reason: isRaceMode
+            ? `Short Fuse race word (${cleanWord} +${gainedMeters}m)`
+            : `Short Fuse safe word (${cleanWord})`,
         });
       }
 
-      // Early Wave End: If 100% of alive players in a multiplayer round just became SAFE, fast-forward timer to 0.5s!
-      const aliveList = nextPlayers.filter((p) => p.alive);
-      if (!wasSafe && aliveList.length > 1 && aliveList.every((p) => p.safe)) {
-        setTimeRemaining((prev) => (prev > 0.5 ? 0.5 : prev));
+      // Early Wave End (Battle Mode only — in Race Mode players keep racing until timer ends)
+      if (!isRaceMode) {
+        const aliveList = nextPlayers.filter((p) => p.alive);
+        if (!wasSafe && aliveList.length > 1 && aliveList.every((p) => p.safe)) {
+          setTimeRemaining((prev) => (prev > 0.5 ? 0.5 : prev));
+        }
       }
     },
     [pushChatLog, isOverlay]
@@ -848,9 +913,19 @@ export default function App() {
       burnedWordsListRef.current = [];
       waveComboRef.current = 0;
 
-      // Reset safe status for all alive players
+      // Reset safe status & per-round race climb distance for all alive players
       const resetPlayers = playersRef.current.map((p) =>
-        p.alive ? { ...p, safe: false, lastWord: undefined } : p
+        p.alive
+          ? {
+              ...p,
+              safe: false,
+              lastWord: undefined,
+              lastWordTimestamp: undefined,
+              raceDistance: 0,
+              raceWordsCount: 0,
+              raceBestWord: undefined,
+            }
+          : p
       );
       playersRef.current = resetPlayers;
       setPlayers(resetPlayers);
@@ -943,6 +1018,53 @@ export default function App() {
   const runEliminationResolution = useCallback(() => {
     clearBotTimers();
     clearAllWordFlashes();
+    const rules = customRulesRef.current;
+
+    // RACE MODE: No fighting — eliminate the rear players below the vertical climb cutoff!
+    if (rules.gameMode === 'RACE') {
+      const standings = computeRaceStandings(playersRef.current, rules.raceElimPercent);
+
+      if (standings.isTotalWipeout) {
+        pendingElimIdsRef.current = [];
+        setWaveEliminatedPlayers([]);
+        soundEngine.playRevive();
+        setWipeoutMessage('NO MOVEMENT! RESTARTING ROUND!');
+        setFeedbackEvent({
+          type: 'REVIVE',
+          timestamp: Date.now() + Math.random(),
+        });
+        setPhase('ELIMINATION');
+        setTotalPhaseDuration(2.2);
+        setTimeRemaining(2.2);
+        return;
+      }
+
+      if (standings.eliminated.length === 0) {
+        pendingElimIdsRef.current = [];
+        setWaveEliminatedPlayers([]);
+        setPhase('ELIMINATION');
+        setTotalPhaseDuration(0.8);
+        setTimeRemaining(0.8);
+        return;
+      }
+
+      const eliminatedIds = standings.eliminated.map((p) => p.id);
+      pendingElimIdsRef.current = eliminatedIds;
+      setWaveEliminatedPlayers(standings.eliminated);
+      soundEngine.playSlotTick();
+      setFeedbackEvent({
+        type: 'RACE_ELIM',
+        playerIds: eliminatedIds,
+        timestamp: Date.now() + Math.random(),
+      });
+
+      setPhase('ELIMINATION');
+      setTotalPhaseDuration(RACE_ELIM_DURATION);
+      setTimeRemaining(RACE_ELIM_DURATION);
+      return;
+    }
+
+    // BATTLE MODE: Classic arena clash eliminating unsafe players
     const alivePlayers = playersRef.current.filter((p) => p.alive);
     const unsafePlayers = alivePlayers.filter((p) => !p.safe);
     const safePlayers = alivePlayers.filter((p) => p.safe);
@@ -1016,7 +1138,9 @@ export default function App() {
 
     if (current === 'ACTIVE_WAVE') {
       const alivePlayers = playersRef.current.filter((p) => p.alive);
-      const allMultiplayerSafe = alivePlayers.length > 1 && alivePlayers.every((p) => p.safe);
+      const isRaceMode = customRulesRef.current.gameMode === 'RACE';
+      const allMultiplayerSafe =
+        !isRaceMode && alivePlayers.length > 1 && alivePlayers.every((p) => p.safe);
       if (allMultiplayerSafe) {
         runEliminationResolution();
       } else {
@@ -1189,12 +1313,52 @@ export default function App() {
 
       const aliveBots = playersRef.current.filter((p) => p.alive && p.isBot);
       const waveDurSec = getWaveDurationSec(waveRef.current, customRulesRef.current);
+      const isRaceMode = customRulesRef.current.gameMode === 'RACE';
 
       aliveBots.forEach((botPlayer) => {
         const profile = BOT_POOL.find(
           (b) => makePlayerId(b.username) === botPlayer.id
         );
         const skill = profile?.skill ?? 0.65;
+
+        if (isRaceMode) {
+          const raceActions = computeBotRaceActions(skill, waveDurSec);
+          raceActions.forEach((action) => {
+            const tid = window.setTimeout(() => {
+              if (phaseRef.current !== 'ACTIVE_WAVE' || isPausedRef.current) return;
+              const livePlayer = playersRef.current.find((p) => p.id === botPlayer.id);
+              if (!livePlayer || !livePlayer.alive) return;
+
+              if (action.willSubmitValid) {
+                const word = pickBotWordForRace(
+                  activeRule,
+                  customRulesRef.current,
+                  burnedWordsSetRef.current,
+                  burnedWordsListRef.current,
+                  skill
+                );
+                if (word) {
+                  processChatMessage({
+                    username: botPlayer.username,
+                    comment: word,
+                    isBot: true,
+                  });
+                }
+              } else {
+                const panicWord =
+                  burnedWordsListRef.current[0] ||
+                  ['WAIT', 'NOOO', 'HELP', 'UHHH'][Math.floor(Math.random() * 4)];
+                processChatMessage({
+                  username: botPlayer.username,
+                  comment: panicWord,
+                  isBot: true,
+                });
+              }
+            }, action.delayMs);
+            botTimersRef.current.push(tid);
+          });
+          return;
+        }
 
         const plan = computeBotWaveAction(
           skill,
@@ -1265,7 +1429,7 @@ export default function App() {
     return () => {
       clearBotTimers();
     };
-  }, [phase, wave, simEnabled, botCount, isPaused, isOverlay, clearBotTimers, processChatMessage]);
+  }, [phase, wave, customRules.gameMode, simEnabled, botCount, isPaused, isOverlay, clearBotTimers, processChatMessage]);
 
   // TikTok LIVE Studio Overlay Real-Time Sync (Host broadcasts -> Overlay mirrors)
   const overlaySnapshot = useMemo<WbrOverlaySnapshot | null>(
@@ -1338,7 +1502,7 @@ export default function App() {
       setWipeoutMessage(synced.wipeoutMessage || null);
       setHallOfFame(synced.hallOfFame || []);
       if (synced.customRules) {
-        setCustomRules(synced.customRules);
+        setCustomRules({ ...DEFAULT_CUSTOM_RULES, ...synced.customRules });
       }
       setIsLiveConnected(Boolean(synced.isLiveConnected));
       if (synced.liveHandle) {
@@ -1346,6 +1510,56 @@ export default function App() {
       }
     },
   });
+
+  // Switch cleanly between Fight Arena and Vertical Climb Race modes
+  const handleChangeGameMode = useCallback(
+    (nextMode: GameMode) => {
+      if (customRulesRef.current.gameMode === nextMode) return;
+      const updatedRules: CustomGameRules = {
+        ...customRulesRef.current,
+        gameMode: nextMode,
+      };
+      customRulesRef.current = updatedRules;
+      setCustomRules(updatedRules);
+
+      // If mid-match, reset cleanly to Lobby while keeping all joined viewers intact
+      if (phaseRef.current !== 'LOBBY') {
+        clearBotTimers();
+        clearAllWordFlashes();
+        pendingElimIdsRef.current = [];
+        burnedWordsSetRef.current = new Set();
+        burnedWordsListRef.current = [];
+        setWaveEliminatedPlayers([]);
+        setCurrentRule(null);
+        setSpinDisplayRule(null);
+        setWipeoutMessage(null);
+
+        const restoredPlayers = playersRef.current.map((p) => ({
+          ...p,
+          alive: true,
+          safe: false,
+          lastWord: undefined,
+          lastWordTimestamp: undefined,
+          eliminatedAt: undefined,
+          eliminatedWave: undefined,
+          raceDistance: 0,
+          raceTotalDistance: 0,
+          raceWordsCount: 0,
+          raceBestWord: undefined,
+        }));
+        playersRef.current = restoredPlayers;
+        setPlayers(restoredPlayers);
+
+        const dur = updatedRules.lobbyDurationSec;
+        setWave(1);
+        setPhase('LOBBY');
+        setTotalPhaseDuration(dur);
+        setTimeRemaining(dur);
+        lastTickSecRef.current = 99;
+      }
+    },
+    [clearBotTimers, clearAllWordFlashes]
+  );
 
   // Host Control Handlers
   const handleToggleMute = () => {
@@ -1379,7 +1593,17 @@ export default function App() {
     waveComboRef.current = 0;
 
     const resetPlayers = playersRef.current.map((p) =>
-      p.alive ? { ...p, safe: false, lastWord: undefined } : p
+      p.alive
+        ? {
+            ...p,
+            safe: false,
+            lastWord: undefined,
+            lastWordTimestamp: undefined,
+            raceDistance: 0,
+            raceWordsCount: 0,
+            raceBestWord: undefined,
+          }
+        : p
     );
     playersRef.current = resetPlayers;
     setPlayers(resetPlayers);
@@ -1449,10 +1673,13 @@ export default function App() {
 
   // Derived counters for TopHeader & Arena
   const alivePlayers = useMemo(() => players.filter((p) => p.alive), [players]);
-  const safeCount = useMemo(
-    () => alivePlayers.filter((p) => p.safe).length,
-    [alivePlayers]
-  );
+  const safeCount = useMemo(() => {
+    if (customRules.gameMode === 'RACE') {
+      const standings = computeRaceStandings(players, customRules.raceElimPercent);
+      return standings.isTotalWipeout ? 0 : standings.survivors.length;
+    }
+    return alivePlayers.filter((p) => p.safe).length;
+  }, [alivePlayers, customRules.gameMode, customRules.raceElimPercent, players]);
   const champion = phase === 'VICTORY' && alivePlayers.length === 1 ? alivePlayers[0] : null;
   const isTransparentOverlay = isOverlay && overlayConfig.bg === 'transparent';
 
@@ -1527,6 +1754,39 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            {/* Desktop Quick Game Mode Switcher (Fight vs Race) */}
+            <div
+              role="group"
+              aria-label="Game mode"
+              className="inline-flex items-center rounded-lg bg-[#F4ECFC] dark:bg-[#2B0938] border border-[#D7C4EC] dark:border-[#F6C915]/35 p-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => handleChangeGameMode('BATTLE')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                  customRules.gameMode === 'BATTLE'
+                    ? 'bg-[#2B0938] dark:bg-[#F6C915] text-white dark:text-[#180424]'
+                    : 'text-[#4C266D] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white'
+                }`}
+                title="Classic Fight Arena mode"
+              >
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span>Fight</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeGameMode('RACE')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                  customRules.gameMode === 'RACE'
+                    ? 'bg-[#2B0938] dark:bg-[#F6C915] text-white dark:text-[#180424]'
+                    : 'text-[#4C266D] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white'
+                }`}
+                title="Vertical Climb Race mode"
+              >
+                <Flag className="w-3.5 h-3.5 shrink-0" />
+                <span>Race</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -1608,6 +1868,7 @@ export default function App() {
           {/* ZONE 1: Top Header (12%) */}
           <TopHeader
             phase={phase}
+            gameMode={customRules.gameMode}
             wave={wave}
             aliveCount={alivePlayers.length}
             totalJoinedCount={players.length}
@@ -1640,6 +1901,8 @@ export default function App() {
             players={players}
             wave={wave}
             phase={phase}
+            gameMode={customRules.gameMode}
+            raceElimPercent={customRules.raceElimPercent}
             timeRemaining={timeRemaining}
             feedbackEvent={feedbackEvent}
             wordFlashes={wordFlashes}
@@ -1652,6 +1915,8 @@ export default function App() {
 
           {/* ZONE 4: Double-Layered Streamer Host Controls */}
           <BottomDock
+            gameMode={customRules.gameMode}
+            onChangeGameMode={handleChangeGameMode}
             isPaused={isPaused}
             waitingForStart={waitingForStart}
             controlsCollapsed={controlsCollapsed}
@@ -1717,6 +1982,7 @@ export default function App() {
               onBuyOrEquipCosmetic={handleBuyOrEquipCosmetic}
               customRules={customRules}
               onUpdateCustomRules={setCustomRules}
+              onChangeGameMode={handleChangeGameMode}
               liveHandle={liveHandle}
               onChangeLiveHandle={setLiveHandle}
               isLiveConnected={isLiveConnected}
