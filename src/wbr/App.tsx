@@ -652,53 +652,55 @@ export default function App() {
             }
       );
 
-      // Flash used word across the entire arena in 2 columns (10 simultaneous slots for busy games)
-      const flashedAvatar =
-        existingPlayer.avatarUrl || payload.avatarUrl || generateProfilePicture(rawHandle || displayName);
-      const flashId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const nowMs = Date.now();
-      setWordFlashes((prev) => {
-        const occupied = new Set(prev.map((f) => f.slot));
-        let chosenSlot: number | null = null;
-        for (let offset = 0; offset < 10; offset += 1) {
-          const candidate = (nextFlashSlotRef.current + offset) % 10;
-          if (!occupied.has(candidate)) {
-            chosenSlot = candidate;
-            break;
+      // Flash used word across the arena in Race Mode only (Normal Battle Mode keeps above-player word bubbles only)
+      if (isRaceMode) {
+        const flashedAvatar =
+          existingPlayer.avatarUrl || payload.avatarUrl || generateProfilePicture(rawHandle || displayName);
+        const flashId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const nowMs = Date.now();
+        setWordFlashes((prev) => {
+          const occupied = new Set(prev.map((f) => f.slot));
+          let chosenSlot: number | null = null;
+          for (let offset = 0; offset < 10; offset += 1) {
+            const candidate = (nextFlashSlotRef.current + offset) % 10;
+            if (!occupied.has(candidate)) {
+              chosenSlot = candidate;
+              break;
+            }
           }
-        }
-        if (chosenSlot === null) {
-          const oldest = [...prev].sort((a, b) => a.timestamp - b.timestamp)[0];
-          chosenSlot = oldest ? oldest.slot : nextFlashSlotRef.current % 10;
-        }
-        nextFlashSlotRef.current = (chosenSlot + 1) % 10;
-
-        const replaced = prev.find((f) => f.slot === chosenSlot);
-        if (replaced) {
-          const oldTid = wordFlashTimersRef.current.get(replaced.id);
-          if (oldTid !== undefined) {
-            window.clearTimeout(oldTid);
-            wordFlashTimersRef.current.delete(replaced.id);
+          if (chosenSlot === null) {
+            const oldest = [...prev].sort((a, b) => a.timestamp - b.timestamp)[0];
+            chosenSlot = oldest ? oldest.slot : nextFlashSlotRef.current % 10;
           }
-        }
+          nextFlashSlotRef.current = (chosenSlot + 1) % 10;
 
-        const nextFlash: WordFlashEvent = {
-          id: flashId,
-          slot: chosenSlot,
-          word: cleanWord,
-          username: displayName,
-          avatarUrl: flashedAvatar,
-          color: existingPlayer.color,
-          distanceDelta: isRaceMode ? gainedMeters : undefined,
-          timestamp: nowMs,
-        };
-        return [...prev.filter((f) => f.slot !== chosenSlot), nextFlash];
-      });
-      const tid = window.setTimeout(() => {
-        wordFlashTimersRef.current.delete(flashId);
-        setWordFlashes((curr) => curr.filter((f) => f.id !== flashId));
-      }, 2200);
-      wordFlashTimersRef.current.set(flashId, tid);
+          const replaced = prev.find((f) => f.slot === chosenSlot);
+          if (replaced) {
+            const oldTid = wordFlashTimersRef.current.get(replaced.id);
+            if (oldTid !== undefined) {
+              window.clearTimeout(oldTid);
+              wordFlashTimersRef.current.delete(replaced.id);
+            }
+          }
+
+          const nextFlash: WordFlashEvent = {
+            id: flashId,
+            slot: chosenSlot,
+            word: cleanWord,
+            username: displayName,
+            avatarUrl: flashedAvatar,
+            color: existingPlayer.color,
+            distanceDelta: gainedMeters,
+            timestamp: nowMs,
+          };
+          return [...prev.filter((f) => f.slot !== chosenSlot), nextFlash];
+        });
+        const tid = window.setTimeout(() => {
+          wordFlashTimersRef.current.delete(flashId);
+          setWordFlashes((curr) => curr.filter((f) => f.id !== flashId));
+        }, 2200);
+        wordFlashTimersRef.current.set(flashId, tid);
+      }
 
       pushChatLog(displayName, isRaceMode ? `${cleanWord} (+${gainedMeters}m)` : cleanWord, 'SAFE');
 

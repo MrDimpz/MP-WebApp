@@ -1,4 +1,10 @@
-export type GameScreen = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'TIER_COMPLETE' | 'GRAND_VICTORY';
+export type GameScreen =
+  | 'TITLE_MENU'
+  | 'CAKE_VIEW'
+  | 'PLAYING'
+  | 'PAUSED'
+  | 'TIER_COMPLETE'
+  | 'GRAND_VICTORY';
 
 export type TierNumber = 1 | 2 | 3 | 4 | 5;
 

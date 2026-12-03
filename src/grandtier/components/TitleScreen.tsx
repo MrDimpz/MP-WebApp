@@ -22,7 +22,7 @@ import {
 import { getTierSolvedCount, getTotalSolvedSegments } from '../engine/gameLogic';
 import { DifficultyMode, GameState, TierNumber } from '../engine/types';
 import { GrandTierStats } from '../utils/storage';
-import { CakeWheel } from './CakeWheel';
+import { BirthdayCake } from './BirthdayCake';
 
 interface TitleScreenProps {
   state: GameState;
@@ -37,6 +37,7 @@ interface TitleScreenProps {
   onOpenAuthModal: (tab: 'account' | 'leaderboards') => void;
   onSelectDifficulty: (mode: DifficultyMode) => void;
   onStartTier: (tier: TierNumber) => void;
+  onOpenCakeView: () => void;
   onContinue: () => void;
 }
 
@@ -53,6 +54,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenAuthModal,
   onSelectDifficulty,
   onStartTier,
+  onOpenCakeView,
   onContinue,
 }) => {
   const modeCfg = DIFFICULTY_MODES[state.difficultyMode];
@@ -311,8 +313,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               darkMode ? 'text-[#D6C6E8]' : 'text-[#5A3A70]'
             }`}
           >
-            Solve word clues to snap radial cake segments into concentric royal tiers. Choose your
-            target outer tier size below to set both ring count and clue complexity.
+            Tap any decorated tier on the birthday cake to zoom into its radial word wheel. Seal
+            every segment in a tier to return to the cake and climb to the next layer.
           </p>
 
           {/* Compact Career Stats Strip */}
@@ -536,45 +538,48 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
             <button
               type="button"
-              onClick={hasProgress ? onContinue : () => onStartTier(1)}
+              onClick={hasProgress ? onContinue : onOpenCakeView}
               className="w-full sm:w-auto px-6 py-3.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] active:scale-[0.99] text-[#1D062E] text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 text-center shadow-md"
             >
               {hasProgress
                 ? `Continue ${modeCfg.label} · Tier ${state.activeTier}`
-                : `Start ${modeCfg.label} (Up to ${modeCfg.topSegments})`}
+                : `View ${modeCfg.label} Cake (${modeCfg.tierChain.length} Tiers)`}
             </button>
 
             <button
               type="button"
-              onClick={() => onStartTier(modeCfg.maxTier)}
+              onClick={hasProgress ? onOpenCakeView : () => onStartTier(1)}
               className={`w-full sm:w-auto px-4 py-3 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 text-center ${
                 darkMode
                   ? 'text-[#E3D6F2] hover:text-white bg-[#24093D]/85 hover:bg-[#310E52] border-[#D4A437]/30'
                   : 'text-[#4A1259] hover:text-[#2B0938] bg-white hover:bg-[#F3E9FA] border-[#D4A437]/50'
               }`}
             >
-              Jump to {modeCfg.topSegments}-Segment Ring
+              {hasProgress ? 'View Full Cake' : 'Start Tier 1 (4 Segments)'}
             </button>
           </div>
         </div>
 
-        {/* Right Column: Live Ambient Concentric Cake Matching Chosen Difficulty Mode */}
-        <div className="hidden lg:flex lg:col-span-6 items-center justify-center h-[540px]">
-          <CakeWheel
-            tiers={state.tiers}
-            visibleTiers={modeCfg.tierChain}
-            totalModeSegments={modeCfg.totalSegments}
-            activeTier={state.activeTier}
-            selectedSegmentIndex={0}
-            loupeZoom={false}
-            lastSolvedStamp={0}
-            darkMode={darkMode}
-            onSelectSegment={() => {}}
-            onSelectTier={() => {}}
-            onToggleLoupe={() => {}}
-            interactive={false}
-            ambientSpin={true}
-          />
+        {/* Right Column: Interactive Side-View Decorated Birthday Cake */}
+        <div className="flex flex-col lg:col-span-6 items-center justify-center h-[350px] sm:h-[420px] lg:h-[540px]">
+          <div className="flex-1 w-full min-h-0 flex items-center justify-center">
+            <BirthdayCake
+              tiers={state.tiers}
+              visibleTiers={modeCfg.tierChain}
+              activeTier={state.activeTier}
+              darkMode={darkMode}
+              onSelectTier={onStartTier}
+              compact={true}
+              interactive={true}
+            />
+          </div>
+          <p
+            className={`text-xs font-medium mt-1 ${
+              darkMode ? 'text-[#C2AED6]' : 'text-[#6A4A80]'
+            }`}
+          >
+            Tap or click any tier on the cake to zoom in and play
+          </p>
         </div>
       </main>
 
@@ -584,7 +589,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           darkMode ? 'text-[#9F88B8]' : 'text-[#6E4E86]'
         }`}
       >
-        Click Wedge or Tab Select · Type Letters · Enter Submit · Esc Pause
+        Tap a Cake Tier to Zoom In · Type Letters · Enter Submit · Esc Pause
       </footer>
     </div>
   );

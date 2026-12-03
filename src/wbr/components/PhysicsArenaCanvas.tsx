@@ -300,18 +300,20 @@ export function PhysicsArenaCanvas({
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
 
-      {/* 2-Column Full-Arena Flashed Used Words (10 Simultaneous Slots) */}
-      {(phase === 'ACTIVE_WAVE' || phase === 'LAG_GRACE') && wordFlashes.length > 0 && (
-        <div
-          className={`absolute inset-x-2 top-1.5 ${
-            knockedOutPlayers.length > 0 ? 'bottom-9' : 'bottom-1.5'
-          } z-20 grid grid-cols-2 grid-rows-5 gap-1 items-center pointer-events-none`}
-        >
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((slotIndex) =>
-            renderFlashCard(flashBySlot[slotIndex], slotIndex)
-          )}
-        </div>
-      )}
+      {/* 2-Column Full-Arena Flashed Used Words (Race Mode Only — Normal Mode uses above-player word bubbles) */}
+      {gameMode === 'RACE' &&
+        (phase === 'ACTIVE_WAVE' || phase === 'LAG_GRACE') &&
+        wordFlashes.length > 0 && (
+          <div
+            className={`absolute inset-x-2 top-1.5 ${
+              knockedOutPlayers.length > 0 ? 'bottom-9' : 'bottom-1.5'
+            } z-20 grid grid-cols-2 grid-rows-5 gap-1 items-center pointer-events-none`}
+          >
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((slotIndex) =>
+              renderFlashCard(flashBySlot[slotIndex], slotIndex)
+            )}
+          </div>
+        )}
 
       {/* Subtle Elimination Phase Indicator (Battle Clash vs Race Rear Cutoff) */}
       {phase === 'ELIMINATION' && !wipeoutMessage && waveEliminatedPlayers.length > 0 && (

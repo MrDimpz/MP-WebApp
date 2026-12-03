@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
+  Cake,
   LogIn,
   Moon,
   Pause,
@@ -27,11 +28,13 @@ import {
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
 import velvetBackdropUrl from './assets/images/tabletop_velvet_backdrop_1796227276440.jpg';
+import { BirthdayCake, getTierCenterYPercent } from './components/BirthdayCake';
 import { CakeWheel } from './components/CakeWheel';
-import { PauseModal, TierCompleteModal } from './components/GameModals';
+import { PauseModal } from './components/GameModals';
 import { SolvingDeck } from './components/SolvingDeck';
 import { TitleScreen } from './components/TitleScreen';
 import {
+  DIFFICULTY_MODE_ORDER,
   DIFFICULTY_MODES,
   getLetterCount,
   normalizeAnswer,
@@ -113,6 +116,19 @@ export default function GrandTierApp() {
   const [lastPointsEarned, setLastPointsEarned] = useState(0);
   const [lastSolvedStamp, setLastSolvedStamp] = useState(0);
 
+  // Camera transition state between side-view Birthday Cake & top-down Tier Play
+  const [cameraTransition, setCameraTransition] = useState<'idle' | 'zooming_in' | 'zooming_out'>('idle');
+  const [transitionTier, setTransitionTier] = useState<TierNumber>(state.activeTier);
+  const [pausedFromScreen, setPausedFromScreen] = useState<'CAKE_VIEW' | 'PLAYING'>('PLAYING');
+  const [justCompletedTier, setJustCompletedTier] = useState<TierNumber | null>(null);
+  const [completionBanner, setCompletionBanner] = useState<{
+    tier: TierNumber;
+    tierName: string;
+    segmentCount: number;
+    pureSolves: number;
+    isGrandVictory: boolean;
+  } | null>(null);
+
   // Unified Account & Leaderboard modal
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('leaderboards');
@@ -123,6 +139,9 @@ export default function GrandTierApp() {
   }, []);
 
   const feedbackTimerRef = useRef<number | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
+  const completionDelayTimerRef = useRef<number | null>(null);
+  const screenBeforePauseRef = useRef<'CAKE_VIEW' | 'PLAYING'>('PLAYING');
   const lastSubmittedScoreRef = useRef<number>(0);
 
   // Cloud hydration + user switch listener
@@ -167,7 +186,32 @@ export default function GrandTierApp() {
       if (feedbackTimerRef.current) {
         window.clearTimeout(feedbackTimerRef.current);
       }
+      if (transitionTimerRef.current) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      if (completionDelayTimerRef.current) {
+        window.clearTimeout(completionDelayTimerRef.current);
+      }
     };
+  }, []);
+
+  const clearTransitionTimers = useCallback(() => {
+    if (transitionTimerRef.current) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    if (completionDelayTimerRef.current) {
+      window.clearTimeout(completionDelayTimerRef.current);
+      completionDelayTimerRef.current = null;
+    }
+  }, []);
+
+  const prefersReducedMotion = useCallback(() => {
+    return (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
   }, []);
 
   const flashFeedback = useCallback((kind: 'wrong' | 'solved', durationMs: number) => {
@@ -239,42 +283,140 @@ export default function GrandTierApp() {
     });
   }, []);
 
+  const enterTierWithZoom = useCallback(
+    (tier: TierNumber) => {
+      clearTransitionTimers();
+      setGuess('');
+      setFeedbackState('idle');
+      setLastPointsEarned(0);
+      setCompletionBanner(null);
+      setJustCompletedTier(null);
+      soundEngine.playCakeZoomIn();
+
+      if (prefersReducedMotion()) {
+        setCameraTransition('idle');
+        setState((prev) => switchActiveTier(prev, tier));
+        return;
+      }
+
+      setTransitionTier(tier);
+      setCameraTransition('zooming_in');
+      setState((prev) => switchActiveTier(prev, tier));
+
+      transitionTimerRef.current = window.setTimeout(() => {
+        setCameraTransition('idle');
+        transitionTimerRef.current = null;
+      }, 740);
+    },
+    [clearTransitionTimers, prefersReducedMotion],
+  );
+
+  const zoomOutToCake = useCallback(
+    (
+      fromTier: TierNumber,
+      completedInfo?: {
+        tier: TierNumber;
+        tierName: string;
+        segmentCount: number;
+        pureSolves: number;
+        isGrandVictory: boolean;
+      },
+    ) => {
+      clearTransitionTimers();
+      setGuess('');
+      setFeedbackState('idle');
+      soundEngine.playCakeZoomOut();
+
+      if (prefersReducedMotion()) {
+        setCameraTransition('idle');
+        setState((prev) => ({ ...prev, screen: 'CAKE_VIEW' }));
+        if (completedInfo) {
+          setJustCompletedTier(completedInfo.tier);
+          setCompletionBanner(completedInfo);
+        }
+        return;
+      }
+
+      setTransitionTier(fromTier);
+      setCameraTransition('zooming_out');
+
+      transitionTimerRef.current = window.setTimeout(() => {
+        setState((prev) => ({ ...prev, screen: 'CAKE_VIEW' }));
+        setCameraTransition('idle');
+        transitionTimerRef.current = null;
+        if (completedInfo) {
+          setJustCompletedTier(completedInfo.tier);
+          setCompletionBanner(completedInfo);
+          if (completedInfo.isGrandVictory) {
+            fireRoyalConfetti(true);
+          }
+        }
+      }, 720);
+    },
+    [clearTransitionTimers, prefersReducedMotion],
+  );
+
+  const handleOpenCakeView = useCallback(() => {
+    clearTransitionTimers();
+    soundEngine.playSelectTick();
+    setGuess('');
+    setFeedbackState('idle');
+    setLastPointsEarned(0);
+    setCompletionBanner(null);
+    setJustCompletedTier(null);
+    setCameraTransition('idle');
+    setState((prev) => ({
+      ...prev,
+      screen: 'CAKE_VIEW',
+    }));
+  }, [clearTransitionTimers]);
+
   const handleSelectDifficulty = useCallback((mode: DifficultyMode) => {
     soundEngine.playSelectTick();
     setGuess('');
     setFeedbackState('idle');
     setLastPointsEarned(0);
+    setCompletionBanner(null);
+    setJustCompletedTier(null);
     setState((prev) => changeDifficultyMode(prev, mode, false));
   }, []);
 
-  const handleStepUpDifficulty = useCallback((nextMode: DifficultyMode) => {
-    soundEngine.playSelectTick();
-    setGuess('');
-    setFeedbackState('idle');
-    setLastPointsEarned(0);
-    setState((prev) => ({
-      ...changeDifficultyMode(prev, nextMode, true),
-      screen: 'PLAYING',
-    }));
-  }, []);
+  const handleStepUpDifficulty = useCallback(
+    (nextMode: DifficultyMode) => {
+      clearTransitionTimers();
+      soundEngine.playSelectTick();
+      setGuess('');
+      setFeedbackState('idle');
+      setLastPointsEarned(0);
+      setCompletionBanner(null);
+      setJustCompletedTier(null);
+      setCameraTransition('idle');
+      setState((prev) => ({
+        ...changeDifficultyMode(prev, nextMode, true),
+        screen: 'CAKE_VIEW',
+      }));
+    },
+    [clearTransitionTimers],
+  );
 
-  const handleSelectTier = useCallback((tier: TierNumber) => {
-    soundEngine.playSelectTick();
-    setGuess('');
-    setFeedbackState('idle');
-    setLastPointsEarned(0);
-    setState((prev) => switchActiveTier(prev, tier));
-  }, []);
+  const handleSelectTier = useCallback(
+    (tier: TierNumber) => {
+      if (state.screen === 'CAKE_VIEW' || state.screen === 'TITLE_MENU') {
+        enterTierWithZoom(tier);
+        return;
+      }
+      soundEngine.playSelectTick();
+      setGuess('');
+      setFeedbackState('idle');
+      setLastPointsEarned(0);
+      setState((prev) => switchActiveTier(prev, tier));
+    },
+    [state.screen, enterTierWithZoom],
+  );
 
   const handleContinue = useCallback(() => {
-    soundEngine.playSelectTick();
-    setGuess('');
-    setFeedbackState('idle');
-    setState((prev) => ({
-      ...prev,
-      screen: 'PLAYING',
-    }));
-  }, []);
+    enterTierWithZoom(state.activeTier);
+  }, [enterTierWithZoom, state.activeTier]);
 
   const handleChangeGuess = useCallback((nextRaw: string) => {
     const clean = normalizeAnswer(nextRaw);
@@ -284,7 +426,7 @@ export default function GrandTierApp() {
   }, []);
 
   const handleSubmitGuess = useCallback(() => {
-    if (state.screen !== 'PLAYING') return;
+    if (state.screen !== 'PLAYING' || cameraTransition !== 'idle') return;
     if (activeSegment.status !== 'unsolved') return;
     if (normalizeAnswer(guess).length < activeTotalLetters) return;
 
@@ -313,13 +455,30 @@ export default function GrandTierApp() {
     syncScoreToLeaderboard(result.nextState, nextStats, isTierDone);
 
     if (isTierDone) {
+      const completedTierNum = state.activeTier;
+      const completedCfg = TIER_CONFIGS[completedTierNum];
+      const completedProg = result.nextState.tiers[completedTierNum];
+
       soundEngine.playTierComplete();
       fireRoyalConfetti(isGrandVictory);
       setLastPointsEarned(result.pointsEarned);
       setLastSolvedStamp(Date.now());
       setGuess('');
-      setFeedbackState('idle');
-      setState(result.nextState);
+      setFeedbackState('solved');
+      // Keep the wheel visible for a brief celebratory beat before zooming back out to the Birthday Cake
+      setState({ ...result.nextState, screen: 'PLAYING' });
+
+      clearTransitionTimers();
+      completionDelayTimerRef.current = window.setTimeout(() => {
+        completionDelayTimerRef.current = null;
+        zoomOutToCake(completedTierNum, {
+          tier: completedTierNum,
+          tierName: completedCfg.name,
+          segmentCount: completedCfg.segmentCount,
+          pureSolves: completedProg.pureSolves,
+          isGrandVictory,
+        });
+      }, 720);
       return;
     }
 
@@ -333,12 +492,15 @@ export default function GrandTierApp() {
     }
   }, [
     state,
+    cameraTransition,
     activeSegment.status,
     guess,
     activeTotalLetters,
     flashFeedback,
     todayDateKey,
     syncScoreToLeaderboard,
+    clearTransitionTimers,
+    zoomOutToCake,
   ]);
 
   const handleUseClueNote = useCallback(() => {
@@ -352,20 +514,42 @@ export default function GrandTierApp() {
   }, []);
 
   const handleRevealAnswer = useCallback(() => {
+    if (state.screen !== 'PLAYING' || cameraTransition !== 'idle') return;
     soundEngine.playHintChime();
     setGuess('');
     setFeedbackState('idle');
     setLastPointsEarned(0);
-    setState((prev) => {
-      const res = revealCurrentSegment(prev);
-      if (res.outcome === 'tier_complete' || res.outcome === 'grand_victory') {
-        soundEngine.playTierComplete();
-        fireRoyalConfetti(res.outcome === 'grand_victory');
-      }
-      setLastSolvedStamp(Date.now());
-      return res.nextState;
-    });
-  }, []);
+
+    const res = revealCurrentSegment(state);
+    const isTierDone = res.outcome === 'tier_complete' || res.outcome === 'grand_victory';
+    const isGrandVictory = res.outcome === 'grand_victory';
+    setLastSolvedStamp(Date.now());
+
+    if (isTierDone) {
+      const completedTierNum = state.activeTier;
+      const completedCfg = TIER_CONFIGS[completedTierNum];
+      const completedProg = res.nextState.tiers[completedTierNum];
+
+      soundEngine.playTierComplete();
+      fireRoyalConfetti(isGrandVictory);
+      setState({ ...res.nextState, screen: 'PLAYING' });
+
+      clearTransitionTimers();
+      completionDelayTimerRef.current = window.setTimeout(() => {
+        completionDelayTimerRef.current = null;
+        zoomOutToCake(completedTierNum, {
+          tier: completedTierNum,
+          tierName: completedCfg.name,
+          segmentCount: completedCfg.segmentCount,
+          pureSolves: completedProg.pureSolves,
+          isGrandVictory,
+        });
+      }, 720);
+      return;
+    }
+
+    setState(res.nextState);
+  }, [state, cameraTransition, clearTransitionTimers, zoomOutToCake]);
 
   const handleToggleLoupe = useCallback(() => {
     soundEngine.playSelectTick();
@@ -377,37 +561,55 @@ export default function GrandTierApp() {
   }, []);
 
   const handleTogglePause = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      screen: prev.screen === 'PAUSED' ? 'PLAYING' : 'PAUSED',
-    }));
+    setState((prev) => {
+      if (prev.screen === 'PAUSED') {
+        return { ...prev, screen: screenBeforePauseRef.current };
+      }
+      if (prev.screen === 'CAKE_VIEW' || prev.screen === 'PLAYING') {
+        screenBeforePauseRef.current = prev.screen;
+        setPausedFromScreen(prev.screen);
+      }
+      return { ...prev, screen: 'PAUSED' };
+    });
   }, []);
 
   const handleReshuffleCurrentTier = useCallback(() => {
+    clearTransitionTimers();
     soundEngine.playSelectTick();
     setGuess('');
     setFeedbackState('idle');
+    setCompletionBanner(null);
+    setJustCompletedTier(null);
+    setCameraTransition('idle');
     setState((prev) => reshuffleTier(prev, prev.activeTier));
-  }, []);
+  }, [clearTransitionTimers]);
 
   const handleResetAll = useCallback(() => {
+    clearTransitionTimers();
     clearSavedGameState();
     setGuess('');
     setFeedbackState('idle');
     setLastPointsEarned(0);
+    setCompletionBanner(null);
+    setJustCompletedTier(null);
+    setCameraTransition('idle');
     setState((prev) => {
       const fresh = createInitialGameState(
         Math.floor(Date.now() % 100000),
         1,
         prev.difficultyMode,
       );
-      return { ...fresh, muted: prev.muted, screen: 'PLAYING' };
+      return { ...fresh, muted: prev.muted, screen: 'CAKE_VIEW' };
     });
-  }, []);
+  }, [clearTransitionTimers]);
 
   const handleReturnToTitle = useCallback(() => {
+    clearTransitionTimers();
+    setCameraTransition('idle');
+    setCompletionBanner(null);
+    setJustCompletedTier(null);
     setState((prev) => ({ ...prev, screen: 'TITLE_MENU' }));
-  }, []);
+  }, [clearTransitionTimers]);
 
   // Global Keyboard Controls across Title Screen and Active Play
   useEffect(() => {
@@ -425,25 +627,37 @@ export default function GrandTierApp() {
           const isButton = target?.tagName === 'BUTTON' || target?.tagName === 'A';
           if (isButton) return;
           e.preventDefault();
-          const hasProg = getTotalSolvedSegments(state) > 0;
-          if (hasProg) {
-            handleContinue();
-          } else {
-            handleSelectTier(1);
-          }
+          handleOpenCakeView();
         }
         return;
       }
 
       if (e.key === 'Escape') {
-        if (state.screen === 'PLAYING' || state.screen === 'PAUSED') {
+        if (
+          state.screen === 'PLAYING' ||
+          state.screen === 'CAKE_VIEW' ||
+          state.screen === 'PAUSED'
+        ) {
           e.preventDefault();
           handleTogglePause();
         }
         return;
       }
 
-      if (state.screen !== 'PLAYING') return;
+      if (state.screen === 'CAKE_VIEW') {
+        if (isTypingInInput || cameraTransition !== 'idle') return;
+        if (/^[1-5]$/.test(e.key)) {
+          const num = Number(e.key) as TierNumber;
+          const chain = DIFFICULTY_MODES[state.difficultyMode].tierChain;
+          if (chain.includes(num)) {
+            e.preventDefault();
+            enterTierWithZoom(num);
+          }
+        }
+        return;
+      }
+
+      if (state.screen !== 'PLAYING' || cameraTransition !== 'idle') return;
 
       if (e.key === 'Tab') {
         e.preventDefault();
@@ -505,10 +719,11 @@ export default function GrandTierApp() {
   }, [
     authModalOpen,
     state,
+    cameraTransition,
     activeSegment.status,
     activeTotalLetters,
-    handleContinue,
-    handleSelectTier,
+    handleOpenCakeView,
+    enterTierWithZoom,
     handleStepSegment,
     handleSubmitGuess,
     handleTogglePause,
@@ -530,6 +745,7 @@ export default function GrandTierApp() {
           onOpenAuthModal={openAuthModal}
           onSelectDifficulty={handleSelectDifficulty}
           onStartTier={handleSelectTier}
+          onOpenCakeView={handleOpenCakeView}
           onContinue={handleContinue}
         />
         <UnifiedAuthModal
@@ -617,6 +833,22 @@ export default function GrandTierApp() {
             </span>
           </button>
 
+          {state.screen === 'PLAYING' && cameraTransition === 'idle' && (
+            <button
+              type="button"
+              onClick={() => zoomOutToCake(state.activeTier)}
+              title="Zoom out to Birthday Cake overview"
+              className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                darkMode
+                  ? 'bg-[#2C0C4A] hover:bg-[#3B1161] text-[#F6C915] border-[#D4A437]/40'
+                  : 'bg-[#FEF9E6] hover:bg-[#FCEFB8] text-[#8C5F00] border-[#D4A437]/55'
+              }`}
+            >
+              <Cake className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Cake</span>
+            </button>
+          )}
+
           <nav
             aria-label="Puzzle tiers"
             className={`flex items-center gap-0.5 sm:gap-1 p-0.5 sm:p-1 rounded-lg border overflow-x-auto ${
@@ -629,7 +861,7 @@ export default function GrandTierApp() {
               const cfg = TIER_CONFIGS[t];
               const progress = state.tiers[t];
               const solved = getTierSolvedCount(progress);
-              const isActive = t === state.activeTier;
+              const isActive = t === state.activeTier && state.screen === 'PLAYING';
               const isDone = progress.completed;
 
               return (
@@ -799,83 +1031,390 @@ export default function GrandTierApp() {
         </div>
       </header>
 
-      {/* Main Play Stage: Unobstructed Radial Cake Board + Side Solving Deck */}
-      <div className="relative z-10 flex-1 flex flex-col lg:flex-row lg:min-h-0">
-        {/* Radial Cake Playfield */}
-        <section
-          aria-label="Radial cake puzzle board"
-          className="relative h-[240px] sm:h-[320px] lg:h-auto lg:flex-1 lg:min-h-0 flex items-center justify-center p-2 sm:p-6 overflow-hidden shrink-0 lg:shrink"
-        >
-          {/* Quiet Top-Left Active Tier Caption */}
-          <div className="absolute top-2.5 left-3 sm:top-4 sm:left-5 pointer-events-none z-10">
-            <div
-              className={`text-[11px] sm:text-xs font-semibold ${
-                darkMode ? 'text-[#B9A4D0]' : 'text-[#6A4A80]'
-              }`}
-            >
-              {modeCfg.label} · Tier {state.activeTier}/{modeCfg.maxTier}
-            </div>
-            <div
-              className={`gt-font-display text-base sm:text-xl font-bold leading-tight ${
-                darkMode ? 'text-[#F7F2FC]' : 'text-[#2B0938]'
-              }`}
-            >
-              {TIER_CONFIGS[state.activeTier].name}
-            </div>
+      {/* Main Stage: Birthday Cake Overview OR Synchronized 3D Zoom/Rotate Transition OR Active Tier Play */}
+      {(() => {
+        const effectiveScreen = state.screen === 'PAUSED' ? pausedFromScreen : state.screen;
+        const isCakeIdle = effectiveScreen === 'CAKE_VIEW' && cameraTransition === 'idle';
+        const isZoomingIn = cameraTransition === 'zooming_in';
+        const isZoomingOut = cameraTransition === 'zooming_out';
+        const showPlayLayer = effectiveScreen !== 'CAKE_VIEW' || isZoomingIn || isZoomingOut;
+        const showCakeLayer = isCakeIdle || isZoomingIn || isZoomingOut;
+        const zoomOriginY = getTierCenterYPercent(transitionTier, modeCfg.tierChain);
+        const accuracy =
+          state.totalAttempts > 0
+            ? Math.round((state.totalCorrect / state.totalAttempts) * 100)
+            : 100;
+        const nextIncompleteTier =
+          modeCfg.tierChain.find((t) => !state.tiers[t].completed) ?? null;
+        const nextMode: DifficultyMode | null =
+          state.difficultyMode === 'easy'
+            ? 'medium'
+            : state.difficultyMode === 'medium'
+              ? 'hard'
+              : null;
+        const nextModeCfg = nextMode ? DIFFICULTY_MODES[nextMode] : null;
+        const allTiersComplete = modeCfg.tierChain.every((t) => state.tiers[t].completed);
+
+        return (
+          <div className="relative z-10 flex-1 flex flex-col lg:flex-row lg:min-h-0 overflow-hidden">
+            {/* Layer 1: Active Top-Down Radial Tier Playfield + Solving Deck */}
+            {showPlayLayer && (
+              <div className="relative flex-1 flex flex-col lg:flex-row lg:min-h-0 w-full">
+                {/* Radial Cake Playfield */}
+                <section
+                  aria-label="Radial cake puzzle board"
+                  className="relative h-[240px] sm:h-[320px] lg:h-auto lg:flex-1 lg:min-h-0 flex items-center justify-center p-2 sm:p-6 overflow-hidden shrink-0 lg:shrink"
+                >
+                  {/* Quiet Top-Left Active Tier Caption */}
+                  <div className="absolute top-2.5 left-3 sm:top-4 sm:left-5 pointer-events-none z-10">
+                    <div
+                      className={`text-[11px] sm:text-xs font-semibold ${
+                        darkMode ? 'text-[#B9A4D0]' : 'text-[#6A4A80]'
+                      }`}
+                    >
+                      {modeCfg.label} · Tier {state.activeTier}/{modeCfg.maxTier}
+                    </div>
+                    <div
+                      className={`gt-font-display text-base sm:text-xl font-bold leading-tight ${
+                        darkMode ? 'text-[#F7F2FC]' : 'text-[#2B0938]'
+                      }`}
+                    >
+                      {TIER_CONFIGS[state.activeTier].name}
+                    </div>
+                  </div>
+
+                  {/* Quiet Top-Right Mobile Tabular Readout */}
+                  <div className="lg:hidden absolute top-2.5 right-3 pointer-events-none z-10 text-right">
+                    <div
+                      className={`gt-font-mono-num text-xs font-bold ${
+                        darkMode ? 'text-[#F6C915]' : 'text-[#9A6B00]'
+                      }`}
+                    >
+                      {state.totalScore.toLocaleString()} pts
+                    </div>
+                    <div
+                      className={`gt-font-mono-num text-[11px] font-semibold ${
+                        darkMode ? 'text-[#7CE0AD]' : 'text-[#0D7A48]'
+                      }`}
+                    >
+                      {totalSolved}/{totalSegments} solved
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-full h-full flex items-center justify-center ${
+                      isZoomingIn ? 'gt-wheel-enter' : isZoomingOut ? 'gt-wheel-exit' : ''
+                    }`}
+                  >
+                    <CakeWheel
+                      tiers={state.tiers}
+                      visibleTiers={modeCfg.tierChain}
+                      totalModeSegments={modeCfg.totalSegments}
+                      activeTier={state.activeTier}
+                      selectedSegmentIndex={state.selectedSegmentIndex}
+                      loupeZoom={state.loupeZoom}
+                      lastSolvedStamp={lastSolvedStamp}
+                      darkMode={darkMode}
+                      onSelectSegment={handleSelectSegment}
+                      onSelectTier={handleSelectTier}
+                      onToggleLoupe={handleToggleLoupe}
+                      interactive={cameraTransition === 'idle'}
+                    />
+                  </div>
+                </section>
+
+                {/* Dedicated Side Solving Deck */}
+                <div
+                  className={`flex flex-col flex-1 lg:flex-none lg:h-full ${
+                    isZoomingIn ? 'gt-deck-enter' : isZoomingOut ? 'gt-deck-exit' : ''
+                  }`}
+                >
+                  <SolvingDeck
+                    tierProgress={activeTierProgress}
+                    selectedIndex={state.selectedSegmentIndex}
+                    guess={guess}
+                    feedbackState={feedbackState}
+                    lastPointsEarned={lastPointsEarned}
+                    darkMode={darkMode}
+                    onChangeGuess={handleChangeGuess}
+                    onSubmitGuess={handleSubmitGuess}
+                    onPrevSegment={() => handleStepSegment(-1)}
+                    onNextSegment={() => handleStepSegment(1)}
+                    onSelectSegment={handleSelectSegment}
+                    onUseClueNote={handleUseClueNote}
+                    onUseLetterHint={handleUseLetterHint}
+                    onRevealAnswer={handleRevealAnswer}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Layer 2: Side-View Decorated Birthday Cake Stage (Interactive in CAKE_VIEW, Animated Overlay during Zoom Transitions) */}
+            {showCakeLayer && (
+              <section
+                aria-label="Birthday cake tier selector"
+                className={`${
+                  isCakeIdle
+                    ? 'relative flex-1 flex flex-col items-center justify-between w-full px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto lg:overflow-hidden'
+                    : 'absolute inset-0 z-30 flex items-center justify-center pointer-events-none px-4 sm:px-8 py-4 sm:py-6 overflow-hidden'
+                }`}
+              >
+                {/* Top Controls & Completion Celebration Bar (Cake Overview only) */}
+                {isCakeIdle && (
+                  <div className="w-full max-w-5xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 z-10">
+                    <div>
+                      <h1
+                        className={`gt-font-display text-2xl sm:text-3xl font-bold leading-tight ${
+                          darkMode ? 'text-[#F7F2FC]' : 'text-[#2B0938]'
+                        }`}
+                      >
+                        {allTiersComplete
+                          ? `${modeCfg.label} Cake Complete`
+                          : 'Select a Cake Tier'}
+                      </h1>
+                      <p
+                        className={`text-xs sm:text-sm mt-0.5 ${
+                          darkMode ? 'text-[#C2AED6]' : 'text-[#6A4A80]'
+                        }`}
+                      >
+                        {allTiersComplete
+                          ? `All ${modeCfg.totalSegments} segments sealed · ${state.totalScore.toLocaleString()} pts · ${accuracy}% accuracy`
+                          : `Tap or click any tier on the cake to zoom in and rotate it into play · ${totalSolved}/${totalSegments} solved`}
+                      </p>
+                    </div>
+
+                    {/* Difficulty Mode Segmented Switcher */}
+                    <div
+                      role="radiogroup"
+                      aria-label="Cake size difficulty"
+                      className={`inline-flex items-center gap-1 p-1 rounded-xl border self-start sm:self-auto shrink-0 ${
+                        darkMode
+                          ? 'bg-[#200836]/90 border-[#D4A437]/30'
+                          : 'bg-[#EFE4F8] border-[#D4A437]/45'
+                      }`}
+                    >
+                      {DIFFICULTY_MODE_ORDER.map((modeId) => {
+                        const cfg = DIFFICULTY_MODES[modeId];
+                        const isSelected = state.difficultyMode === modeId;
+                        return (
+                          <button
+                            key={modeId}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            onClick={() => handleSelectDifficulty(modeId)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                              isSelected
+                                ? 'bg-[#F6C915] text-[#1D062E]'
+                                : darkMode
+                                  ? 'text-[#DFD1EE] hover:bg-[#2F0E4F]'
+                                  : 'text-[#4A1259] hover:bg-white/80'
+                            }`}
+                          >
+                            {cfg.label} · {cfg.tierChain.length}T
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Center Decorated Birthday Cake + Optional Celebration Card */}
+                <div
+                  className={`w-full max-w-6xl flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-4 lg:gap-8 ${
+                    isCakeIdle ? 'my-2' : ''
+                  }`}
+                >
+                  <div
+                    className={`w-full flex-1 min-h-[340px] sm:min-h-[420px] lg:min-h-0 h-full flex items-center justify-center ${
+                      isZoomingIn
+                        ? 'gt-cake-zoom-in'
+                        : isZoomingOut
+                          ? 'gt-cake-zoom-out'
+                          : ''
+                    }`}
+                    style={{
+                      transformOrigin: `50% ${zoomOriginY}%`,
+                    }}
+                  >
+                    <BirthdayCake
+                      tiers={state.tiers}
+                      visibleTiers={modeCfg.tierChain}
+                      activeTier={state.activeTier}
+                      highlightedTier={
+                        isZoomingIn || isZoomingOut ? transitionTier : null
+                      }
+                      justCompletedTier={isCakeIdle ? justCompletedTier : null}
+                      darkMode={darkMode}
+                      onSelectTier={enterTierWithZoom}
+                      interactive={isCakeIdle}
+                    />
+                  </div>
+
+                  {/* Non-blocking Tier Complete / Grand Victory Summary Panel beside the Cake */}
+                  {isCakeIdle && (completionBanner || allTiersComplete) && (
+                    <aside
+                      aria-live="polite"
+                      className={`w-full lg:w-[340px] shrink-0 rounded-2xl border p-5 sm:p-6 shadow-xl ${
+                        darkMode
+                          ? 'bg-[#1D0632]/94 border-[#D4A437]/55 text-[#F5F1FA]'
+                          : 'bg-[#FFFDFA]/96 border-[#D4A437]/75 text-[#2B0938]'
+                      }`}
+                    >
+                      <div
+                        className={`text-xs font-bold tracking-wide ${
+                          darkMode ? 'text-[#F6C915]' : 'text-[#9A6B00]'
+                        }`}
+                      >
+                        {allTiersComplete || completionBanner?.isGrandVictory
+                          ? `${modeCfg.label} Cake Sealed`
+                          : `Tier ${completionBanner?.tier} Sealed`}
+                      </div>
+                      <h2 className="gt-font-display text-2xl font-bold mt-1">
+                        {allTiersComplete || completionBanner?.isGrandVictory
+                          ? state.difficultyMode === 'hard'
+                            ? 'Grand XXL Masterpiece'
+                            : `${modeCfg.label} Cake Complete`
+                          : `${completionBanner?.tierName} Complete`}
+                      </h2>
+                      <p
+                        className={`text-xs sm:text-sm mt-1.5 leading-relaxed ${
+                          darkMode ? 'text-[#CEBBE3]' : 'text-[#5C3475]'
+                        }`}
+                      >
+                        {allTiersComplete || completionBanner?.isGrandVictory
+                          ? `Every segment across all ${modeCfg.tierChain.length} tiers is sealed in gold.`
+                          : `All ${completionBanner?.segmentCount} segments locked in place. Tap another tier on the cake to keep climbing.`}
+                      </p>
+
+                      <div
+                        className={`grid grid-cols-3 gap-2 my-4 py-3 border-t border-b text-center ${
+                          darkMode ? 'border-[#D4A437]/25' : 'border-[#D4A437]/40'
+                        }`}
+                      >
+                        <div>
+                          <div
+                            className={`text-[11px] ${
+                              darkMode ? 'text-[#B29BC8]' : 'text-[#6E4E86]'
+                            }`}
+                          >
+                            {completionBanner ? 'Pure Solves' : 'Solved'}
+                          </div>
+                          <div
+                            className={`gt-font-mono-num text-base font-bold mt-0.5 ${
+                              darkMode ? 'text-[#7CE0AD]' : 'text-[#0D7A48]'
+                            }`}
+                          >
+                            {completionBanner
+                              ? `${completionBanner.pureSolves}/${completionBanner.segmentCount}`
+                              : `${totalSolved}/${totalSegments}`}
+                          </div>
+                        </div>
+                        <div>
+                          <div
+                            className={`text-[11px] ${
+                              darkMode ? 'text-[#B29BC8]' : 'text-[#6E4E86]'
+                            }`}
+                          >
+                            Score
+                          </div>
+                          <div
+                            className={`gt-font-mono-num text-base font-bold mt-0.5 ${
+                              darkMode ? 'text-[#F6C915]' : 'text-[#9A6B00]'
+                            }`}
+                          >
+                            {state.totalScore.toLocaleString()}
+                          </div>
+                        </div>
+                        <div>
+                          <div
+                            className={`text-[11px] ${
+                              darkMode ? 'text-[#B29BC8]' : 'text-[#6E4E86]'
+                            }`}
+                          >
+                            Accuracy
+                          </div>
+                          <div className="gt-font-mono-num text-base font-bold mt-0.5">
+                            {accuracy}%
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        {!allTiersComplete && nextIncompleteTier ? (
+                          <button
+                            type="button"
+                            onClick={() => enterTierWithZoom(nextIncompleteTier)}
+                            className="w-full px-4 py-2.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D062E] text-sm font-extrabold cursor-pointer whitespace-nowrap shadow-sm"
+                          >
+                            Play Tier {nextIncompleteTier} ·{' '}
+                            {TIER_CONFIGS[nextIncompleteTier].name}
+                          </button>
+                        ) : nextMode && nextModeCfg ? (
+                          <button
+                            type="button"
+                            onClick={() => handleStepUpDifficulty(nextMode)}
+                            className="w-full px-4 py-2.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D062E] text-sm font-extrabold cursor-pointer whitespace-nowrap shadow-sm"
+                          >
+                            Grow Cake to {nextModeCfg.label} ({nextModeCfg.tierChain.length} Tiers)
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleResetAll}
+                            className="w-full px-4 py-2.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D062E] text-sm font-extrabold cursor-pointer whitespace-nowrap shadow-sm"
+                          >
+                            Play Again
+                          </button>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openAuthModal('leaderboards')}
+                            className={`flex-1 px-3 py-2 rounded-lg text-xs font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                              darkMode
+                                ? 'bg-[#2C0C4A] hover:bg-[#3C1263] text-[#F6C915] border-[#D4A437]/40'
+                                : 'bg-[#F4ECFA] hover:bg-[#E7D8F5] text-[#4A1259] border-[#D4A437]/55'
+                            }`}
+                          >
+                            <Trophy className="w-3.5 h-3.5 text-[#D4A437]" />
+                            <span>Leaderboard</span>
+                          </button>
+                          {completionBanner && !allTiersComplete && (
+                            <button
+                              type="button"
+                              onClick={() => setCompletionBanner(null)}
+                              className={`px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap ${
+                                darkMode
+                                  ? 'bg-[#23083B] hover:bg-[#310D52] text-[#DFD1EE] border-[#D4A437]/25'
+                                  : 'bg-white hover:bg-[#F5EEFA] text-[#4A1259] border-[#D4A437]/45'
+                              }`}
+                            >
+                              Dismiss
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </aside>
+                  )}
+                </div>
+
+                {/* Quiet Bottom Hint Strip on Cake Overview */}
+                {isCakeIdle && (
+                  <div
+                    className={`text-xs text-center shrink-0 ${
+                      darkMode ? 'text-[#A68FC0]' : 'text-[#6E4E86]'
+                    }`}
+                  >
+                    Tap a Tier or Press 1–{modeCfg.maxTier} to Zoom In · Esc Menu
+                  </div>
+                )}
+              </section>
+            )}
           </div>
-
-          {/* Quiet Top-Right Mobile Tabular Readout */}
-          <div className="lg:hidden absolute top-2.5 right-3 pointer-events-none z-10 text-right">
-            <div
-              className={`gt-font-mono-num text-xs font-bold ${
-                darkMode ? 'text-[#F6C915]' : 'text-[#9A6B00]'
-              }`}
-            >
-              {state.totalScore.toLocaleString()} pts
-            </div>
-            <div
-              className={`gt-font-mono-num text-[11px] font-semibold ${
-                darkMode ? 'text-[#7CE0AD]' : 'text-[#0D7A48]'
-              }`}
-            >
-              {totalSolved}/{totalSegments} solved
-            </div>
-          </div>
-
-          <CakeWheel
-            tiers={state.tiers}
-            visibleTiers={modeCfg.tierChain}
-            totalModeSegments={modeCfg.totalSegments}
-            activeTier={state.activeTier}
-            selectedSegmentIndex={state.selectedSegmentIndex}
-            loupeZoom={state.loupeZoom}
-            lastSolvedStamp={lastSolvedStamp}
-            darkMode={darkMode}
-            onSelectSegment={handleSelectSegment}
-            onSelectTier={handleSelectTier}
-            onToggleLoupe={handleToggleLoupe}
-            interactive={true}
-          />
-        </section>
-
-        {/* Dedicated Side Solving Deck */}
-        <SolvingDeck
-          tierProgress={activeTierProgress}
-          selectedIndex={state.selectedSegmentIndex}
-          guess={guess}
-          feedbackState={feedbackState}
-          lastPointsEarned={lastPointsEarned}
-          darkMode={darkMode}
-          onChangeGuess={handleChangeGuess}
-          onSubmitGuess={handleSubmitGuess}
-          onPrevSegment={() => handleStepSegment(-1)}
-          onNextSegment={() => handleStepSegment(1)}
-          onSelectSegment={handleSelectSegment}
-          onUseClueNote={handleUseClueNote}
-          onUseLetterHint={handleUseLetterHint}
-          onRevealAnswer={handleRevealAnswer}
-        />
-      </div>
+        );
+      })()}
 
       {/* Pause & Difficulty Scaling Modal */}
       {state.screen === 'PAUSED' && (
@@ -887,20 +1426,6 @@ export default function GrandTierApp() {
           onReshuffleTier={handleReshuffleCurrentTier}
           onReturnToTitle={handleReturnToTitle}
           onResetAll={handleResetAll}
-        />
-      )}
-
-      {/* Tier Complete / Grand Victory Summary Modal */}
-      {(state.screen === 'TIER_COMPLETE' || state.screen === 'GRAND_VICTORY') && (
-        <TierCompleteModal
-          state={state}
-          isGrandVictory={state.screen === 'GRAND_VICTORY'}
-          darkMode={darkMode}
-          onAdvanceTier={handleSelectTier}
-          onStepUpDifficulty={handleStepUpDifficulty}
-          onPlayAgain={handleResetAll}
-          onReturnToTitle={handleReturnToTitle}
-          onOpenLeaderboard={() => openAuthModal('leaderboards')}
         />
       )}
 
