@@ -16,6 +16,11 @@ import { AtlasSidebar } from './components/AtlasSidebar';
 import { SummaryModal } from './components/SummaryModal';
 import { AtlasStatsModal } from './components/AtlasStatsModal';
 import {
+  SaveTransferModal,
+  type MpColossalTransferFile,
+  type SavedScaleState,
+} from './components/SaveTransferModal';
+import {
   SecretCelebrationModal,
   SecretModalVariant,
 } from './components/SecretCelebrationModal';
@@ -41,6 +46,7 @@ import {
   PanelRightOpen,
   Pause,
   Search,
+  Share2,
   Sparkles,
   Sun,
   Trophy,
@@ -69,18 +75,6 @@ import { CLOUD_HYDRATED_EVENT, scheduleCloudProgressSync } from '@/lib/cloud-pro
 import { triggerVictoryConfetti } from '@/lib/confetti';
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
-
-interface SavedScaleState {
-  userGrid: Record<string, string>;
-  revealedCells: Record<string, boolean>;
-  hintsUsed: number;
-  elapsedSeconds: number;
-  solvedTodayDate?: string;
-  secretRevealed?: boolean;
-  secretCompleted?: boolean;
-  lastCompletedWordId?: string;
-  lastCompletedAt?: number;
-}
 
 const THEME_STORAGE_KEY = 'mpcolossal_dark_mode_v2';
 
@@ -308,6 +302,7 @@ export default function MPColossalApp() {
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('leaderboards');
   const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
+  const [showTransferModal, setShowTransferModal] = useState<boolean>(false);
 
   // Automatic Idle Pausing (pauses timer after 2 minutes of inactivity or when tab is hidden)
   const IDLE_PAUSE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -329,6 +324,10 @@ export default function MPColossalApp() {
 
   const openStatsModal = useCallback(() => {
     setShowStatsModal(true);
+  }, []);
+
+  const openTransferModal = useCallback(() => {
+    setShowTransferModal(true);
   }, []);
 
   // Hidden 25x200 extension state (MP Colossal only — completely invisible until main grid is solved)
@@ -535,6 +534,7 @@ export default function MPColossalApp() {
     gameState === 'PLAYING' &&
     !showAuthModal &&
     !showStatsModal &&
+    !showTransferModal &&
     secretModalVariant === null &&
     !showCakeClueModal;
 
@@ -1156,6 +1156,7 @@ export default function MPColossalApp() {
       gameState !== 'PLAYING' ||
       showAuthModal ||
       showStatsModal ||
+      showTransferModal ||
       secretModalVariant !== null ||
       showCakeClueModal
     ) {
@@ -1241,6 +1242,7 @@ export default function MPColossalApp() {
     gameState,
     showAuthModal,
     showStatsModal,
+    showTransferModal,
     secretModalVariant,
     showCakeClueModal,
     showStreamMenu,
@@ -1479,7 +1481,7 @@ export default function MPColossalApp() {
   };
 
   const handleStartOrResumeAtlas = useCallback(() => {
-    if (showStatsModal || showAuthModal) return;
+    if (showStatsModal || showAuthModal || showTransferModal) return;
     const hasProgress = Object.keys(userGrid).length > 0;
     if (hasProgress) {
       const targetWord = findLastCompletedWord(
@@ -1503,7 +1505,198 @@ export default function MPColossalApp() {
       }
     }
     setGameState('PLAYING');
-  }, [puzzle, userGrid, solvedWordIds, lastCompletedWordId, showStatsModal, showAuthModal]);
+  }, [puzzle, userGrid, solvedWordIds, lastCompletedWordId, showStatsModal, showAuthModal, showTransferModal]);
+
+  const hasExistingProgressForScale = useCallback(
+    (targetScale: GridScale): boolean => {
+      if (targetScale === scale) {
+        return Object.keys(userGrid).length > 0;
+      }
+      const existing = loadSavedScaleState(targetScale);
+      return Boolean(existing && Object.keys(existing.userGrid || {}).length > 0);
+    },
+    [scale, userGrid]
+  );
+
+  const handleImportTransferState = useCallback(
+    (transfer: MpColossalTransferFile, importMode: 'replace' | 'merge') => {
+      const targetScale = transfer.scale;
+      const incoming = transfer.state;
+      const existingOnTarget: SavedScaleState | null =
+        targetScale === scale
+          ? {
+              userGrid,
+              revealedCells,
+              hintsUsed,
+              elapsedSeconds,
+              solvedTodayDate: solvedTodayFlag ? todayKey : undefined,
+              ...(scale === 'colossal' && secretRevealed ? { secretRevealed: true } : {}),
+              ...(scale === 'colossal' && secretCompleted ? { secretCompleted: true } : {}),
+              ...(lastCompletedWordId ? { lastCompletedWordId, lastCompletedAt } : {}),
+            }
+          : loadSavedScaleState(targetScale);
+
+      let nextState: SavedScaleState;
+      if (importMode === 'merge' && existingOnTarget) {
+        const mergedGrid: Record<string, string> = {
+          ...(existingOnTarget.userGrid || {}),
+        };
+        for (const [cellKey, letter] of Object.entries(incoming.userGrid || {})) {
+          if (!mergedGrid[cellKey] || incoming.revealedCells?.[cellKey]) {
+            mergedGrid[cellKey] = letter;
+          }
+        }
+        const mergedRevealed: Record<string, boolean> = {
+          ...(existingOnTarget.revealedCells || {}),
+          ...(incoming.revealedCells || {}),
+        };
+        const incomingLastAt = Number(incoming.lastCompletedAt || 0);
+        const existingLastAt = Number(existingOnTarget.lastCompletedAt || 0);
+        const preferIncomingLast = incomingLastAt >= existingLastAt && Boolean(incoming.lastCompletedWordId);
+
+        nextState = {
+          userGrid: mergedGrid,
+          revealedCells: mergedRevealed,
+          hintsUsed: Math.max(existingOnTarget.hintsUsed || 0, incoming.hintsUsed || 0),
+          elapsedSeconds: Math.max(
+            existingOnTarget.elapsedSeconds || 0,
+            incoming.elapsedSeconds || 0
+          ),
+          solvedTodayDate:
+            existingOnTarget.solvedTodayDate === todayKey || incoming.solvedTodayDate === todayKey
+              ? todayKey
+              : incoming.solvedTodayDate || existingOnTarget.solvedTodayDate,
+          ...(targetScale === 'colossal' &&
+          (existingOnTarget.secretRevealed || incoming.secretRevealed)
+            ? { secretRevealed: true }
+            : {}),
+          ...(targetScale === 'colossal' &&
+          (existingOnTarget.secretCompleted || incoming.secretCompleted)
+            ? { secretCompleted: true }
+            : {}),
+          ...(preferIncomingLast
+            ? {
+                lastCompletedWordId: incoming.lastCompletedWordId,
+                lastCompletedAt: incomingLastAt || Date.now(),
+              }
+            : existingOnTarget.lastCompletedWordId
+              ? {
+                  lastCompletedWordId: existingOnTarget.lastCompletedWordId,
+                  lastCompletedAt: existingLastAt,
+                }
+              : incoming.lastCompletedWordId
+                ? {
+                    lastCompletedWordId: incoming.lastCompletedWordId,
+                    lastCompletedAt: incomingLastAt || Date.now(),
+                  }
+                : {}),
+        };
+      } else {
+        nextState = {
+          userGrid: { ...(incoming.userGrid || {}) },
+          revealedCells: { ...(incoming.revealedCells || {}) },
+          hintsUsed: incoming.hintsUsed || 0,
+          elapsedSeconds: incoming.elapsedSeconds || 0,
+          ...(incoming.solvedTodayDate ? { solvedTodayDate: incoming.solvedTodayDate } : {}),
+          ...(targetScale === 'colossal' && incoming.secretRevealed ? { secretRevealed: true } : {}),
+          ...(targetScale === 'colossal' && incoming.secretCompleted ? { secretCompleted: true } : {}),
+          ...(incoming.lastCompletedWordId
+            ? {
+                lastCompletedWordId: incoming.lastCompletedWordId,
+                lastCompletedAt: Number(incoming.lastCompletedAt || Date.now()),
+              }
+            : {}),
+        };
+      }
+
+      // Persist immediately to localStorage + cloud sync across scales
+      try {
+        window.localStorage.setItem(getScaleStorageKey(targetScale), JSON.stringify(nextState));
+        const scalesMap: Record<string, SavedScaleState> = {};
+        for (const s of ['colossal2', 'colossal', 'grand', 'district'] as const) {
+          const st = s === targetScale ? nextState : loadSavedScaleState(s);
+          if (st && (Object.keys(st.userGrid || {}).length > 0 || st.solvedTodayDate)) {
+            scalesMap[s] = st;
+          }
+        }
+        if (Object.keys(scalesMap).length > 0) {
+          scheduleCloudProgressSync('mpcolossal', { scales: scalesMap });
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+
+      const restoredSecretRevealed = targetScale === 'colossal' && Boolean(nextState.secretRevealed);
+      const restoredSecretCompleted =
+        targetScale === 'colossal' && Boolean(nextState.secretCompleted);
+
+      // Update React state synchronously in one batched commit so cross-scale switching never clobbers storage
+      setUserGrid(nextState.userGrid);
+      setRevealedCells(nextState.revealedCells);
+      setHintsUsed(nextState.hintsUsed);
+      setElapsedSeconds(nextState.elapsedSeconds);
+      setLastCompletedWordId(nextState.lastCompletedWordId || null);
+      setLastCompletedAt(Number(nextState.lastCompletedAt || 0));
+      setSolvedTodayFlag(nextState.solvedTodayDate === todayKey);
+      setSecretRevealed(restoredSecretRevealed);
+      setSecretCompleted(restoredSecretCompleted);
+      secretRevealScheduledRef.current = restoredSecretRevealed;
+      secretFinaleTriggeredRef.current = restoredSecretCompleted;
+      prevCompletedQuestIdsRef.current = null;
+      setQuestCompletePopup(null);
+
+      if (targetScale !== scale) {
+        setScale(targetScale);
+      } else {
+        const targetPuzzle = generateColossalCrossword(
+          targetScale,
+          targetScale === 'colossal' && restoredSecretRevealed
+        );
+        const solvedIds = new Set<string>();
+        for (const w of targetPuzzle.words) {
+          if (isWordCompleteInGrid(w, nextState.userGrid)) {
+            solvedIds.add(w.id);
+          }
+        }
+        const focusWord =
+          findLastCompletedWord(
+            targetPuzzle,
+            nextState.userGrid,
+            solvedIds,
+            nextState.lastCompletedWordId
+          ) || targetPuzzle.words[0];
+        if (focusWord) {
+          setSelectedCell({ row: focusWord.row, col: focusWord.col });
+          setDirection(focusWord.direction);
+          setPanTarget({
+            row:
+              focusWord.row +
+              (focusWord.direction === 'down' ? Math.floor(focusWord.length / 2) : 0),
+            col:
+              focusWord.col +
+              (focusWord.direction === 'across' ? Math.floor(focusWord.length / 2) : 0),
+            timestamp: Date.now(),
+          });
+        }
+      }
+
+      sound.playWordSolved();
+      setGameState('PLAYING');
+    },
+    [
+      scale,
+      userGrid,
+      revealedCells,
+      hintsUsed,
+      elapsedSeconds,
+      solvedTodayFlag,
+      todayKey,
+      secretRevealed,
+      secretCompleted,
+      lastCompletedWordId,
+      lastCompletedAt,
+    ]
+  );
 
   const handleJumpToWordFromStats = useCallback(
     (word: PlacedWord) => {
@@ -1575,6 +1768,7 @@ export default function MPColossalApp() {
           onOpenSignIn={openSignInModal}
           onOpenLeaderboard={openLeaderboardModal}
           onOpenStats={openStatsModal}
+          onOpenTransfer={openTransferModal}
           onStartGame={handleStartOrResumeAtlas}
         />
         <AtlasStatsModal
@@ -1591,6 +1785,26 @@ export default function MPColossalApp() {
           dailyStreak={dailyStreak.streak}
           solvedToday={dailyStreak.solvedToday}
           onJumpToWord={handleJumpToWordFromStats}
+        />
+        <SaveTransferModal
+          isOpen={showTransferModal}
+          onClose={() => setShowTransferModal(false)}
+          currentScale={scale}
+          currentState={{
+            userGrid,
+            revealedCells,
+            hintsUsed,
+            elapsedSeconds,
+            solvedTodayDate: solvedTodayFlag ? todayKey : undefined,
+            ...(scale === 'colossal' && secretRevealed ? { secretRevealed: true } : {}),
+            ...(scale === 'colossal' && secretCompleted ? { secretCompleted: true } : {}),
+            ...(lastCompletedWordId ? { lastCompletedWordId, lastCompletedAt } : {}),
+          }}
+          solvedWordsCount={solvedWordIds.size}
+          totalWordsCount={puzzle.words.length}
+          defaultPlayerName={currentUser ? getCleanDisplayName(currentUser) : ''}
+          hasExistingProgressForScale={hasExistingProgressForScale}
+          onImportState={handleImportTransferState}
         />
         <UnifiedAuthModal
           isOpen={showAuthModal}
@@ -1804,6 +2018,16 @@ export default function MPColossalApp() {
             >
               <BarChart3 className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
               <span className="hidden lg:inline">Stats</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openTransferModal}
+              title="Download or Upload Crossword State"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
+              <span className="hidden xl:inline">Save / Pass</span>
             </button>
 
             <button
@@ -2275,6 +2499,18 @@ export default function MPColossalApp() {
                       type="button"
                       onClick={() => {
                         setShowStreamMenu(false);
+                        openTransferModal();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4 text-amber-600 dark:text-[#F6C915] shrink-0" />
+                      <span>Save / Pass File</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
                         openLeaderboardModal();
                       }}
                       className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-[#F6C915] bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/35 rounded-xl transition-colors cursor-pointer"
@@ -2566,6 +2802,10 @@ export default function MPColossalApp() {
           setGameState('PLAYING');
           openStatsModal();
         }}
+        onOpenTransfer={() => {
+          setGameState('PLAYING');
+          openTransferModal();
+        }}
         onFindMissingAnswer={handleFindMissingAnswer}
       />
 
@@ -2584,6 +2824,28 @@ export default function MPColossalApp() {
         dailyStreak={dailyStreak.streak}
         solvedToday={dailyStreak.solvedToday}
         onJumpToWord={handleJumpToWordFromStats}
+      />
+
+      {/* Download / Upload Crossword State Modal */}
+      <SaveTransferModal
+        isOpen={showTransferModal}
+        onClose={() => setShowTransferModal(false)}
+        currentScale={scale}
+        currentState={{
+          userGrid,
+          revealedCells,
+          hintsUsed,
+          elapsedSeconds,
+          solvedTodayDate: solvedTodayFlag ? todayKey : undefined,
+          ...(scale === 'colossal' && secretRevealed ? { secretRevealed: true } : {}),
+          ...(scale === 'colossal' && secretCompleted ? { secretCompleted: true } : {}),
+          ...(lastCompletedWordId ? { lastCompletedWordId, lastCompletedAt } : {}),
+        }}
+        solvedWordsCount={solvedWordIds.size}
+        totalWordsCount={puzzle.words.length}
+        defaultPlayerName={currentUser ? getCleanDisplayName(currentUser) : ''}
+        hasExistingProgressForScale={hasExistingProgressForScale}
+        onImportState={handleImportTransferState}
       />
 
       {/* Single-Clue CAKE Reward Popup after finishing main 200x200 Colossal grid */}

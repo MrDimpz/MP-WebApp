@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CrosswordPuzzle, GridScale, SCALE_CONFIG } from '../utils/crosswordGenerator';
-import { Award, BarChart3, CheckCircle2, Compass, Play, RotateCcw, Search, Sparkles, Trophy, X } from 'lucide-react';
+import { AlertTriangle, Award, BarChart3, CheckCircle2, Compass, Play, RotateCcw, Search, Share2, Sparkles, Trophy, X } from 'lucide-react';
 
 interface SummaryModalProps {
   isOpen: boolean;
@@ -20,6 +20,7 @@ interface SummaryModalProps {
   onAutoSolveEntireBoard: () => void;
   onOpenLeaderboard: () => void;
   onOpenStats: () => void;
+  onOpenTransfer: () => void;
   onFindMissingAnswer: () => void;
 }
 
@@ -41,8 +42,17 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
   onAutoSolveEntireBoard,
   onOpenLeaderboard,
   onOpenStats,
+  onOpenTransfer,
   onFindMissingAnswer,
 }) => {
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setConfirmClearOpen(false);
+    }
+  }, [isOpen, puzzle.scale]);
+
   if (!isOpen) return null;
 
   const formatTime = (secs: number) => {
@@ -213,12 +223,58 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
             </div>
           </div>
 
+          {/* Clear Grid Confirmation Banner */}
+          {confirmClearOpen && (
+            <div
+              role="alertdialog"
+              aria-label="Confirm clearing the crossword grid"
+              className="rounded-xl border-2 border-rose-500/70 bg-rose-50 dark:bg-rose-950/45 p-3.5 space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <div className="font-extrabold text-rose-900 dark:text-rose-100 text-sm">
+                    Clear the entire {SCALE_CONFIG[puzzle.scale].label} ({SCALE_CONFIG[puzzle.scale].size}×
+                    {SCALE_CONFIG[puzzle.scale].size}) grid?
+                  </div>
+                  <p className="text-rose-800/90 dark:text-rose-200/90 leading-relaxed">
+                    This will erase{' '}
+                    <strong>{solvedWordsCount.toLocaleString()} solved words</strong> (
+                    {filledCellsCount.toLocaleString()} filled letters) and reset your hints and
+                    timer for this board. Use <strong>Save / Pass</strong> first if you want a
+                    backup.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearOpen(false)}
+                  className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-white dark:bg-[#240938] text-[#3b0d47] dark:text-purple-100 border border-purple-200 dark:border-purple-700/70 hover:bg-purple-50 dark:hover:bg-purple-900/60 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClearOpen(false);
+                    onRestartPuzzle();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-extrabold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Yes, Clear Grid</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Primary & Secondary Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-purple-200 dark:border-purple-800/70">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={onRestartPuzzle}
+                onClick={() => setConfirmClearOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#4a1259] dark:text-purple-100 bg-purple-100 dark:bg-[#240938] hover:bg-purple-200 dark:hover:bg-purple-900 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -254,6 +310,15 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
               >
                 <BarChart3 className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
                 <span>Atlas Stats</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenTransfer}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#4a1259] dark:text-purple-100 bg-purple-100 dark:bg-[#240938] hover:bg-purple-200 dark:hover:bg-purple-900 border border-purple-200 dark:border-purple-700/70 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Share2 className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
+                <span>Save / Pass</span>
               </button>
 
               <button

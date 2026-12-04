@@ -8,6 +8,7 @@ import {
   LogIn,
   Moon,
   Play,
+  Share2,
   Sun,
   Trophy,
   User as UserIcon,
@@ -38,6 +39,7 @@ interface TitleScreenProps {
   onOpenSignIn: () => void;
   onOpenLeaderboard: () => void;
   onOpenStats: () => void;
+  onOpenTransfer: () => void;
   onStartGame: () => void;
 }
 
@@ -60,6 +62,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenSignIn,
   onOpenLeaderboard,
   onOpenStats,
+  onOpenTransfer,
   onStartGame,
 }) => {
   const [imgError, setImgError] = useState(false);
@@ -138,6 +141,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="p-1.5 sm:p-2 rounded-xl text-[#4a1259] dark:text-purple-200 bg-purple-100/70 dark:bg-purple-900/40 hover:bg-purple-200/80 dark:hover:bg-purple-800/50 border border-purple-200/80 dark:border-purple-700/60 transition-colors cursor-pointer"
           >
             <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenTransfer}
+            title="Download or Upload Crossword Save"
+            className="p-1.5 sm:p-2 rounded-xl text-[#4a1259] dark:text-purple-200 bg-purple-100/70 dark:bg-purple-900/40 hover:bg-purple-200/80 dark:hover:bg-purple-800/50 border border-purple-200/80 dark:border-purple-700/60 transition-colors cursor-pointer"
+          >
+            <Share2 className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 dark:text-[#F6C915]" />
           </button>
 
           <button
@@ -442,16 +454,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </span>
               </button>
 
-              {hasSavedProgress && (
+              <div className={`grid gap-2 ${hasSavedProgress ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+                {hasSavedProgress && (
+                  <button
+                    type="button"
+                    onClick={onOpenStats}
+                    className="w-full py-2.5 px-4 bg-white/80 dark:bg-[#1E0833]/85 hover:bg-purple-50 dark:hover:bg-[#2a0c46] text-[#3b0d47] dark:text-purple-100 font-bold text-sm rounded-xl border border-purple-200 dark:border-purple-800/70 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <BarChart3 className="w-4 h-4 text-amber-600 dark:text-[#F6C915]" />
+                    <span>View Atlas Statistics</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={onOpenStats}
+                  onClick={onOpenTransfer}
                   className="w-full py-2.5 px-4 bg-white/80 dark:bg-[#1E0833]/85 hover:bg-purple-50 dark:hover:bg-[#2a0c46] text-[#3b0d47] dark:text-purple-100 font-bold text-sm rounded-xl border border-purple-200 dark:border-purple-800/70 transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
-                  <BarChart3 className="w-4 h-4 text-amber-600 dark:text-[#F6C915]" />
-                  <span>View Atlas Statistics</span>
+                  <Share2 className="w-4 h-4 text-amber-600 dark:text-[#F6C915]" />
+                  <span>Save / Load Crossword File</span>
                 </button>
-              )}
+              </div>
             </div>
           </div>
 
