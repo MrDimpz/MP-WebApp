@@ -32,6 +32,13 @@ const ALLOWED_LEADERBOARD_GAMES = new Set([
   "tekscodle",
   "wordhunt",
   "goingdeep",
+  "wordlock",
+  "crossjig",
+  "grandwheel",
+  "lexicube",
+  "grandtier",
+  "strata",
+  "keypop",
 ]);
 const ALLOWED_PROGRESS_BUCKETS = new Set([
   "daily_streaks",
@@ -48,7 +55,101 @@ const ALLOWED_PROGRESS_BUCKETS = new Set([
   "tekscodle",
   "wordhunt",
   "goingdeep",
+  "wordlock",
+  "crossjig",
+  "grandwheel",
+  "lexicube",
+  "grandtier",
+  "strata",
+  "wbr_cosmetics",
+  "keypop",
 ]);
+
+const ALLOWED_SHORT_FUSE_HATS = new Set([
+  "none",
+  "neon_crown",
+  "cyber_horns",
+  "wizard_hat",
+  "arcade_cap",
+  "plasma_halo",
+  "streamer_headset",
+  "pixel_visor",
+  "party_hat",
+  "cat_ears",
+  "beanie",
+  "chef_toque",
+  "pirate_hat",
+  "top_hat",
+  "viking_helm",
+  "cowboy_hat",
+  "astro_helmet",
+  "samurai_kabuto",
+]);
+
+const ALLOWED_SHORT_FUSE_TRAILS = new Set([
+  "none",
+  "neon_comet",
+  "blaze_fire",
+  "prism_ribbon",
+  "glitch_pixels",
+  "royal_stardust",
+  "bubble_pop",
+  "cherry_petals",
+  "frost_crystals",
+  "toxic_slime",
+  "electric_arcs",
+  "galaxy_nebula",
+]);
+
+const ALLOWED_SHORT_FUSE_ELIMS = new Set([
+  "classic_sparks",
+  "pixel_shatter",
+  "void_implosion",
+  "party_confetti",
+  "lightning_bolt",
+  "plasma_supernova",
+  "heart_burst",
+  "frost_shatter",
+  "sakura_storm",
+  "matrix_rain",
+  "cosmic_firework",
+]);
+
+export interface MysqlShortFuseLoadout {
+  hat: string;
+  trail: string;
+  elimEffect: string;
+}
+
+function sanitizeShortFuseLoadout(raw: unknown): MysqlShortFuseLoadout | null {
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return null;
+  }
+  const rec = obj as Record<string, unknown>;
+  const hat =
+    typeof rec.hat === "string" && ALLOWED_SHORT_FUSE_HATS.has(rec.hat)
+      ? rec.hat
+      : "none";
+  const trail =
+    typeof rec.trail === "string" && ALLOWED_SHORT_FUSE_TRAILS.has(rec.trail)
+      ? rec.trail
+      : "none";
+  const elimEffect =
+    typeof rec.elimEffect === "string" && ALLOWED_SHORT_FUSE_ELIMS.has(rec.elimEffect)
+      ? rec.elimEffect
+      : "classic_sparks";
+  return { hat, trail, elimEffect };
+}
 
 function isValidId(val: unknown, maxLen = 128): val is string {
   return (
@@ -115,6 +216,7 @@ export interface MysqlRegisteredUserRow {
   linkedTikTokHandle: string;
   avatarUrl?: string;
   authProvider: "email" | "google" | "site";
+  shortFuseLoadout?: MysqlShortFuseLoadout;
   createdAt: number;
   updatedAt: number;
 }
@@ -195,13 +297,14 @@ export async function getMysqlRegisteredUsersForAdmin(): Promise<
   if (!pool) return null;
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
-      `SELECT user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, created_at, updated_at
+      `SELECT user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json, created_at, updated_at
        FROM registered_users
        ORDER BY updated_at DESC
        LIMIT 1000`,
     );
     return rows.map((r) => {
       const handle = sanitizeTikTokHandle(r.linked_tiktok_handle);
+      const shortFuseLoadout = sanitizeShortFuseLoadout(r.short_fuse_loadout_json);
       return {
         uid: String(r.user_id),
         displayName: sanitizeDisplayName(r.display_name),
@@ -212,6 +315,7 @@ export async function getMysqlRegisteredUsersForAdmin(): Promise<
           | "email"
           | "google"
           | "site",
+        ...(shortFuseLoadout ? { shortFuseLoadout } : {}),
         createdAt: Number(r.created_at) || Date.now(),
         updatedAt: Number(r.updated_at) || Date.now(),
       };
@@ -806,6 +910,10 @@ export function registerMysqlRoutes(app: Express): void {
     const explicitTikTokUpdate = Boolean(body.explicitTikTokUpdate);
     const incomingName = sanitizeDisplayName(body.displayName ?? authUser.name);
     const incomingHandle = sanitizeTikTokHandle(body.linkedTikTokHandle);
+    const incomingLoadout =
+      body.shortFuseLoadout !== undefined
+        ? sanitizeShortFuseLoadout(body.shortFuseLoadout)
+        : null;
     const defaultProvider =
       authUser.signInProvider === "google.com" ? "google" : "email";
     const incomingProvider = sanitizeProvider(body.authProvider, defaultProvider);
@@ -813,15 +921,16 @@ export function registerMysqlRoutes(app: Express): void {
 
     try {
       const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT display_name, linked_tiktok_handle, avatar_url, auth_provider FROM registered_users WHERE user_id = ? LIMIT 1`,
+        `SELECT display_name, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json FROM registered_users WHERE user_id = ? LIMIT 1`,
         [authUser.uid],
       );
       if (rows.length === 0) {
         const finalAvatar = sanitizeAvatarUrl(body.avatarUrl, incomingHandle);
+        const loadoutJson = incomingLoadout ? JSON.stringify(incomingLoadout) : null;
         await pool.execute(
           `INSERT INTO registered_users
-             (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+             (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             authUser.uid,
             incomingName,
@@ -829,6 +938,7 @@ export function registerMysqlRoutes(app: Express): void {
             incomingHandle,
             finalAvatar,
             incomingProvider,
+            loadoutJson,
             now,
             now,
           ],
@@ -851,10 +961,15 @@ export function registerMysqlRoutes(app: Express): void {
           incomingProvider !== "site"
             ? incomingProvider
             : sanitizeProvider(prev.auth_provider, "site");
+        const finalLoadoutJson = incomingLoadout
+          ? JSON.stringify(incomingLoadout)
+          : typeof prev.short_fuse_loadout_json === "string"
+            ? prev.short_fuse_loadout_json
+            : null;
 
         await pool.execute(
           `UPDATE registered_users
-           SET display_name = ?, tiktok_connected = ?, linked_tiktok_handle = ?, avatar_url = ?, auth_provider = ?, updated_at = ?
+           SET display_name = ?, tiktok_connected = ?, linked_tiktok_handle = ?, avatar_url = ?, auth_provider = ?, short_fuse_loadout_json = ?, updated_at = ?
            WHERE user_id = ?`,
           [
             finalName,
@@ -862,6 +977,7 @@ export function registerMysqlRoutes(app: Express): void {
             finalHandle,
             finalAvatar,
             finalProvider,
+            finalLoadoutJson,
             now,
             authUser.uid,
           ],
@@ -871,6 +987,70 @@ export function registerMysqlRoutes(app: Express): void {
     } catch (err) {
       console.error("[MySQL] POST /api/db/registered-users error:", err);
       res.status(500).json({ ok: false, error: "Failed to sync registered user." });
+    }
+  });
+
+  // 6b) Authenticated Short Fuse equipped avatar loadout sync (publicly visible via /api/db/registered-users)
+  app.put("/api/db/me/shortfuse-loadout", async (req, res) => {
+    const pool = getMysqlPool();
+    if (!pool) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const cleanLoadout = sanitizeShortFuseLoadout(body.loadout ?? body);
+    if (!cleanLoadout) {
+      res.status(400).json({ ok: false, error: "Valid Short Fuse loadout required." });
+      return;
+    }
+
+    const loadoutJson = JSON.stringify(cleanLoadout);
+    const now = Date.now();
+    const fallbackName = sanitizeDisplayName(
+      body.displayName ?? authUser.name ?? authUser.email?.split("@")[0],
+    );
+    const fallbackHandle = sanitizeTikTokHandle(body.linkedTikTokHandle);
+    const defaultProvider =
+      authUser.signInProvider === "google.com" ? "google" : "email";
+
+    try {
+      const [rows] = await pool.execute<RowDataPacket[]>(
+        `SELECT user_id FROM registered_users WHERE user_id = ? LIMIT 1`,
+        [authUser.uid],
+      );
+      if (rows.length === 0) {
+        const fallbackAvatar = sanitizeAvatarUrl(body.avatarUrl, fallbackHandle);
+        await pool.execute(
+          `INSERT INTO registered_users
+             (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            authUser.uid,
+            fallbackName,
+            fallbackHandle ? 1 : 0,
+            fallbackHandle,
+            fallbackAvatar,
+            defaultProvider,
+            loadoutJson,
+            now,
+            now,
+          ],
+        );
+      } else {
+        await pool.execute(
+          `UPDATE registered_users
+           SET short_fuse_loadout_json = ?, updated_at = ?
+           WHERE user_id = ?`,
+          [loadoutJson, now, authUser.uid],
+        );
+      }
+      res.json({ ok: true, loadout: cleanLoadout, updatedAt: now });
+    } catch (err) {
+      console.error("[MySQL] PUT /api/db/me/shortfuse-loadout error:", err);
+      res.status(500).json({ ok: false, error: "Failed to save Short Fuse avatar loadout." });
     }
   });
 
@@ -978,15 +1158,18 @@ export function registerMysqlRoutes(app: Express): void {
         const uid = String(raw?.userId || raw?.uid || "").trim();
         if (!isValidId(uid, 128)) continue;
         const handle = sanitizeTikTokHandle(raw?.linkedTikTokHandle);
+        const cleanLoadout = sanitizeShortFuseLoadout(raw?.shortFuseLoadout);
+        const loadoutJson = cleanLoadout ? JSON.stringify(cleanLoadout) : null;
         await conn.execute(
           `INSERT INTO registered_users
-             (user_id, display_name, tiktok_connected, linked_tiktok_handle, auth_provider, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+             (user_id, display_name, tiktok_connected, linked_tiktok_handle, auth_provider, short_fuse_loadout_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
              display_name = VALUES(display_name),
              tiktok_connected = IF(VALUES(linked_tiktok_handle) != '', 1, tiktok_connected),
              linked_tiktok_handle = IF(VALUES(linked_tiktok_handle) != '', VALUES(linked_tiktok_handle), linked_tiktok_handle),
              auth_provider = VALUES(auth_provider),
+             short_fuse_loadout_json = COALESCE(VALUES(short_fuse_loadout_json), short_fuse_loadout_json),
              updated_at = GREATEST(updated_at, VALUES(updated_at))`,
           [
             uid,
@@ -994,6 +1177,7 @@ export function registerMysqlRoutes(app: Express): void {
             handle ? 1 : 0,
             handle,
             sanitizeProvider(raw?.authProvider, "email"),
+            loadoutJson,
             toSafeTimestamp(raw?.createdAt, now),
             toSafeTimestamp(raw?.updatedAt, now),
           ],

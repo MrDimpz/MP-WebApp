@@ -32,6 +32,11 @@ export interface ExportedRegisteredUserRow {
   tiktokConnected: boolean;
   linkedTikTokHandle: string;
   authProvider: string;
+  shortFuseLoadout?: {
+    hat: string;
+    trail: string;
+    elimEffect: string;
+  } | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -131,12 +136,23 @@ export async function exportFirestoreSnapshot(
       const userId = String(d?.userId || docSnap.id || "").trim();
       if (!userId || !VALID_ID_REGEX.test(userId)) return;
       discoveredUids.add(userId);
+      const rawLoadout =
+        d?.shortFuseLoadout && typeof d.shortFuseLoadout === "object"
+          ? {
+              hat: String(d.shortFuseLoadout.hat || "none").slice(0, 40),
+              trail: String(d.shortFuseLoadout.trail || "none").slice(0, 40),
+              elimEffect: String(
+                d.shortFuseLoadout.elimEffect || "classic_sparks",
+              ).slice(0, 40),
+            }
+          : null;
       registeredUsers.push({
         userId,
         displayName: String(d?.displayName || "Player").slice(0, 60),
         tiktokConnected: Boolean(d?.tiktokConnected),
         linkedTikTokHandle: String(d?.linkedTikTokHandle || "").slice(0, 40),
         authProvider: String(d?.authProvider || "email").slice(0, 16),
+        ...(rawLoadout ? { shortFuseLoadout: rawLoadout } : {}),
         createdAt: toMillis(d?.createdAt, now),
         updatedAt: toMillis(d?.updatedAt, now),
       });
@@ -340,7 +356,9 @@ CREATE TABLE IF NOT EXISTS \`registered_users\` (
   \`display_name\` VARCHAR(60) NOT NULL DEFAULT 'Player',
   \`tiktok_connected\` TINYINT(1) NOT NULL DEFAULT 0,
   \`linked_tiktok_handle\` VARCHAR(40) NOT NULL DEFAULT '',
+  \`avatar_url\` VARCHAR(512) NOT NULL DEFAULT '',
   \`auth_provider\` VARCHAR(16) NOT NULL DEFAULT 'email',
+  \`short_fuse_loadout_json\` TEXT NULL,
   \`created_at\` BIGINT NOT NULL,
   \`updated_at\` BIGINT NOT NULL,
   PRIMARY KEY (\`user_id\`),
@@ -422,8 +440,11 @@ export function buildHostingerMigrationSql(snapshot: FirestoreExportSnapshot): s
   }
 
   for (const r of snapshot.registeredUsers) {
+    const loadoutSql = r.shortFuseLoadout
+      ? sqlString(JSON.stringify(r.shortFuseLoadout))
+      : "NULL";
     lines.push(
-      `INSERT INTO \`registered_users\` (\`user_id\`, \`display_name\`, \`tiktok_connected\`, \`linked_tiktok_handle\`, \`auth_provider\`, \`created_at\`, \`updated_at\`) VALUES (${sqlString(r.userId)}, ${sqlString(r.displayName)}, ${sqlBool(r.tiktokConnected)}, ${sqlString(r.linkedTikTokHandle)}, ${sqlString(r.authProvider)}, ${sqlInt(r.createdAt)}, ${sqlInt(r.updatedAt)}) ON DUPLICATE KEY UPDATE \`display_name\`=VALUES(\`display_name\`), \`tiktok_connected\`=VALUES(\`tiktok_connected\`), \`linked_tiktok_handle\`=VALUES(\`linked_tiktok_handle\`), \`auth_provider\`=VALUES(\`auth_provider\`), \`updated_at\`=GREATEST(\`updated_at\`, VALUES(\`updated_at\`));`,
+      `INSERT INTO \`registered_users\` (\`user_id\`, \`display_name\`, \`tiktok_connected\`, \`linked_tiktok_handle\`, \`auth_provider\`, \`short_fuse_loadout_json\`, \`created_at\`, \`updated_at\`) VALUES (${sqlString(r.userId)}, ${sqlString(r.displayName)}, ${sqlBool(r.tiktokConnected)}, ${sqlString(r.linkedTikTokHandle)}, ${sqlString(r.authProvider)}, ${loadoutSql}, ${sqlInt(r.createdAt)}, ${sqlInt(r.updatedAt)}) ON DUPLICATE KEY UPDATE \`display_name\`=VALUES(\`display_name\`), \`tiktok_connected\`=VALUES(\`tiktok_connected\`), \`linked_tiktok_handle\`=VALUES(\`linked_tiktok_handle\`), \`auth_provider\`=VALUES(\`auth_provider\`), \`short_fuse_loadout_json\`=COALESCE(VALUES(\`short_fuse_loadout_json\`), \`short_fuse_loadout_json\`), \`updated_at\`=GREATEST(\`updated_at\`, VALUES(\`updated_at\`));`,
     );
   }
 

@@ -70,6 +70,7 @@ const SCHEMA_STATEMENTS = [
     linked_tiktok_handle VARCHAR(40) NOT NULL DEFAULT '',
     avatar_url VARCHAR(512) NOT NULL DEFAULT '',
     auth_provider VARCHAR(16) NOT NULL DEFAULT 'email',
+    short_fuse_loadout_json TEXT NULL,
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     PRIMARY KEY (user_id),
@@ -347,6 +348,7 @@ export async function initMysqlDatabase(force = false): Promise<boolean> {
         for (const alterSql of [
           `ALTER TABLE users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
           `ALTER TABLE registered_users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
+          `ALTER TABLE registered_users ADD COLUMN short_fuse_loadout_json TEXT NULL AFTER auth_provider`,
         ]) {
           try {
             await conn.execute(alterSql);

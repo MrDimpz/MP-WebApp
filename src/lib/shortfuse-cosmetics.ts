@@ -19,6 +19,11 @@ import {
   markFirestoreQuotaExhausted,
 } from './firestore-quota';
 import {
+  mysqlGetRegisteredUsers,
+  mysqlUpdateShortFuseLoadout,
+  shouldUseMysqlBackend,
+} from './mysql-client';
+import {
   getCleanDisplayName,
   normalizeTikTokHandle,
   type UnifiedPlayerUser,
@@ -331,6 +336,8 @@ export function recordLocalPublicLoadout(params: {
   persistPublicLoadoutsToStorage();
 }
 
+let lastSyncedMysqlLoadoutSig = '';
+
 export async function syncPublicShortFuseLoadoutToCloud(
   user: UnifiedPlayerUser | User | null | undefined,
   loadout: PlayerLoadout,
@@ -351,6 +358,27 @@ export async function syncPublicShortFuseLoadoutToCloud(
   if (typeof window === 'undefined') return;
   const fbUser = auth.currentUser;
   if (!fbUser || fbUser.uid !== user.uid) return;
+
+  // Hostinger MySQL primary path when connected
+  if (await shouldUseMysqlBackend()) {
+    const sig = `${user.uid}|${cleanLoadout.hat}|${cleanLoadout.trail}|${cleanLoadout.elimEffect}`;
+    if (lastSyncedMysqlLoadoutSig === sig) return;
+    const avatarUrl =
+      'avatarUrl' in user && typeof user.avatarUrl === 'string'
+        ? user.avatarUrl
+        : fbUser.photoURL || undefined;
+    const ok = await mysqlUpdateShortFuseLoadout({
+      loadout: cleanLoadout,
+      displayName,
+      linkedTikTokHandle: linkedHandle,
+      avatarUrl,
+    });
+    if (ok) {
+      lastSyncedMysqlLoadoutSig = sig;
+    }
+    return;
+  }
+
   if (isFirestoreWritePaused()) return;
 
   const docPath = `registeredUsers/${user.uid}`;
@@ -394,6 +422,27 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
     return;
   }
   lastPublicRefreshAt = now;
+
+  // Hostinger MySQL primary path when connected
+  if (await shouldUseMysqlBackend()) {
+    const mysqlUsers = await mysqlGetRegisteredUsers();
+    if (mysqlUsers) {
+      for (const u of mysqlUsers) {
+        if (!u.shortFuseLoadout) continue;
+        const cleanLoadout = sanitizePlayerLoadout(u.shortFuseLoadout);
+        const uid = String(u.uid || '').trim();
+        const handleKey = normalizeLookupKey(u.linkedTikTokHandle);
+        const nameKey = normalizeLookupKey(u.displayName);
+        if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
+        if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
+        if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
+          publicLoadoutByName.set(nameKey, cleanLoadout);
+        }
+      }
+      persistPublicLoadoutsToStorage();
+      return;
+    }
+  }
 
   try {
     const snap = await getDocs(collection(db, 'registeredUsers'));

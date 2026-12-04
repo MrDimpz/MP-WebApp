@@ -292,6 +292,12 @@ export async function mysqlUpsertHighScore(payload: {
   }
 }
 
+export interface MysqlShortFuseLoadout {
+  hat: string;
+  trail: string;
+  elimEffect: string;
+}
+
 export interface MysqlRegisteredUserItem {
   uid: string;
   displayName: string;
@@ -299,6 +305,7 @@ export interface MysqlRegisteredUserItem {
   linkedTikTokHandle: string;
   avatarUrl?: string;
   authProvider: "email" | "google" | "site";
+  shortFuseLoadout?: MysqlShortFuseLoadout;
   createdAt: number;
   updatedAt: number;
 }
@@ -321,6 +328,7 @@ export async function mysqlUpsertRegisteredUser(payload: {
   linkedTikTokHandle: string;
   avatarUrl?: string;
   authProvider: "email" | "google" | "site";
+  shortFuseLoadout?: MysqlShortFuseLoadout;
   explicitTikTokUpdate?: boolean;
 }): Promise<boolean> {
   const headers = await getFirebaseAuthHeaders();
@@ -328,6 +336,26 @@ export async function mysqlUpsertRegisteredUser(payload: {
   try {
     const res = await fetch("/api/db/registered-users", {
       method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function mysqlUpdateShortFuseLoadout(payload: {
+  loadout: MysqlShortFuseLoadout;
+  displayName?: string;
+  linkedTikTokHandle?: string;
+  avatarUrl?: string;
+}): Promise<boolean> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return false;
+  try {
+    const res = await fetch("/api/db/me/shortfuse-loadout", {
+      method: "PUT",
       headers,
       body: JSON.stringify(payload),
     });
