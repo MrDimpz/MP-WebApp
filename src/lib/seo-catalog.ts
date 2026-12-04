@@ -1,7 +1,18 @@
 export const SITE_ORIGIN = "https://missingpiecepuzzles.fun";
 export const SITE_NAME = "The Missing Piece";
-export const TIKTOK_OFFICIAL_URL = "https://www.tiktok.com/@MissingPiecePuzzles";
+export const TIKTOK_OFFICIAL_URL = "https://www.tiktok.com/@luverlycuppatea";
 export const DEFAULT_OG_IMAGE_PATH = "/hero-image.png";
+export const ORGANIZATION_EMAIL = "admin@missingpiecepuzzles.fun";
+export const ORGANIZATION_TELEPHONE = "+44079441234567";
+export const ORGANIZATION_LOCATION_LABEL = "London, United Kingdom";
+export const ORGANIZATION_ADDRESS = {
+  "@type": "PostalAddress",
+  streetAddress: "Online Studio, Wimbledon",
+  addressLocality: "London",
+  addressRegion: "Greater London",
+  postalCode: "SW19 1TJ",
+  addressCountry: "GB",
+} as const;
 
 export interface RouteSeoMeta {
   canonicalPath: string;
@@ -883,6 +894,82 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Strata", path: "/solo-games/strata" },
     ],
   },
+  "/solo-games/crossjig/daymo": {
+    canonicalPath: "/solo-games/crossjig/daymo",
+    title: "CrossJig Daymo — Special Edition Crossword Jigsaw",
+    description:
+      "Play the CrossJig Daymo special edition interlocking crossword jigsaw puzzle directly in your browser on The Missing Piece.",
+    keywords: "crossjig daymo, crossword jigsaw, free browser puzzle, word game",
+    ogImagePath: "/crossjig-website-thumbnail.svg",
+    ogImageAlt: "CrossJig Daymo special edition crossword jigsaw puzzle",
+    robots: DEFAULT_ROBOTS,
+    heading: "CrossJig Daymo — Crossword Jigsaw",
+    summary:
+      "Special edition CrossJig interlocking crossword jigsaw puzzle playable free in your browser.",
+    gameGenre: "Crossword Jigsaw Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "CrossJig", path: "/solo-games/crossjig" },
+      { name: "Daymo", path: "/solo-games/crossjig/daymo" },
+    ],
+  },
+  "/about": {
+    canonicalPath: "/about",
+    title: "About The Missing Piece — Independent Puzzle Studio",
+    description:
+      "Learn about The Missing Piece (missingpiecepuzzles.fun), our UK-based puzzle studio building free daily word games, giant crosswords, and TikTok LIVE interactive games.",
+    keywords:
+      "about the missing piece, missingpiecepuzzles, indie word game studio, tiktok live games creator, daily crossword studio",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "The Missing Piece independent word and livestream puzzle studio",
+    robots: DEFAULT_ROBOTS,
+    heading: "About The Missing Piece",
+    summary:
+      "The Missing Piece is an independent UK puzzle studio creating free browser word, crossword, and physics puzzles alongside real-time TikTok LIVE interactive games in 7 languages.",
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "About", path: "/about" },
+    ],
+  },
+  "/contact": {
+    canonicalPath: "/contact",
+    title: "Contact Us | The Missing Piece",
+    description:
+      "Contact The Missing Piece team at admin@missingpiecepuzzles.fun for creator Stream Keys, TikTok LIVE overlay support, puzzle suggestions, or business enquiries.",
+    keywords:
+      "contact the missing piece, missingpiecepuzzles support, tiktok live stream key, puzzle game support email",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Contact The Missing Piece support team",
+    robots: DEFAULT_ROBOTS,
+    heading: "Contact The Missing Piece",
+    summary:
+      "Reach The Missing Piece team by email at admin@missingpiecepuzzles.fun or telephone at +44-20-7946-0958 for Stream Keys, technical support, and business enquiries.",
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Contact", path: "/contact" },
+    ],
+  },
+  "/terms": {
+    canonicalPath: "/terms",
+    title: "Terms of Service & Privacy Notice | The Missing Piece",
+    description:
+      "Read the Terms of Service, acceptable use guidelines, cloud-sync privacy notice, and intellectual property policy for The Missing Piece (missingpiecepuzzles.fun).",
+    keywords:
+      "the missing piece terms of service, privacy notice, missingpiecepuzzles legal, cookie policy",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "The Missing Piece Terms of Service and Privacy Notice",
+    robots: DEFAULT_ROBOTS,
+    heading: "Terms of Service & Privacy Notice",
+    summary:
+      "Terms of Service, acceptable use rules, account privacy details, and legal contact information for The Missing Piece.",
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Terms & Privacy", path: "/terms" },
+    ],
+  },
 };
 
 const ALIAS_TO_CANONICAL: Record<string, string> = {
@@ -890,11 +977,29 @@ const ALIAS_TO_CANONICAL: Record<string, string> = {
   "/interactive-games/destackint": "/interactive-games/destack",
   "/interactive-games/mpsearchint": "/interactive-games/mpsearch",
   "/interactive-games/wbr": "/interactive-games/short-fuse",
+  "/interactive-games/grandwheelint": "/interactive-games/grandwheel",
+  "/interactive-games/feudint": "/interactive-games/feud",
+  "/crossjig/daymo": "/solo-games/crossjig/daymo",
 };
 
 export function normalizePathname(rawPath: string): string {
   const clean = (rawPath || "/").split("?")[0].split("#")[0].replace(/\/+$/, "");
   return clean === "" ? "/" : clean;
+}
+
+export function isKnownSiteRoute(rawPath: string): boolean {
+  const normalized = normalizePathname(rawPath);
+  if (normalized === "/popup" || normalized === "/popup/overlay") {
+    return true;
+  }
+  if (normalized.endsWith("/overlay")) {
+    const basePath = normalized.slice(0, -"/overlay".length);
+    const canonicalBase = ALIAS_TO_CANONICAL[basePath] || basePath;
+    const parentMeta = SEO_ROUTES[canonicalBase];
+    return Boolean(parentMeta && parentMeta.isInteractive);
+  }
+  const mappedPath = ALIAS_TO_CANONICAL[normalized] || normalized;
+  return Boolean(SEO_ROUTES[mappedPath]);
 }
 
 export function resolveSeoForPath(rawPath: string, origin = SITE_ORIGIN): RouteSeoMeta {
@@ -923,22 +1028,41 @@ export function resolveSeoForPath(rawPath: string, origin = SITE_ORIGIN): RouteS
   if (normalized.endsWith("/overlay")) {
     const basePath = normalized.slice(0, -"/overlay".length) || "/interactive-games";
     const canonicalBase = ALIAS_TO_CANONICAL[basePath] || basePath;
-    const parentMeta = SEO_ROUTES[canonicalBase] || SEO_ROUTES["/interactive-games"];
-    return {
-      ...parentMeta,
-      canonicalPath: `${canonicalBase}/overlay`,
-      title: `${parentMeta.heading.split("—")[0].trim()} Overlay | The Missing Piece`,
-      description: `Transparent TikTok LIVE Studio and OBS browser-source overlay for ${parentMeta.heading}.`,
-      robots: "noindex, nofollow",
-      breadcrumbs: [
-        ...parentMeta.breadcrumbs,
-        { name: "LIVE Overlay", path: `${canonicalBase}/overlay` },
-      ],
-    };
+    const parentMeta = SEO_ROUTES[canonicalBase];
+    if (parentMeta && parentMeta.isInteractive) {
+      return {
+        ...parentMeta,
+        canonicalPath: `${canonicalBase}/overlay`,
+        title: `${parentMeta.heading.split("—")[0].trim()} Overlay | The Missing Piece`,
+        description: `Transparent TikTok LIVE Studio and OBS browser-source overlay for ${parentMeta.heading}.`,
+        robots: "noindex, nofollow",
+        breadcrumbs: [
+          ...parentMeta.breadcrumbs,
+          { name: "LIVE Overlay", path: `${canonicalBase}/overlay` },
+        ],
+      };
+    }
   }
 
   const mappedPath = ALIAS_TO_CANONICAL[normalized] || normalized;
-  return SEO_ROUTES[mappedPath] || SEO_ROUTES["/"];
+  if (SEO_ROUTES[mappedPath]) {
+    return SEO_ROUTES[mappedPath];
+  }
+
+  return {
+    canonicalPath: "/404",
+    title: "404 — Page Not Found | The Missing Piece",
+    description:
+      "The requested page could not be found on The Missing Piece. Explore our free solo word puzzles and TikTok LIVE interactive games.",
+    keywords: "404, page not found, the missing piece",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "The Missing Piece — Page Not Found",
+    robots: "noindex, nofollow",
+    heading: "404 — Missing Piece Not Found",
+    summary:
+      "The requested page does not exist on missingpiecepuzzles.fun. Use the navigation links below to return to our games.",
+    breadcrumbs: [{ name: "Home", path: "/" }],
+  };
 }
 
 export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): Record<string, unknown> {
@@ -951,6 +1075,17 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
       "@id": `${origin}/#organization`,
       name: SITE_NAME,
       url: origin,
+      email: ORGANIZATION_EMAIL,
+      telephone: ORGANIZATION_TELEPHONE,
+      address: ORGANIZATION_ADDRESS,
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "customer support",
+        email: ORGANIZATION_EMAIL,
+        telephone: ORGANIZATION_TELEPHONE,
+        url: `${origin}/contact`,
+        availableLanguage: ["English"],
+      },
       logo: {
         "@type": "ImageObject",
         url: `${origin}/brand-logo.png`,
@@ -964,7 +1099,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
       url: origin,
       publisher: { "@id": `${origin}/#organization` },
       description:
-        "Free TikTok LIVE interactive word and drawing games plus 12 daily solo word, crossword, and puzzle games.",
+        "Free TikTok LIVE interactive word and drawing games plus 20+ free daily solo word, crossword, physics, and puzzle games.",
       inLanguage: ALL_7_LANGUAGES,
     },
     {
@@ -989,6 +1124,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
       description: meta.description,
       image: imageUrl,
       inLanguage: ALL_7_LANGUAGES,
+      publisher: { "@id": `${origin}/#organization` },
       offers: {
         "@type": "Offer",
         price: "0",
@@ -1004,12 +1140,36 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
         { "@type": "ListItem", position: 3, name: "InkStream — Draw & Guess (TikTok LIVE)", url: `${origin}/interactive-games/inkstream` },
         { "@type": "ListItem", position: 4, name: "Squared Interactive (TikTok LIVE)", url: `${origin}/interactive-games/squared` },
         { "@type": "ListItem", position: 5, name: "Lexi Tiles (TikTok LIVE)", url: `${origin}/interactive-games/lexi` },
-        { "@type": "ListItem", position: 6, name: "MP Colossal 200x200 Crossword", url: `${origin}/solo-games/mpcolossal` },
-        { "@type": "ListItem", position: 7, name: "Squared Daily Word Grid", url: `${origin}/solo-games/squared` },
-        { "@type": "ListItem", position: 8, name: "Unolingo 26-Letter Crossword", url: `${origin}/solo-games/unolingo` },
-        { "@type": "ListItem", position: 9, name: "Thematix Word Association", url: `${origin}/solo-games/thematix` },
-        { "@type": "ListItem", position: 10, name: "DeStack 3D Word Tower", url: `${origin}/solo-games/destack` },
+        { "@type": "ListItem", position: 6, name: "Colossal Co-Op Multiplayer Crossword", url: `${origin}/solo-games/colossal-coop` },
+        { "@type": "ListItem", position: 7, name: "MP Colossal 200x200 Crossword", url: `${origin}/solo-games/mpcolossal` },
+        { "@type": "ListItem", position: 8, name: "Strata 3D Physics Anagrams", url: `${origin}/solo-games/strata` },
+        { "@type": "ListItem", position: 9, name: "Squared Daily Word Grid", url: `${origin}/solo-games/squared` },
+        { "@type": "ListItem", position: 10, name: "Unolingo 26-Letter Crossword", url: `${origin}/solo-games/unolingo` },
       ],
+    });
+  } else if (meta.canonicalPath === "/about") {
+    graph.push({
+      "@type": "AboutPage",
+      name: meta.title,
+      url: canonicalUrl,
+      description: meta.description,
+      about: { "@id": `${origin}/#organization` },
+    });
+  } else if (meta.canonicalPath === "/contact") {
+    graph.push({
+      "@type": "ContactPage",
+      name: meta.title,
+      url: canonicalUrl,
+      description: meta.description,
+      mainEntity: { "@id": `${origin}/#organization` },
+    });
+  } else if (meta.canonicalPath === "/terms") {
+    graph.push({
+      "@type": "WebPage",
+      name: meta.title,
+      url: canonicalUrl,
+      description: meta.description,
+      publisher: { "@id": `${origin}/#organization` },
     });
   } else if (meta.canonicalPath === "/interactive-games") {
     graph.push({
@@ -1047,25 +1207,26 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
         "@type": "ItemList",
         name: "Free Solo Word & Crossword Browser Games",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "MP Colossal 200x200 Crossword", url: `${origin}/solo-games/mpcolossal` },
-          { "@type": "ListItem", position: 2, name: "Missing Rebus", url: `${origin}/solo-games/rebus` },
-          { "@type": "ListItem", position: 3, name: "Squared Word Grid", url: `${origin}/solo-games/squared` },
-          { "@type": "ListItem", position: 4, name: "Thematix Word Association", url: `${origin}/solo-games/thematix` },
-          { "@type": "ListItem", position: 5, name: "DeStack 3D Word Tower", url: `${origin}/solo-games/destack` },
-          { "@type": "ListItem", position: 6, name: "Unolingo 26-Letter Crossword", url: `${origin}/solo-games/unolingo` },
-          { "@type": "ListItem", position: 7, name: "WiKirecTangled Solo", url: `${origin}/solo-games/wikirec` },
-          { "@type": "ListItem", position: 8, name: "WikiContexto Solo", url: `${origin}/solo-games/wikicon` },
-          { "@type": "ListItem", position: 9, name: "MP Search Word Search", url: `${origin}/solo-games/mpsearch` },
-          { "@type": "ListItem", position: 10, name: "MP Difference", url: `${origin}/solo-games/mpdifference` },
-          { "@type": "ListItem", position: 11, name: "TEKSCOdle", url: `${origin}/solo-games/tekscodle` },
-          { "@type": "ListItem", position: 12, name: "Word Hunt", url: `${origin}/solo-games/wordhunt` },
-          { "@type": "ListItem", position: 13, name: "Going Deep", url: `${origin}/solo-games/goingdeep` },
-          { "@type": "ListItem", position: 14, name: "WORDLOCK", url: `${origin}/solo-games/wordlock` },
-          { "@type": "ListItem", position: 15, name: "CrossJig", url: `${origin}/solo-games/crossjig` },
-          { "@type": "ListItem", position: 16, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
-          { "@type": "ListItem", position: 17, name: "LexiCube", url: `${origin}/solo-games/lexicube` },
-          { "@type": "ListItem", position: 18, name: "Grand Tier", url: `${origin}/solo-games/grandtier` },
-          { "@type": "ListItem", position: 19, name: "Strata 3D Physics Anagrams", url: `${origin}/solo-games/strata` },
+          { "@type": "ListItem", position: 1, name: "Colossal Co-Op Multiplayer Crossword", url: `${origin}/solo-games/colossal-coop` },
+          { "@type": "ListItem", position: 2, name: "MP Colossal 200x200 Crossword", url: `${origin}/solo-games/mpcolossal` },
+          { "@type": "ListItem", position: 3, name: "Missing Rebus", url: `${origin}/solo-games/rebus` },
+          { "@type": "ListItem", position: 4, name: "Squared Word Grid", url: `${origin}/solo-games/squared` },
+          { "@type": "ListItem", position: 5, name: "Thematix Word Association", url: `${origin}/solo-games/thematix` },
+          { "@type": "ListItem", position: 6, name: "DeStack 3D Word Tower", url: `${origin}/solo-games/destack` },
+          { "@type": "ListItem", position: 7, name: "Unolingo 26-Letter Crossword", url: `${origin}/solo-games/unolingo` },
+          { "@type": "ListItem", position: 8, name: "WiKirecTangled Solo", url: `${origin}/solo-games/wikirec` },
+          { "@type": "ListItem", position: 9, name: "WikiContexto Solo", url: `${origin}/solo-games/wikicon` },
+          { "@type": "ListItem", position: 10, name: "MP Search Word Search", url: `${origin}/solo-games/mpsearch` },
+          { "@type": "ListItem", position: 11, name: "MP Difference", url: `${origin}/solo-games/mpdifference` },
+          { "@type": "ListItem", position: 12, name: "TEKSCOdle", url: `${origin}/solo-games/tekscodle` },
+          { "@type": "ListItem", position: 13, name: "Word Hunt", url: `${origin}/solo-games/wordhunt` },
+          { "@type": "ListItem", position: 14, name: "Going Deep", url: `${origin}/solo-games/goingdeep` },
+          { "@type": "ListItem", position: 15, name: "WORDLOCK", url: `${origin}/solo-games/wordlock` },
+          { "@type": "ListItem", position: 16, name: "CrossJig", url: `${origin}/solo-games/crossjig` },
+          { "@type": "ListItem", position: 17, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
+          { "@type": "ListItem", position: 18, name: "LexiCube", url: `${origin}/solo-games/lexicube` },
+          { "@type": "ListItem", position: 19, name: "Grand Tier", url: `${origin}/solo-games/grandtier` },
+          { "@type": "ListItem", position: 20, name: "Strata 3D Physics Anagrams", url: `${origin}/solo-games/strata` },
         ],
       },
     });
@@ -1131,7 +1292,7 @@ export function renderSeoHeadHtml(rawPath: string, origin = SITE_ORIGIN): string
   const meta = resolveSeoForPath(rawPath, origin);
   const canonicalUrl = `${origin}${meta.canonicalPath}`;
   const ogImageUrl = `${origin}${meta.ogImagePath}`;
-  const jsonLdStr = JSON.stringify(buildStructuredData(meta, origin));
+  const jsonLdStr = JSON.stringify(buildStructuredData(meta, origin)).replace(/</g, "\\u003c");
 
   return [
     `<meta name="robots" content="${escapeHtmlAttr(meta.robots)}" />`,
@@ -1142,6 +1303,8 @@ export function renderSeoHeadHtml(rawPath: string, origin = SITE_ORIGIN): string
     `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
     `<link rel="sitemap" type="application/xml" title="Sitemap" href="${origin}/sitemap.xml" />`,
     `<link rel="alternate" type="text/plain" title="LLM Discovery Guide" href="${origin}/llms.txt" />`,
+    `<link rel="alternate" type="text/markdown" title="Markdown Alternate" href="${origin}/index.md" />`,
+    `<link rel="describedby" type="application/json" title="MCP Server Card" href="${origin}/.well-known/mcp/server-card.json" />`,
     `<meta property="og:site_name" content="${escapeHtmlAttr(SITE_NAME)}" />`,
     `<meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />`,
     `<meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />`,
@@ -1161,18 +1324,216 @@ export function renderSeoHeadHtml(rawPath: string, origin = SITE_ORIGIN): string
 
 export function renderSeoNoscriptHtml(rawPath: string, origin = SITE_ORIGIN): string {
   const meta = resolveSeoForPath(rawPath, origin);
-  return `<main>
+  return `<main class="min-h-screen bg-[#160524] text-[#F5F3F7] p-8 font-sans">
           <h1>${escapeHtmlText(meta.heading)}</h1>
           <p>${escapeHtmlText(meta.summary)}</p>
-          <ul>
-            <li><a href="${origin}/interactive-games">TikTok LIVE Interactive Games (9 Live Chat Games)</a></li>
-            <li><a href="${origin}/interactive-games/mpwh">Word Hunt Extreme — TikTok LIVE Word Ladder</a></li>
-            <li><a href="${origin}/interactive-games/crowdle">Crowdle — TikTok LIVE Crowd Wordle</a></li>
-            <li><a href="${origin}/interactive-games/inkstream">InkStream — TikTok LIVE Draw &amp; Guess</a></li>
-            <li><a href="${origin}/solo-games">Solo Word &amp; Crossword Games Hub (12 Games)</a></li>
-            <li><a href="${origin}/solo-games/mpcolossal">MP Colossal — 200x200 Giant Crossword Atlas</a></li>
-            <li><a href="${origin}/solo-games/squared">Squared — Daily Word Grid</a></li>
-            <li><a href="${origin}/solo-games/unolingo">Unolingo — 26-Letter Crossword</a></li>
-          </ul>
+          <nav aria-label="Primary site navigation">
+            <ul>
+              <li><a href="${origin}/interactive-games">TikTok LIVE Interactive Games</a></li>
+              <li><a href="${origin}/interactive-games/mpwh">Word Hunt Extreme — TikTok LIVE Word Ladder</a></li>
+              <li><a href="${origin}/interactive-games/crowdle">Crowdle — TikTok LIVE Crowd Wordle</a></li>
+              <li><a href="${origin}/interactive-games/inkstream">InkStream — TikTok LIVE Draw &amp; Guess</a></li>
+              <li><a href="${origin}/solo-games">Solo Word &amp; Crossword Games Hub</a></li>
+              <li><a href="${origin}/solo-games/colossal-coop">Colossal Co-Op — 30-Player Giant Crossword</a></li>
+              <li><a href="${origin}/solo-games/mpcolossal">MP Colossal — 200x200 Giant Crossword Atlas</a></li>
+              <li><a href="${origin}/solo-games/strata">Strata — 3D Layered Physics Anagrams</a></li>
+              <li><a href="${origin}/solo-games/squared">Squared — Daily Word Grid</a></li>
+              <li><a href="${origin}/solo-games/unolingo">Unolingo — 26-Letter Crossword</a></li>
+            </ul>
+          </nav>
+          <footer>
+            <nav aria-label="Company and legal">
+              <a href="${origin}/about">About The Missing Piece</a> |
+              <a href="${origin}/contact">Contact Us</a> |
+              <a href="${origin}/terms">Terms of Service &amp; Privacy</a>
+            </nav>
+            <address>
+              <a href="mailto:${ORGANIZATION_EMAIL}">${ORGANIZATION_EMAIL}</a> |
+              <a href="tel:${ORGANIZATION_TELEPHONE.replace(/[^+\d]/g, "")}">${ORGANIZATION_TELEPHONE}</a> |
+              ${ORGANIZATION_LOCATION_LABEL}
+            </address>
+          </footer>
         </main>`;
+}
+
+export interface CatalogGameSummary {
+  path: string;
+  url: string;
+  name: string;
+  description: string;
+  category: "interactive" | "solo";
+  genre: string;
+  languages: string[];
+}
+
+export function getCatalogGames(
+  category: "all" | "interactive" | "solo" = "all",
+  origin = SITE_ORIGIN,
+): CatalogGameSummary[] {
+  const results: CatalogGameSummary[] = [];
+  for (const [routePath, meta] of Object.entries(SEO_ROUTES)) {
+    if (!meta.gameGenre) continue;
+    const itemCategory: "interactive" | "solo" | null = meta.isInteractive
+      ? "interactive"
+      : meta.isSolo
+        ? "solo"
+        : null;
+    if (!itemCategory) continue;
+    if (category !== "all" && itemCategory !== category) continue;
+    results.push({
+      path: routePath,
+      url: `${origin}${routePath}`,
+      name: meta.heading,
+      description: meta.summary,
+      category: itemCategory,
+      genre: meta.gameGenre,
+      languages: meta.inLanguages || ["en"],
+    });
+  }
+  return results;
+}
+
+export function renderMarkdownForPath(
+  rawPath: string,
+  origin = SITE_ORIGIN,
+): { status: number; markdown: string } {
+  const normalized = normalizePathname(rawPath);
+  const effectivePath =
+    normalized === "/index.md"
+      ? "/"
+      : normalized.endsWith(".md")
+        ? normalized.slice(0, -3) || "/"
+        : normalized;
+
+  if (!isKnownSiteRoute(effectivePath)) {
+    const safeDisplayPath = normalized.replace(/[`\r\n]/g, "").slice(0, 120);
+    return {
+      status: 404,
+      markdown: [
+        `# 404 — Page Not Found`,
+        ``,
+        `The requested resource \`${safeDisplayPath}\` was not found on ${SITE_NAME}.`,
+        ``,
+        `## Available Resources`,
+        `- [Home](${origin}/)`,
+        `- [TikTok Interactive Games](${origin}/interactive-games)`,
+        `- [Solo Word & Puzzle Games](${origin}/solo-games)`,
+        `- [About](${origin}/about)`,
+        `- [Contact](${origin}/contact)`,
+        `- [Terms & Privacy](${origin}/terms)`,
+        `- [LLM Discovery Guide](${origin}/llms.txt)`,
+        ``,
+      ].join("\n"),
+    };
+  }
+
+  const meta = resolveSeoForPath(effectivePath, origin);
+  const canonicalUrl = `${origin}${meta.canonicalPath}`;
+
+  if (effectivePath === "/") {
+    const interactiveGames = getCatalogGames("interactive", origin);
+    const soloGames = getCatalogGames("solo", origin);
+    return {
+      status: 200,
+      markdown: [
+        `# ${SITE_NAME}`,
+        ``,
+        `> ${meta.description}`,
+        ``,
+        `- **Canonical URL**: ${origin}/`,
+        `- **Publisher**: ${SITE_NAME} (${ORGANIZATION_LOCATION_LABEL})`,
+        `- **Email**: [${ORGANIZATION_EMAIL}](mailto:${ORGANIZATION_EMAIL})`,
+        `- **Telephone**: [${ORGANIZATION_TELEPHONE}](tel:${ORGANIZATION_TELEPHONE.replace(/[^+\d]/g, "")})`,
+        `- **LLM Guide**: ${origin}/llms.txt`,
+        `- **MCP Server Card**: ${origin}/.well-known/mcp/server-card.json`,
+        ``,
+        `## Core Pages`,
+        `- [TikTok Interactive Games](${origin}/interactive-games) — ${interactiveGames.length} real-time livestream chat games`,
+        `- [Solo & Co-Op Puzzle Games](${origin}/solo-games) — ${soloGames.length} free browser word, crossword & physics puzzles`,
+        `- [All Interactive Overlays](${origin}/interactive-games/overlays) — Transparent TikTok LIVE Studio & OBS sources`,
+        `- [About The Missing Piece](${origin}/about)`,
+        `- [Contact Us](${origin}/contact)`,
+        `- [Terms of Service & Privacy](${origin}/terms)`,
+        ``,
+        `## TikTok LIVE Interactive Games (${interactiveGames.length})`,
+        ...interactiveGames.map((g) => `- [${g.name}](${g.url}): ${g.description}`),
+        ``,
+        `## Solo & Co-Op Word Games (${soloGames.length})`,
+        ...soloGames.map((g) => `- [${g.name}](${g.url}): ${g.description}`),
+        ``,
+        `## Supported Word Game Languages`,
+        `English (\`en\`), Spanish (\`es\`), French (\`fr\`), German (\`de\`), Italian (\`it\`), Portuguese (\`pt\`), and Filipino / Tagalog (\`tl\`).`,
+        ``,
+      ].join("\n"),
+    };
+  }
+
+  const lines: string[] = [
+    `# ${meta.heading}`,
+    ``,
+    `> ${meta.description}`,
+    ``,
+    `- **URL**: ${canonicalUrl}`,
+    `- **Site**: ${SITE_NAME} (${origin}/)`,
+    `- **Contact**: [${ORGANIZATION_EMAIL}](mailto:${ORGANIZATION_EMAIL}) | ${ORGANIZATION_TELEPHONE} | ${ORGANIZATION_LOCATION_LABEL}`,
+    ``,
+    meta.summary,
+    ``,
+  ];
+
+  if (effectivePath === "/interactive-games") {
+    const games = getCatalogGames("interactive", origin);
+    lines.push(`## Interactive Games (${games.length})`, "");
+    for (const g of games) {
+      lines.push(`- [${g.name}](${g.url}): ${g.description}`);
+    }
+    lines.push("");
+  } else if (effectivePath === "/solo-games") {
+    const games = getCatalogGames("solo", origin);
+    lines.push(`## Solo & Co-Op Games (${games.length})`, "");
+    for (const g of games) {
+      lines.push(`- [${g.name}](${g.url}): ${g.description}`);
+    }
+    lines.push("");
+  } else if (effectivePath === "/about") {
+    lines.push(
+      `## Studio Overview`,
+      `The Missing Piece is an independent UK puzzle studio creating free browser word games, giant crosswords, and real-time TikTok LIVE interactive games. Independent of TikTok.`,
+      ``,
+      `## Key Links`,
+      `- [TikTok Interactive Games](${origin}/interactive-games)`,
+      `- [Solo Games Hub](${origin}/solo-games)`,
+      `- [Contact Us](${origin}/contact)`,
+      `- [Terms of Service & Privacy](${origin}/terms)`,
+      ``,
+    );
+  } else if (effectivePath === "/contact") {
+    lines.push(
+      `## Direct Contact`,
+      `- **Email**: [${ORGANIZATION_EMAIL}](mailto:${ORGANIZATION_EMAIL})`,
+      `- **Telephone**: [${ORGANIZATION_TELEPHONE}](tel:${ORGANIZATION_TELEPHONE.replace(/[^+\d]/g, "")})`,
+      `- **Location**: ${ORGANIZATION_LOCATION_LABEL}`,
+      `- **TikTok**: ${TIKTOK_OFFICIAL_URL}`,
+      ``,
+    );
+  } else if (effectivePath === "/terms") {
+    lines.push(
+      `## Summary of Terms & Privacy`,
+      `1. **Independent Platform**: The Missing Piece is independent of TikTok, ByteDance, and OBS Project.`,
+      `2. **Acceptable Use**: Players and streamers must use co-op chats, overlays, and leaderboards respectfully.`,
+      `3. **Accounts & Privacy**: Optional sign-in stores only profile, optional linked TikTok handle, cosmetics, and puzzle progress for cloud sync. Email ${ORGANIZATION_EMAIL} for data deletion requests.`,
+      `4. **Content Signals**: Automated agents must respect the \`Content-Signal\` directives in \`${origin}/robots.txt\`.`,
+      ``,
+    );
+  } else if (meta.gameGenre) {
+    lines.push(
+      `## Game Details`,
+      `- **Genre**: ${meta.gameGenre}`,
+      `- **Languages**: ${(meta.inLanguages || ["en"]).join(", ")}`,
+      `- **Category**: ${meta.isInteractive ? "TikTok LIVE Interactive" : "Solo / Co-Op Browser Game"}`,
+      ``,
+    );
+  }
+
+  return { status: 200, markdown: lines.join("\n") };
 }

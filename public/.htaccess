@@ -7,10 +7,12 @@ AddType image/png .png
 AddType image/jpeg .jpg .jpeg
 AddType image/webp .webp
 AddType text/plain .txt
+AddType text/markdown .md
+AddType application/json .json
 AddType application/xml .xml
 
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/xml application/xhtml+xml application/javascript application/x-javascript application/json image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/plain text/markdown text/xml text/css application/xml application/xhtml+xml application/javascript application/x-javascript application/json image/svg+xml
 </IfModule>
 
 <IfModule mod_headers.c>
@@ -32,8 +34,15 @@ AddType application/xml .xml
     Header set Expires "0"
   </FilesMatch>
 
-  # Fresh crawlability for robots.txt, sitemap.xml, llms.txt
-  <FilesMatch "^(robots\.txt|sitemap\.xml|llms\.txt)$">
+  # Advertise agent discovery resources on homepage via RFC 8288 Link header
+  <FilesMatch "^index\.html$">
+    Header append Link "<https://missingpiecepuzzles.fun/llms.txt>; rel=\"alternate\"; type=\"text/plain\"; title=\"LLM Discovery Guide\""
+    Header append Link "<https://missingpiecepuzzles.fun/index.md>; rel=\"alternate\"; type=\"text/markdown\"; title=\"Markdown Alternate\""
+    Header append Link "<https://missingpiecepuzzles.fun/.well-known/mcp/server-card.json>; rel=\"describedby\"; type=\"application/json\"; title=\"MCP Server Card\""
+  </FilesMatch>
+
+  # Fresh crawlability for robots.txt, sitemap.xml, llms.txt, and MCP Server Card
+  <FilesMatch "^(robots\.txt|sitemap\.xml|llms\.txt|server-card\.json)$">
     Header set Cache-Control "public, max-age=3600"
   </FilesMatch>
 </IfModule>
@@ -41,6 +50,9 @@ AddType application/xml .xml
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+
+  # Never rewrite /.well-known/* discovery files to the SPA shell
+  RewriteRule ^\.well-known/ - [L]
 
   # Route /socket.io/* requests to /api/relay.php so Socket.IO v4 HTTP polling works natively on HTML/PHP hosts
   RewriteCond %{REQUEST_URI} ^/socket\.io/ [NC]

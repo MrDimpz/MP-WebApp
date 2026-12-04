@@ -33,11 +33,29 @@
   </url>
   <url>
     <loc>https://missingpiecepuzzles.fun/interactive-games/overlays</loc>
-    <lastmod>2026-11-22</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
-  <!-- TikTok LIVE Interactive Games (9 Games) -->
+  <url>
+    <loc>https://missingpiecepuzzles.fun/about</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://missingpiecepuzzles.fun/contact</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://missingpiecepuzzles.fun/terms</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <!-- TikTok LIVE Interactive Games -->
   <url>
     <loc>https://missingpiecepuzzles.fun/interactive-games/mpwh</loc>
     <lastmod>2026-11-22</lastmod>

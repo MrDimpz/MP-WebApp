@@ -12,6 +12,8 @@
     <link rel="canonical" href="https://missingpiecepuzzles.fun/" />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="https://missingpiecepuzzles.fun/sitemap.xml" />
     <link rel="alternate" type="text/plain" title="LLM Discovery Guide" href="https://missingpiecepuzzles.fun/llms.txt" />
+    <link rel="alternate" type="text/markdown" title="Markdown Alternate" href="https://missingpiecepuzzles.fun/index.md" />
+    <link rel="describedby" type="application/json" title="MCP Server Card" href="https://missingpiecepuzzles.fun/.well-known/mcp/server-card.json" />
     <meta property="og:site_name" content="The Missing Piece" />
     <meta property="og:title" content="The Missing Piece — TikTok Interactive &amp; Word Games" />
     <meta property="og:description" content="Play free TikTok LIVE interactive chat games and 12 daily browser word, crossword, rebus, and puzzle games—with live stream overlays and cloud leaderboards." />
@@ -34,6 +36,24 @@
             "@id": "https://missingpiecepuzzles.fun/#organization",
             "name": "The Missing Piece",
             "url": "https://missingpiecepuzzles.fun",
+            "email": "admin@missingpiecepuzzles.fun",
+            "telephone": "+44-20-7946-0958",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "Online Studio, Trafalgar Square",
+              "addressLocality": "London",
+              "addressRegion": "Greater London",
+              "postalCode": "WC2N 5DU",
+              "addressCountry": "GB"
+            },
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "email": "admin@missingpiecepuzzles.fun",
+              "telephone": "+44-20-7946-0958",
+              "url": "https://missingpiecepuzzles.fun/contact",
+              "availableLanguage": ["English"]
+            },
             "logo": {
               "@type": "ImageObject",
               "url": "https://missingpiecepuzzles.fun/brand-logo.png"
@@ -194,27 +214,41 @@
   </head>
   <body>
     <div id="root">
-      <noscript>
-        <!-- SEO_NOSCRIPT_START -->
-        <main>
-          <h1>TikTok Interactive Games &amp; Free Daily Word Games</h1>
-          <p>
-            Discover 9 real-time TikTok LIVE interactive games for livestream creators and 12 free
-            solo word, crossword, and puzzle games playable right in your browser.
-          </p>
+      <!-- SEO_NOSCRIPT_START -->
+      <main class="min-h-screen bg-[#160524] text-[#F5F3F7] p-8 font-sans">
+        <h1>TikTok Interactive Games &amp; Free Daily Word Games</h1>
+        <p>
+          Discover real-time TikTok LIVE interactive games for livestream creators and 20+ free
+          solo and co-op word, crossword, physics, and visual puzzle games playable right in your browser.
+        </p>
+        <nav aria-label="Primary site navigation">
           <ul>
-            <li><a href="https://missingpiecepuzzles.fun/interactive-games">TikTok LIVE Interactive Games (9 Live Chat Games)</a></li>
+            <li><a href="https://missingpiecepuzzles.fun/interactive-games">TikTok LIVE Interactive Games</a></li>
             <li><a href="https://missingpiecepuzzles.fun/interactive-games/mpwh">Word Hunt Extreme — TikTok LIVE Word Ladder</a></li>
             <li><a href="https://missingpiecepuzzles.fun/interactive-games/crowdle">Crowdle — TikTok LIVE Crowd Wordle</a></li>
             <li><a href="https://missingpiecepuzzles.fun/interactive-games/inkstream">InkStream — TikTok LIVE Draw &amp; Guess</a></li>
-            <li><a href="https://missingpiecepuzzles.fun/solo-games">Solo Word &amp; Crossword Games Hub (12 Games)</a></li>
+            <li><a href="https://missingpiecepuzzles.fun/solo-games">Solo Word &amp; Crossword Games Hub</a></li>
+            <li><a href="https://missingpiecepuzzles.fun/solo-games/colossal-coop">Colossal Co-Op — 30-Player Giant Crossword</a></li>
             <li><a href="https://missingpiecepuzzles.fun/solo-games/mpcolossal">MP Colossal — 200x200 Giant Crossword Atlas</a></li>
+            <li><a href="https://missingpiecepuzzles.fun/solo-games/strata">Strata — 3D Layered Physics Anagrams</a></li>
             <li><a href="https://missingpiecepuzzles.fun/solo-games/squared">Squared — Daily Word Grid</a></li>
             <li><a href="https://missingpiecepuzzles.fun/solo-games/unolingo">Unolingo — 26-Letter Crossword</a></li>
           </ul>
-        </main>
-        <!-- SEO_NOSCRIPT_END -->
-      </noscript>
+        </nav>
+        <footer>
+          <nav aria-label="Company and legal">
+            <a href="https://missingpiecepuzzles.fun/about">About The Missing Piece</a> |
+            <a href="https://missingpiecepuzzles.fun/contact">Contact Us</a> |
+            <a href="https://missingpiecepuzzles.fun/terms">Terms of Service &amp; Privacy</a>
+          </nav>
+          <address>
+            <a href="mailto:admin@missingpiecepuzzles.fun">admin@missingpiecepuzzles.fun</a> |
+            <a href="tel:+442079460958">+44-20-7946-0958</a> |
+            London, United Kingdom
+          </address>
+        </footer>
+      </main>
+      <!-- SEO_NOSCRIPT_END -->
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

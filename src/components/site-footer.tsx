@@ -74,16 +74,41 @@ export function SiteFooter() {
           <p>Find Your Space.</p>
           <div className="flex flex-wrap items-center gap-5">
             <Link
+              to="/about"
+              className="text-xs font-semibold hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              About
+            </Link>
+            <Link
+              to="/contact"
+              className="text-xs font-semibold hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              Contact
+            </Link>
+            <Link
+              to="/terms"
+              className="text-xs font-semibold hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              Terms &amp; Privacy
+            </Link>
+            <Link
               to="/interactive-games/overlays"
               className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4 whitespace-nowrap"
             >
               <MonitorPlay size={15} /> All interactive overlays
             </Link>
+            <a
+              href="mailto:admin@missingpiecepuzzles.fun"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              <Mail size={14} />
+              <span>admin@missingpiecepuzzles.fun</span>
+            </a>
             <button
               type="button"
               onClick={() => setContactModalOpen(true)}
               className="header-action py-2 px-3.5 text-xs"
-              aria-label="Contact us by email"
+              aria-label="Open contact form"
             >
               <Mail size={14} />
               <span>Contact us</span>

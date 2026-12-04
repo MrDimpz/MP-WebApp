@@ -1,12 +1,23 @@
 # The Missing Piece
 
-> Browser-based TikTok LIVE interactive word games and 12 free daily solo word, crossword, and visual puzzles built for creators, livestream hosts, and word game players at https://missingpiecepuzzles.fun.
+> Browser-based TikTok LIVE interactive word games and free daily solo word, crossword, physics, and visual puzzles built for creators, livestream hosts, and puzzle players at https://missingpiecepuzzles.fun.
+
+## Organization & Contact
+
+- **Publisher**: The Missing Piece (Independent Puzzle & Live-Game Studio, United Kingdom)
+- **Website**: https://missingpiecepuzzles.fun/
+- **Contact Email**: admin@missingpiecepuzzles.fun
+- **About**: https://missingpiecepuzzles.fun/about
+- **Contact Page**: https://missingpiecepuzzles.fun/contact
+- **Terms & Legal**: https://missingpiecepuzzles.fun/terms
+- **TikTok**: https://www.tiktok.com/@MissingPiecePuzzles
+- **MCP Server Card**: https://missingpiecepuzzles.fun/.well-known/mcp/server-card.json
 
 ## Overview
 
 The Missing Piece (`https://missingpiecepuzzles.fun`) is a free web gaming platform offering two main collections:
-1. **TikTok Interactive Games (9 Games)** — Real-time audience-driven word and drawing games with transparent browser-source `/overlay` URLs for TikTok LIVE Studio and OBS Studio, direct TikTok LIVE chat parsing, TikFinity & BetterTok webhook support, and a built-in test simulator.
-2. **Solo Word & Puzzle Games (12 Games)** — Free browser-playable daily and endless word, crossword, rebus, word search, and visual puzzles featuring unified Google / Email & Password authentication with Firebase multi-session cloud progress sync, daily streaks, and public leaderboards.
+1. **TikTok Interactive Games (13 Games)** — Real-time audience-driven word, trivia, and drawing games with transparent browser-source `/overlay` URLs for TikTok LIVE Studio and OBS Studio, direct TikTok LIVE chat parsing, TikFinity & BetterTok webhook support, and a built-in test simulator.
+2. **Solo Word & Puzzle Games (20+ Games)** — Free browser-playable daily, co-op, and endless word, crossword, rebus, word search, 3D physics anagram, and visual puzzles featuring unified Google / Email & Password authentication with cloud progress sync, daily streaks, and public leaderboards.
 
 ## Supported Word Game Languages (7 Dictionaries)
 
@@ -16,33 +27,49 @@ Crowdle, Word Hunt Extreme, Squared, DeStack, MP Search, Lexi Tiles, and InkStre
 ## Core Pages
 
 - [Home](https://missingpiecepuzzles.fun/): Platform overview and featured TikTok interactive & daily word game collections.
-- [TikTok Interactive Games](https://missingpiecepuzzles.fun/interactive-games): Directory of all 9 creator livestream word & chat games with 3 free daily rounds per game or unlimited Stream Key access.
-- [Solo Games Hub](https://missingpiecepuzzles.fun/solo-games): Directory of all 12 solo word, crossword, and puzzle games with Firebase cloud progress sync and public leaderboards.
+- [TikTok Interactive Games](https://missingpiecepuzzles.fun/interactive-games): Directory of all TikTok LIVE creator livestream word & chat games.
+- [Solo Games Hub](https://missingpiecepuzzles.fun/solo-games): Directory of all solo & co-op word, crossword, and puzzle games with cloud sync and leaderboards.
 - [All Interactive Overlays](https://missingpiecepuzzles.fun/interactive-games/overlays): Combined transparent live overlay directory for TikTok LIVE Studio and OBS Studio.
+- [About The Missing Piece](https://missingpiecepuzzles.fun/about): Studio overview, mission, and platform details.
+- [Contact Us](https://missingpiecepuzzles.fun/contact): Direct email support (`admin@missingpiecepuzzles.fun`) and creator enquiries.
+- [Terms of Service & Legal](https://missingpiecepuzzles.fun/terms): Platform terms, privacy summary, and independent status notice.
 
-## TikTok Interactive LIVE Games (9 Games)
+## TikTok Interactive LIVE Games
 
-- [Word Hunt Extreme](https://missingpiecepuzzles.fun/interactive-games/mpwh): Alphabetical A–Z word ladder game across Classic (1 word), Dual Ladder (2 words), and Quad Hunt (4 boards) with 4-second TikTok LIVE stream-lag winner buffer, bisect/letter clue hints, and 7 languages.
-- [Crowdle](https://missingpiecepuzzles.fun/interactive-games/crowdle): Crowd-voted Wordle battle for TikTok LIVE chat featuring Decision Sync timers, Endless Chain mode, First-to-Find bonuses, and 7 languages.
-- [InkStream](https://missingpiecepuzzles.fun/interactive-games/inkstream): Live drawing and TikTok LIVE chat word-guessing game (also supporting up to 20-player rooms) with private streamer word picker, TikFinity & BetterTok webhooks, and artwork gallery.
-- [Squared Interactive](https://missingpiecepuzzles.fun/interactive-games/squared): Real-time 4×4 word grid hunt where TikTok chat players claim 4+ letter words and trigger `!rotate` and `!hint`.
-- [Lexi Tiles Live](https://missingpiecepuzzles.fun/interactive-games/lexi): Fast-paced live anagram tile arena for TikTok LIVE chat audiences across 7 languages.
-- [DeStack Interactive](https://missingpiecepuzzles.fun/interactive-games/destack): Chat-driven 4-layer 3D 5-letter word unstacking pyramid with auto-reveal timers.
-- [MP Search Interactive](https://missingpiecepuzzles.fun/interactive-games/mpsearch): Blind 10×10 TikTok LIVE word search with Places 1–5 podiums and 7 languages.
-- [WiKirecTangled Live](https://missingpiecepuzzles.fun/interactive-games/wikirec): Viewer-driven 8-connected 3D keycap Wikipedia word discovery with transparent overlay.
+- [Word Hunt Extreme](https://missingpiecepuzzles.fun/interactive-games/mpwh): Alphabetical A–Z word ladder game across Classic, Dual Ladder, and Quad Hunt with stream-lag winner buffer and 7 languages.
+- [Crowdle](https://missingpiecepuzzles.fun/interactive-games/crowdle): Crowd-voted Wordle battle for TikTok LIVE chat featuring Decision Sync timers, Endless Chain mode, and 7 languages.
+- [InkStream](https://missingpiecepuzzles.fun/interactive-games/inkstream): Live drawing and TikTok LIVE chat word-guessing game supporting up to 20-player rooms.
+- [Short Fuse](https://missingpiecepuzzles.fun/interactive-games/short-fuse): Fast-paced TikTok LIVE physics word elimination arena.
+- [Tug of Words](https://missingpiecepuzzles.fun/interactive-games/tow): Team-based TikTok LIVE chat word tug-of-war battle.
+- [Grand Wheel Live](https://missingpiecepuzzles.fun/interactive-games/grandwheel): Interactive spinning prize wheel word game for TikTok LIVE chat.
+- [Feud Live](https://missingpiecepuzzles.fun/interactive-games/feud): Live TikTok chat survey guessing game show.
+- [Squared Interactive](https://missingpiecepuzzles.fun/interactive-games/squared): Real-time 4x4 word grid hunt for TikTok chat audiences.
+- [Lexi Tiles Live](https://missingpiecepuzzles.fun/interactive-games/lexi): Fast-paced live anagram tile arena across 7 languages.
+- [DeStack Interactive](https://missingpiecepuzzles.fun/interactive-games/destack): Chat-driven 4-layer 3D 5-letter word unstacking pyramid.
+- [MP Search Interactive](https://missingpiecepuzzles.fun/interactive-games/mpsearch): Blind 10x10 TikTok LIVE word search with podiums and 7 languages.
+- [WiKirecTangled Live](https://missingpiecepuzzles.fun/interactive-games/wikirec): Viewer-driven 8-connected 3D keycap Wikipedia word discovery.
 - [WikiContexto Live](https://missingpiecepuzzles.fun/interactive-games/wikicon): Live TikTok chat redacted Wikipedia article decryption using semantic closeness rankings.
 
-## Solo Word, Crossword & Puzzle Games (12 Games)
+## Solo & Co-Op Word, Crossword & Puzzle Games
 
-- [MP Colossal — 200×200 Giant Crossword Atlas](https://missingpiecepuzzles.fun/solo-games/mpcolossal): 40,000-square pan-and-zoom crossword atlas with 25 themed quest sectors, 4,100+ clues, Atlas Radar minimap, 3-tier hints, and 12×12 Stream Layout.
-- [Cruciverbalist Daily Crossword](https://cruci.missingpiecepuzzles.fun/): Daily 20×20 and 8×8 thematic crosswords mixing standard and cryptic clues.
-- [Missing Rebus](https://missingpiecepuzzles.fun/solo-games/rebus): Archive of 733+ visual wordplay rebus challenges, 53 printable worksheet grids, and timed sprint mode.
-- [Squared — Daily Word Grid](https://missingpiecepuzzles.fun/solo-games/squared): Daily swipeable letter grid across 3×3, 4×4, and 5×5 boards with 90° board rotation and 7 languages.
-- [Thematix — Word Association](https://missingpiecepuzzles.fun/solo-games/thematix): Daily alphabetical theme-linked word association puzzles with custom puzzle builder.
-- [DeStack — Word Unstacking](https://missingpiecepuzzles.fun/solo-games/destack): 3D layered letter-tower unstacking puzzles across Standard (4-layer) and Hard (6-layer) modes in 7 languages.
-- [Unolingo — 26-Letter Crossword](https://missingpiecepuzzles.fun/solo-games/unolingo): Zero-clue 10×10 deduction crossword using every letter A–Z once, with a 183-day archive.
+- [Colossal Co-Op](https://missingpiecepuzzles.fun/solo-games/colossal-coop): Real-time 30-player collaborative giant crossword atlas with ~4,500 clues, colour-coded player fonts, and live persistent chat.
+- [MP Colossal — 200x200 Giant Crossword Atlas](https://missingpiecepuzzles.fun/solo-games/mpcolossal): 40,000-square pan-and-zoom crossword atlas with 25 themed quest sectors, 4,100+ clues, compact save/pass export, and Stream Layout.
+- [Strata — 3D Layered Physics Anagrams](https://missingpiecepuzzles.fun/solo-games/strata): 3D architectural ceramic letter-tile anagram game powered by rigid-body physics across 9 stages and 3 tiers.
+- [Grand Tier — Radial Word Cake](https://missingpiecepuzzles.fun/solo-games/grandtier): Concentric radial word-cake puzzle from 4 up to 64 segments.
+- [LexiCube](https://missingpiecepuzzles.fun/solo-games/lexicube): 3D rotating cube word puzzle game.
+- [Grand Wheel](https://missingpiecepuzzles.fun/solo-games/grandwheel): Studio prize wheel word-solving game.
+- [CrossJig](https://missingpiecepuzzles.fun/solo-games/crossjig): Interlocking crossword jigsaw tile puzzle.
+- [WORDLOCK](https://missingpiecepuzzles.fun/solo-games/wordlock): Combination dial word deduction puzzle.
+- [Going Deep](https://missingpiecepuzzles.fun/solo-games/goingdeep): Multi-depth word association descent puzzle.
+- [Word Hunt (Solo)](https://missingpiecepuzzles.fun/solo-games/wordhunt): Solo alphabetical A–Z word ladder challenge.
+- [Cruciverbalist Daily Crossword](https://cruci.missingpiecepuzzles.fun/): Daily 20x20 and 8x8 thematic crosswords mixing standard and cryptic clues.
+- [Missing Rebus](https://missingpiecepuzzles.fun/solo-games/rebus): Archive of 733+ visual wordplay rebus challenges and sprint mode.
+- [Squared — Daily Word Grid](https://missingpiecepuzzles.fun/solo-games/squared): Daily swipeable letter grid across 3x3, 4x4, and 5x5 boards in 7 languages.
+- [Thematix — Word Association](https://missingpiecepuzzles.fun/solo-games/thematix): Daily alphabetical theme-linked word association puzzles.
+- [DeStack — Word Unstacking](https://missingpiecepuzzles.fun/solo-games/destack): 3D layered letter-tower unstacking puzzles in 7 languages.
+- [Unolingo — 26-Letter Crossword](https://missingpiecepuzzles.fun/solo-games/unolingo): Zero-clue 10x10 deduction crossword using every letter A–Z once.
 - [WiKirecTangled (Solo)](https://missingpiecepuzzles.fun/solo-games/wikirec): Trace 8-connected paths across a 3D keycap board to uncover hidden Wikipedia article titles.
 - [WikiContexto (Solo)](https://missingpiecepuzzles.fun/solo-games/wikicon): Redacted Wikipedia article discovery using semantic closeness rankings.
-- [MP Search — Daily Word Search](https://missingpiecepuzzles.fun/solo-games/mpsearch): Tactile 10×10 letterpress word search puzzles with a 368-day archive in 7 languages.
-- [MP Difference — Spot the Difference](https://missingpiecepuzzles.fun/solo-games/mpdifference): Side-by-side illustrated visual spot-the-difference game with a 2.2× optical loupe across 8 worlds.
-- [TEKSCOdle — UK Supermarket Price Guesser](https://missingpiecepuzzles.fun/solo-games/tekscodle): Price 1-item, 3-item, and 5-item UK supermarket baskets in Daily Basket, Endless Practice, and Quick Play modes.
+- [MP Search — Daily Word Search](https://missingpiecepuzzles.fun/solo-games/mpsearch): Tactile 10x10 letterpress word search puzzles in 7 languages.
+- [MP Difference — Spot the Difference](https://missingpiecepuzzles.fun/solo-games/mpdifference): Side-by-side illustrated visual spot-the-difference game with optical loupe.
+- [TEKSCOdle — UK Supermarket Price Guesser](https://missingpiecepuzzles.fun/solo-games/tekscodle): Price 1-item, 3-item, and 5-item UK supermarket baskets.

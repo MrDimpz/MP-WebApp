@@ -103,6 +103,10 @@ const GrandWheelGamePage = lazyWithRetry(() => import('@/routes/grandwheel-game'
 const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
+const AboutPage = lazyWithRetry(() => import('@/routes/about'));
+const ContactPage = lazyWithRetry(() => import('@/routes/contact'));
+const TermsPage = lazyWithRetry(() => import('@/routes/terms'));
+const NotFoundPage = lazyWithRetry(() => import('@/routes/not-found'));
 
 import {
   buildStructuredData,
@@ -369,6 +373,10 @@ function AppShell() {
           <Route path="/interactive-games/feud" element={<FeudGamePage />} />
           <Route path="/interactive-games/feudint" element={<FeudGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
       <SiteFooter />

@@ -1,0 +1,90 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-03-26/server-card.json",
+  "protocolVersion": "2025-03-26",
+  "name": "the-missing-piece",
+  "title": "The Missing Piece",
+  "version": "1.0.0",
+  "description": "Read-only Model Context Protocol server for The Missing Piece (missingpiecepuzzles.fun), providing structured discovery for TikTok LIVE interactive chat games, free solo word and crossword puzzles, supported languages, and platform contact details.",
+  "homepage": "https://missingpiecepuzzles.fun/",
+  "documentation": "https://missingpiecepuzzles.fun/llms.txt",
+  "endpoint": "https://missingpiecepuzzles.fun/api/mcp",
+  "serverInfo": {
+    "name": "the-missing-piece",
+    "title": "The Missing Piece",
+    "version": "1.0.0"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://missingpiecepuzzles.fun/api/mcp"
+  },
+  "authentication": {
+    "required": false
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    },
+    "prompts": {
+      "listChanged": false
+    }
+  },
+  "tools": [
+    {
+      "name": "list_games",
+      "description": "List available TikTok LIVE interactive games and free solo word, crossword, and puzzle games on The Missing Piece.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["all", "interactive", "solo"],
+            "description": "Optional game category filter."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_game_info",
+      "description": "Get detailed metadata, description, supported languages, and canonical URL for a specific game route path.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Route path such as /solo-games/mpcolossal or /interactive-games/crowdle."
+          }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_site_info",
+      "description": "Get organization, contact email, legal links, and platform overview for The Missing Piece.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [
+    {
+      "uri": "missingpiece://llms.txt",
+      "name": "LLM Discovery Guide",
+      "description": "Markdown overview of The Missing Piece games, languages, and pages.",
+      "mimeType": "text/markdown"
+    },
+    {
+      "uri": "missingpiece://catalog.json",
+      "name": "Game Catalog",
+      "description": "Structured JSON directory of all solo and TikTok LIVE interactive games.",
+      "mimeType": "application/json"
+    }
+  ]
+}

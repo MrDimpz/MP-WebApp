@@ -24,9 +24,20 @@ import {
   saveMysqlTikTokAvatar,
 } from "./server/mysql-routes.ts";
 import {
+  getCatalogGames,
+  isKnownSiteRoute,
+  normalizePathname,
+  ORGANIZATION_ADDRESS,
+  ORGANIZATION_EMAIL,
+  ORGANIZATION_LOCATION_LABEL,
+  ORGANIZATION_TELEPHONE,
+  renderMarkdownForPath,
   renderSeoHeadHtml,
   renderSeoNoscriptHtml,
+  resolveSeoForPath,
+  SITE_NAME,
   SITE_ORIGIN,
+  TIKTOK_OFFICIAL_URL,
 } from "./src/lib/seo-catalog.ts";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -2693,6 +2704,456 @@ async function startServer() {
     });
   });
 
+  // ============================================================================
+  // Agent-Ready Discovery: MCP Server Card (SEP-1649), Read-Only MCP Endpoint,
+  // RFC 8288 Link Headers, Markdown Content Negotiation, and Real HTTP 404s
+  // ============================================================================
+  function resolveRequestOrigin(req: express.Request): string {
+    const rawHost = String(req.get("host") || "").trim();
+    if (!rawHost) return SITE_ORIGIN;
+    if (rawHost.toLowerCase().includes("missingpiecepuzzles.fun")) {
+      return SITE_ORIGIN;
+    }
+    if (!/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost)) {
+      return SITE_ORIGIN;
+    }
+    const proto = req.protocol === "https" ? "https" : "http";
+    return `${proto}://${rawHost}`;
+  }
+
+  function buildDiscoveryLinkHeader(origin: string): string {
+    return [
+      `<${origin}/llms.txt>; rel="alternate"; type="text/plain"; title="LLM Discovery Guide"`,
+      `<${origin}/index.md>; rel="alternate"; type="text/markdown"; title="Markdown Alternate"`,
+      `<${origin}/.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"; title="MCP Server Card"`,
+    ].join(", ");
+  }
+
+  function acceptsMarkdown(req: express.Request): boolean {
+    const accept = String(req.headers.accept || "").toLowerCase();
+    if (!accept.includes("text/markdown")) return false;
+    let mdQ = -1;
+    let htmlQ = -1;
+    for (const part of accept.split(",")) {
+      const segments = part.trim().split(";").map((s) => s.trim());
+      const mime = segments[0];
+      if (!mime) continue;
+      let q = 1;
+      for (const param of segments.slice(1)) {
+        if (param.startsWith("q=")) {
+          const parsed = Number.parseFloat(param.slice(2));
+          if (Number.isFinite(parsed)) q = Math.max(0, Math.min(1, parsed));
+        }
+      }
+      if (mime === "text/markdown") mdQ = Math.max(mdQ, q);
+      if (mime === "text/html") htmlQ = Math.max(htmlQ, q);
+    }
+    return mdQ > 0 && mdQ >= htmlQ;
+  }
+
+  const MCP_TOOLS = [
+    {
+      name: "list_games",
+      description:
+        "List available TikTok LIVE interactive games and free solo word, crossword, and puzzle games on The Missing Piece.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          category: {
+            type: "string",
+            enum: ["all", "interactive", "solo"],
+            description: "Optional game category filter.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "get_game_info",
+      description:
+        "Get detailed metadata, description, supported languages, and canonical URL for a specific game route path.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Route path such as /solo-games/mpcolossal or /interactive-games/crowdle.",
+          },
+        },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "get_site_info",
+      description:
+        "Get organization, contact email, legal links, and platform overview for The Missing Piece.",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  ];
+
+  const MCP_RESOURCES = [
+    {
+      uri: "missingpiece://llms.txt",
+      name: "LLM Discovery Guide",
+      description: "Markdown overview of The Missing Piece games, languages, and pages.",
+      mimeType: "text/markdown",
+    },
+    {
+      uri: "missingpiece://catalog.json",
+      name: "Game Catalog",
+      description: "Structured JSON directory of all solo and TikTok LIVE interactive games.",
+      mimeType: "application/json",
+    },
+  ];
+
+  app.get("/.well-known/mcp/server-card.json", (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    const card = {
+      $schema: "https://static.modelcontextprotocol.io/schemas/2025-03-26/server-card.json",
+      protocolVersion: "2025-03-26",
+      name: "the-missing-piece",
+      title: SITE_NAME,
+      version: "1.0.0",
+      description:
+        "Read-only Model Context Protocol server for The Missing Piece (missingpiecepuzzles.fun), providing structured discovery for TikTok LIVE interactive chat games, free solo word and crossword puzzles, supported languages, and platform contact details.",
+      homepage: `${origin}/`,
+      documentation: `${origin}/llms.txt`,
+      endpoint: `${origin}/api/mcp`,
+      serverInfo: {
+        name: "the-missing-piece",
+        title: SITE_NAME,
+        version: "1.0.0",
+      },
+      transport: {
+        type: "streamable-http",
+        endpoint: `${origin}/api/mcp`,
+      },
+      authentication: {
+        required: false,
+      },
+      capabilities: {
+        tools: { listChanged: false },
+        resources: { subscribe: false, listChanged: false },
+        prompts: { listChanged: false },
+      },
+      tools: MCP_TOOLS,
+      resources: MCP_RESOURCES,
+    };
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.status(200).send(JSON.stringify(card, null, 2));
+  });
+
+  app.get("/api/mcp", (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.json({
+      protocolVersion: "2025-03-26",
+      serverInfo: {
+        name: "the-missing-piece",
+        title: SITE_NAME,
+        version: "1.0.0",
+      },
+      transport: "streamable-http",
+      serverCard: `${origin}/.well-known/mcp/server-card.json`,
+      capabilities: {
+        tools: { listChanged: false },
+        resources: { subscribe: false, listChanged: false },
+      },
+    });
+  });
+
+  app.post("/api/mcp", (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    const body = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      res.status(400).json({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Invalid JSON-RPC request object" },
+      });
+      return;
+    }
+
+    const { jsonrpc, id, method, params } = body as {
+      jsonrpc?: unknown;
+      id?: string | number | null;
+      method?: unknown;
+      params?: Record<string, unknown>;
+    };
+    const safeId =
+      typeof id === "string" || typeof id === "number" || id === null ? id : null;
+
+    if (jsonrpc !== "2.0" || typeof method !== "string" || method.length > 100) {
+      res.status(400).json({
+        jsonrpc: "2.0",
+        id: safeId,
+        error: { code: -32600, message: "Invalid JSON-RPC 2.0 envelope" },
+      });
+      return;
+    }
+
+    if (method === "notifications/initialized") {
+      res.status(202).end();
+      return;
+    }
+
+    if (method === "ping") {
+      res.json({ jsonrpc: "2.0", id: safeId, result: {} });
+      return;
+    }
+
+    if (method === "initialize") {
+      res.json({
+        jsonrpc: "2.0",
+        id: safeId,
+        result: {
+          protocolVersion: "2025-03-26",
+          capabilities: {
+            tools: { listChanged: false },
+            resources: { subscribe: false, listChanged: false },
+          },
+          serverInfo: {
+            name: "the-missing-piece",
+            title: SITE_NAME,
+            version: "1.0.0",
+          },
+        },
+      });
+      return;
+    }
+
+    if (method === "tools/list") {
+      res.json({ jsonrpc: "2.0", id: safeId, result: { tools: MCP_TOOLS } });
+      return;
+    }
+
+    if (method === "tools/call") {
+      const toolName = typeof params?.name === "string" ? params.name : "";
+      const args =
+        params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments)
+          ? (params.arguments as Record<string, unknown>)
+          : {};
+
+      if (toolName === "list_games") {
+        const rawCat = typeof args.category === "string" ? args.category : "all";
+        const category =
+          rawCat === "interactive" || rawCat === "solo" ? rawCat : "all";
+        const games = getCatalogGames(category, origin);
+        res.json({
+          jsonrpc: "2.0",
+          id: safeId,
+          result: {
+            content: [{ type: "text", text: JSON.stringify({ category, count: games.length, games }, null, 2) }],
+          },
+        });
+        return;
+      }
+
+      if (toolName === "get_game_info") {
+        const rawPath = typeof args.path === "string" ? args.path.trim().slice(0, 120) : "";
+        if (!rawPath || !rawPath.startsWith("/") || !isKnownSiteRoute(rawPath)) {
+          res.json({
+            jsonrpc: "2.0",
+            id: safeId,
+            result: {
+              isError: true,
+              content: [{ type: "text", text: "Game route not found. Use list_games to discover valid paths." }],
+            },
+          });
+          return;
+        }
+        const meta = resolveSeoForPath(rawPath, origin);
+        res.json({
+          jsonrpc: "2.0",
+          id: safeId,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  {
+                    path: meta.canonicalPath,
+                    url: `${origin}${meta.canonicalPath}`,
+                    title: meta.title,
+                    heading: meta.heading,
+                    description: meta.description,
+                    summary: meta.summary,
+                    genre: meta.gameGenre || null,
+                    languages: meta.inLanguages || ["en"],
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+          },
+        });
+        return;
+      }
+
+      if (toolName === "get_site_info") {
+        res.json({
+          jsonrpc: "2.0",
+          id: safeId,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  {
+                    name: SITE_NAME,
+                    url: `${origin}/`,
+                    email: ORGANIZATION_EMAIL,
+                    telephone: ORGANIZATION_TELEPHONE,
+                    location: ORGANIZATION_LOCATION_LABEL,
+                    address: ORGANIZATION_ADDRESS,
+                    tiktok: TIKTOK_OFFICIAL_URL,
+                    pages: {
+                      about: `${origin}/about`,
+                      contact: `${origin}/contact`,
+                      terms: `${origin}/terms`,
+                      soloGames: `${origin}/solo-games`,
+                      interactiveGames: `${origin}/interactive-games`,
+                      llmsTxt: `${origin}/llms.txt`,
+                      mcpServerCard: `${origin}/.well-known/mcp/server-card.json`,
+                    },
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+          },
+        });
+        return;
+      }
+
+      res.json({
+        jsonrpc: "2.0",
+        id: safeId,
+        error: { code: -32601, message: "Unknown MCP tool" },
+      });
+      return;
+    }
+
+    if (method === "resources/list") {
+      res.json({ jsonrpc: "2.0", id: safeId, result: { resources: MCP_RESOURCES } });
+      return;
+    }
+
+    if (method === "resources/read") {
+      const uri = typeof params?.uri === "string" ? params.uri.trim() : "";
+      if (uri === "missingpiece://llms.txt") {
+        const md = renderMarkdownForPath("/", origin).markdown;
+        res.json({
+          jsonrpc: "2.0",
+          id: safeId,
+          result: {
+            contents: [{ uri, mimeType: "text/markdown", text: md }],
+          },
+        });
+        return;
+      }
+      if (uri === "missingpiece://catalog.json") {
+        const payload = JSON.stringify(
+          {
+            site: SITE_NAME,
+            origin,
+            interactive: getCatalogGames("interactive", origin),
+            solo: getCatalogGames("solo", origin),
+          },
+          null,
+          2,
+        );
+        res.json({
+          jsonrpc: "2.0",
+          id: safeId,
+          result: {
+            contents: [{ uri, mimeType: "application/json", text: payload }],
+          },
+        });
+        return;
+      }
+      res.json({
+        jsonrpc: "2.0",
+        id: safeId,
+        error: { code: -32602, message: "Unknown resource URI" },
+      });
+      return;
+    }
+
+    res.json({
+      jsonrpc: "2.0",
+      id: safeId,
+      error: { code: -32601, message: "Method not found" },
+    });
+  });
+
+  // Never return index.html for unknown /api/* routes (both dev and prod)
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ ok: false, error: "API endpoint not found" });
+  });
+
+  // Serve explicit Markdown alternates (/index.md, /about.md, /contact.md, /terms.md, etc.)
+  // and negotiate Accept: text/markdown on document routes before static/Vite catch-all.
+  const STATIC_FILE_EXT_RE =
+    /\.(?:js|mjs|cjs|ts|tsx|jsx|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|mp4|webm|ogv|mp3|wav|ogg|json|xml|txt|zip|pdf|wasm|webmanifest)$/i;
+
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      next();
+      return;
+    }
+    const normalized = normalizePathname(req.path);
+    if (
+      normalized.startsWith("/api/") ||
+      normalized === "/api" ||
+      normalized.startsWith("/socket.io") ||
+      normalized.startsWith("/.well-known/") ||
+      normalized.startsWith("/@") ||
+      normalized.startsWith("/src/") ||
+      normalized.startsWith("/node_modules/")
+    ) {
+      next();
+      return;
+    }
+
+    const isExplicitMarkdown = normalized.endsWith(".md");
+    const wantsMarkdown =
+      isExplicitMarkdown ||
+      (!STATIC_FILE_EXT_RE.test(normalized) && acceptsMarkdown(req));
+
+    if (!wantsMarkdown) {
+      next();
+      return;
+    }
+
+    const origin = resolveRequestOrigin(req);
+    const { status, markdown } = renderMarkdownForPath(normalized, origin);
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Vary", "Accept");
+    res.setHeader("Link", buildDiscoveryLinkHeader(origin));
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    res.status(status).send(markdown);
+  });
+
+  const injectSeoIntoHtml = (template: string, rawPath: string, origin: string): string => {
+    const headBlock = `<!-- SEO_HEAD_START -->\n    ${renderSeoHeadHtml(rawPath, origin)}\n    <!-- SEO_HEAD_END -->`;
+    const noscriptBlock = `<!-- SEO_NOSCRIPT_START -->\n        ${renderSeoNoscriptHtml(rawPath, origin)}\n        <!-- SEO_NOSCRIPT_END -->`;
+    return template
+      .replace(/<!--\s*SEO_HEAD_START\s*-->[\s\S]*?<!--\s*SEO_HEAD_END\s*-->/, () => headBlock)
+      .replace(
+        /<!--\s*SEO_NOSCRIPT_START\s*-->[\s\S]*?<!--\s*SEO_NOSCRIPT_END\s*-->/,
+        () => noscriptBlock,
+      );
+  };
+
   if (!useProdStatic) {
     const viteReadyPromise = import("vite")
       .then(({ createServer: createViteServer }) =>
@@ -2714,7 +3175,7 @@ async function startServer() {
                     ],
                   },
           },
-          appType: "spa",
+          appType: "custom",
         }),
       )
       .then((vite) => {
@@ -2731,23 +3192,46 @@ async function startServer() {
         .then((vite) => vite.middlewares(req, res, next))
         .catch(next);
     });
+
+    app.use(async (req, res, next) => {
+      if (
+        (req.method !== "GET" && req.method !== "HEAD") ||
+        req.path.startsWith("/socket.io") ||
+        req.path.startsWith("/api/")
+      ) {
+        next();
+        return;
+      }
+      const origin = resolveRequestOrigin(req);
+      const isKnown = isKnownSiteRoute(req.path);
+      const statusCode = isKnown ? 200 : 404;
+
+      // Return plain 404 for missing static asset files (e.g., /missing.png)
+      if (!isKnown && STATIC_FILE_EXT_RE.test(req.path)) {
+        res.status(404).type("text/plain; charset=utf-8").send("Not Found");
+        return;
+      }
+
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      res.setHeader("Vary", "Accept");
+      res.setHeader("Link", buildDiscoveryLinkHeader(origin));
+
+      try {
+        const vite = await viteReadyPromise;
+        const rawTemplate = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+        const seoTemplate = injectSeoIntoHtml(rawTemplate, req.path, origin);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, seoTemplate);
+        res.status(statusCode).type("text/html; charset=utf-8").send(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     let cachedIndexHtml: string | null = null;
     const readBuiltIndexHtml = () => {
       if (cachedIndexHtml) return cachedIndexHtml;
       cachedIndexHtml = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
       return cachedIndexHtml;
-    };
-
-    const injectSeoIntoHtml = (template: string, rawPath: string, origin: string): string => {
-      const headBlock = `<!-- SEO_HEAD_START -->\n    ${renderSeoHeadHtml(rawPath, origin)}\n    <!-- SEO_HEAD_END -->`;
-      const noscriptBlock = `<!-- SEO_NOSCRIPT_START -->\n        ${renderSeoNoscriptHtml(rawPath, origin)}\n        <!-- SEO_NOSCRIPT_END -->`;
-      return template
-        .replace(/<!--\s*SEO_HEAD_START\s*-->[\s\S]*?<!--\s*SEO_HEAD_END\s*-->/, () => headBlock)
-        .replace(
-          /<!--\s*SEO_NOSCRIPT_START\s*-->[\s\S]*?<!--\s*SEO_NOSCRIPT_END\s*-->/,
-          () => noscriptBlock,
-        );
     };
 
     app.use(
@@ -2769,31 +3253,31 @@ async function startServer() {
       }),
     );
 
-    // Never return index.html for unknown /api/* or /socket.io/* routes
-    app.use("/api", (_req, res) => {
-      res.status(404).json({ ok: false, error: "API endpoint not found" });
-    });
-
     app.use((req, res, next) => {
       if (req.path.startsWith("/socket.io") || req.path.startsWith("/api/")) {
         next();
         return;
       }
+      const origin = resolveRequestOrigin(req);
+      const isKnown = isKnownSiteRoute(req.path);
+      const statusCode = isKnown ? 200 : 404;
+
+      if (!isKnown && STATIC_FILE_EXT_RE.test(req.path)) {
+        res.status(404).type("text/plain; charset=utf-8").send("Not Found");
+        return;
+      }
+
       res.setHeader(
         "Cache-Control",
         "no-store, no-cache, must-revalidate, max-age=0",
       );
+      res.setHeader("Vary", "Accept");
+      res.setHeader("Link", buildDiscoveryLinkHeader(origin));
       try {
-        const reqHost = String(req.get("host") || "");
-        const origin = reqHost.includes("missingpiecepuzzles.fun")
-          ? SITE_ORIGIN
-          : reqHost
-            ? `${req.protocol}://${reqHost}`
-            : SITE_ORIGIN;
         const html = injectSeoIntoHtml(readBuiltIndexHtml(), req.path, origin);
-        res.status(200).type("html").send(html);
+        res.status(statusCode).type("text/html; charset=utf-8").send(html);
       } catch {
-        res.sendFile(path.join(distPath, "index.html"));
+        res.status(statusCode).sendFile(path.join(distPath, "index.html"));
       }
     });
   }
