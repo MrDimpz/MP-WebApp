@@ -136,7 +136,17 @@ export type HatCosmeticId =
   | 'arcade_cap'
   | 'plasma_halo'
   | 'streamer_headset'
-  | 'pixel_visor';
+  | 'pixel_visor'
+  | 'party_hat'
+  | 'cat_ears'
+  | 'beanie'
+  | 'chef_toque'
+  | 'pirate_hat'
+  | 'top_hat'
+  | 'viking_helm'
+  | 'cowboy_hat'
+  | 'astro_helmet'
+  | 'samurai_kabuto';
 
 export type TrailCosmeticId =
   | 'none'
@@ -144,7 +154,13 @@ export type TrailCosmeticId =
   | 'blaze_fire'
   | 'prism_ribbon'
   | 'glitch_pixels'
-  | 'royal_stardust';
+  | 'royal_stardust'
+  | 'bubble_pop'
+  | 'cherry_petals'
+  | 'frost_crystals'
+  | 'toxic_slime'
+  | 'electric_arcs'
+  | 'galaxy_nebula';
 
 export type ElimEffectId =
   | 'classic_sparks'
@@ -152,7 +168,12 @@ export type ElimEffectId =
   | 'void_implosion'
   | 'party_confetti'
   | 'lightning_bolt'
-  | 'plasma_supernova';
+  | 'plasma_supernova'
+  | 'heart_burst'
+  | 'frost_shatter'
+  | 'sakura_storm'
+  | 'matrix_rain'
+  | 'cosmic_firework';
 
 export interface PlayerLoadout {
   hat: HatCosmeticId;

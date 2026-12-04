@@ -59,6 +59,85 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
             <rect x="26" y="27.5" width="7" height="3" fill="#00F5D4" />
           </g>
         )}
+        {item.id === 'party_hat' && (
+          <g>
+            <path d="M16 20 L24 5 L32 20 Z" fill="#F472B6" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
+            <circle cx="24" cy="5" r="2.6" fill="#FFD166" />
+            <circle cx="22" cy="14" r="1.4" fill="#00F5D4" />
+            <circle cx="27" cy="17" r="1.4" fill="#FFD166" />
+          </g>
+        )}
+        {item.id === 'cat_ears' && (
+          <g>
+            <path d="M13 21 L12 10 L21 17 Z" fill="#1E1B4B" stroke="#FB7185" strokeWidth="1.5" strokeLinejoin="round" />
+            <path d="M35 21 L36 10 L27 17 Z" fill="#1E1B4B" stroke="#FB7185" strokeWidth="1.5" strokeLinejoin="round" />
+            <path d="M14.5 18.5 L14.2 13 L18.5 16.8 Z" fill="#FB7185" />
+            <path d="M33.5 18.5 L33.8 13 L29.5 16.8 Z" fill="#FB7185" />
+          </g>
+        )}
+        {item.id === 'beanie' && (
+          <g>
+            <circle cx="24" cy="9" r="3" fill="#A7F3D0" stroke="#065F46" strokeWidth="1.1" />
+            <path d="M13 21 A11 10 0 0 1 35 21 Z" fill="#10B981" stroke="#064E3B" strokeWidth="1.2" />
+            <rect x="11.5" y="18.5" width="25" height="4.5" rx="2.2" fill="#34D399" stroke="#064E3B" strokeWidth="1.2" />
+          </g>
+        )}
+        {item.id === 'chef_toque' && (
+          <g>
+            <path
+              d="M15 20 C11 17 12 11 17 11 C18 7 24 6 27 9 C32 8 36 12 34 17 C35 19 34 20 33 20 Z"
+              fill="#F8FAFC"
+              stroke="#64748B"
+              strokeWidth="1.2"
+            />
+            <rect x="16" y="18.5" width="16" height="4" rx="1" fill="#E2E8F0" stroke="#64748B" strokeWidth="1.1" />
+          </g>
+        )}
+        {item.id === 'pirate_hat' && (
+          <g>
+            <path
+              d="M9 21 Q16 11 24 10 Q32 11 39 21 Q31 18 24 19 Q17 18 9 21 Z"
+              fill="#1E1B2E"
+              stroke="#F59E0B"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <circle cx="24" cy="14.5" r="2.2" fill="#F8FAFC" />
+          </g>
+        )}
+        {item.id === 'top_hat' && (
+          <g>
+            <rect x="16" y="7" width="16" height="13" rx="1.5" fill="#1E1B2E" stroke="#C084FC" strokeWidth="1.2" />
+            <rect x="16" y="16" width="16" height="3" fill="#F6C915" />
+            <rect x="11" y="19" width="26" height="3" rx="1.5" fill="#1E1B2E" stroke="#C084FC" strokeWidth="1.1" />
+          </g>
+        )}
+        {item.id === 'viking_helm' && (
+          <g>
+            <path d="M13 21 A11 10 0 0 1 35 21 Z" fill="#94A3B8" stroke="#334155" strokeWidth="1.3" />
+            <rect x="12" y="18.5" width="24" height="3" rx="1" fill="#F6C915" />
+            <path d="M13 18 Q5 15 8 7 Q10 13 15 15 Z" fill="#FEF3C7" stroke="#78350F" strokeWidth="1.1" />
+            <path d="M35 18 Q43 15 40 7 Q38 13 33 15 Z" fill="#FEF3C7" stroke="#78350F" strokeWidth="1.1" />
+          </g>
+        )}
+        {item.id === 'cowboy_hat' && (
+          <g>
+            <path d="M9 20 Q24 23 39 20 Q36 17 31 18 L29 10 Q24 13 19 10 L17 18 Q12 17 9 20 Z" fill="#B45309" stroke="#FDE68A" strokeWidth="1.2" strokeLinejoin="round" />
+            <rect x="17" y="16" width="14" height="2.4" fill="#F6C915" />
+          </g>
+        )}
+        {item.id === 'astro_helmet' && (
+          <g>
+            <circle cx="24" cy="29" r="14.5" fill="rgba(56, 189, 248, 0.22)" stroke="#38BDF8" strokeWidth="2" />
+            <path d="M15 21 A11 11 0 0 1 28 17" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.85" />
+          </g>
+        )}
+        {item.id === 'samurai_kabuto' && (
+          <g>
+            <path d="M12 22 A12 10 0 0 1 36 22 L38 25 L10 25 Z" fill="#991B1B" stroke="#F6C915" strokeWidth="1.3" strokeLinejoin="round" />
+            <path d="M24 15 L14 6 L20 15 L24 11 L28 15 L34 6 L24 15 Z" fill="#F6C915" stroke="#78350F" strokeWidth="0.9" strokeLinejoin="round" />
+          </g>
+        )}
       </svg>
     );
   }
@@ -81,6 +160,45 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
             <circle cx="17" cy="26" r="5" fill="#F472B6" opacity="0.7" />
             <circle cx="25" cy="22" r="6" fill="#FFD166" opacity="0.85" />
             <circle cx="34" cy="18" r="7.5" fill="#00F5D4" />
+          </g>
+        ) : item.id === 'bubble_pop' ? (
+          <g>
+            <circle cx="11" cy="32" r="3.5" fill="rgba(103,232,249,0.22)" stroke="#67E8F9" strokeWidth="1.4" />
+            <circle cx="19" cy="26" r="5" fill="rgba(103,232,249,0.25)" stroke="#67E8F9" strokeWidth="1.5" />
+            <circle cx="31" cy="19" r="7.5" fill="rgba(103,232,249,0.28)" stroke="#67E8F9" strokeWidth="1.8" />
+            <circle cx="28.5" cy="16.5" r="1.8" fill="#FFFFFF" opacity="0.85" />
+          </g>
+        ) : item.id === 'cherry_petals' ? (
+          <g fill="#F9A8D4">
+            <ellipse cx="11" cy="31" rx="4" ry="2.2" transform="rotate(-35 11 31)" opacity="0.55" />
+            <ellipse cx="20" cy="26" rx="5" ry="2.8" transform="rotate(20 20 26)" opacity="0.8" />
+            <ellipse cx="32" cy="18" rx="6.5" ry="3.6" transform="rotate(-25 32 18)" fill="#F472B6" />
+          </g>
+        ) : item.id === 'frost_crystals' ? (
+          <g>
+            <polygon points="12,27 16,31 12,35 8,31" fill="#7DD3FC" opacity="0.45" />
+            <polygon points="21,21 26,26 21,31 16,26" fill="#BAE6FD" opacity="0.75" />
+            <polygon points="33,12 40,19 33,26 26,19" fill="#E0F2FE" stroke="#38BDF8" strokeWidth="1.4" />
+          </g>
+        ) : item.id === 'toxic_slime' ? (
+          <g>
+            <circle cx="10" cy="32" r="3.5" fill="#84CC16" opacity="0.45" />
+            <circle cx="19" cy="26" r="5" fill="#A3E635" opacity="0.75" />
+            <circle cx="32" cy="19" r="7" fill="#84CC16" stroke="#ECFCCB" strokeWidth="1.3" />
+            <circle cx="24" cy="31" r="2.2" fill="#BEF264" />
+          </g>
+        ) : item.id === 'electric_arcs' ? (
+          <g>
+            <path d="M8 33 L16 25 L21 28 L29 19 L34 22 L40 13" fill="none" stroke="#60A5FA" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M8 33 L16 25 L21 28 L29 19 L34 22 L40 13" fill="none" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        ) : item.id === 'galaxy_nebula' ? (
+          <g>
+            <circle cx="12" cy="30" r="5" fill="#7C3AED" opacity="0.45" />
+            <circle cx="22" cy="24" r="6.5" fill="#A855F7" opacity="0.65" />
+            <circle cx="33" cy="18" r="8" fill="#C084FC" opacity="0.85" />
+            <circle cx="33" cy="18" r="2" fill="#FFFFFF" />
+            <circle cx="20" cy="22" r="1.4" fill="#FFD166" />
           </g>
         ) : (
           <g>
@@ -127,6 +245,51 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
           <rect x="11" y="31" width="8" height="3.5" rx="1" transform="rotate(35 15 33)" fill="#A78BFA" />
           <rect x="29" y="32" width="8" height="3.5" rx="1" transform="rotate(-20 33 34)" fill="#38BDF8" />
         </g>
+      ) : item.id === 'heart_burst' ? (
+        <g>
+          <path
+            d="M24 36 C16 30 11 24 11 18 C11 13.5 14.5 11 18 11 C20.8 11 22.8 12.6 24 14.8 C25.2 12.6 27.2 11 30 11 C33.5 11 37 13.5 37 18 C37 24 32 30 24 36 Z"
+            fill="#FB7185"
+            stroke="#FFF1F2"
+            strokeWidth="1.5"
+          />
+        </g>
+      ) : item.id === 'frost_shatter' ? (
+        <g stroke="#7DD3FC" strokeWidth="2.2" strokeLinecap="round">
+          <line x1="24" y1="8" x2="24" y2="40" />
+          <line x1="8" y1="24" x2="40" y2="24" />
+          <line x1="13" y1="13" x2="35" y2="35" />
+          <line x1="35" y1="13" x2="13" y2="35" />
+          <circle cx="24" cy="24" r="4" fill="#FFFFFF" stroke="#38BDF8" strokeWidth="1.5" />
+        </g>
+      ) : item.id === 'sakura_storm' ? (
+        <g fill="#F9A8D4" stroke="#FDF2F8" strokeWidth="0.8">
+          <ellipse cx="24" cy="13" rx="4" ry="7" />
+          <ellipse cx="35" cy="22" rx="4" ry="7" transform="rotate(72 35 22)" />
+          <ellipse cx="31" cy="34" rx="4" ry="7" transform="rotate(144 31 34)" />
+          <ellipse cx="17" cy="34" rx="4" ry="7" transform="rotate(216 17 34)" />
+          <ellipse cx="13" cy="22" rx="4" ry="7" transform="rotate(288 13 22)" />
+          <circle cx="24" cy="24" r="3.2" fill="#FFD166" />
+        </g>
+      ) : item.id === 'matrix_rain' ? (
+        <g fill="#22C55E">
+          <rect x="11" y="9" width="4" height="8" rx="1" opacity="0.45" />
+          <rect x="11" y="20" width="4" height="10" rx="1" />
+          <rect x="22" y="13" width="4" height="9" rx="1" opacity="0.65" />
+          <rect x="22" y="25" width="4" height="12" rx="1" fill="#86EFAC" />
+          <rect x="33" y="8" width="4" height="11" rx="1" />
+          <rect x="33" y="22" width="4" height="8" rx="1" opacity="0.5" />
+        </g>
+      ) : item.id === 'cosmic_firework' ? (
+        <g strokeLinecap="round">
+          <circle cx="24" cy="24" r="4" fill="#FFD166" />
+          <path d="M24 7 V15 M24 33 V41 M7 24 H15 M33 24 H41" stroke="#F6C915" strokeWidth="2.4" />
+          <path d="M12 12 L17 17 M31 31 L36 36 M36 12 L31 17 M17 31 L12 36" stroke="#F472B6" strokeWidth="2.2" />
+          <circle cx="24" cy="7" r="2" fill="#00F5D4" />
+          <circle cx="41" cy="24" r="2" fill="#38BDF8" />
+          <circle cx="24" cy="41" r="2" fill="#C084FC" />
+          <circle cx="7" cy="24" r="2" fill="#FF2A6D" />
+        </g>
       ) : item.id === 'plasma_supernova' ? (
         <g>
           <circle cx="24" cy="24" r="16" fill="none" stroke="#FF2A6D" strokeWidth="1.5" opacity="0.65" />
@@ -157,6 +320,18 @@ export function getTrailRingAccent(
       return { ringColor: '#38BDF8', glowColor: 'rgba(56, 189, 248, 0.58)' };
     case 'royal_stardust':
       return { ringColor: '#FFD166', glowColor: 'rgba(255, 209, 102, 0.65)' };
+    case 'bubble_pop':
+      return { ringColor: '#67E8F9', glowColor: 'rgba(103, 232, 249, 0.58)' };
+    case 'cherry_petals':
+      return { ringColor: '#F9A8D4', glowColor: 'rgba(249, 168, 212, 0.62)' };
+    case 'frost_crystals':
+      return { ringColor: '#7DD3FC', glowColor: 'rgba(125, 211, 252, 0.62)' };
+    case 'toxic_slime':
+      return { ringColor: '#84CC16', glowColor: 'rgba(132, 204, 22, 0.6)' };
+    case 'electric_arcs':
+      return { ringColor: '#60A5FA', glowColor: 'rgba(96, 165, 250, 0.68)' };
+    case 'galaxy_nebula':
+      return { ringColor: '#A855F7', glowColor: 'rgba(168, 85, 247, 0.68)' };
     default:
       return null;
   }
@@ -322,6 +497,209 @@ export function AvatarHatOverlay({
           />
           <rect x="20" y="37" width="22" height="9" rx="1.5" fill="#00F5D4" />
           <rect x="58" y="37" width="22" height="9" rx="1.5" fill="#00F5D4" />
+        </g>
+      )}
+
+      {hat === 'party_hat' && (
+        <g>
+          <path
+            d="M24 10 L50 -42 L76 10 Z"
+            fill="#F472B6"
+            stroke="#FFFFFF"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <circle cx="50" cy="-42" r="8" fill="#FFD166" stroke="#78350F" strokeWidth="2.5" />
+          <circle cx="43" cy="-14" r="4.5" fill="#00F5D4" />
+          <circle cx="58" cy="-4" r="4.5" fill="#FFD166" />
+          <circle cx="51" cy="-26" r="3.5" fill="#FFFFFF" />
+        </g>
+      )}
+
+      {hat === 'cat_ears' && (
+        <g>
+          <path
+            d="M14 20 L10 -18 L40 4 Z"
+            fill="#1E1B4B"
+            stroke="#FB7185"
+            strokeWidth="4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M86 20 L90 -18 L60 4 Z"
+            fill="#1E1B4B"
+            stroke="#FB7185"
+            strokeWidth="4"
+            strokeLinejoin="round"
+          />
+          <path d="M18 13 L16 -8 L33 4 Z" fill="#FB7185" />
+          <path d="M82 13 L84 -8 L67 4 Z" fill="#FB7185" />
+        </g>
+      )}
+
+      {hat === 'beanie' && (
+        <g>
+          <circle cx="50" cy="-26" r="10" fill="#A7F3D0" stroke="#064E3B" strokeWidth="3.5" />
+          <path
+            d="M12 16 A38 34 0 0 1 88 16 Z"
+            fill="#10B981"
+            stroke="#064E3B"
+            strokeWidth="4"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="8"
+            y="6"
+            width="84"
+            height="14"
+            rx="7"
+            fill="#34D399"
+            stroke="#064E3B"
+            strokeWidth="3.5"
+          />
+        </g>
+      )}
+
+      {hat === 'chef_toque' && (
+        <g>
+          <path
+            d="M22 6 C8 -2 10 -22 28 -22 C32 -36 52 -40 62 -28 C78 -32 92 -18 82 -2 C84 4 82 6 78 6 Z"
+            fill="#F8FAFC"
+            stroke="#475569"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="22"
+            y="2"
+            width="56"
+            height="13"
+            rx="3"
+            fill="#E2E8F0"
+            stroke="#475569"
+            strokeWidth="3.2"
+          />
+        </g>
+      )}
+
+      {hat === 'pirate_hat' && (
+        <g>
+          <path
+            d="M4 16 Q26 -18 50 -22 Q74 -18 96 16 Q72 6 50 10 Q28 6 4 16 Z"
+            fill="#1E1B2E"
+            stroke="#F59E0B"
+            strokeWidth="4.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="50" cy="-6" r="6.5" fill="#F8FAFC" />
+          <path d="M42 2 L58 -12 M42 -12 L58 2" stroke="#F8FAFC" strokeWidth="2.5" strokeLinecap="round" />
+        </g>
+      )}
+
+      {hat === 'top_hat' && (
+        <g>
+          <rect
+            x="24"
+            y="-36"
+            width="52"
+            height="42"
+            rx="5"
+            fill="#1E1B2E"
+            stroke="#C084FC"
+            strokeWidth="3.5"
+          />
+          <rect x="24" y="-6" width="52" height="10" fill="#F6C915" />
+          <rect
+            x="8"
+            y="3"
+            width="84"
+            height="10"
+            rx="5"
+            fill="#1E1B2E"
+            stroke="#C084FC"
+            strokeWidth="3.2"
+          />
+        </g>
+      )}
+
+      {hat === 'viking_helm' && (
+        <g>
+          <path
+            d="M14 14 A36 32 0 0 1 86 14 Z"
+            fill="#94A3B8"
+            stroke="#1E293B"
+            strokeWidth="4"
+            strokeLinejoin="round"
+          />
+          <rect x="10" y="6" width="80" height="10" rx="3" fill="#F6C915" stroke="#1E293B" strokeWidth="3" />
+          <path
+            d="M14 4 Q-14 -6 -4 -34 Q4 -12 24 -4 Z"
+            fill="#FEF3C7"
+            stroke="#78350F"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M86 4 Q114 -6 104 -34 Q96 -12 76 -4 Z"
+            fill="#FEF3C7"
+            stroke="#78350F"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {hat === 'cowboy_hat' && (
+        <g>
+          <path
+            d="M2 12 Q50 24 98 12 Q88 2 74 4 L66 -22 Q50 -10 34 -22 L26 4 Q12 2 2 12 Z"
+            fill="#B45309"
+            stroke="#FDE68A"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <rect x="27" y="-2" width="46" height="8" rx="2" fill="#F6C915" />
+          <circle cx="50" cy="2" r="4" fill="#78350F" />
+        </g>
+      )}
+
+      {hat === 'astro_helmet' && (
+        <g>
+          <circle
+            cx="50"
+            cy="50"
+            r="54"
+            fill="rgba(56, 189, 248, 0.16)"
+            stroke="#38BDF8"
+            strokeWidth="5"
+          />
+          <path
+            d="M18 22 A38 38 0 0 1 62 12"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            opacity="0.82"
+          />
+        </g>
+      )}
+
+      {hat === 'samurai_kabuto' && (
+        <g>
+          <path
+            d="M10 18 A40 34 0 0 1 90 18 L96 28 L4 28 Z"
+            fill="#991B1B"
+            stroke="#F6C915"
+            strokeWidth="4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M50 -4 L16 -34 L38 -4 L50 -18 L62 -4 L84 -34 L50 -4 Z"
+            fill="#F6C915"
+            stroke="#78350F"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
         </g>
       )}
     </svg>

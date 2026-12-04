@@ -52,6 +52,16 @@ export const VALID_HAT_IDS: ReadonlySet<HatCosmeticId> = new Set([
   'plasma_halo',
   'streamer_headset',
   'pixel_visor',
+  'party_hat',
+  'cat_ears',
+  'beanie',
+  'chef_toque',
+  'pirate_hat',
+  'top_hat',
+  'viking_helm',
+  'cowboy_hat',
+  'astro_helmet',
+  'samurai_kabuto',
 ]);
 
 export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
@@ -61,6 +71,12 @@ export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
   'prism_ribbon',
   'glitch_pixels',
   'royal_stardust',
+  'bubble_pop',
+  'cherry_petals',
+  'frost_crystals',
+  'toxic_slime',
+  'electric_arcs',
+  'galaxy_nebula',
 ]);
 
 export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([
@@ -70,6 +86,11 @@ export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([
   'party_confetti',
   'lightning_bolt',
   'plasma_supernova',
+  'heart_burst',
+  'frost_shatter',
+  'sakura_storm',
+  'matrix_rain',
+  'cosmic_firework',
 ]);
 
 const VALID_COSMETIC_KEYS: ReadonlySet<string> = new Set(
