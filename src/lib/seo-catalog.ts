@@ -465,6 +465,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "MP Colossal", path: "/solo-games/mpcolossal" },
     ],
   },
+  "/solo-games/colossal-coop": {
+    canonicalPath: "/solo-games/colossal-coop",
+    title: "Colossal Co-Op — 4,500-Clue Live Collaborative Crossword",
+    description:
+      "Solve a giant 4,535-clue collaborative crossword packed with Pop Culture and Cryptic clues alongside up to 30 signed-in players, each with an exclusive ink color and persistent live chat.",
+    keywords:
+      "colossal co-op, collaborative crossword, multiplayer crossword online, pop culture cryptic crossword, 4500 clue crossword",
+    ogImagePath: DEFAULT_OG_IMAGE_PATH,
+    ogImageAlt: "Colossal Co-Op 4,500-clue live collaborative crossword with 30 exclusive ink colors",
+    robots: DEFAULT_ROBOTS,
+    heading: "Colossal Co-Op — Live 30-Player Collaborative Crossword",
+    summary:
+      "Team up with up to 30 signed-in players on a shared 210x210 Pop Culture and Cryptic crossword atlas with exclusive player ink colors, Full Atlas and 12x12 Stream Mode, and persistent live team chat.",
+    gameGenre: "Collaborative Crossword Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Colossal Co-Op", path: "/solo-games/colossal-coop" },
+    ],
+  },
   "/solo-games/rebus": {
     canonicalPath: "/solo-games/rebus",
     title: "Missing Rebus — 733+ Visual Wordplay Puzzles",
@@ -839,6 +861,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Grand Tier", path: "/solo-games/grandtier" },
     ],
   },
+  "/solo-games/strata": {
+    canonicalPath: "/solo-games/strata",
+    title: "Strata — Free 3D Layered Physics Anagram Puzzle",
+    description:
+      "Pull ceramic letter tiles from cascading 3D architectural stacks, dodge rotating turntables and sweeper arms, and snap anagrams into the magnetic word tray across 9 physics-driven strata in 3 difficulty tiers.",
+    keywords:
+      "strata, 3d physics anagram game, 3d word puzzle, stacked letter tiles, physics word game, free browser anagram puzzle",
+    ogImagePath: "/strata-website-thumbnail.svg",
+    ogImageAlt: "Strata 3D layered physics anagram puzzle on royal purple and gold plinth",
+    robots: DEFAULT_ROBOTS,
+    heading: "Strata — 3D Layered Physics Anagrams",
+    summary:
+      "Build anagrams from multi-layered 3D ceramic stacks powered by real rigid-body physics across 9 stages and 3 difficulty tiers with rotating turntables, sliding barriers, sweeper arms, and cloud leaderboards.",
+    gameGenre: "3D Physics Anagram & Word Puzzle Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Strata", path: "/solo-games/strata" },
+    ],
+  },
 };
 
 const ALIAS_TO_CANONICAL: Record<string, string> = {
@@ -1021,6 +1065,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 16, name: "Grand Wheel", url: `${origin}/solo-games/grandwheel` },
           { "@type": "ListItem", position: 17, name: "LexiCube", url: `${origin}/solo-games/lexicube` },
           { "@type": "ListItem", position: 18, name: "Grand Tier", url: `${origin}/solo-games/grandtier` },
+          { "@type": "ListItem", position: 19, name: "Strata 3D Physics Anagrams", url: `${origin}/solo-games/strata` },
         ],
       },
     });

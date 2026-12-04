@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Strata — 3D Layered Physics Anagram Puzzle">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#3B0F5C"/>
+      <stop offset="55%" stop-color="#200735"/>
+      <stop offset="100%" stop-color="#12031E"/>
+    </radialGradient>
+    <linearGradient id="goldTrim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE478"/>
+      <stop offset="50%" stop-color="#F6C915"/>
+      <stop offset="100%" stop-color="#B98418"/>
+    </linearGradient>
+    <linearGradient id="plinthTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#351153"/>
+      <stop offset="100%" stop-color="#1E0731"/>
+    </linearGradient>
+    <linearGradient id="plinthSide" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#270A3E"/>
+      <stop offset="100%" stop-color="#150423"/>
+    </linearGradient>
+    <linearGradient id="tileIvory" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EFE5D5"/>
+    </linearGradient>
+    <linearGradient id="tileLilac" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EADFF5"/>
+      <stop offset="100%" stop-color="#CFC0E2"/>
+    </linearGradient>
+    <linearGradient id="tileAmethyst" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3A125C"/>
+      <stop offset="100%" stop-color="#230838"/>
+    </linearGradient>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#090112" flood-opacity="0.72"/>
+    </filter>
+    <filter id="goldGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Royal Obsidian Studio Background -->
+  <rect width="1200" height="720" fill="url(#bgGlow)"/>
+
+  <!-- Subtle architectural grid rings on tabletop -->
+  <ellipse cx="600" cy="400" rx="490" ry="185" fill="none" stroke="#F6C915" stroke-opacity="0.12" stroke-width="1.5"/>
+  <ellipse cx="600" cy="400" rx="390" ry="145" fill="none" stroke="#D4A437" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="10 12"/>
+
+  <!-- Central Circular Turntable Plinth -->
+  <g filter="url(#softShadow)">
+    <ellipse cx="600" cy="408" rx="340" ry="128" fill="url(#plinthSide)" stroke="#B98418" stroke-opacity="0.5" stroke-width="2"/>
+    <ellipse cx="600" cy="382" rx="340" ry="128" fill="url(#plinthTop)" stroke="url(#goldTrim)" stroke-width="5"/>
+    <ellipse cx="600" cy="382" rx="285" ry="102" fill="none" stroke="#D4A437" stroke-opacity="0.35" stroke-width="1.5"/>
+    <line x1="315" y1="382" x2="885" y2="382" stroke="#D4A437" stroke-opacity="0.16" stroke-width="1.5"/>
+    <line x1="600" y1="280" x2="600" y2="484" stroke="#D4A437" stroke-opacity="0.16" stroke-width="1.5"/>
+  </g>
+
+  <!-- Sweeper Brass Arm Accent -->
+  <g opacity="0.92">
+    <path d="M600 382 L862 344" stroke="url(#goldTrim)" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="600" cy="382" r="14" fill="url(#goldTrim)" stroke="#230838" stroke-width="3"/>
+    <circle cx="862" cy="344" r="9" fill="#160524" stroke="#F6C915" stroke-width="3"/>
+  </g>
+
+  <!-- LAYER 0 (Base Royal Amethyst Ceramic Tiles) -->
+  <g filter="url(#softShadow)" font-family="Georgia, 'Times New Roman', serif" font-weight="800">
+    <!-- Tile 0A: C -->
+    <g transform="translate(362, 344)">
+      <rect x="0" y="14" width="96" height="62" rx="12" fill="#150424" stroke="#B98418" stroke-width="2"/>
+      <rect x="0" y="0" width="96" height="62" rx="12" fill="url(#tileAmethyst)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="48" y="44" text-anchor="middle" font-size="34" fill="#F6C915">C</text>
+    </g>
+    <!-- Tile 0B: R -->
+    <g transform="translate(474, 366)">
+      <rect x="0" y="14" width="96" height="62" rx="12" fill="#150424" stroke="#B98418" stroke-width="2"/>
+      <rect x="0" y="0" width="96" height="62" rx="12" fill="url(#tileAmethyst)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="48" y="44" text-anchor="middle" font-size="34" fill="#F6C915">R</text>
+    </g>
+    <!-- Tile 0C: O -->
+    <g transform="translate(592, 370)">
+      <rect x="0" y="14" width="96" height="62" rx="12" fill="#150424" stroke="#B98418" stroke-width="2"/>
+      <rect x="0" y="0" width="96" height="62" rx="12" fill="url(#tileAmethyst)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="48" y="44" text-anchor="middle" font-size="34" fill="#F6C915">O</text>
+    </g>
+    <!-- Tile 0D: W -->
+    <g transform="translate(708, 348)">
+      <rect x="0" y="14" width="96" height="62" rx="12" fill="#150424" stroke="#B98418" stroke-width="2"/>
+      <rect x="0" y="0" width="96" height="62" rx="12" fill="url(#tileAmethyst)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="48" y="44" text-anchor="middle" font-size="34" fill="#F6C915">W</text>
+    </g>
+  </g>
+
+  <!-- LAYER 1 (Mid Champagne-Lilac Ceramic Tiles) -->
+  <g filter="url(#softShadow)" font-family="Georgia, 'Times New Roman', serif" font-weight="800">
+    <!-- Tile 1A: S -->
+    <g transform="translate(404, 272) rotate(-3)">
+      <rect x="0" y="14" width="98" height="64" rx="12" fill="#9E8BB8" stroke="#D4A437" stroke-width="2"/>
+      <rect x="0" y="0" width="98" height="64" rx="12" fill="url(#tileLilac)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="49" y="45" text-anchor="middle" font-size="36" fill="#2B0938">S</text>
+    </g>
+    <!-- Tile 1B: T -->
+    <g transform="translate(524, 286) rotate(2)">
+      <rect x="0" y="14" width="98" height="64" rx="12" fill="#9E8BB8" stroke="#D4A437" stroke-width="2"/>
+      <rect x="0" y="0" width="98" height="64" rx="12" fill="url(#tileLilac)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="49" y="45" text-anchor="middle" font-size="36" fill="#2B0938">T</text>
+    </g>
+    <!-- Tile 1C: A -->
+    <g transform="translate(652, 276) rotate(-2)">
+      <rect x="0" y="14" width="98" height="64" rx="12" fill="#9E8BB8" stroke="#D4A437" stroke-width="2"/>
+      <rect x="0" y="0" width="98" height="64" rx="12" fill="url(#tileLilac)" stroke="url(#goldTrim)" stroke-width="3"/>
+      <text x="49" y="45" text-anchor="middle" font-size="36" fill="#2B0938">A</text>
+    </g>
+  </g>
+
+  <!-- LAYER 2 (Top Architectural Ivory Crown Tiles — floating slightly in 3D cascade) -->
+  <g filter="url(#softShadow)" font-family="Georgia, 'Times New Roman', serif" font-weight="800">
+    <!-- Tile 2A: G -->
+    <g transform="translate(466, 186) rotate(-4)">
+      <rect x="0" y="15" width="102" height="68" rx="13" fill="#C9B99F" stroke="#D4A437" stroke-width="2"/>
+      <rect x="0" y="0" width="102" height="68" rx="13" fill="url(#tileIvory)" stroke="url(#goldTrim)" stroke-width="3.5"/>
+      <text x="51" y="47" text-anchor="middle" font-size="38" fill="#1D0830">G</text>
+    </g>
+    <!-- Tile 2B: L (Glowing Gold Hint Tile) -->
+    <g transform="translate(598, 174) rotate(5)">
+      <rect x="0" y="15" width="102" height="68" rx="13" fill="#B98418" stroke="#F6C915" stroke-width="2.5"/>
+      <rect x="0" y="0" width="102" height="68" rx="13" fill="#FFF8DD" stroke="#F6C915" stroke-width="4.5"/>
+      <text x="51" y="47" text-anchor="middle" font-size="38" fill="#2B0938">L</text>
+    </g>
+  </g>
+
+  <!-- Sparkle Physics Shards -->
+  <g fill="#F6C915" filter="url(#goldGlow)">
+    <polygon points="736,162 746,174 736,186 726,174"/>
+    <polygon points="434,174 441,183 434,192 427,183" opacity="0.85"/>
+    <polygon points="782,226 788,233 782,240 776,233" opacity="0.75"/>
+  </g>
+
+  <!-- Front 3D Magnetic Word Tray -->
+  <g transform="translate(230, 526)" filter="url(#softShadow)">
+    <rect x="0" y="12" width="740" height="96" rx="22" fill="#140423" stroke="#B98418" stroke-width="2"/>
+    <rect x="0" y="0" width="740" height="96" rx="22" fill="#230838" stroke="url(#goldTrim)" stroke-width="4"/>
+
+    <!-- 6 Slotted Magnetic Tiles Spelling STRATA -->
+    <g font-family="Georgia, 'Times New Roman', serif" font-weight="800">
+      <g transform="translate(26, 14)">
+        <rect width="104" height="68" rx="12" fill="url(#tileIvory)" stroke="#F6C915" stroke-width="3"/>
+        <text x="52" y="48" text-anchor="middle" font-size="38" fill="#2B0938">S</text>
+      </g>
+      <g transform="translate(144, 14)">
+        <rect width="104" height="68" rx="12" fill="url(#tileLilac)" stroke="#F6C915" stroke-width="3"/>
+        <text x="52" y="48" text-anchor="middle" font-size="38" fill="#2B0938">T</text>
+      </g>
+      <g transform="translate(262, 14)">
+        <rect width="104" height="68" rx="12" fill="url(#tileAmethyst)" stroke="#F6C915" stroke-width="3"/>
+        <text x="52" y="48" text-anchor="middle" font-size="38" fill="#F6C915">R</text>
+      </g>
+      <g transform="translate(380, 14)">
+        <rect width="104" height="68" rx="12" fill="url(#tileIvory)" stroke="#F6C915" stroke-width="3"/>
+        <text x="52" y="48" text-anchor="middle" font-size="38" fill="#2B0938">A</text>
+      </g>
+      <g transform="translate(498, 14)">
+        <rect width="104" height="68" rx="12" fill="url(#tileLilac)" stroke="#F6C915" stroke-width="3"/>
+        <text x="52" y="48" text-anchor="middle" font-size="38" fill="#2B0938">T</text>
+      </g>
+      <g transform="translate(616, 14)">
+        <rect width="104" height="68" rx="12" fill="url(#tileIvory)" stroke="#34D399" stroke-width="3.5"/>
+        <text x="52" y="48" text-anchor="middle" font-size="38" fill="#2B0938">A</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Top Branding Ribbon -->
+  <g transform="translate(60, 44)">
+    <rect width="290" height="44" rx="22" fill="#200735" fill-opacity="0.9" stroke="#D4A437" stroke-width="1.5"/>
+    <text x="145" y="27" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" letter-spacing="2.4" fill="#F6C915">THE MISSING PIECE</text>
+  </g>
+
+  <!-- Top-Right 3-Star Tier Badge -->
+  <g transform="translate(946, 44)">
+    <rect width="194" height="44" rx="22" fill="#200735" fill-opacity="0.9" stroke="#D4A437" stroke-width="1.5"/>
+    <text x="97" y="28" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" letter-spacing="1.2" fill="#F6C915">★ ★ ★  3D PHYSICS</text>
+  </g>
+</svg>

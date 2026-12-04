@@ -53,7 +53,9 @@ export function SoloGameList() {
           TEKSCOdle, 4-in-1 layered word puzzles in Going Deep, 3D mechanical vault cracking in
           WORDLOCK, tactile 3×3 crossword jigsaw assembly in CrossJig, 24-wedge prize wheel
           phrase solving in Grand Wheel, interactive 3D Rubik&apos;s-style word cube solving in
-          LexiCube, and 5-tier concentric radial word puzzles up to 64 segments in Grand Tier.
+          LexiCube, 5-tier concentric radial word puzzles up to 64 segments in Grand Tier, and 3D
+          layered rigid-body physics anagrams across rotating turntables and cascading ceramic
+          stacks in Strata.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <a
@@ -105,7 +107,7 @@ export function SoloGameList() {
                   Your Google / Email login is synced across Crossword, Missing Rebus, Squared,
                   Thematix, DeStack, MP Colossal, Unolingo, WiKirecTangled, WikiContexto, MP Search,
                   MP Difference, TEKSCOdle, Word Hunt, Going Deep, WORDLOCK, CrossJig, Grand Wheel,
-                  LexiCube &amp; Grand Tier.
+                  LexiCube, Grand Tier &amp; Strata.
                 </p>
               </>
             ) : (
@@ -403,6 +405,60 @@ export function SoloGameList() {
               <Trophy size={13} />
               <span>Leaderboard</span>
             </button>
+          </div>
+        </article>
+
+        <article className="game-card is-featured">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> LIVE CO-OP · 30-PLAYER SHARED 210×210 ATLAS
+            </span>
+            <span className="card-number">CO-OP /</span>
+          </div>
+          <div className="featured-layout">
+            <Link
+              to="/solo-games/colossal-coop"
+              className="game-art game-art-thumb"
+              aria-label="Open Colossal Co-Op 30-Player Collaborative Crossword Atlas"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/colossal-coop-website-thumbnail.svg"
+                alt="Colossal Co-Op — 30-Player Collaborative Pop Culture and Cryptic Crossword thumbnail"
+                referrerPolicy="no-referrer"
+              />
+            </Link>
+            <div className="featured-body">
+              <h3>
+                Colossal <span className="text-[#F6C915]">Co-Op</span> — Live Shared Atlas
+              </h3>
+              <p>
+                Team up on the same giant 210×210 interlocking crossword with up to 30 signed-in
+                players solving simultaneously across 4,535 unique clues—prioritizing Pop Culture
+                and Cryptic clues alongside a classic mix. Claim an exclusive ink color from the
+                30-color palette so every solver&apos;s letters stand out, switch freely between
+                Full Atlas and 12×12 Stream Mode, and coordinate in persistent real-time team chat.
+              </p>
+              <div className="featured-meta">
+                <span>4,535 Unique Clues</span>
+                <span aria-hidden="true">·</span>
+                <span>Pop Culture &amp; Cryptic</span>
+                <span aria-hidden="true">·</span>
+                <span>30 Exclusive Ink Colors</span>
+                <span aria-hidden="true">·</span>
+                <span>Live Team Chat</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+                <Link className="game-link flex-1" to="/solo-games/colossal-coop">
+                  Join Colossal Co-Op Atlas{' '}
+                  <span>
+                    <ArrowUpRight size={22} />
+                  </span>
+                </Link>
+              </div>
+            </div>
           </div>
         </article>
 
@@ -1049,6 +1105,52 @@ export function SoloGameList() {
             <button
               type="button"
               onClick={() => openModal('grandtier', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">20 /</span>
+          </div>
+          <Link
+            to="/solo-games/strata"
+            className="game-art game-art-thumb"
+            aria-label="Open Strata 3D Layered Physics Anagram Puzzle"
+          >
+            <img
+              className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
+              src="/strata-website-thumbnail.svg"
+              alt="Strata — 3D Layered Physics Anagram Puzzle website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>Strata — 3D Physics Anagrams</h3>
+          <p>
+            Pull ceramic letter tiles out of cascading 3D architectural stacks and snap anagrams
+            into a glowing magnetic word tray across 9 physics-driven stages and 3 difficulty tiers.
+            Push heavy iron weights aside, time rotating turntables and sweeper arms, explode
+            layers, jostle the board, and climb the cloud leaderboard.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/strata">
+              Play Strata{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('strata', 'leaderboards')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
             >
               <Trophy size={13} />

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Cloud,
+  Coins,
   Crown,
   KeyRound,
   Lock,
@@ -11,6 +12,7 @@ import {
   Mail,
   RefreshCw,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Trophy,
   User as UserIcon,
@@ -47,6 +49,11 @@ import {
   type User,
 } from '@/lib/unified-game-auth';
 import { UserProfileIcon } from '@/components/user-profile-icon';
+import { ProfileAvatarStore } from '@/components/solo-games/profile-avatar-store';
+import {
+  getCosmeticNameById,
+  useShortFuseCosmetics,
+} from '@/lib/shortfuse-cosmetics';
 
 const SOLO_GAME_META: Record<
   SoloGameId,
@@ -172,6 +179,12 @@ const SOLO_GAME_META: Record<
     shortTitle: 'Grand Tier',
     subtitle: '5-Tier Concentric Radial Cake Word Puzzle Scores (4 to 64 Segments)',
   },
+  strata: {
+    number: '20',
+    title: 'Strata — 3D Physics Anagrams',
+    shortTitle: 'Strata',
+    subtitle: '3D Layered Ceramic Physics Anagram Campaign & Star Ratings',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -194,6 +207,7 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'grandwheel',
   'lexicube',
   'grandtier',
+  'strata',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -231,6 +245,7 @@ export function UnifiedLeaderboardPanel({
     grandwheel: [],
     lexicube: [],
     grandtier: [],
+    strata: [],
     cruciverbalist: [],
     crossword: [],
   });
@@ -353,7 +368,7 @@ export function UnifiedLeaderboardPanel({
                       {idx === 0 ? <Crown className="w-4 h-4 text-[#F6C915]" /> : `#${idx + 1}`}
                     </div>
                     <UserProfileIcon
-                      user={{ uid: entry.uid, photoURL: entry.photoURL }}
+                      user={{ uid: entry.uid, photoURL: entry.photoURL, displayName: entry.displayName }}
                       className="w-6 h-6 shrink-0"
                       fallback={null}
                     />
@@ -390,7 +405,7 @@ interface UnifiedAuthModalProps {
   onClose: () => void;
   initialGameTab?: SoloGameId;
   initialGameId?: SoloGameId;
-  initialTab?: 'account' | 'leaderboards';
+  initialTab?: 'account' | 'store' | 'leaderboards';
   initialAuthMode?: 'login' | 'register';
   user?: UnifiedPlayerUser | User | null;
 }
@@ -406,9 +421,10 @@ export function UnifiedAuthModal({
   const { user } = useUnifiedAuth();
   const interactiveScores = useInteractiveProfileScores(user?.uid);
   const cloudSync = useCloudSyncStatus();
+  const shortFuseStore = useShortFuseCosmetics(user);
 
   const resolvedGameId: SoloGameId = initialGameTab || initialGameId || 'crossword';
-  const [modalTab, setModalTab] = useState<'account' | 'leaderboards'>(initialTab);
+  const [modalTab, setModalTab] = useState<'account' | 'store' | 'leaderboards'>(initialTab);
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset' | 'complete-reset'>(
     initialAuthMode
   );
@@ -643,7 +659,7 @@ export function UnifiedAuthModal({
             />
             <div>
               <h2 className="font-extrabold text-base sm:text-lg text-[#F6C915]">
-                The Missing Piece · Member Account &amp; Leaderboards
+                The Missing Piece · Profile, Avatar Store &amp; Leaderboards
               </h2>
               <p className="text-xs text-[#D6CBE2]">
                 One unified login across the main site, interactive games &amp; solo puzzles
@@ -661,33 +677,45 @@ export function UnifiedAuthModal({
           </button>
         </div>
 
-        {/* Account vs Leaderboards Switcher */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-black/40 rounded-xl border border-white/10">
+        {/* Profile / Avatar Store / Leaderboards Switcher */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-black/40 rounded-xl border border-white/10">
           <button
             type="button"
             onClick={() => setModalTab('account')}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               modalTab === 'account'
                 ? 'bg-[#F6C915] text-[#1D0830]'
                 : 'text-[#D6CBE2] hover:text-white'
             }`}
           >
             <UserProfileIcon user={user} className="w-4 h-4 shrink-0" />
-            <span>
-              {user ? `Account (${getCleanDisplayName(user)})` : 'Sign In / Create Account'}
+            <span className="truncate">
+              {user ? getCleanDisplayName(user) : 'Sign In'}
             </span>
           </button>
           <button
             type="button"
+            onClick={() => setModalTab('store')}
+            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              modalTab === 'store'
+                ? 'bg-[#F6C915] text-[#1D0830]'
+                : 'text-[#D6CBE2] hover:text-white'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Avatar Store</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setModalTab('leaderboards')}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               modalTab === 'leaderboards'
                 ? 'bg-[#F6C915] text-[#1D0830]'
                 : 'text-[#D6CBE2] hover:text-white'
             }`}
           >
-            <Trophy className="w-3.5 h-3.5" />
-            <span>All Game Leaderboards</span>
+            <Trophy className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Leaderboards</span>
           </button>
         </div>
 
@@ -698,16 +726,29 @@ export function UnifiedAuthModal({
             onRequestSignIn={() => setModalTab('account')}
             compact
           />
+        ) : modalTab === 'store' ? (
+          <ProfileAvatarStore
+            user={user}
+            onRequestSignIn={() => setModalTab('account')}
+            onOpenAccount={() => setModalTab('account')}
+          />
         ) : user && authMode !== 'complete-reset' ? (
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-[#1E0533] border border-[#E6BE5A]/40 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <UserProfileIcon
-                    user={user}
-                    imgClassName="w-11 h-11 rounded-full object-cover border-2 border-[#F6C915] shrink-0 shadow-sm"
-                    className="w-8 h-8 text-[#F6C915] shrink-0"
-                  />
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setModalTab('store')}
+                    title="Customize Avatar Store items"
+                    className="relative group cursor-pointer pt-1.5 rounded-full focus-visible:outline-2 focus-visible:outline-[#F6C915]"
+                  >
+                    <UserProfileIcon
+                      user={user}
+                      imgClassName="w-12 h-12 rounded-full border-2 border-[#F6C915] shrink-0 shadow-sm group-hover:scale-105 transition-transform"
+                      className="w-9 h-9 text-[#F6C915] shrink-0"
+                    />
+                  </button>
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-semibold">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -795,6 +836,37 @@ export function UnifiedAuthModal({
                 <span>{errorMsg}</span>
               </div>
             )}
+
+            {/* Short Fuse Avatar Gear & Store Quick Card */}
+            <div className="p-4 rounded-xl bg-[#22073B] border border-[#F6C915]/35 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-[#F6C915] shrink-0" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#F6C915]">
+                    Short Fuse Avatar Loadout
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#F6C915]">
+                    <Coins className="w-3.5 h-3.5" />
+                    {shortFuseStore.coins.toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-xs text-[#D6CBE2] truncate">
+                  Hat: <span className="text-white font-semibold">{getCosmeticNameById('hat', shortFuseStore.loadout.hat)}</span>
+                  {' · '}
+                  Trail: <span className="text-white font-semibold">{getCosmeticNameById('trail', shortFuseStore.loadout.trail)}</span>
+                  {' · '}
+                  KO: <span className="text-white font-semibold">{getCosmeticNameById('elimEffect', shortFuseStore.loadout.elimEffect)}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalTab('store')}
+                className="px-3.5 py-2 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs cursor-pointer shrink-0 flex items-center gap-1.5"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Open Avatar Store</span>
+              </button>
+            </div>
 
             {/* Link TikTok @ Handle Section */}
             <div className="p-4 rounded-xl bg-black/35 border border-[#F6C915]/35 space-y-3">

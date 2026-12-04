@@ -36,6 +36,11 @@ import {
   getLiveConnectionSessionId,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
+import {
+  refreshRegisteredUserLoadouts,
+  resolvePlayerLoadoutForViewer,
+  useShortFuseCosmetics,
+} from '@/lib/shortfuse-cosmetics';
 import { BottomDock, HostDrawerTab } from './components/BottomDock';
 import { CommandDeck } from './components/CommandDeck';
 import { HostDrawer } from './components/HostDrawer';
@@ -82,9 +87,6 @@ import {
 } from './types/game';
 
 const STORAGE_KEYS = {
-  COINS: 'wbr_coins_v1',
-  UNLOCKED: 'wbr_unlocked_v1',
-  LOADOUT: 'wbr_loadout_v1',
   HOF: 'wbr_hof_v1',
   LIVE_HANDLE: 'wbr_live_handle_v1',
   GAME_MODE: 'wbr_game_mode_v1',
@@ -137,17 +139,6 @@ function hashColor(username: string): string {
     hash = (hash * 31 + username.charCodeAt(i)) | 0;
   }
   return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
-}
-
-function loadNumber(key: string, fallback: number): number {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  } catch {
-    return fallback;
-  }
 }
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -213,19 +204,14 @@ export default function App() {
     loadJson<HallOfFameEntry[]>(STORAGE_KEYS.HOF, [])
   );
 
-  // Avatar Store & Economy
-  const [coins, setCoins] = useState<number>(() => loadNumber(STORAGE_KEYS.COINS, 450));
-  const [unlockedCosmetics, setUnlockedCosmetics] = useState<Set<string>>(() => {
-    const saved = loadJson<string[]>(STORAGE_KEYS.UNLOCKED, [
-      'hat:none',
-      'trail:none',
-      'elimEffect:classic_sparks',
-    ]);
-    return new Set(saved);
-  });
-  const [playerLoadout, setPlayerLoadout] = useState<PlayerLoadout>(() =>
-    loadJson<PlayerLoadout>(STORAGE_KEYS.LOADOUT, DEFAULT_LOADOUT)
-  );
+  // Avatar Store & Economy (synced with Member Profile & Cloud Progress)
+  const {
+    coins,
+    unlockedCosmetics,
+    loadout: playerLoadout,
+    buyOrEquip: buyOrEquipCosmetic,
+    addCoins,
+  } = useShortFuseCosmetics(currentUser);
   const [botCosmeticsEnabled, setBotCosmeticsEnabled] = useState<boolean>(true);
 
   // Built-in Site TikTok LIVE Server Connection State
@@ -279,6 +265,8 @@ export default function App() {
   const isPausedRef = useRef<boolean>(isPaused);
   const testUsernameRef = useRef<string>(testUsername);
   const playerLoadoutRef = useRef<PlayerLoadout>(playerLoadout);
+  const currentUserRef = useRef(currentUser);
+  const addCoinsRef = useRef(addCoins);
   const { darkMode, toggleDarkMode } = useSiteTheme();
   const botCosmeticsRef = useRef<boolean>(botCosmeticsEnabled);
   const botTimersRef = useRef<number[]>([]);
@@ -293,35 +281,72 @@ export default function App() {
   isPausedRef.current = isPaused;
   testUsernameRef.current = testUsername;
   playerLoadoutRef.current = playerLoadout;
+  currentUserRef.current = currentUser;
+  addCoinsRef.current = addCoins;
   botCosmeticsRef.current = botCosmeticsEnabled;
 
-  // Persist Coins, Cosmetics, Loadout, Hall of Fame, Live Handle
+  // Refresh public equipped loadouts from member profiles so linked TikTok viewers wear their store gear
   useEffect(() => {
     if (isOverlay) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.COINS, String(coins));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [coins, isOverlay]);
+    let cancelled = false;
+    const syncViewerLoadouts = async () => {
+      await refreshRegisteredUserLoadouts(true);
+      if (cancelled) return;
+      const myTestId = makePlayerId(testUsernameRef.current);
+      const signedInUser = currentUserRef.current;
+      const myLinkedId = signedInUser?.linkedTikTokHandle
+        ? makePlayerId(signedInUser.linkedTikTokHandle)
+        : '';
+      const myCleanName = signedInUser ? getCleanDisplayName(signedInUser) : '';
+      const myNameId =
+        myCleanName && myCleanName !== 'Guest Solver' && myCleanName !== 'Player'
+          ? makePlayerId(myCleanName)
+          : '';
 
-  useEffect(() => {
-    if (isOverlay) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.UNLOCKED, JSON.stringify(Array.from(unlockedCosmetics)));
-    } catch {
-      // ignore
-    }
-  }, [unlockedCosmetics, isOverlay]);
+      setPlayers((prev) => {
+        let changed = false;
+        const next = prev.map((p) => {
+          if (p.isBot) return p;
+          const isMe =
+            p.id === myTestId ||
+            (myLinkedId !== '' && p.id === myLinkedId) ||
+            (myNameId !== '' && p.id === myNameId);
+          const resolved = isMe
+            ? playerLoadoutRef.current
+            : resolvePlayerLoadoutForViewer(p.tiktokHandle, p.username);
+          if (!resolved) return p;
+          if (
+            p.loadout.hat === resolved.hat &&
+            p.loadout.trail === resolved.trail &&
+            p.loadout.elimEffect === resolved.elimEffect
+          ) {
+            return p;
+          }
+          changed = true;
+          return { ...p, loadout: { ...resolved } };
+        });
+        if (changed) {
+          playersRef.current = next;
+          return next;
+        }
+        return prev;
+      });
+    };
 
-  useEffect(() => {
-    if (isOverlay) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.LOADOUT, JSON.stringify(playerLoadout));
-    } catch {
-      // ignore
+    void syncViewerLoadouts();
+    if (!isLiveConnected) {
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [playerLoadout, isOverlay]);
+    const interval = window.setInterval(() => {
+      void syncViewerLoadouts();
+    }, 45_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [isOverlay, isLiveConnected]);
 
   useEffect(() => {
     if (isOverlay) return;
@@ -374,15 +399,28 @@ export default function App() {
     };
   }, [isOverlay]);
 
-  // Immediately reflect loadout changes onto the player's live avatar in the arena
+  // Immediately reflect loadout changes onto the signed-in player's live avatar in the arena
   useEffect(() => {
     if (isOverlay) return;
-    const myId = makePlayerId(testUsername);
-    if (!myId) return;
+    const targetIds = new Set<string>();
+    const testId = makePlayerId(testUsername);
+    if (testId) targetIds.add(testId);
+    if (currentUser?.linkedTikTokHandle) {
+      const handleId = makePlayerId(currentUser.linkedTikTokHandle);
+      if (handleId) targetIds.add(handleId);
+    }
+    if (currentUser) {
+      const cleanName = getCleanDisplayName(currentUser);
+      if (cleanName && cleanName !== 'Guest Solver' && cleanName !== 'Player') {
+        const nameId = makePlayerId(cleanName);
+        if (nameId) targetIds.add(nameId);
+      }
+    }
+    if (targetIds.size === 0) return;
     setPlayers((prev) =>
-      prev.map((p) => (p.id === myId ? { ...p, loadout: { ...playerLoadout } } : p))
+      prev.map((p) => (targetIds.has(p.id) ? { ...p, loadout: { ...playerLoadout } } : p))
     );
-  }, [playerLoadout, testUsername, isOverlay]);
+  }, [playerLoadout, testUsername, currentUser, isOverlay]);
 
   const clearBotTimers = useCallback(() => {
     for (const tid of botTimersRef.current) {
@@ -466,7 +504,27 @@ export default function App() {
         if (currentPlayers.length >= rules.maxPlayers) return null;
         const identityKey = rawHandle || displayName;
         const color = hashColor(identityKey);
-        const isMyTestUser = playerId === myTestId;
+        const signedInUser = currentUserRef.current;
+        const myLinkedId = signedInUser?.linkedTikTokHandle
+          ? makePlayerId(signedInUser.linkedTikTokHandle)
+          : '';
+        const myCleanName = signedInUser ? getCleanDisplayName(signedInUser) : '';
+        const myNameId =
+          myCleanName && myCleanName !== 'Guest Solver' && myCleanName !== 'Player'
+            ? makePlayerId(myCleanName)
+            : '';
+        const isCurrentMember =
+          !payload.isBot &&
+          (playerId === myTestId ||
+            (myLinkedId !== '' && playerId === myLinkedId) ||
+            (myNameId !== '' && playerId === myNameId));
+
+        const resolvedLoadout = isCurrentMember
+          ? { ...playerLoadoutRef.current }
+          : payload.isBot
+            ? randomBotLoadout(botCosmeticsRef.current)
+            : resolvePlayerLoadoutForViewer(rawHandle, displayName) || { ...DEFAULT_LOADOUT };
+
         const newPlayer: Player = {
           id: playerId,
           username: displayName,
@@ -481,11 +539,7 @@ export default function App() {
           raceTotalDistance: 0,
           raceWordsCount: 0,
           isBot: payload.isBot ?? false,
-          loadout: isMyTestUser
-            ? { ...playerLoadoutRef.current }
-            : payload.isBot
-              ? randomBotLoadout(botCosmeticsRef.current)
-              : { ...DEFAULT_LOADOUT },
+          loadout: resolvedLoadout,
         };
         const updated = [...playersRef.current, newPlayer];
         playersRef.current = updated;
@@ -529,7 +583,12 @@ export default function App() {
         return;
       }
 
-      const wasSafe = existingPlayer.safe;
+      const isRaceMode = rules.gameMode === 'RACE';
+      // In normal Battle mode, once a player has landed a correct word for this round,
+      // ignore further guesses from them so they cannot burn words and block other players.
+      if (!isRaceMode && existingPlayer.safe) {
+        return;
+      }
 
       const activeRule = currentRuleRef.current;
       if (!activeRule) return;
@@ -595,7 +654,6 @@ export default function App() {
       const nextBurned = [cleanWord, ...burnedWordsListRef.current];
       burnedWordsListRef.current = nextBurned;
 
-      const isRaceMode = rules.gameMode === 'RACE';
       const gainedMeters = isRaceMode ? computeRaceWordDistance(cleanWord) : 0;
 
       const nextPlayers = playersRef.current.map((p) => {
@@ -706,7 +764,7 @@ export default function App() {
 
       // Award Fuse Coins + credit linked Missing Piece website account for real viewers
       if (!payload.isBot) {
-        setCoins((c) => c + 15);
+        addCoinsRef.current(15);
         creditInteractiveScoreByTikTokHandle({
           tiktokUsername: existingPlayer.tiktokHandle || rawHandle,
           gameId: 'wbr',
@@ -720,7 +778,7 @@ export default function App() {
       // Early Wave End (Battle Mode only — in Race Mode players keep racing until timer ends)
       if (!isRaceMode) {
         const aliveList = nextPlayers.filter((p) => p.alive);
-        if (!wasSafe && aliveList.length > 1 && aliveList.every((p) => p.safe)) {
+        if (aliveList.length > 1 && aliveList.every((p) => p.safe)) {
           setTimeRemaining((prev) => (prev > 0.5 ? 0.5 : prev));
         }
       }
@@ -977,7 +1035,7 @@ export default function App() {
       recordInteractiveWin('wbr', winner.username, winner.avatarUrl);
 
       // Award coins for round completion
-      setCoins((c) => c + (winner.isBot ? 35 : 120));
+      addCoinsRef.current(winner.isBot ? 35 : 120);
 
       // Credit winner's linked Missing Piece account if real viewer
       if (!winner.isBot) {
@@ -1655,22 +1713,12 @@ export default function App() {
   };
 
   const handleBuyOrEquipCosmetic = (item: CosmeticItem) => {
-    const key = `${item.category}:${item.id}`;
-    const alreadyOwned = item.price === 0 || unlockedCosmetics.has(key);
-
-    if (!alreadyOwned) {
-      if (coins < item.price) return;
-      setCoins((c) => c - item.price);
-      setUnlockedCosmetics((prev) => new Set([...prev, key]));
+    const res = buyOrEquipCosmetic(item);
+    if (res.action === 'purchased') {
       soundEngine.playPurchase();
-    } else {
+    } else if (res.action === 'equipped') {
       soundEngine.playJoin();
     }
-
-    setPlayerLoadout((prev) => ({
-      ...prev,
-      [item.category]: item.id,
-    }));
   };
 
   // Derived counters for TopHeader & Arena
@@ -1974,7 +2022,7 @@ export default function App() {
               chatLogs={chatLogs}
               coins={coins}
               onGrantBonusCoins={() => {
-                setCoins((c) => c + 250);
+                addCoins(250);
                 soundEngine.playPurchase();
               }}
               unlockedCosmetics={unlockedCosmetics}

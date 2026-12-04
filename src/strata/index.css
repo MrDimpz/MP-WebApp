@@ -1,0 +1,44 @@
+/* Scoped styles for Strata — 3D Layered Physics Anagram Puzzle (The Missing Piece) */
+
+.strata-root {
+  --strata-font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --strata-font-sans: 'DM Sans', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --strata-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--strata-font-sans);
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.strata-root .font-display {
+  font-family: var(--strata-font-display);
+}
+
+.strata-root .font-mono-num {
+  font-family: var(--strata-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for drawers */
+.strata-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.strata-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.strata-scroll::-webkit-scrollbar-thumb {
+  background: rgba(212, 164, 55, 0.35);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strata-root * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

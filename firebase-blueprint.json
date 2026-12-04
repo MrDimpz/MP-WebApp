@@ -28,7 +28,7 @@
         "gameId": {
           "type": "string",
           "description": "Identifier of the solo game.",
-          "enum": ["crossword", "rebus", "squared", "thematix", "destack", "unolingo", "wikirec", "wikicon", "mpsearch", "mpdifference", "mpcolossal", "tekscodle", "wordhunt", "goingdeep", "wordlock", "crossjig", "grandwheel", "lexicube", "grandtier"]
+          "enum": ["crossword", "rebus", "squared", "thematix", "destack", "unolingo", "wikirec", "wikicon", "mpsearch", "mpdifference", "mpcolossal", "tekscodle", "wordhunt", "goingdeep", "wordlock", "crossjig", "grandwheel", "lexicube", "grandtier", "strata"]
         },
         "puzzleId": {
           "type": "string",
@@ -197,6 +197,48 @@
           "type": "string",
           "description": "Authentication method used by the account.",
           "enum": ["email", "google", "site"]
+        },
+        "shortFuseLoadout": {
+          "type": "object",
+          "description": "Optional equipped Short Fuse avatar cosmetics (hat, trail, KO effect) synced from the member's profile store.",
+          "properties": {
+            "hat": {
+              "type": "string",
+              "enum": [
+                "none",
+                "neon_crown",
+                "cyber_horns",
+                "wizard_hat",
+                "arcade_cap",
+                "plasma_halo",
+                "streamer_headset",
+                "pixel_visor"
+              ]
+            },
+            "trail": {
+              "type": "string",
+              "enum": [
+                "none",
+                "neon_comet",
+                "blaze_fire",
+                "prism_ribbon",
+                "glitch_pixels",
+                "royal_stardust"
+              ]
+            },
+            "elimEffect": {
+              "type": "string",
+              "enum": [
+                "classic_sparks",
+                "pixel_shatter",
+                "void_implosion",
+                "party_confetti",
+                "lightning_bolt",
+                "plasma_supernova"
+              ]
+            }
+          },
+          "required": ["hat", "trail", "elimEffect"]
         },
         "createdAt": {
           "type": "string",
@@ -380,7 +422,10 @@
             "crossjig",
             "grandwheel",
             "lexicube",
-            "grandtier"
+            "grandtier",
+            "strata",
+            "wbr_cosmetics",
+            "keypop"
           ]
         },
         "payload": {
@@ -404,6 +449,179 @@
         "payload",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "CollabCrosswordPlayer": {
+      "title": "CollabCrosswordPlayer",
+      "description": "Exclusive player seat in the 30-player collaborative crossword keyed by palette colorId (c01-c30) so no two players can share a color. Contains no PII.",
+      "type": "object",
+      "properties": {
+        "colorId": {
+          "type": "string",
+          "description": "Exclusive palette color slot identifier (c01 through c30).",
+          "pattern": "^c(0[1-9]|[12][0-9]|30)$"
+        },
+        "colorHex": {
+          "type": "string",
+          "description": "High-contrast hex ink color rendered for letters placed by this player.",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player holding this color seat.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name of the seated player.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional public profile picture URL.",
+          "minLength": 0,
+          "maxLength": 512,
+          "pattern": "^($|https://[^ ]+|/api/tiktok/avatar/[a-z0-9_.-]+)$"
+        },
+        "lettersPlaced": {
+          "type": "integer",
+          "description": "Total letters placed by this player on the shared board.",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "wordsSolved": {
+          "type": "integer",
+          "description": "Total words completed by this player on the shared board.",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the player's most recent activity."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the seat was claimed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the seat record was last updated."
+        }
+      },
+      "required": [
+        "colorId",
+        "colorHex",
+        "userId",
+        "displayName",
+        "lettersPlaced",
+        "wordsSolved",
+        "lastActiveAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CollabCrosswordSector": {
+      "title": "CollabCrosswordSector",
+      "description": "Sharded sector state for the shared 4,500-clue collaborative crossword board (36 sectors s0-s35).",
+      "type": "object",
+      "properties": {
+        "sectorId": {
+          "type": "string",
+          "description": "Sector shard identifier (s0 through s35).",
+          "pattern": "^s([0-9]|[12][0-9]|3[0-5])$"
+        },
+        "cells": {
+          "type": "object",
+          "description": "Map of cell keys (r{row}_c{col}) to compact attribution values (LETTER|colorId|userId|displayName or empty string when cleared)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player who last edited a cell in this sector.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this sector was last modified."
+        }
+      },
+      "required": [
+        "sectorId",
+        "cells",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "CollabCrosswordChatMessage": {
+      "title": "CollabCrosswordChatMessage",
+      "description": "Real-time persistent chat message shared by collaborative crossword players across Full Atlas and Stream modes.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "Unique chat message identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the message author.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name of the message author.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional public profile picture URL.",
+          "minLength": 0,
+          "maxLength": 512,
+          "pattern": "^($|https://[^ ]+|/api/tiktok/avatar/[a-z0-9_.-]+)$"
+        },
+        "colorId": {
+          "type": "string",
+          "description": "Claimed palette color ID of the message author (or empty string if spectator).",
+          "pattern": "^(|c(0[1-9]|[12][0-9]|30))$"
+        },
+        "colorHex": {
+          "type": "string",
+          "description": "Hex color associated with the message author.",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "text": {
+          "type": "string",
+          "description": "Plain-text chat message content.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was sent."
+        }
+      },
+      "required": [
+        "messageId",
+        "userId",
+        "displayName",
+        "colorId",
+        "colorHex",
+        "text",
+        "createdAt"
       ]
     }
   },
@@ -443,6 +661,24 @@
         "$ref": "#/entities/UserGameProgressBucket"
       },
       "description": "Private owner-only game progress buckets saved across sessions and devices."
+    },
+    "/collabCrosswordPlayers/{colorId}": {
+      "schema": {
+        "$ref": "#/entities/CollabCrosswordPlayer"
+      },
+      "description": "Up to 30 exclusive player font-color seats (c01-c30) for the shared collaborative crossword. Publicly readable; each unclaimed color can be claimed by one signed-in player."
+    },
+    "/collabCrosswordSectors/{sectorId}": {
+      "schema": {
+        "$ref": "#/entities/CollabCrosswordSector"
+      },
+      "description": "36 sector shards (s0-s35) persisting the shared live crossword grid answers and author color attributions."
+    },
+    "/collabCrosswordChat/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/CollabCrosswordChatMessage"
+      },
+      "description": "Real-time persistent collaborative crossword chat messages visible across Full Atlas and Stream modes."
     }
   }
 }

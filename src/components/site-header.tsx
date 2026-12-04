@@ -27,14 +27,14 @@ export function SiteHeader() {
   const { user } = useUnifiedAuth();
   const { darkMode, toggleDarkMode } = useSiteTheme();
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('account');
+  const [authModalTab, setAuthModalTab] = useState<'account' | 'store' | 'leaderboards'>('account');
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleOpenAuth = (e: Event) => {
-      const detail = (e as CustomEvent<{ tab?: 'account' | 'leaderboards' }>).detail;
+      const detail = (e as CustomEvent<{ tab?: 'account' | 'store' | 'leaderboards' }>).detail;
       setAuthModalTab(detail?.tab || 'account');
       setAuthModalOpen(true);
     };

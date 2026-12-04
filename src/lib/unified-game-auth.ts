@@ -77,6 +77,7 @@ export type SoloGameId =
   | "grandwheel"
   | "lexicube"
   | "grandtier"
+  | "strata"
   | "cruciverbalist"
   | "crossword";
 
@@ -188,6 +189,10 @@ export const SOLO_GAME_LABELS: Record<
   grandtier: {
     title: "Grand Tier",
     metric: "Radial Word Cake Score",
+  },
+  strata: {
+    title: "Strata",
+    metric: "3D Physics Anagram Score",
   },
   cruciverbalist: {
     title: "Cruciverbalist Crossword",
@@ -662,6 +667,7 @@ const KNOWN_GAME_SAVE_PREFIXES = [
   "lexicube_stats_v1_",
   "grandtier_stats_v1_",
   "grandtier_board_v1_",
+  "strata_progression_v1_",
 ];
 
 function getOrRecoverPersistentGuestId(): string {
@@ -2788,6 +2794,7 @@ export function subscribeToAllLeaderboards(
       grandwheel: [],
       lexicube: [],
       grandtier: [],
+      strata: [],
       cruciverbalist: [],
       crossword: [],
     };

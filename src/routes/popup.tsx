@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Monitor, Play, Send, Smartphone, Trash2, X } from 'lucide-react';
+import { CLOUD_HYDRATED_EVENT } from '@/lib/cloud-progress';
+import { useUnifiedAuth } from '@/lib/unified-game-auth';
 import { ChatSourcePanel } from '@/popup/components/ChatSourcePanel';
 import { KeywordsPanel } from '@/popup/components/KeywordsPanel';
 import { ObsExportPanel } from '@/popup/components/ObsExportPanel';
 import { OverlayStage } from '@/popup/components/OverlayStage';
 import { StylesPanel } from '@/popup/components/StylesPanel';
 import { DEFAULT_OVERLAY_SETTINGS, DEFAULT_RULES, DESIGN_STYLES } from '@/popup/data/presets';
+import {
+  KEYPOP_CONFIG_UPDATED_EVENT,
+  loadSavedKeypopConfig,
+  saveKeypopConfig,
+  type KeypopPersistedConfig,
+} from '@/popup/lib/persistence';
 import { playPopupSound } from '@/popup/lib/soundFx';
 import {
   backendApi,
@@ -28,19 +36,36 @@ type ActiveTab = 'keywords' | 'styles' | 'chat' | 'setup';
 const POPUP_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Chakra+Petch:ital,wght@0,700;1,700&family=Permanent+Marker&family=Rubik+Spray+Paint&family=Syne:wght@700;800&display=swap';
 
+const DEFAULT_CHAT_CONFIG: ChatConnectionConfig = {
+  tiktokUsername: '',
+  includeGifts: true,
+  autoConnect: false,
+};
+
 export default function PopupPage() {
   const urlOverlayMode = isOverlayModeFromUrl();
+  const { user: currentUser } = useUnifiedAuth();
+  const currentUid = currentUser?.uid ?? null;
+
+  const initialSavedRef = useRef<KeypopPersistedConfig | null>(
+    urlOverlayMode ? null : loadSavedKeypopConfig(currentUid)
+  );
+
   const [transparentMode, setTransparentMode] = useState<boolean>(urlOverlayMode);
   const [activeTab, setActiveTab] = useState<ActiveTab>('keywords');
-  const [showSafeGuides, setShowSafeGuides] = useState<boolean>(false);
+  const [showSafeGuides, setShowSafeGuides] = useState<boolean>(
+    () => initialSavedRef.current?.showSafeGuides ?? false
+  );
 
-  const [settings, setSettings] = useState<OverlaySettings>(DEFAULT_OVERLAY_SETTINGS);
-  const [rules, setRules] = useState<KeywordRule[]>(DEFAULT_RULES);
-  const [chatConfig, setChatConfig] = useState<ChatConnectionConfig>({
-    tiktokUsername: '',
-    includeGifts: true,
-    autoConnect: false,
-  });
+  const [settings, setSettings] = useState<OverlaySettings>(
+    () => initialSavedRef.current?.settings ?? DEFAULT_OVERLAY_SETTINGS
+  );
+  const [rules, setRules] = useState<KeywordRule[]>(
+    () => initialSavedRef.current?.rules ?? DEFAULT_RULES
+  );
+  const [chatConfig, setChatConfig] = useState<ChatConnectionConfig>(
+    () => initialSavedRef.current?.chat ?? DEFAULT_CHAT_CONFIG
+  );
   const [chatStatus, setChatStatus] = useState<ChatConnectionStatus>('disconnected');
   const [statusDetail, setStatusDetail] = useState<string>('');
   const [viewerCount, setViewerCount] = useState<number>(0);
@@ -54,6 +79,54 @@ export default function PopupPage() {
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const rulesRef = useRef(rules);
+  rulesRef.current = rules;
+  const chatConfigRef = useRef(chatConfig);
+  chatConfigRef.current = chatConfig;
+  const showSafeGuidesRef = useRef(showSafeGuides);
+  showSafeGuidesRef.current = showSafeGuides;
+  const currentUidRef = useRef<string | null>(currentUid);
+  currentUidRef.current = currentUid;
+  const lastSavedAtRef = useRef<number>(initialSavedRef.current?.updatedAt ?? 0);
+  const chatSaveTimerRef = useRef<number | null>(null);
+
+  const persistSnapshot = useCallback(
+    (
+      overrides?: Partial<{
+        settings: OverlaySettings;
+        rules: KeywordRule[];
+        chat: ChatConnectionConfig;
+        showSafeGuides: boolean;
+        updatedAt: number;
+      }>,
+      options?: { immediateCloud?: boolean; skipCloud?: boolean }
+    ) => {
+      if (urlOverlayMode) return null;
+      const saved = saveKeypopConfig(
+        currentUidRef.current,
+        {
+          settings: overrides?.settings ?? settingsRef.current,
+          rules: overrides?.rules ?? rulesRef.current,
+          chat: overrides?.chat ?? chatConfigRef.current,
+          showSafeGuides: overrides?.showSafeGuides ?? showSafeGuidesRef.current,
+          updatedAt: overrides?.updatedAt ?? Date.now(),
+        },
+        options
+      );
+      lastSavedAtRef.current = saved.updatedAt;
+      return saved;
+    },
+    [urlOverlayMode]
+  );
+
+  // Clean up debounced chat-config timer on unmount
+  useEffect(() => {
+    return () => {
+      if (chatSaveTimerRef.current !== null) {
+        window.clearTimeout(chatSaveTimerRef.current);
+      }
+    };
+  }, []);
 
   // Dynamically load Keypop kinetic display fonts only when /popup is visited
   useEffect(() => {
@@ -95,13 +168,43 @@ export default function PopupPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [transparentMode, urlOverlayMode]);
 
+  // Restore cloud/local saved config whenever auth user changes or cloud finishes hydrating
+  useEffect(() => {
+    if (urlOverlayMode) return;
+    const syncFromLocalOrCloud = () => {
+      const saved = loadSavedKeypopConfig(currentUidRef.current);
+      if (!saved) return;
+      if (saved.updatedAt <= lastSavedAtRef.current) return;
+      lastSavedAtRef.current = saved.updatedAt;
+      setSettings(saved.settings);
+      setRules(saved.rules);
+      setChatConfig(saved.chat);
+      setShowSafeGuides(saved.showSafeGuides);
+      void backendApi
+        .replaceFullConfig({
+          settings: saved.settings,
+          rules: saved.rules,
+          chat: saved.chat,
+          updatedAt: saved.updatedAt,
+        })
+        .catch(() => {
+          // Backend may still be connecting; state:init will reconcile
+        });
+    };
+
+    syncFromLocalOrCloud();
+    window.addEventListener(CLOUD_HYDRATED_EVENT, syncFromLocalOrCloud);
+    window.addEventListener(KEYPOP_CONFIG_UPDATED_EVENT, syncFromLocalOrCloud);
+    return () => {
+      window.removeEventListener(CLOUD_HYDRATED_EVENT, syncFromLocalOrCloud);
+      window.removeEventListener(KEYPOP_CONFIG_UPDATED_EVENT, syncFromLocalOrCloud);
+    };
+  }, [currentUid, urlOverlayMode]);
+
   useEffect(() => {
     const handleEvent = (event: ServerEvent) => {
       switch (event.type) {
-        case 'state:init':
-          setSettings(event.settings);
-          setRules(event.rules);
-          setChatConfig(event.chat);
+        case 'state:init': {
           setChatStatus(event.status);
           setStatusDetail(event.statusDetail);
           setViewerCount(event.viewerCount ?? 0);
@@ -109,12 +212,87 @@ export default function PopupPage() {
           setSignKeyConfigured(event.signKeyConfigured);
           setConnectedOverlays(event.connectedOverlays);
           setConfigPath(event.configPath);
+
+          if (urlOverlayMode) {
+            setSettings(event.settings);
+            setRules(event.rules);
+            setChatConfig(event.chat);
+            break;
+          }
+
+          const saved = loadSavedKeypopConfig(currentUidRef.current);
+          const serverUpdatedAt = Number(event.updatedAt ?? 0);
+          const serverLooksFreshEmpty =
+            serverUpdatedAt === 0 &&
+            event.rules.length === 0 &&
+            !event.chat.tiktokUsername;
+          const savedHasData = Boolean(
+            saved &&
+              (saved.updatedAt > 0 ||
+                saved.rules.length > 0 ||
+                Boolean(saved.chat.tiktokUsername))
+          );
+
+          if (
+            saved &&
+            savedHasData &&
+            (saved.updatedAt > serverUpdatedAt || serverLooksFreshEmpty)
+          ) {
+            // Re-hydrate the backend (e.g. after a server restart wiped ephemeral disk)
+            lastSavedAtRef.current = saved.updatedAt || Date.now();
+            setSettings(saved.settings);
+            setRules(saved.rules);
+            setChatConfig(saved.chat);
+            setShowSafeGuides(saved.showSafeGuides);
+            void backendApi
+              .replaceFullConfig({
+                settings: saved.settings,
+                rules: saved.rules,
+                chat: saved.chat,
+                updatedAt: lastSavedAtRef.current,
+              })
+              .catch(() => {
+                // Keep local state even if backend restore fails transiently
+              });
+          } else {
+            setSettings(event.settings);
+            setRules(event.rules);
+            setChatConfig(event.chat);
+            if (
+              serverUpdatedAt > 0 ||
+              event.rules.length > 0 ||
+              Boolean(event.chat.tiktokUsername)
+            ) {
+              persistSnapshot(
+                {
+                  settings: event.settings,
+                  rules: event.rules,
+                  chat: event.chat,
+                  updatedAt: serverUpdatedAt || Date.now(),
+                },
+                { skipCloud: serverUpdatedAt <= lastSavedAtRef.current }
+              );
+            }
+          }
           break;
-        case 'config:updated':
+        }
+        case 'config:updated': {
           setSettings(event.settings);
           setRules(event.rules);
           setChatConfig(event.chat);
+          if (!urlOverlayMode) {
+            const incomingUpdatedAt = Number(event.updatedAt ?? 0);
+            if (incomingUpdatedAt === 0 || incomingUpdatedAt > lastSavedAtRef.current) {
+              persistSnapshot({
+                settings: event.settings,
+                rules: event.rules,
+                chat: event.chat,
+                updatedAt: incomingUpdatedAt || Date.now(),
+              });
+            }
+          }
           break;
+        }
         case 'chat:status':
           setChatStatus(event.status);
           setStatusDetail(event.statusDetail);
@@ -159,7 +337,7 @@ export default function PopupPage() {
 
     const socket = connectOverlaySocket(handleEvent);
     return () => socket.close();
-  }, []);
+  }, [persistSnapshot, urlOverlayMode]);
 
   useEffect(() => {
     if (popups.length === 0) return;
@@ -173,15 +351,21 @@ export default function PopupPage() {
     return () => window.clearTimeout(timer);
   }, [popups]);
 
-  const handleSettingsChange = useCallback(async (patch: Partial<OverlaySettings>) => {
-    setActionError(null);
-    setSettings((prev) => ({ ...prev, ...patch }));
-    try {
-      await backendApi.updateSettings(patch);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to update settings');
-    }
-  }, []);
+  const handleSettingsChange = useCallback(
+    async (patch: Partial<OverlaySettings>) => {
+      setActionError(null);
+      const nextSettings = { ...settingsRef.current, ...patch };
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+      persistSnapshot({ settings: nextSettings });
+      try {
+        await backendApi.updateSettings(patch);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Failed to update settings');
+      }
+    },
+    [persistSnapshot]
+  );
 
   const handlePreviewStyle = useCallback(async (style: DesignStyleId) => {
     const spec = DESIGN_STYLES.find((s) => s.id === style);
@@ -207,9 +391,20 @@ export default function PopupPage() {
 
   const handleAddRule = async (rule: KeywordRule) => {
     setActionError(null);
+    const optimisticRules = [rule, ...rulesRef.current.filter((r) => r.id !== rule.id)];
+    rulesRef.current = optimisticRules;
+    setRules(optimisticRules);
+    persistSnapshot({ rules: optimisticRules }, { immediateCloud: true });
     try {
-      await backendApi.addRule(rule);
-      await backendApi.triggerTestPopup({ ruleId: rule.id });
+      const res = await backendApi.addRule(rule);
+      const syncedRules = [
+        res.rule,
+        ...rulesRef.current.filter((r) => r.id !== rule.id && r.id !== res.rule.id),
+      ];
+      rulesRef.current = syncedRules;
+      setRules(syncedRules);
+      persistSnapshot({ rules: syncedRules }, { immediateCloud: true });
+      await backendApi.triggerTestPopup({ ruleId: res.rule.id });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not save rule');
     }
@@ -217,8 +412,16 @@ export default function PopupPage() {
 
   const handleUpdateRule = async (rule: KeywordRule) => {
     setActionError(null);
+    const optimisticRules = rulesRef.current.map((r) => (r.id === rule.id ? rule : r));
+    rulesRef.current = optimisticRules;
+    setRules(optimisticRules);
+    persistSnapshot({ rules: optimisticRules }, { immediateCloud: true });
     try {
-      await backendApi.updateRule(rule.id, rule);
+      const res = await backendApi.updateRule(rule.id, rule);
+      const syncedRules = rulesRef.current.map((r) => (r.id === rule.id ? res.rule : r));
+      rulesRef.current = syncedRules;
+      setRules(syncedRules);
+      persistSnapshot({ rules: syncedRules }, { immediateCloud: true });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not update rule');
     }
@@ -226,6 +429,10 @@ export default function PopupPage() {
 
   const handleDeleteRule = async (id: string) => {
     setActionError(null);
+    const optimisticRules = rulesRef.current.filter((r) => r.id !== id);
+    rulesRef.current = optimisticRules;
+    setRules(optimisticRules);
+    persistSnapshot({ rules: optimisticRules }, { immediateCloud: true });
     try {
       await backendApi.deleteRule(id);
     } catch (err) {
@@ -234,7 +441,7 @@ export default function PopupPage() {
   };
 
   const handleToggleRule = async (id: string) => {
-    const target = rules.find((r) => r.id === id);
+    const target = rulesRef.current.find((r) => r.id === id);
     if (!target) return;
     await handleUpdateRule({ ...target, enabled: !target.enabled });
   };
@@ -247,10 +454,38 @@ export default function PopupPage() {
     }
   };
 
+  const handleChatConfigChange = useCallback(
+    (patch: Partial<ChatConnectionConfig>) => {
+      const nextChat = { ...chatConfigRef.current, ...patch };
+      chatConfigRef.current = nextChat;
+      setChatConfig(nextChat);
+      persistSnapshot({ chat: nextChat });
+
+      if (chatSaveTimerRef.current !== null) {
+        window.clearTimeout(chatSaveTimerRef.current);
+      }
+      chatSaveTimerRef.current = window.setTimeout(() => {
+        chatSaveTimerRef.current = null;
+        void backendApi.updateChatConfig(chatConfigRef.current).catch(() => {
+          // Local & cloud save already completed
+        });
+      }, 320);
+    },
+    [persistSnapshot]
+  );
+
+  const handleToggleSafeGuides = () => {
+    const next = !showSafeGuidesRef.current;
+    showSafeGuidesRef.current = next;
+    setShowSafeGuides(next);
+    persistSnapshot({ showSafeGuides: next });
+  };
+
   const handleConnectChat = async () => {
     setActionError(null);
+    persistSnapshot({ chat: chatConfigRef.current }, { immediateCloud: true });
     try {
-      await backendApi.connectChat(chatConfig);
+      await backendApi.connectChat(chatConfigRef.current);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to connect to TikTok LIVE');
     }
@@ -426,7 +661,7 @@ export default function PopupPage() {
 
               <button
                 type="button"
-                onClick={() => setShowSafeGuides((v) => !v)}
+                onClick={handleToggleSafeGuides}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                   showSafeGuides
                     ? 'border-[#FE2C55] bg-[#1E171A] text-white'
@@ -555,7 +790,7 @@ export default function PopupPage() {
               viewerCount={viewerCount}
               signKeyConfigured={signKeyConfigured}
               messages={messages}
-              onConfigChange={(patch) => setChatConfig((prev) => ({ ...prev, ...patch }))}
+              onConfigChange={handleChatConfigChange}
               onConnect={handleConnectChat}
               onDisconnect={handleDisconnectChat}
               onSendTestMessage={handleSendTestMessage}

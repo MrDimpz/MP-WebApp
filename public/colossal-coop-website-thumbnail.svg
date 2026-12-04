@@ -1,0 +1,355 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720">
+  <defs>
+    <clipPath id="ccClip">
+      <rect x="0" y="0" width="1200" height="720" rx="16" />
+    </clipPath>
+    <linearGradient id="ccBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#190529" />
+      <stop offset="55%" stop-color="#11031A" />
+      <stop offset="100%" stop-color="#220736" />
+    </linearGradient>
+    <linearGradient id="ccGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <linearGradient id="ccBanner" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="50%" stop-color="#ff6b2b" />
+      <stop offset="100%" stop-color="#ec4899" />
+    </linearGradient>
+    <linearGradient id="ccTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <filter id="ccShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#07010d" flood-opacity="0.65" />
+    </filter>
+    <filter id="ccDrop" x="-15%" y="-15%" width="130%" height="145%">
+      <feDropShadow dx="3" dy="5" stdDeviation="4" flood-color="#050009" flood-opacity="0.85" />
+    </filter>
+  </defs>
+
+  <g clip-path="url(#ccClip)">
+    <!-- Background -->
+    <rect x="0" y="0" width="1200" height="720" fill="url(#ccBg)" />
+
+    <!-- Browser Chrome -->
+    <rect x="0" y="0" width="1200" height="38" fill="#12021a" />
+    <circle cx="24" cy="19" r="5.5" fill="#ff5f56" />
+    <circle cx="44" cy="19" r="5.5" fill="#ffbd2e" />
+    <circle cx="64" cy="19" r="5.5" fill="#27c93f" />
+    <rect x="315" y="7" width="570" height="24" rx="6" fill="#230730" stroke="#4c1d6e" stroke-width="1" />
+    <text x="600" y="23" text-anchor="middle" fill="#f3e8ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="12" font-weight="600">missingpiecepuzzles.fun/solo-games/colossal-coop</text>
+
+    <!-- Top Colossal Co-Op HUD Header -->
+    <rect x="0" y="38" width="1200" height="54" fill="#1a0624" stroke="#4c1d6e" stroke-opacity="0.7" stroke-width="1" />
+    <rect x="18" y="51" width="96" height="28" rx="8" fill="#2e0a3f" stroke="#6b21a8" stroke-width="1" />
+    <text x="66" y="69" text-anchor="middle" fill="#fcd34d" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="700">← Solo Games</text>
+
+    <circle cx="136" cy="65" r="14" fill="#3b0d47" stroke="#F6C915" stroke-width="1.8" />
+    <text x="136" y="69.5" text-anchor="middle" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="900">CO</text>
+    <text x="160" y="70" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="16" font-weight="900">Colossal <tspan fill="#F6C915">Co-Op</tspan></text>
+    <text x="304" y="69" fill="#c084fc" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700">· <tspan fill="#F6C915">210×210</tspan> · 36 Sectors</text>
+
+    <!-- Center Live Telemetry -->
+    <rect x="498" y="49" width="332" height="32" rx="9" fill="#240938" stroke="#6b21a8" stroke-opacity="0.75" stroke-width="1" />
+    <text x="664" y="69" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans Mono, monospace" font-size="10.8" font-weight="700">Solved: <tspan fill="#ffffff">1,284</tspan>/4,535 · Seated: <tspan fill="#F6C915">18/30</tspan> · Online: <tspan fill="#34d399">14</tspan></text>
+
+    <!-- Header Right Controls -->
+    <rect x="844" y="51" width="96" height="28" rx="7" fill="#240938" stroke="#581c87" stroke-width="1" />
+    <text x="892" y="69" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="700">Stream 12×12</text>
+    <rect x="948" y="51" width="112" height="28" rx="7" fill="#240938" stroke="#F6C915" stroke-width="1.3" />
+    <circle cx="964" cy="65" r="6" fill="#1D4ED8" stroke="#ffffff" stroke-width="1.2" />
+    <text x="1012" y="69" text-anchor="middle" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800">Royal Cobalt</text>
+    <rect x="1068" y="51" width="116" height="28" rx="7" fill="url(#ccGold)" />
+    <text x="1126" y="69" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800">Chat &amp; Clues</text>
+
+    <!-- Active Cryptic Clue Bar -->
+    <rect x="0" y="92" width="888" height="44" fill="#1a0624" stroke="#4c1d6e" stroke-opacity="0.6" stroke-width="1" />
+    <rect x="16" y="101" width="26" height="26" rx="6" fill="#240938" stroke="#581c87" stroke-width="1" />
+    <text x="29" y="118" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="700">‹</text>
+    <rect x="50" y="99" width="788" height="30" rx="8" fill="#240938" stroke="#F6C915" stroke-opacity="0.45" stroke-width="1" />
+    <rect x="58" y="104" width="88" height="20" rx="5" fill="#F6C915" />
+    <text x="102" y="118" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans Mono, monospace" font-size="10.5" font-weight="900">42 ACROSS</text>
+    <text x="156" y="118" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="12.2" font-weight="600">Confused table holds end of verse for Fab Four (7)</text>
+    <text x="826" y="118" text-anchor="end" fill="#F6C915" font-family="DejaVu Sans Mono, monospace" font-size="10.2" font-weight="700">Pop Culture · Cryptic ⇄</text>
+    <rect x="846" y="101" width="26" height="26" rx="6" fill="#240938" stroke="#581c87" stroke-width="1" />
+    <text x="859" y="118" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="700">›</text>
+
+    <!-- Main Shared Collaborative Board Area -->
+    <g transform="translate(0, 136)">
+      <!-- Sector hairlines -->
+      <line x1="222" y1="0" x2="222" y2="530" stroke="#7e22ce" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="6 6" />
+      <line x1="666" y1="0" x2="666" y2="530" stroke="#7e22ce" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="6 6" />
+      <line x1="0" y1="265" x2="888" y2="265" stroke="#7e22ce" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="6 6" />
+
+      <!-- Board Frame -->
+      <rect x="28" y="18" width="832" height="492" rx="14" fill="#180526" stroke="#F6C915" stroke-opacity="0.45" stroke-width="2" />
+      <text x="48" y="42" fill="#F6C915" fill-opacity="0.88" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.8" font-weight="800" letter-spacing="1.2">SHARED LIVE ATLAS · EVERY PLAYER TYPES IN THEIR EXCLUSIVE INK COLOR</text>
+
+      <!-- Collaborative Multi-Color Crossword Matrix (14 cols x 7 rows of 52px) -->
+      <g transform="translate(76, 62)" filter="url(#ccShadow)">
+        <rect x="0" y="0" width="734" height="372" rx="10" fill="#240938" stroke="#6b21a8" stroke-width="2" />
+
+        <g font-family="DejaVu Sans, system-ui, sans-serif" font-weight="900" text-anchor="middle">
+          <!-- Row 0 (y=8): M(col1) U(col2) S(col3) I(col4) C(col5) — Crimson Ink #B91C1C (Alex) -->
+          <rect x="60" y="8" width="48" height="48" rx="5" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="68" y="19" fill="#3b0d47" font-size="9" font-weight="800" text-anchor="start">1</text>
+          <text x="84" y="41" fill="#B91C1C" font-size="24">M</text>
+
+          <rect x="112" y="8" width="48" height="48" rx="5" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="136" y="41" fill="#B91C1C" font-size="24">U</text>
+
+          <rect x="164" y="8" width="48" height="48" rx="5" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="172" y="19" fill="#3b0d47" font-size="9" font-weight="800" text-anchor="start">4</text>
+          <text x="188" y="41" fill="#B91C1C" font-size="24">S</text>
+
+          <rect x="216" y="8" width="48" height="48" rx="5" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="240" y="41" fill="#B91C1C" font-size="24">I</text>
+
+          <rect x="268" y="8" width="48" height="48" rx="5" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="276" y="19" fill="#3b0d47" font-size="9" font-weight="800" text-anchor="start">7</text>
+          <text x="292" y="41" fill="#6D28D9" font-size="24">C</text>
+
+          <!-- Col 8 Down: V I N Y L (y=8..260) — Deep Magenta #BE185D (Maya) -->
+          <rect x="424" y="8" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="432" y="19" fill="#3b0d47" font-size="9" font-weight="800" text-anchor="start">12</text>
+          <text x="448" y="41" fill="#BE185D" font-size="24">V</text>
+
+          <!-- Col 11 Down: G A M E R (y=8..260) — Ocean Teal #0F766E (Sam) -->
+          <rect x="580" y="8" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="588" y="19" fill="#3b0d47" font-size="9" font-weight="800" text-anchor="start">19</text>
+          <text x="604" y="41" fill="#0F766E" font-size="24">G</text>
+
+          <!-- Row 1 (y=60): Col 1=A (MARVEL), Col 3=O (SOUND), Col 5=R (CRYPTIC), Col 8=I (VINYL), Col 11=A (GAMER) -->
+          <rect x="60" y="60" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="84" y="93" fill="#C2410C" font-size="24">A</text>
+
+          <rect x="164" y="60" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="188" y="93" fill="#047857" font-size="24">O</text>
+
+          <rect x="268" y="60" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="292" y="93" fill="#6D28D9" font-size="24">R</text>
+
+          <rect x="424" y="60" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="448" y="93" fill="#BE185D" font-size="24">I</text>
+
+          <rect x="580" y="60" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="604" y="93" fill="#0F766E" font-size="24">A</text>
+
+          <!-- Row 2 (y=112): Col 1=R, Col 3=U, Col 5=Y, Col 8=N, Col 11=M + Across Col 7..12 = A N I M E (Col7=A, Col8=N, Col9=I, Col10=M, Col11=E? wait Col11=M so Col 8..12 = N O V E L or Col 8..11 = N A M E!) -->
+          <!-- Let's make Row 2 Across Col 8..11 = N A M E (Col8=N intersects VINYL, Col11=M? No M is pos 3 -> Col 9=A, Col 10=M -> Col 8..11 = N A M E has M at 10! So Col 9..12 = F A M E -> Col11=M! Yes: F(9) A(10) M(11) E(12)!) -->
+          <rect x="60" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="84" y="145" fill="#C2410C" font-size="24">R</text>
+
+          <rect x="164" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="188" y="145" fill="#047857" font-size="24">U</text>
+
+          <rect x="268" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="292" y="145" fill="#6D28D9" font-size="24">Y</text>
+
+          <rect x="424" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#BE185D" stroke-width="2.5" />
+          <text x="448" y="145" fill="#BE185D" font-size="24">N</text>
+          <!-- Remote cursor pill for Maya -->
+          <rect x="422" y="96" width="44" height="16" rx="4" fill="#BE185D" />
+          <text x="444" y="107.5" fill="#ffffff" font-size="9.5" font-weight="800">Maya</text>
+
+          <!-- Row 2 Across Col 9..12 = F A M E (intersects GAMER at M) -->
+          <rect x="476" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="484" y="123" fill="#3b0d47" font-size="9" font-weight="800" text-anchor="start">28</text>
+          <text x="500" y="145" fill="#0369A1" font-size="24">F</text>
+
+          <rect x="528" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="552" y="145" fill="#0369A1" font-size="24">A</text>
+
+          <rect x="580" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#0F766E" stroke-width="2.5" />
+          <text x="604" y="145" fill="#0F766E" font-size="24">M</text>
+          <!-- Remote cursor pill for Sam -->
+          <rect x="578" y="96" width="40" height="16" rx="4" fill="#0F766E" />
+          <text x="598" y="107.5" fill="#ffffff" font-size="9.5" font-weight="800">Sam</text>
+
+          <rect x="632" y="112" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="656" y="145" fill="#0369A1" font-size="24">E</text>
+
+          <!-- Row 3 (y=164): Col 1=V, Col 3=N, Col 5=P, Col 8=Y, Col 11=E -->
+          <rect x="60" y="164" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="84" y="197" fill="#C2410C" font-size="24">V</text>
+
+          <rect x="164" y="164" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="188" y="197" fill="#047857" font-size="24">N</text>
+
+          <rect x="268" y="164" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#6D28D9" stroke-width="2.5" />
+          <text x="292" y="197" fill="#6D28D9" font-size="24">P</text>
+          <!-- Remote cursor pill for Alex -->
+          <rect x="266" y="148" width="40" height="16" rx="4" fill="#6D28D9" />
+          <text x="286" y="159.5" fill="#ffffff" font-size="9.5" font-weight="800">Alex</text>
+
+          <rect x="424" y="164" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="448" y="197" fill="#BE185D" font-size="24">Y</text>
+
+          <rect x="580" y="164" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="604" y="197" fill="#0F766E" font-size="24">E</text>
+
+          <!-- Row 4 (y=216): ACTIVE WORD 42 ACROSS = B E A T L E S (Cols 2..8: Col2=B, Col3=E? wait Col3 was D in SOUND! Let's align: Col5=T from CRYPTIC! B(2) E(3) A(4) T(5) L(6) E(7) S(8)! And Col 8 Row 4 = L in VINYL? Wait V(0) I(1) N(2) Y(3) L(4)! Col 8 Row 4 is L! So B(1) E(2) A(3) T(4) L(5) E(6) S(7)? Let's check Col 5 Row 4 = T in CRYPTIC! So Col 2..8 = B E A T L E S has T at Col 5, L at Col 6, E at Col 7, S at Col 8! And let's make Col 8 Down = V I N Y L S? Or S O N G S! Let's make Row 4 Col 1=E (MARVEL), and Row 4 Col 2..8 = B E A T L E S (highlighted active word!) with Royal Cobalt #1D4ED8!) -->
+          <rect x="60" y="216" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="84" y="249" fill="#C2410C" font-size="24">E</text>
+
+          <!-- Active Word 42 ACROSS: B E A T L E S (Cols 2..8) -->
+          <rect x="112" y="216" width="48" height="48" rx="5" fill="#FEF08A" stroke="#F6C915" stroke-width="2" />
+          <text x="120" y="227" fill="#3b0d47" font-size="9" font-weight="900" text-anchor="start">42</text>
+          <text x="136" y="249" fill="#1D4ED8" font-size="24">B</text>
+
+          <rect x="164" y="216" width="48" height="48" rx="5" fill="#FEF08A" stroke="#F6C915" stroke-width="2" />
+          <text x="188" y="249" fill="#1D4ED8" font-size="24">E</text>
+
+          <rect x="216" y="216" width="48" height="48" rx="5" fill="#FEF08A" stroke="#F6C915" stroke-width="2" />
+          <text x="240" y="249" fill="#1D4ED8" font-size="24">A</text>
+
+          <rect x="268" y="216" width="48" height="48" rx="5" fill="#FEF08A" stroke="#F6C915" stroke-width="2" />
+          <text x="292" y="249" fill="#6D28D9" font-size="24">T</text>
+
+          <!-- Active cursor square on L -->
+          <rect x="320" y="216" width="48" height="48" rx="5" fill="#F6C915" stroke="#2B0938" stroke-width="2.5" />
+          <text x="344" y="249" fill="#1D4ED8" font-size="24">L</text>
+
+          <rect x="372" y="216" width="48" height="48" rx="5" fill="#FEF08A" stroke="#F6C915" stroke-width="2" />
+          <text x="396" y="249" fill="#1D4ED8" font-size="24">E</text>
+
+          <rect x="424" y="216" width="48" height="48" rx="5" fill="#FEF08A" stroke="#F6C915" stroke-width="2" />
+          <text x="448" y="249" fill="#BE185D" font-size="24">S</text>
+
+          <rect x="580" y="216" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="604" y="249" fill="#0F766E" font-size="24">R</text>
+
+          <!-- Row 5 (y=268): Col 1=L (finishes MARVEL), Col 5=I (CRYPTIC) -->
+          <rect x="60" y="268" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="84" y="301" fill="#C2410C" font-size="24">L</text>
+
+          <rect x="268" y="268" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="292" y="301" fill="#6D28D9" font-size="24">I</text>
+
+          <!-- Row 6 (y=320): Col 5=C (finishes CRYPTIC) -->
+          <rect x="268" y="320" width="48" height="48" rx="5" fill="#FAF7F0" stroke="#4a1259" stroke-width="1.5" />
+          <text x="292" y="353" fill="#6D28D9" font-size="24">C</text>
+        </g>
+
+        <!-- 30-Color Exclusive Ink Palette Preview Bar inside Board bottom-right -->
+        <g transform="translate(364, 286)">
+          <rect x="0" y="0" width="346" height="70" rx="10" fill="#140420" stroke="#D4A437" stroke-width="1.5" />
+          <text x="14" y="21" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="800" letter-spacing="0.6">30 EXCLUSIVE INK COLORS · LOCKED PER PLAYER</text>
+          <!-- Row of distinct palette swatches -->
+          <circle cx="22" cy="44" r="9" fill="#B91C1C" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="46" cy="44" r="9" fill="#1D4ED8" stroke="#F6C915" stroke-width="2" />
+          <circle cx="70" cy="44" r="9" fill="#047857" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="94" cy="44" r="9" fill="#6D28D9" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="118" cy="44" r="9" fill="#C2410C" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="142" cy="44" r="9" fill="#BE185D" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="166" cy="44" r="9" fill="#0F766E" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="190" cy="44" r="9" fill="#3730A3" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="214" cy="44" r="9" fill="#86198F" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="238" cy="44" r="9" fill="#92400E" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="262" cy="44" r="9" fill="#0369A1" stroke="#FAF7F0" stroke-width="1.5" />
+          <circle cx="286" cy="44" r="9" fill="#3F6212" stroke="#FAF7F0" stroke-width="1.5" />
+          <text x="320" y="48" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="800">+18</text>
+        </g>
+      </g>
+
+      <!-- Bold Feature Badge Overlay -->
+      <g transform="translate(52, 444)" filter="url(#ccDrop)">
+        <rect x="0" y="0" width="446" height="46" rx="10" fill="#12021a" stroke="#F6C915" stroke-width="2.2" />
+        <rect x="6" y="6" width="134" height="34" rx="6" fill="url(#ccBanner)" />
+        <text x="73" y="28" text-anchor="middle" fill="#1D0830" font-family="'Impact', 'Arial Black', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="900" letter-spacing="0.6">30 PLAYERS LIVE</text>
+        <text x="292" y="21" text-anchor="middle" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="12" font-weight="900" letter-spacing="0.5">4,535 CLUES · POP CULTURE &amp; CRYPTIC</text>
+        <text x="292" y="36" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10" font-weight="700">FULL ATLAS + 12×12 STREAM · PERSISTENT CHAT</text>
+      </g>
+    </g>
+
+    <!-- Bottom Action Bar -->
+    <rect x="0" y="666" width="888" height="54" fill="#1a0624" stroke="#4c1d6e" stroke-opacity="0.7" stroke-width="1" />
+    <text x="20" y="698" fill="#d8b4fe" font-family="DejaVu Sans Mono, monospace" font-size="10.8" font-weight="600">1,441 Pop Culture · 2,144 Cryptic · 1,223 Classic Mix</text>
+    <rect x="476" y="678" width="98" height="30" rx="8" fill="#240938" stroke="#581c87" stroke-width="1" />
+    <text x="525" y="697" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">Edge Letter</text>
+    <rect x="582" y="678" width="106" height="30" rx="8" fill="#240938" stroke="#581c87" stroke-width="1" />
+    <text x="635" y="697" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">Reveal Square</text>
+    <rect x="696" y="678" width="102" height="30" rx="8" fill="#240938" stroke="#581c87" stroke-width="1" />
+    <text x="747" y="697" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">Next Unsolved</text>
+    <rect x="806" y="678" width="70" height="30" rx="8" fill="#F6C915" />
+    <text x="841" y="697" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800">Radar</text>
+
+    <!-- Right Sidebar: Real-Time Persistent Team Chat -->
+    <rect x="888" y="92" width="312" height="628" fill="#1a0624" stroke="#4c1d6e" stroke-opacity="0.7" stroke-width="1" />
+    <!-- 3 Tabs: Chat / Clues / 18/30 -->
+    <rect x="902" y="106" width="284" height="34" rx="9" fill="#11031A" stroke="#4c1d6e" stroke-width="1" />
+    <rect x="906" y="110" width="90" height="26" rx="6" fill="#F6C915" />
+    <text x="951" y="127" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="800">Chat</text>
+    <text x="1044" y="127" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">Clues</text>
+    <text x="1136" y="127" text-anchor="middle" fill="#c084fc" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11" font-weight="600">18/30</text>
+
+    <!-- Chat Subheader -->
+    <rect x="902" y="150" width="284" height="44" rx="9" fill="#220735" stroke="#4c1d6e" stroke-width="1" />
+    <text x="916" y="169" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="12" font-weight="800">Team Chat</text>
+    <text x="916" y="184" fill="#c084fc" font-family="DejaVu Sans Mono, monospace" font-size="10">14 online · 18/30 seated · Persistent</text>
+
+    <!-- Chat Message 1 (Alex - Violet) -->
+    <rect x="902" y="206" width="284" height="70" rx="10" fill="#220735" stroke="#4c1d6e" stroke-width="1" />
+    <circle cx="918" cy="224" r="5" fill="#A78BFA" />
+    <text x="930" y="228" fill="#A78BFA" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">Alex</text>
+    <text x="1172" y="228" text-anchor="end" fill="#a855f7" font-family="DejaVu Sans Mono, monospace" font-size="9.5">20:14</text>
+    <text x="916" y="247" fill="#f3e8ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">Just cracked <tspan fill="#F6C915" font-weight="800" text-decoration="underline">7D</tspan> — CRYPTIC! That</text>
+    <text x="916" y="263" fill="#f3e8ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">opens up the middle sector nicely.</text>
+
+    <!-- Chat Message 2 (Maya - Magenta) -->
+    <rect x="902" y="286" width="284" height="70" rx="10" fill="#220735" stroke="#4c1d6e" stroke-width="1" />
+    <circle cx="918" cy="304" r="5" fill="#F472B6" />
+    <text x="930" y="308" fill="#F472B6" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">Maya</text>
+    <text x="1172" y="308" text-anchor="end" fill="#a855f7" font-family="DejaVu Sans Mono, monospace" font-size="9.5">20:15</text>
+    <text x="916" y="327" fill="#f3e8ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">Working on <tspan fill="#F6C915" font-weight="800" text-decoration="underline">12D</tspan> Vinyl sector —</text>
+    <text x="916" y="343" fill="#f3e8ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">need a hand with <tspan fill="#F6C915" font-weight="800" text-decoration="underline">42A</tspan> cryptic!</text>
+
+    <!-- Chat Message 3 (You - Cobalt) -->
+    <rect x="902" y="366" width="284" height="70" rx="10" fill="#2a0c42" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1" />
+    <circle cx="918" cy="384" r="5" fill="#60A5FA" />
+    <text x="930" y="388" fill="#60A5FA" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">You</text>
+    <text x="1172" y="388" text-anchor="end" fill="#a855f7" font-family="DejaVu Sans Mono, monospace" font-size="9.5">20:16</text>
+    <text x="916" y="407" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">Got it! Anagram of TABLE + E + S</text>
+    <text x="916" y="423" fill="#ffffff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">= BEATLES! Typing it in now.</text>
+
+    <!-- Chat Message 4 (Sam - Teal) -->
+    <rect x="902" y="446" width="284" height="62" rx="10" fill="#220735" stroke="#4c1d6e" stroke-width="1" />
+    <circle cx="918" cy="464" r="5" fill="#2DD4BF" />
+    <text x="930" y="468" fill="#2DD4BF" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.5" font-weight="800">Sam</text>
+    <text x="1172" y="468" text-anchor="end" fill="#a855f7" font-family="DejaVu Sans Mono, monospace" font-size="9.5">20:17</text>
+    <text x="916" y="489" fill="#f3e8ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11.2">Nice! Moving down to Arcade Alley.</text>
+
+    <!-- Active Solvers Strip -->
+    <rect x="902" y="520" width="284" height="128" rx="10" fill="#140420" stroke="#4c1d6e" stroke-width="1" />
+    <text x="916" y="542" fill="#F6C915" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.5" font-weight="800">LIVE INK ROSTER (UP TO 30 PLAYERS)</text>
+    <rect x="916" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="928" y="571" text-anchor="middle" fill="#B91C1C" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">A</text>
+    <rect x="948" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="960" y="571" text-anchor="middle" fill="#1D4ED8" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">B</text>
+    <rect x="980" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="992" y="571" text-anchor="middle" fill="#047857" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">C</text>
+    <rect x="1012" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="1024" y="571" text-anchor="middle" fill="#6D28D9" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">D</text>
+    <rect x="1044" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="1056" y="571" text-anchor="middle" fill="#C2410C" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">E</text>
+    <rect x="1076" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="1088" y="571" text-anchor="middle" fill="#BE185D" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">F</text>
+    <rect x="1108" y="554" width="24" height="24" rx="5" fill="#FAF7F0" />
+    <text x="1120" y="571" text-anchor="middle" fill="#0F766E" font-family="DejaVu Sans, system-ui, sans-serif" font-size="13" font-weight="900">G</text>
+    <rect x="1140" y="554" width="32" height="24" rx="5" fill="#240938" stroke="#6b21a8" />
+    <text x="1156" y="570" text-anchor="middle" fill="#F6C915" font-family="DejaVu Sans Mono, monospace" font-size="10" font-weight="800">+23</text>
+
+    <text x="916" y="604" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.8" font-weight="600">Once chosen, each color locks so every</text>
+    <text x="916" y="620" fill="#e9d5ff" font-family="DejaVu Sans, system-ui, sans-serif" font-size="10.8" font-weight="600">solver's answers stand out at a glance.</text>
+    <text x="916" y="638" fill="#34d399" font-family="DejaVu Sans Mono, monospace" font-size="10" font-weight="700">Works in Full Atlas &amp; 12×12 Stream Mode</text>
+
+    <!-- Chat Input Bar -->
+    <rect x="902" y="666" width="234" height="36" rx="8" fill="#11031A" stroke="#6b21a8" stroke-width="1" />
+    <text x="916" y="688" fill="#a855f7" font-family="DejaVu Sans, system-ui, sans-serif" font-size="11">Chat with solvers (e.g. 'Check 42A')...</text>
+    <rect x="1144" y="666" width="42" height="36" rx="8" fill="#F6C915" />
+    <text x="1165" y="689" text-anchor="middle" fill="#1D0830" font-family="DejaVu Sans, system-ui, sans-serif" font-size="14" font-weight="900">➤</text>
+  </g>
+</svg>

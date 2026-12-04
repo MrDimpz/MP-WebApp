@@ -27,6 +27,7 @@ export type DailyStreakGameId =
   | 'grandwheel'
   | 'lexicube'
   | 'grandtier'
+  | 'strata'
   | 'inkstream'
   | 'mpwh'
   | 'wbr'

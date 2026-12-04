@@ -324,7 +324,7 @@ export class PhysicsArenaEngine {
   } {
     const minX = 12 + radius;
     const maxX = Math.max(minX, this.width - 12 - radius);
-    const minY = 14 + radius;
+    const minY = 18 + radius * 1.45;
     const maxY = Math.max(minY, this.height - 40 - radius);
     return { minX, maxX, minY, maxY };
   }
@@ -1778,11 +1778,9 @@ export class PhysicsArenaEngine {
       this.drawRaceClimbBeams(ctx, bodyArray);
     }
 
-    if (!this.isOverlay) {
-      for (const b of bodyArray) {
-        if (b.player.loadout.trail !== 'none' && b.trail.length > 1) {
-          this.drawAvatarTrail(ctx, b, b.player.loadout.trail);
-        }
+    for (const b of bodyArray) {
+      if (b.player.loadout.trail !== 'none' && b.trail.length > 1) {
+        this.drawAvatarTrail(ctx, b, b.player.loadout.trail);
       }
     }
 
@@ -2311,7 +2309,9 @@ export class PhysicsArenaEngine {
     // 3) Hat Cosmetic OR Victory/Leader Crown
     if (this.phase === 'VICTORY') {
       const bob = Math.sin(this.elapsedTime * 5) * 4;
-      this.drawHat(ctx, 'neon_crown', finalR * 1.15, bob - finalR * 0.08);
+      const victoryHat =
+        player.loadout.hat !== 'none' ? player.loadout.hat : 'neon_crown';
+      this.drawHat(ctx, victoryHat, finalR * 1.12, bob - finalR * 0.06);
     } else if (isRaceLeader && player.loadout.hat === 'none') {
       this.drawHat(ctx, 'neon_crown', Math.max(10, finalR * 0.95), -2);
     } else if (player.loadout.hat !== 'none') {

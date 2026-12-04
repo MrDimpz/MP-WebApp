@@ -75,6 +75,7 @@ const WikiConSoloPage = lazyWithRetry(() => import('@/routes/wikicon-solo'));
 const MPSearchPage = lazyWithRetry(() => import('@/routes/mpsearch'));
 const MPDifferencePage = lazyWithRetry(() => import('@/routes/mpdifference'));
 const MPColossalPage = lazyWithRetry(() => import('@/routes/mpcolossal'));
+const ColossalCoopPage = lazyWithRetry(() => import('@/routes/colossal-coop'));
 const TekscodlePage = lazyWithRetry(() => import('@/routes/tekscodle'));
 const WordHuntSoloPage = lazyWithRetry(() => import('@/routes/wordhunt'));
 const GoingDeepPage = lazyWithRetry(() => import('@/routes/goingdeep'));
@@ -84,6 +85,7 @@ const CrossJigDaymoPage = lazyWithRetry(() => import('@/routes/crossjig-daymo'))
 const GrandWheelPage = lazyWithRetry(() => import('@/routes/grandwheel'));
 const LexiCubePage = lazyWithRetry(() => import('@/routes/lexicube'));
 const GrandTierPage = lazyWithRetry(() => import('@/routes/grandtier'));
+const StrataPage = lazyWithRetry(() => import('@/routes/strata'));
 const SquaredIntGamePage = lazyWithRetry(() => import('@/routes/squaredint-game'));
 const WikirecGamePage = lazyWithRetry(() => import('@/routes/wikirec-game'));
 const WikiconGamePage = lazyWithRetry(() => import('@/routes/wikicon-game'));
@@ -119,6 +121,7 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/mpsearch',
   '/solo-games/mpdifference',
   '/solo-games/mpcolossal',
+  '/solo-games/colossal-coop',
   '/solo-games/tekscodle',
   '/solo-games/wordhunt',
   '/solo-games/goingdeep',
@@ -129,6 +132,7 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/grandwheel',
   '/solo-games/lexicube',
   '/solo-games/grandtier',
+  '/solo-games/strata',
   '/interactive-games/overlays',
   '/interactive-games/wikirec',
   '/interactive-games/wikirec/overlay',
@@ -281,6 +285,7 @@ function AppShell() {
           <Route path="/solo-games/mpsearch" element={<MPSearchPage />} />
           <Route path="/solo-games/mpdifference" element={<MPDifferencePage />} />
           <Route path="/solo-games/mpcolossal" element={<MPColossalPage />} />
+          <Route path="/solo-games/colossal-coop" element={<ColossalCoopPage />} />
           <Route path="/solo-games/tekscodle" element={<TekscodlePage />} />
           <Route path="/solo-games/wordhunt" element={<WordHuntSoloPage />} />
           <Route path="/solo-games/goingdeep" element={<GoingDeepPage />} />
@@ -291,6 +296,7 @@ function AppShell() {
           <Route path="/solo-games/grandwheel" element={<GrandWheelPage />} />
           <Route path="/solo-games/lexicube" element={<LexiCubePage />} />
           <Route path="/solo-games/grandtier" element={<GrandTierPage />} />
+          <Route path="/solo-games/strata" element={<StrataPage />} />
           <Route path="/interactive-games/overlays" element={<InteractiveOverlaysWallPage />} />
           <Route path="/interactive-games/wikirec" element={<WikirecGamePage />} />
           <Route path="/interactive-games/wikirec/overlay" element={<WikirecGamePage />} />

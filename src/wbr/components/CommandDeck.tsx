@@ -69,6 +69,12 @@ export function CommandDeck({
   }
 
   const displayedRule = phase === 'WAVE_INTRO' ? spinDisplayRule ?? currentRule : currentRule;
+  const cleanedRuleSublabel = displayedRule?.sublabel
+    ? displayedRule.sublabel
+        .replace(/\s*\(\s*e\.g\.[^)]*\)/gi, '')
+        .replace(/\s*\([A-Z]{2}(?:,\s*[A-Z]{2})+\.{0,3}\)/g, '')
+        .trim()
+    : '';
 
   const hasModifiers =
     customRules.bannedLetters.length > 0 || customRules.globalCategory !== 'ALL';
@@ -130,7 +136,7 @@ export function CommandDeck({
               {phase === 'ACTIVE_WAVE'
                 ? customRules.gameMode === 'RACE'
                   ? 'LONGER WORDS = CLIMB FURTHER'
-                  : 'UNLIMITED GUESSES · NO REPEATS'
+                  : '1 SAFE WORD PER ROUND · NO REPEATS'
                 : isLagGrace
                   ? 'LATE WORDS ACCEPTED'
                   : `MAX ${customRules.maxPlayers}`}
@@ -177,9 +183,9 @@ export function CommandDeck({
             >
               {displayedRule.label}
             </div>
-            {displayedRule.sublabel && (
+            {cleanedRuleSublabel && (
               <p className="text-[10px] sm:text-[11px] font-medium text-purple-100/85 mt-0.5 sm:mt-1 truncate max-w-full">
-                {displayedRule.sublabel}
+                {cleanedRuleSublabel}
               </p>
             )}
           </div>

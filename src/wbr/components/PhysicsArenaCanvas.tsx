@@ -5,6 +5,7 @@ import { SmoothMarquee } from '@/components/smooth-marquee';
 import { generateProfilePicture } from '../data/avatarGenerator';
 import { PhysicsArenaEngine } from '../engine/physicsArena';
 import { soundEngine } from '../engine/soundEngine';
+import { AvatarHatOverlay, getTrailRingAccent } from './CosmeticPreview';
 import { ArenaFeedbackEvent, GameMode, GamePhase, Player, WordFlashEvent } from '../types/game';
 
 interface PhysicsArenaCanvasProps {
@@ -468,13 +469,27 @@ export function PhysicsArenaCanvas({
               <Crown className="w-3.5 h-3.5" />
               <span>ROUND CHAMPION</span>
             </div>
-            <div className="flex items-center justify-center gap-2 mt-1">
-              <img
-                src={champion.avatarUrl || generateProfilePicture(champion.username)}
-                alt={champion.username}
-                referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-full object-cover border-2 border-[#F6C915] shrink-0"
-              />
+            <div className="flex items-center justify-center gap-2.5 mt-1.5">
+              {(() => {
+                const champTrail = getTrailRingAccent(champion.loadout?.trail);
+                return (
+                  <div
+                    className="relative w-9 h-9 rounded-full border-2 shrink-0"
+                    style={{
+                      borderColor: champTrail ? champTrail.ringColor : '#F6C915',
+                      boxShadow: champTrail ? `0 0 10px ${champTrail.glowColor}` : undefined,
+                    }}
+                  >
+                    <img
+                      src={champion.avatarUrl || generateProfilePicture(champion.username)}
+                      alt={champion.username}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full rounded-full object-cover"
+                    />
+                    <AvatarHatOverlay hat={champion.loadout?.hat} />
+                  </div>
+                );
+              })()}
               <div className="font-display font-black text-[24px] leading-tight text-white tracking-tight">
                 {champion.username.replace(/^@/, '')}
               </div>

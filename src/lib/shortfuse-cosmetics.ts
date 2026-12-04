@@ -1,0 +1,641 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  serverTimestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import {
+  CLOUD_HYDRATED_EVENT,
+  scheduleCloudProgressSync,
+} from './cloud-progress';
+import { handleFirestoreError, OperationType } from './firestore-errors';
+import {
+  isFirestoreQuotaError,
+  isFirestoreWritePaused,
+  markFirestoreQuotaExhausted,
+} from './firestore-quota';
+import {
+  getCleanDisplayName,
+  normalizeTikTokHandle,
+  type UnifiedPlayerUser,
+  type User,
+} from './unified-game-auth';
+import { COSMETIC_CATALOG, DEFAULT_LOADOUT } from '@/wbr/data/cosmetics';
+import type {
+  CosmeticItem,
+  ElimEffectId,
+  HatCosmeticId,
+  PlayerLoadout,
+  TrailCosmeticId,
+} from '@/wbr/types/game';
+
+export const WBR_COSMETICS_UPDATED_EVENT = 'mp-wbr-cosmetics-updated';
+
+export const DEFAULT_STARTING_FUSE_COINS = 450;
+
+export const DEFAULT_UNLOCKED_COSMETICS: readonly string[] = [
+  'hat:none',
+  'trail:none',
+  'elimEffect:classic_sparks',
+];
+
+export const VALID_HAT_IDS: ReadonlySet<HatCosmeticId> = new Set([
+  'none',
+  'neon_crown',
+  'cyber_horns',
+  'wizard_hat',
+  'arcade_cap',
+  'plasma_halo',
+  'streamer_headset',
+  'pixel_visor',
+]);
+
+export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
+  'none',
+  'neon_comet',
+  'blaze_fire',
+  'prism_ribbon',
+  'glitch_pixels',
+  'royal_stardust',
+]);
+
+export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([
+  'classic_sparks',
+  'pixel_shatter',
+  'void_implosion',
+  'party_confetti',
+  'lightning_bolt',
+  'plasma_supernova',
+]);
+
+const VALID_COSMETIC_KEYS: ReadonlySet<string> = new Set(
+  COSMETIC_CATALOG.map((item) => `${item.category}:${item.id}`),
+);
+
+const LEGACY_STORAGE_KEYS = {
+  COINS: 'wbr_coins_v1',
+  UNLOCKED: 'wbr_unlocked_v1',
+  LOADOUT: 'wbr_loadout_v1',
+};
+
+const PUBLIC_LOADOUTS_CACHE_KEY = 'mp_wbr_public_loadouts_v1';
+
+export interface ShortFuseCosmeticsState {
+  coins: number;
+  unlockedCosmetics: string[];
+  loadout: PlayerLoadout;
+  updatedAt: number;
+}
+
+export function getShortFuseCosmeticsStorageKey(uid?: string | null): string {
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  return cleanUid ? `mp_wbr_cosmetics_v1_u_${cleanUid}` : 'mp_wbr_cosmetics_v1_guest';
+}
+
+export function sanitizePlayerLoadout(raw: unknown): PlayerLoadout {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const hat =
+    typeof obj.hat === 'string' && VALID_HAT_IDS.has(obj.hat as HatCosmeticId)
+      ? (obj.hat as HatCosmeticId)
+      : DEFAULT_LOADOUT.hat;
+  const trail =
+    typeof obj.trail === 'string' && VALID_TRAIL_IDS.has(obj.trail as TrailCosmeticId)
+      ? (obj.trail as TrailCosmeticId)
+      : DEFAULT_LOADOUT.trail;
+  const elimEffect =
+    typeof obj.elimEffect === 'string' &&
+    VALID_ELIM_EFFECT_IDS.has(obj.elimEffect as ElimEffectId)
+      ? (obj.elimEffect as ElimEffectId)
+      : DEFAULT_LOADOUT.elimEffect;
+  return { hat, trail, elimEffect };
+}
+
+export function sanitizeCosmeticsState(raw: unknown): ShortFuseCosmeticsState {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawCoins = Number(obj.coins);
+  const coins =
+    Number.isFinite(rawCoins) && rawCoins >= 0
+      ? Math.min(Math.floor(rawCoins), 10_000_000)
+      : DEFAULT_STARTING_FUSE_COINS;
+
+  const unlockedSet = new Set<string>(DEFAULT_UNLOCKED_COSMETICS);
+  if (Array.isArray(obj.unlockedCosmetics)) {
+    for (const entry of obj.unlockedCosmetics) {
+      if (typeof entry === 'string' && VALID_COSMETIC_KEYS.has(entry)) {
+        unlockedSet.add(entry);
+      }
+    }
+  }
+
+  const loadout = sanitizePlayerLoadout(obj.loadout);
+  // Ensure equipped items are always represented in unlockedCosmetics
+  unlockedSet.add(`hat:${loadout.hat}`);
+  unlockedSet.add(`trail:${loadout.trail}`);
+  unlockedSet.add(`elimEffect:${loadout.elimEffect}`);
+
+  const rawUpdated = Number(obj.updatedAt);
+  const updatedAt =
+    Number.isFinite(rawUpdated) && rawUpdated > 0 ? Math.floor(rawUpdated) : 0;
+
+  return {
+    coins,
+    unlockedCosmetics: Array.from(unlockedSet),
+    loadout,
+    updatedAt,
+  };
+}
+
+function readLegacyWbrCosmetics(): ShortFuseCosmeticsState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawCoins = window.localStorage.getItem(LEGACY_STORAGE_KEYS.COINS);
+    const rawUnlocked = window.localStorage.getItem(LEGACY_STORAGE_KEYS.UNLOCKED);
+    const rawLoadout = window.localStorage.getItem(LEGACY_STORAGE_KEYS.LOADOUT);
+    if (!rawCoins && !rawUnlocked && !rawLoadout) return null;
+
+    const coins = rawCoins !== null ? Number(rawCoins) : DEFAULT_STARTING_FUSE_COINS;
+    const unlockedCosmetics = rawUnlocked ? JSON.parse(rawUnlocked) : [...DEFAULT_UNLOCKED_COSMETICS];
+    const loadout = rawLoadout ? JSON.parse(rawLoadout) : DEFAULT_LOADOUT;
+    return sanitizeCosmeticsState({
+      coins,
+      unlockedCosmetics,
+      loadout,
+      updatedAt: Date.now(),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function loadShortFuseCosmetics(uid?: string | null): ShortFuseCosmeticsState {
+  if (typeof window === 'undefined') {
+    return sanitizeCosmeticsState({
+      coins: DEFAULT_STARTING_FUSE_COINS,
+      unlockedCosmetics: [...DEFAULT_UNLOCKED_COSMETICS],
+      loadout: { ...DEFAULT_LOADOUT },
+      updatedAt: 0,
+    });
+  }
+
+  const key = getShortFuseCosmeticsStorageKey(uid);
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      return sanitizeCosmeticsState(JSON.parse(raw));
+    }
+  } catch {
+    // Fall through to legacy/guest migration
+  }
+
+  // Migrate guest or legacy Short Fuse wallet on first load for this profile
+  if (uid) {
+    try {
+      const guestRaw = window.localStorage.getItem('mp_wbr_cosmetics_v1_guest');
+      if (guestRaw) {
+        return sanitizeCosmeticsState(JSON.parse(guestRaw));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const legacy = readLegacyWbrCosmetics();
+  if (legacy) return legacy;
+
+  return sanitizeCosmeticsState({
+    coins: DEFAULT_STARTING_FUSE_COINS,
+    unlockedCosmetics: [...DEFAULT_UNLOCKED_COSMETICS],
+    loadout: { ...DEFAULT_LOADOUT },
+    updatedAt: 0,
+  });
+}
+
+// ============================================================================
+// Public Equipped Loadout Registry (for Short Fuse LIVE viewers & host sync)
+// ============================================================================
+
+const publicLoadoutByHandle = new Map<string, PlayerLoadout>();
+const publicLoadoutByName = new Map<string, PlayerLoadout>();
+const publicLoadoutByUid = new Map<string, PlayerLoadout>();
+let publicCacheHydrated = false;
+let lastPublicRefreshAt = 0;
+
+function normalizeLookupKey(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase();
+}
+
+function hydratePublicLoadoutsFromStorage(): void {
+  if (publicCacheHydrated || typeof window === 'undefined') return;
+  publicCacheHydrated = true;
+  try {
+    const raw = window.localStorage.getItem(PUBLIC_LOADOUTS_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      byHandle?: Record<string, PlayerLoadout>;
+      byName?: Record<string, PlayerLoadout>;
+      byUid?: Record<string, PlayerLoadout>;
+    };
+    if (parsed.byHandle && typeof parsed.byHandle === 'object') {
+      for (const [k, v] of Object.entries(parsed.byHandle)) {
+        const nk = normalizeLookupKey(k);
+        if (nk) publicLoadoutByHandle.set(nk, sanitizePlayerLoadout(v));
+      }
+    }
+    if (parsed.byName && typeof parsed.byName === 'object') {
+      for (const [k, v] of Object.entries(parsed.byName)) {
+        const nk = normalizeLookupKey(k);
+        if (nk) publicLoadoutByName.set(nk, sanitizePlayerLoadout(v));
+      }
+    }
+    if (parsed.byUid && typeof parsed.byUid === 'object') {
+      for (const [k, v] of Object.entries(parsed.byUid)) {
+        if (k) publicLoadoutByUid.set(k, sanitizePlayerLoadout(v));
+      }
+    }
+  } catch {
+    // Ignore corrupted cache
+  }
+}
+
+function persistPublicLoadoutsToStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const byHandle: Record<string, PlayerLoadout> = {};
+    const byName: Record<string, PlayerLoadout> = {};
+    const byUid: Record<string, PlayerLoadout> = {};
+    publicLoadoutByHandle.forEach((v, k) => {
+      byHandle[k] = v;
+    });
+    publicLoadoutByName.forEach((v, k) => {
+      byName[k] = v;
+    });
+    publicLoadoutByUid.forEach((v, k) => {
+      byUid[k] = v;
+    });
+    window.localStorage.setItem(
+      PUBLIC_LOADOUTS_CACHE_KEY,
+      JSON.stringify({ byHandle, byName, byUid }),
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function recordLocalPublicLoadout(params: {
+  uid?: string | null;
+  linkedTikTokHandle?: string | null;
+  displayName?: string | null;
+  loadout: PlayerLoadout;
+}): void {
+  hydratePublicLoadoutsFromStorage();
+  const cleanLoadout = sanitizePlayerLoadout(params.loadout);
+  if (params.uid) {
+    publicLoadoutByUid.set(params.uid, cleanLoadout);
+  }
+  const handleKey = normalizeLookupKey(params.linkedTikTokHandle);
+  if (handleKey) {
+    publicLoadoutByHandle.set(handleKey, cleanLoadout);
+  }
+  const nameKey = normalizeLookupKey(params.displayName);
+  if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
+    publicLoadoutByName.set(nameKey, cleanLoadout);
+  }
+  persistPublicLoadoutsToStorage();
+}
+
+export async function syncPublicShortFuseLoadoutToCloud(
+  user: UnifiedPlayerUser | User | null | undefined,
+  loadout: PlayerLoadout,
+): Promise<void> {
+  if (!user?.uid) return;
+  const cleanLoadout = sanitizePlayerLoadout(loadout);
+  const displayName = getCleanDisplayName(user);
+  const linkedHandle =
+    'linkedTikTokHandle' in user ? normalizeTikTokHandle(user.linkedTikTokHandle) : '';
+
+  recordLocalPublicLoadout({
+    uid: user.uid,
+    linkedTikTokHandle: linkedHandle,
+    displayName,
+    loadout: cleanLoadout,
+  });
+
+  if (typeof window === 'undefined') return;
+  const fbUser = auth.currentUser;
+  if (!fbUser || fbUser.uid !== user.uid) return;
+  if (isFirestoreWritePaused()) return;
+
+  const docPath = `registeredUsers/${user.uid}`;
+  const docRef = doc(db, 'registeredUsers', user.uid);
+  try {
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return;
+    const existing = snap.data();
+    const prev = sanitizePlayerLoadout(existing?.shortFuseLoadout);
+    if (
+      existing?.shortFuseLoadout &&
+      prev.hat === cleanLoadout.hat &&
+      prev.trail === cleanLoadout.trail &&
+      prev.elimEffect === cleanLoadout.elimEffect
+    ) {
+      return;
+    }
+    await updateDoc(docRef, {
+      shortFuseLoadout: {
+        hat: cleanLoadout.hat,
+        trail: cleanLoadout.trail,
+        elimEffect: cleanLoadout.elimEffect,
+      },
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      markFirestoreQuotaExhausted(err);
+      return;
+    }
+    handleFirestoreError(err, OperationType.WRITE, docPath);
+  }
+}
+
+export async function refreshRegisteredUserLoadouts(force = false): Promise<void> {
+  if (typeof window === 'undefined') return;
+  hydratePublicLoadoutsFromStorage();
+
+  const now = Date.now();
+  if (!force && now - lastPublicRefreshAt < 25_000) {
+    return;
+  }
+  lastPublicRefreshAt = now;
+
+  try {
+    const snap = await getDocs(collection(db, 'registeredUsers'));
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      if (!data || !data.shortFuseLoadout) return;
+      const cleanLoadout = sanitizePlayerLoadout(data.shortFuseLoadout);
+      const uid = String(data.userId || docSnap.id || '').trim();
+      const handleKey = normalizeLookupKey(data.linkedTikTokHandle);
+      const nameKey = normalizeLookupKey(data.displayName);
+      if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
+      if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
+      if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
+        publicLoadoutByName.set(nameKey, cleanLoadout);
+      }
+    });
+    persistPublicLoadoutsToStorage();
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      markFirestoreQuotaExhausted(err);
+    } else {
+      handleFirestoreError(err, OperationType.LIST, 'registeredUsers');
+    }
+  }
+}
+
+export function resolvePlayerLoadoutForViewer(
+  handle?: string | null,
+  displayName?: string | null,
+): PlayerLoadout | null {
+  hydratePublicLoadoutsFromStorage();
+  const handleKey = normalizeLookupKey(handle);
+  if (handleKey) {
+    const byHandle = publicLoadoutByHandle.get(handleKey);
+    if (byHandle) return { ...byHandle };
+  }
+  const nameKey = normalizeLookupKey(displayName);
+  if (nameKey) {
+    const byName = publicLoadoutByName.get(nameKey);
+    if (byName) return { ...byName };
+    const byNameAsHandle = publicLoadoutByHandle.get(nameKey);
+    if (byNameAsHandle) return { ...byNameAsHandle };
+  }
+  return null;
+}
+
+export function resolvePlayerLoadoutForUid(uid?: string | null): PlayerLoadout | null {
+  hydratePublicLoadoutsFromStorage();
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+  if (!cleanUid) return null;
+  const byUid = publicLoadoutByUid.get(cleanUid);
+  return byUid ? { ...byUid } : null;
+}
+
+// ============================================================================
+// Save & Broadcast State
+// ============================================================================
+
+export function saveShortFuseCosmetics(
+  user: UnifiedPlayerUser | User | null | undefined,
+  nextRaw: ShortFuseCosmeticsState,
+  options?: { syncLoadoutToPublic?: boolean; immediateCloud?: boolean },
+): ShortFuseCosmeticsState {
+  const clean = sanitizeCosmeticsState({
+    ...nextRaw,
+    updatedAt: Date.now(),
+  });
+  const uid = user?.uid || null;
+  const key = getShortFuseCosmeticsStorageKey(uid);
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(clean));
+      window.localStorage.setItem(LEGACY_STORAGE_KEYS.COINS, String(clean.coins));
+      window.localStorage.setItem(
+        LEGACY_STORAGE_KEYS.UNLOCKED,
+        JSON.stringify(clean.unlockedCosmetics),
+      );
+      window.localStorage.setItem(
+        LEGACY_STORAGE_KEYS.LOADOUT,
+        JSON.stringify(clean.loadout),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    if (uid) {
+      scheduleCloudProgressSync(
+        'wbr_cosmetics',
+        {
+          coins: clean.coins,
+          unlockedCosmetics: clean.unlockedCosmetics,
+          loadout: clean.loadout,
+          updatedAt: clean.updatedAt,
+        },
+        Boolean(options?.immediateCloud),
+      );
+    }
+
+    if (options?.syncLoadoutToPublic && user?.uid) {
+      void syncPublicShortFuseLoadoutToCloud(user, clean.loadout);
+    }
+
+    window.dispatchEvent(
+      new CustomEvent(WBR_COSMETICS_UPDATED_EVENT, { detail: { uid } }),
+    );
+  }
+
+  return clean;
+}
+
+export function getCosmeticNameById(
+  category: CosmeticItem['category'],
+  id: string,
+): string {
+  const found = COSMETIC_CATALOG.find(
+    (item) => item.category === category && item.id === id,
+  );
+  return found ? found.name : id.replace(/_/g, ' ');
+}
+
+// ============================================================================
+// React Hook — Single Source of Truth across Profile Modal & Short Fuse
+// ============================================================================
+
+export interface BuyOrEquipResult {
+  ok: boolean;
+  action: 'purchased' | 'equipped' | 'insufficient_coins';
+}
+
+export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | undefined) {
+  const uid = user?.uid || null;
+  const linkedHandle =
+    user && 'linkedTikTokHandle' in user ? user.linkedTikTokHandle || '' : '';
+  const displayName = user ? getCleanDisplayName(user) : '';
+
+  const [state, setState] = useState<ShortFuseCosmeticsState>(() =>
+    loadShortFuseCosmetics(uid),
+  );
+
+  // Reload whenever user switches or cloud hydration / another component updates store
+  useEffect(() => {
+    const refresh = () => {
+      setState(loadShortFuseCosmetics(uid));
+    };
+    refresh();
+
+    if (typeof window === 'undefined') return;
+    window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, refresh);
+    window.addEventListener(CLOUD_HYDRATED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, refresh);
+      window.removeEventListener(CLOUD_HYDRATED_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [uid]);
+
+  // Keep public loadout registry synced when signed-in user links/updates their TikTok handle
+  useEffect(() => {
+    if (!user?.uid) return;
+    recordLocalPublicLoadout({
+      uid: user.uid,
+      linkedTikTokHandle: linkedHandle,
+      displayName,
+      loadout: state.loadout,
+    });
+    const hasCustomLoadout =
+      state.loadout.hat !== DEFAULT_LOADOUT.hat ||
+      state.loadout.trail !== DEFAULT_LOADOUT.trail ||
+      state.loadout.elimEffect !== DEFAULT_LOADOUT.elimEffect;
+    if (hasCustomLoadout) {
+      void syncPublicShortFuseLoadoutToCloud(user, state.loadout);
+    }
+  }, [user, linkedHandle, displayName, state.loadout]);
+
+  const unlockedSet = new Set(state.unlockedCosmetics);
+
+  const isOwned = useCallback(
+    (item: CosmeticItem): boolean => {
+      if (item.price === 0) return true;
+      return state.unlockedCosmetics.includes(`${item.category}:${item.id}`);
+    },
+    [state.unlockedCosmetics],
+  );
+
+  const isEquipped = useCallback(
+    (item: CosmeticItem): boolean => {
+      if (item.category === 'hat') return state.loadout.hat === item.id;
+      if (item.category === 'trail') return state.loadout.trail === item.id;
+      return state.loadout.elimEffect === item.id;
+    },
+    [state.loadout],
+  );
+
+  const buyOrEquip = useCallback(
+    (item: CosmeticItem): BuyOrEquipResult => {
+      const current = loadShortFuseCosmetics(uid);
+      const key = `${item.category}:${item.id}`;
+      const alreadyOwned =
+        item.price === 0 || current.unlockedCosmetics.includes(key);
+
+      if (!alreadyOwned) {
+        if (current.coins < item.price) {
+          return { ok: false, action: 'insufficient_coins' };
+        }
+        const next = saveShortFuseCosmetics(
+          user,
+          {
+            coins: current.coins - item.price,
+            unlockedCosmetics: Array.from(new Set([...current.unlockedCosmetics, key])),
+            loadout: {
+              ...current.loadout,
+              [item.category]: item.id,
+            } as PlayerLoadout,
+            updatedAt: Date.now(),
+          },
+          { syncLoadoutToPublic: true, immediateCloud: true },
+        );
+        setState(next);
+        return { ok: true, action: 'purchased' };
+      }
+
+      const next = saveShortFuseCosmetics(
+        user,
+        {
+          ...current,
+          loadout: {
+            ...current.loadout,
+            [item.category]: item.id,
+          } as PlayerLoadout,
+          updatedAt: Date.now(),
+        },
+        { syncLoadoutToPublic: true },
+      );
+      setState(next);
+      return { ok: true, action: 'equipped' };
+    },
+    [uid, user],
+  );
+
+  const addCoins = useCallback(
+    (amount: number) => {
+      if (!Number.isFinite(amount) || amount === 0) return;
+      const current = loadShortFuseCosmetics(uid);
+      const nextCoins = Math.max(0, Math.floor(current.coins + amount));
+      const next = saveShortFuseCosmetics(user, {
+        ...current,
+        coins: nextCoins,
+        updatedAt: Date.now(),
+      });
+      setState(next);
+    },
+    [uid, user],
+  );
+
+  return {
+    coins: state.coins,
+    unlockedCosmetics: unlockedSet,
+    loadout: state.loadout,
+    buyOrEquip,
+    addCoins,
+    isOwned,
+    isEquipped,
+  };
+}

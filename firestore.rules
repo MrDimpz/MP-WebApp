@@ -73,7 +73,7 @@ service cloud.firestore {
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 64 && data.userId.matches('^[a-zA-Z0-9_-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
-        && data.gameId is string && data.gameId in ['crossword', 'rebus', 'squared', 'thematix', 'destack', 'unolingo', 'wikirec', 'wikicon', 'mpsearch', 'mpdifference', 'mpcolossal', 'tekscodle', 'wordhunt', 'goingdeep', 'wordlock', 'crossjig', 'grandwheel', 'lexicube', 'grandtier']
+        && data.gameId is string && data.gameId in ['crossword', 'rebus', 'squared', 'thematix', 'destack', 'unolingo', 'wikirec', 'wikicon', 'mpsearch', 'mpdifference', 'mpcolossal', 'tekscodle', 'wordhunt', 'goingdeep', 'wordlock', 'crossjig', 'grandwheel', 'lexicube', 'grandtier', 'strata']
         && data.puzzleId is string && data.puzzleId.size() >= 1 && data.puzzleId.size() <= 64 && data.puzzleId.matches('^[a-zA-Z0-9_-]+$')
         && data.puzzleTitle is string && data.puzzleTitle.size() >= 1 && data.puzzleTitle.size() <= 100
         && data.score is int && data.score >= 0 && data.score <= 1000000
@@ -113,6 +113,39 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidShortFuseLoadout(loadout) {
+      let keys = ['hat', 'trail', 'elimEffect'];
+      return loadout is map
+        && loadout.keys().hasAll(keys)
+        && loadout.keys().hasOnly(keys)
+        && loadout.hat is string && loadout.hat in [
+          'none',
+          'neon_crown',
+          'cyber_horns',
+          'wizard_hat',
+          'arcade_cap',
+          'plasma_halo',
+          'streamer_headset',
+          'pixel_visor'
+        ]
+        && loadout.trail is string && loadout.trail in [
+          'none',
+          'neon_comet',
+          'blaze_fire',
+          'prism_ribbon',
+          'glitch_pixels',
+          'royal_stardust'
+        ]
+        && loadout.elimEffect is string && loadout.elimEffect in [
+          'classic_sparks',
+          'pixel_shatter',
+          'void_implosion',
+          'party_confetti',
+          'lightning_bolt',
+          'plasma_supernova'
+        ];
+    }
+
     function isValidRegisteredUserShape(data) {
       let requiredKeys = [
         'userId',
@@ -130,6 +163,7 @@ service cloud.firestore {
         'linkedTikTokHandle',
         'avatarUrl',
         'authProvider',
+        'shortFuseLoadout',
         'createdAt',
         'updatedAt'
       ];
@@ -141,6 +175,7 @@ service cloud.firestore {
         && data.linkedTikTokHandle is string && data.linkedTikTokHandle.size() <= 40 && data.linkedTikTokHandle.matches('^(@[a-zA-Z0-9_.-]+)?$')
         && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
         && data.authProvider is string && data.authProvider in ['email', 'google', 'site']
+        && (!('shortFuseLoadout' in data) || isValidShortFuseLoadout(data.shortFuseLoadout))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -230,7 +265,10 @@ service cloud.firestore {
           'crossjig',
           'grandwheel',
           'lexicube',
-          'grandtier'
+          'grandtier',
+          'strata',
+          'wbr_cosmetics',
+          'keypop'
         ]
         && data.payload is map && data.payload.keys().size() <= 200
         && data.createdAt is timestamp
@@ -336,6 +374,7 @@ service cloud.firestore {
           'linkedTikTokHandle',
           'avatarUrl',
           'authProvider',
+          'shortFuseLoadout',
           'updatedAt'
         ]);
 
@@ -449,6 +488,177 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow delete: if isAdmin();
+    }
+
+    function isValidCollabColorId(id) {
+      return id is string && id.matches('^c(0[1-9]|[12][0-9]|30)$');
+    }
+
+    function isValidCollabSectorId(id) {
+      return id is string && id.matches('^s([0-9]|[12][0-9]|3[0-5])$');
+    }
+
+    function isValidCollabPlayerShape(data) {
+      let requiredKeys = [
+        'colorId',
+        'colorHex',
+        'userId',
+        'displayName',
+        'lettersPlaced',
+        'wordsSolved',
+        'lastActiveAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      let allowedKeys = [
+        'colorId',
+        'colorHex',
+        'userId',
+        'displayName',
+        'avatarUrl',
+        'lettersPlaced',
+        'wordsSolved',
+        'lastActiveAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidCollabColorId(data.colorId)
+        && data.colorHex is string && data.colorHex.matches('^#[0-9a-fA-F]{6}$')
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
+        && data.lettersPlaced is int && data.lettersPlaced >= 0 && data.lettersPlaced <= 1000000
+        && data.wordsSolved is int && data.wordsSolved >= 0 && data.wordsSolved <= 100000
+        && data.lastActiveAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollabSectorShape(data) {
+      let keys = ['sectorId', 'cells', 'updatedBy', 'updatedAt'];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && isValidCollabSectorId(data.sectorId)
+        && data.cells is map && data.cells.keys().size() <= 1200
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_-]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollabChatShape(data) {
+      let requiredKeys = [
+        'messageId',
+        'userId',
+        'displayName',
+        'colorId',
+        'colorHex',
+        'text',
+        'createdAt'
+      ];
+      let allowedKeys = [
+        'messageId',
+        'userId',
+        'displayName',
+        'avatarUrl',
+        'colorId',
+        'colorHex',
+        'text',
+        'createdAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidDocId(data.messageId)
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
+        && data.colorId is string && data.colorId.matches('^(|c(0[1-9]|[12][0-9]|30))$')
+        && data.colorHex is string && data.colorHex.matches('^#[0-9a-fA-F]{6}$')
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // Colossal Co-Op Exclusive 30-Color Player Seats (keyed by colorId c01..c30 so no two players share a color)
+    match /collabCrosswordPlayers/{colorId} {
+      allow get: if true;
+      allow list: if true;
+
+      allow create: if isSignedIn()
+        && isValidCollabColorId(colorId)
+        && isValidCollabPlayerShape(incoming())
+        && incoming().colorId == colorId
+        && incoming().userId == request.auth.uid
+        && incoming().lastActiveAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidCollabColorId(colorId)
+        && isValidCollabPlayerShape(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().colorId == existing().colorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastActiveAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'avatarUrl',
+          'colorHex',
+          'lettersPlaced',
+          'wordsSolved',
+          'lastActiveAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn()
+        && isValidCollabColorId(colorId)
+        && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Colossal Co-Op Shared Board Sectors (36 sharded sectors s0..s35 for concurrent real-time solving)
+    match /collabCrosswordSectors/{sectorId} {
+      allow get: if true;
+      allow list: if true;
+
+      allow create: if isSignedIn()
+        && isValidCollabSectorId(sectorId)
+        && isValidCollabSectorShape(incoming())
+        && incoming().sectorId == sectorId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidCollabSectorId(sectorId)
+        && isValidCollabSectorShape(incoming())
+        && incoming().sectorId == existing().sectorId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cells',
+          'updatedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // Colossal Co-Op Real-Time Persistent Player Chat
+    match /collabCrosswordChat/{messageId} {
+      allow get: if true;
+      allow list: if true;
+
+      allow create: if isSignedIn()
+        && isValidDocId(messageId)
+        && isValidCollabChatShape(incoming())
+        && incoming().messageId == messageId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && (existing().userId == request.auth.uid || isAdmin());
     }
   }
 }

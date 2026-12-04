@@ -32,6 +32,7 @@ interface PersistedConfigFile {
   settings: OverlaySettings;
   chat: ChatConnectionConfig;
   rules: KeywordRule[];
+  updatedAt?: number;
 }
 
 const CONFIG_DIR = path.resolve(process.cwd(), 'config');
@@ -333,6 +334,7 @@ function loadConfigFromDisk(): PersistedConfigFile {
       autoConnect: false,
     },
     rules: DEFAULT_RULES.map((r) => ({ ...r, hitCount: 0 })),
+    updatedAt: 0,
   };
   try {
     if (!fs.existsSync(CONFIG_FILE_PATH)) {
@@ -357,7 +359,10 @@ function loadConfigFromDisk(): PersistedConfigFile {
       includeGifts: parsed.chat?.includeGifts !== false,
       autoConnect: Boolean(parsed.chat?.autoConnect),
     };
-    return { settings, chat, rules };
+    const rawUpdatedAt = Number(parsed.updatedAt);
+    const updatedAt =
+      Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 ? Math.floor(rawUpdatedAt) : 0;
+    return { settings, chat, rules, updatedAt };
   } catch (err) {
     console.error(`[keypop] Failed to load ${CONFIG_PUBLIC_PATH}, using defaults:`, err);
     return fallback;
@@ -415,14 +420,19 @@ class PopupTikTokBridgeService {
     }
   }
 
-  private saveConfigToDisk() {
+  private saveConfigToDisk(explicitUpdatedAt?: number) {
     try {
+      this.state.updatedAt =
+        typeof explicitUpdatedAt === 'number' && explicitUpdatedAt > 0
+          ? Math.floor(explicitUpdatedAt)
+          : Date.now();
       fs.mkdirSync(CONFIG_DIR, { recursive: true });
       this.ignoreNextFileWatch = true;
       const diskPayload = {
         settings: this.state.settings,
         chat: this.state.chat,
         rules: this.state.rules.map(({ hitCount: _omit, ...rest }) => rest),
+        updatedAt: this.state.updatedAt,
       };
       fs.writeFileSync(CONFIG_FILE_PATH, JSON.stringify(diskPayload, null, 2), 'utf-8');
     } catch (err) {
@@ -466,6 +476,7 @@ class PopupTikTokBridgeService {
       signKeySource: eulerCfg.keySource,
       connectedOverlays: this.clients.size,
       configPath: CONFIG_PUBLIC_PATH,
+      updatedAt: this.state.updatedAt ?? 0,
     };
   }
 
@@ -495,16 +506,90 @@ class PopupTikTokBridgeService {
     });
   }
 
-  updateSettings(patch: Record<string, unknown>) {
-    this.state.settings = sanitizeSettings(this.state.settings, patch);
-    this.saveConfigToDisk();
+  private broadcastConfigUpdated() {
     this.broadcast({
       type: 'config:updated',
       settings: this.state.settings,
       rules: this.state.rules,
       chat: this.state.chat,
+      updatedAt: this.state.updatedAt ?? Date.now(),
     });
+  }
+
+  updateSettings(patch: Record<string, unknown>) {
+    this.state.settings = sanitizeSettings(this.state.settings, patch);
+    this.saveConfigToDisk();
+    this.broadcastConfigUpdated();
     return this.state.settings;
+  }
+
+  updateChatConfig(patch: Partial<ChatConnectionConfig>) {
+    this.state.chat = {
+      tiktokUsername:
+        patch.tiktokUsername !== undefined
+          ? String(patch.tiktokUsername ?? '')
+              .trim()
+              .replace(/^@/, '')
+              .slice(0, 24)
+          : this.state.chat.tiktokUsername,
+      includeGifts:
+        patch.includeGifts !== undefined
+          ? Boolean(patch.includeGifts)
+          : this.state.chat.includeGifts,
+      autoConnect:
+        patch.autoConnect !== undefined
+          ? Boolean(patch.autoConnect)
+          : this.state.chat.autoConnect,
+    };
+    this.saveConfigToDisk();
+    this.broadcastConfigUpdated();
+    return { chat: this.state.chat, updatedAt: this.state.updatedAt ?? Date.now() };
+  }
+
+  replaceFullConfig(payload: {
+    settings?: Record<string, unknown>;
+    rules?: unknown[];
+    chat?: Partial<ChatConnectionConfig>;
+    updatedAt?: number;
+  }) {
+    if (payload.settings && typeof payload.settings === 'object') {
+      this.state.settings = sanitizeSettings(this.state.settings, payload.settings);
+    }
+    if (Array.isArray(payload.rules)) {
+      const prevHits = new Map(this.state.rules.map((r) => [r.id, r.hitCount ?? 0]));
+      this.state.rules = payload.rules
+        .map(sanitizeRule)
+        .filter((r): r is KeywordRule => r !== null)
+        .map((r) => ({ ...r, hitCount: prevHits.get(r.id) ?? 0 }));
+      this.engine.reset();
+    }
+    if (payload.chat && typeof payload.chat === 'object') {
+      this.state.chat = {
+        tiktokUsername:
+          payload.chat.tiktokUsername !== undefined
+            ? String(payload.chat.tiktokUsername ?? '')
+                .trim()
+                .replace(/^@/, '')
+                .slice(0, 24)
+            : this.state.chat.tiktokUsername,
+        includeGifts:
+          payload.chat.includeGifts !== undefined
+            ? Boolean(payload.chat.includeGifts)
+            : this.state.chat.includeGifts,
+        autoConnect:
+          payload.chat.autoConnect !== undefined
+            ? Boolean(payload.chat.autoConnect)
+            : this.state.chat.autoConnect,
+      };
+    }
+    this.saveConfigToDisk(payload.updatedAt);
+    this.broadcastConfigUpdated();
+    return {
+      settings: this.state.settings,
+      rules: this.state.rules,
+      chat: this.state.chat,
+      updatedAt: this.state.updatedAt ?? Date.now(),
+    };
   }
 
   replaceRules(rawRules: unknown[]) {
@@ -514,12 +599,7 @@ class PopupTikTokBridgeService {
     this.state.rules = valid;
     this.engine.reset();
     this.saveConfigToDisk();
-    this.broadcast({
-      type: 'config:updated',
-      settings: this.state.settings,
-      rules: this.state.rules,
-      chat: this.state.chat,
-    });
+    this.broadcastConfigUpdated();
     return this.state.rules;
   }
 
@@ -528,12 +608,7 @@ class PopupTikTokBridgeService {
     if (!sanitized) return null;
     this.state.rules = [sanitized, ...this.state.rules];
     this.saveConfigToDisk();
-    this.broadcast({
-      type: 'config:updated',
-      settings: this.state.settings,
-      rules: this.state.rules,
-      chat: this.state.chat,
-    });
+    this.broadcastConfigUpdated();
     return sanitized;
   }
 
@@ -544,12 +619,7 @@ class PopupTikTokBridgeService {
     if (!sanitized) return null;
     this.state.rules = this.state.rules.map((r) => (r.id === id ? sanitized : r));
     this.saveConfigToDisk();
-    this.broadcast({
-      type: 'config:updated',
-      settings: this.state.settings,
-      rules: this.state.rules,
-      chat: this.state.chat,
-    });
+    this.broadcastConfigUpdated();
     return sanitized;
   }
 
@@ -558,12 +628,7 @@ class PopupTikTokBridgeService {
     this.state.rules = this.state.rules.filter((r) => r.id !== id);
     if (this.state.rules.length === before) return false;
     this.saveConfigToDisk();
-    this.broadcast({
-      type: 'config:updated',
-      settings: this.state.settings,
-      rules: this.state.rules,
-      chat: this.state.chat,
-    });
+    this.broadcastConfigUpdated();
     return true;
   }
 
@@ -960,6 +1025,30 @@ export function mountPopup(app: express.Express, io: SocketIOServer) {
       return;
     }
     res.json({ ok: true });
+  });
+
+  app.put('/api/popup/config', (req, res) => {
+    if (!req.body || typeof req.body !== 'object') {
+      res.status(400).json({ error: 'Invalid config payload' });
+      return;
+    }
+    const body = req.body as {
+      settings?: Record<string, unknown>;
+      rules?: unknown[];
+      chat?: Partial<ChatConnectionConfig>;
+      updatedAt?: number;
+    };
+    const updated = bridge.replaceFullConfig(body);
+    res.json(updated);
+  });
+
+  app.put('/api/popup/chat/config', (req, res) => {
+    if (!req.body || typeof req.body !== 'object') {
+      res.status(400).json({ error: 'Invalid chat config payload' });
+      return;
+    }
+    const updated = bridge.updateChatConfig(req.body as Partial<ChatConnectionConfig>);
+    res.json(updated);
   });
 
   app.post('/api/popup/chat/connect', async (req, res) => {

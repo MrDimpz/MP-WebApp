@@ -1,5 +1,5 @@
 import { generateProfilePicture } from '../data/avatarGenerator';
-import { CosmeticItem, PlayerLoadout } from '../types/game';
+import { CosmeticItem, HatCosmeticId, PlayerLoadout, TrailCosmeticId } from '../types/game';
 
 interface CosmeticIconProps {
   item: CosmeticItem;
@@ -143,40 +143,244 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
   );
 }
 
+export function getTrailRingAccent(
+  trail?: TrailCosmeticId | null
+): { ringColor: string; glowColor: string } | null {
+  switch (trail) {
+    case 'neon_comet':
+      return { ringColor: '#00F5D4', glowColor: 'rgba(0, 245, 212, 0.55)' };
+    case 'blaze_fire':
+      return { ringColor: '#FF6B00', glowColor: 'rgba(255, 107, 0, 0.6)' };
+    case 'prism_ribbon':
+      return { ringColor: '#C084FC', glowColor: 'rgba(192, 132, 252, 0.6)' };
+    case 'glitch_pixels':
+      return { ringColor: '#38BDF8', glowColor: 'rgba(56, 189, 248, 0.58)' };
+    case 'royal_stardust':
+      return { ringColor: '#FFD166', glowColor: 'rgba(255, 209, 102, 0.65)' };
+    default:
+      return null;
+  }
+}
+
+export function AvatarHatOverlay({
+  hat,
+  className = 'absolute inset-0 w-full h-full pointer-events-none overflow-visible',
+}: {
+  hat?: HatCosmeticId | null;
+  className?: string;
+}) {
+  if (!hat || hat === 'none') return null;
+
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      className={className}
+      style={{ overflow: 'visible' }}
+      aria-hidden="true"
+    >
+      {hat === 'neon_crown' && (
+        <g>
+          <path
+            d="M22 10 L18 -24 L38 -8 L50 -32 L62 -8 L82 -24 L78 10 Z"
+            fill="#FFD166"
+            stroke="#78350F"
+            strokeWidth="4.5"
+            strokeLinejoin="round"
+          />
+          <circle cx="50" cy="-6" r="6" fill="#FF2A6D" stroke="#78350F" strokeWidth="2" />
+        </g>
+      )}
+
+      {hat === 'cyber_horns' && (
+        <g fill="#FF2A6D" stroke="#FFFFFF" strokeWidth="3.2" strokeLinejoin="round">
+          <path d="M22 12 Q2 -12 24 -28 Q26 -6 38 6 Z" />
+          <path d="M78 12 Q98 -12 76 -28 Q74 -6 62 6 Z" />
+        </g>
+      )}
+
+      {hat === 'wizard_hat' && (
+        <g>
+          <ellipse
+            cx="50"
+            cy="7"
+            rx="46"
+            ry="11"
+            fill="#7C3AED"
+            stroke="#DDD6FE"
+            strokeWidth="3.5"
+          />
+          <path
+            d="M22 6 L54 -44 L78 6 Z"
+            fill="#7C3AED"
+            stroke="#DDD6FE"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M50 -24 L53 -16 L61 -13 L53 -10 L50 -2 L47 -10 L39 -13 L47 -16 Z"
+            fill="#FFD166"
+          />
+        </g>
+      )}
+
+      {hat === 'arcade_cap' && (
+        <g>
+          <path
+            d="M14 14 A36 32 0 0 1 86 14 Z"
+            fill="#F6C915"
+            stroke="#160524"
+            strokeWidth="4"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="66"
+            y="4"
+            width="30"
+            height="11"
+            rx="4"
+            fill="#FF2A6D"
+            stroke="#160524"
+            strokeWidth="3"
+          />
+        </g>
+      )}
+
+      {hat === 'plasma_halo' && (
+        <g>
+          <ellipse
+            cx="50"
+            cy="-14"
+            rx="36"
+            ry="10"
+            fill="none"
+            stroke="#00F5D4"
+            strokeWidth="8"
+            opacity="0.35"
+          />
+          <ellipse
+            cx="50"
+            cy="-14"
+            rx="36"
+            ry="10"
+            fill="none"
+            stroke="#F6C915"
+            strokeWidth="5"
+          />
+        </g>
+      )}
+
+      {hat === 'streamer_headset' && (
+        <g>
+          <path
+            d="M3 46 A47 47 0 0 1 97 46"
+            fill="none"
+            stroke="#1E293B"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M6 45 A44 44 0 0 1 94 45"
+            fill="none"
+            stroke="#94A3B8"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <rect
+            x="-7"
+            y="32"
+            width="15"
+            height="34"
+            rx="6"
+            fill="#FF2A6D"
+            stroke="#F6C915"
+            strokeWidth="3.5"
+          />
+          <rect
+            x="92"
+            y="32"
+            width="15"
+            height="34"
+            rx="6"
+            fill="#FF2A6D"
+            stroke="#F6C915"
+            strokeWidth="3.5"
+          />
+        </g>
+      )}
+
+      {hat === 'pixel_visor' && (
+        <g>
+          <rect
+            x="13"
+            y="33"
+            width="74"
+            height="18"
+            rx="4"
+            fill="#160524"
+            stroke="#334155"
+            strokeWidth="2.5"
+          />
+          <rect x="20" y="37" width="22" height="9" rx="1.5" fill="#00F5D4" />
+          <rect x="58" y="37" width="22" height="9" rx="1.5" fill="#00F5D4" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 interface LoadoutSummaryBadgeProps {
   username: string;
   loadout: PlayerLoadout;
+  avatarUrl?: string | null;
 }
 
-export function LoadoutPreviewHeader({ username, loadout }: LoadoutSummaryBadgeProps) {
+export function LoadoutPreviewHeader({ username, loadout, avatarUrl }: LoadoutSummaryBadgeProps) {
   const displayName = username.replace(/^@/, '').trim() || 'Player';
-  const avatarSrc = generateProfilePicture(displayName);
+  const avatarSrc = avatarUrl || generateProfilePicture(displayName);
+  const trailAccent = getTrailRingAccent(loadout.trail);
+  const formatName = (val: string) =>
+    val
+      .split('_')
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+      .join(' ');
 
   return (
-    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[#27093D] border border-[#D4A437]/35">
-      <div className="relative w-12 h-12 rounded-full bg-[#180424] flex items-center justify-center border-2 border-[#F6C915] shrink-0">
+    <div className="flex items-center gap-3.5 px-3 py-3 rounded-xl bg-[#27093D] border border-[#D4A437]/35">
+      <div
+        className="relative w-13 h-13 mt-2 rounded-full bg-[#180424] flex items-center justify-center border-2 shrink-0"
+        style={{
+          borderColor: trailAccent ? trailAccent.ringColor : '#F6C915',
+          boxShadow: trailAccent
+            ? `0 0 14px ${trailAccent.glowColor}`
+            : '0 0 8px rgba(246, 201, 21, 0.35)',
+        }}
+      >
         <img
           src={avatarSrc}
           alt={displayName}
+          referrerPolicy="no-referrer"
           className="w-full h-full rounded-full object-cover"
+          onError={(e) => {
+            const img = e.currentTarget;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = '1';
+              img.src = generateProfilePicture(displayName);
+            }
+          }}
         />
-        {loadout.hat !== 'none' && (
-          <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#F6C915] text-[#180424] text-[9px] font-black flex items-center justify-center border border-[#180424]">
-            H
-          </span>
-        )}
+        <AvatarHatOverlay hat={loadout.hat} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-xs font-extrabold text-white truncate">
           {displayName}
         </div>
         <div className="text-[10.5px] text-purple-200/80 truncate mt-0.5">
-          Hat: <span className="text-[#F6C915] font-semibold">{loadout.hat.replace(/_/g, ' ')}</span>
+          Hat: <span className="text-[#F6C915] font-semibold">{formatName(loadout.hat)}</span>
           {' · '}
-          Trail: <span className="text-emerald-300 font-semibold">{loadout.trail.replace(/_/g, ' ')}</span>
+          Trail: <span className="text-emerald-300 font-semibold">{formatName(loadout.trail)}</span>
         </div>
         <div className="text-[10.5px] text-purple-200/80 truncate">
-          KO: <span className="text-[#FF2A6D] font-semibold">{loadout.elimEffect.replace(/_/g, ' ')}</span>
+          KO: <span className="text-[#FF2A6D] font-semibold">{formatName(loadout.elimEffect)}</span>
         </div>
       </div>
     </div>

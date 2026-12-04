@@ -1,0 +1,1855 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { io, type Socket } from 'socket.io-client';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Eye,
+  HelpCircle,
+  LayoutGrid,
+  LocateFixed,
+  LogIn,
+  Menu,
+  MessageSquare,
+  Monitor,
+  Moon,
+  Palette,
+  PanelRightClose,
+  PanelRightOpen,
+  RotateCcw,
+  Search,
+  Sun,
+  User as UserIcon,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import {
+  generateCollabCrossword,
+  type CollabCrosswordPuzzle,
+} from './utils/collabGenerator';
+import type { Direction, PlacedWord } from '../mpcolossal/utils/crosswordGenerator';
+import { sound } from '../mpcolossal/utils/sound';
+import { COLLAB_MAX_PLAYERS, getCollabColor } from './data/colorPalette';
+import {
+  adminResetCollabBoard,
+  claimCollabColorSeat,
+  fetchPreviewRelayState,
+  releaseCollabColorSeat,
+  sendCollabChatMessage,
+  shouldUsePreviewRelay,
+  subscribeCollabChat,
+  subscribeCollabPlayers,
+  subscribeCollabSectors,
+  updateCollabSeatStats,
+  writeCollabSectorCells,
+  type CollabCellEntry,
+  type CollabChatMessage,
+  type CollabPlayerSeat,
+} from './lib/collabSync';
+import { CollabCrosswordBoard } from './components/CollabCrosswordBoard';
+import { ColorPaletteModal } from './components/ColorPaletteModal';
+import { CollabSidebar, type CollabSidebarTab } from './components/CollabSidebar';
+import { CollabMiniMap } from './components/CollabMiniMap';
+import type { LiveCollabPresence } from '../../server/collabcrossword/mountCollabCrossword';
+import {
+  getCleanDisplayName,
+  useUnifiedAuth,
+} from '../lib/unified-game-auth';
+import { UnifiedAuthModal } from '../components/solo-games/unified-auth-modal';
+import { UserProfileIcon } from '../components/user-profile-icon';
+
+const DARK_MODE_KEY = 'collab_crossword_dark_mode_v1';
+const STREAM_MODE_KEY = 'collab_crossword_stream_mode_v1';
+
+/** Dynamically maximizes clue font size in Stream Mode without overflowing its container */
+const StreamClueText: React.FC<{ text: string }> = ({ text }) => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLDivElement | null>(null);
+  const [fontPx, setFontPx] = useState(28);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const node = textRef.current;
+    if (!box || !node) return;
+    let rafId = 0;
+
+    const fit = () => {
+      const availW = box.clientWidth;
+      const availH = box.clientHeight;
+      if (availW <= 0 || availH <= 0) return;
+
+      let lo = 12;
+      let hi = 72;
+      let best = lo;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        node.style.fontSize = `${mid}px`;
+        if (node.scrollHeight <= availH && node.scrollWidth <= availW) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      node.style.fontSize = `${best}px`;
+      setFontPx(best);
+    };
+
+    fit();
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        fit();
+      });
+    });
+    ro.observe(box);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [text]);
+
+  return (
+    <div ref={boxRef} className="w-full h-full flex items-center justify-center overflow-hidden">
+      <div
+        ref={textRef}
+        style={{ fontSize: `${fontPx}px`, lineHeight: 1.15 }}
+        className="w-full font-bold text-[#2B0938] dark:text-white text-center break-words"
+      >
+        {text}
+      </div>
+    </div>
+  );
+};
+
+export default function CollabCrosswordApp() {
+  const { user: currentUser } = useUnifiedAuth();
+
+  // Deterministic ~4,500-clue Pop-Culture & Cryptic prioritized puzzle
+  const puzzle: CollabCrosswordPuzzle = useMemo(() => generateCollabCrossword(), []);
+
+  // Theme & view mode
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(DARK_MODE_KEY);
+      if (saved !== null) return saved === '1';
+      return document.documentElement.classList.contains('dark');
+    } catch {
+      return false;
+    }
+  });
+
+  const [streamLayout, setStreamLayout] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(STREAM_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) root.classList.add('dark');
+    else root.classList.remove('dark');
+    try {
+      window.localStorage.setItem(DARK_MODE_KEY, darkMode ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [darkMode]);
+
+  const handleToggleStreamLayout = useCallback((next: boolean) => {
+    setStreamLayout(next);
+    setShowStreamMenu(false);
+    try {
+      window.localStorage.setItem(STREAM_MODE_KEY, next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Real-time collaborative state from Firestore + preview relay + Socket.IO
+  const [firestoreSeats, setFirestoreSeats] = useState<CollabPlayerSeat[]>([]);
+  const [relaySeats, setRelaySeats] = useState<CollabPlayerSeat[]>([]);
+  const [firestoreCells, setFirestoreCells] = useState<Record<string, CollabCellEntry>>({});
+  const [relayCells, setRelayCells] = useState<Record<string, CollabCellEntry>>({});
+  const [optimisticCells, setOptimisticCells] = useState<
+    Record<string, { entry: CollabCellEntry | null; ts: number }>
+  >({});
+  const [firestoreChat, setFirestoreChat] = useState<CollabChatMessage[]>([]);
+  const [relayChat, setRelayChat] = useState<CollabChatMessage[]>([]);
+  const [remotePlayers, setRemotePlayers] = useState<LiveCollabPresence[]>([]);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const seats = useMemo(() => {
+    if (relaySeats.length === 0) return firestoreSeats;
+    const byColor = new Map<string, CollabPlayerSeat>();
+    for (const s of relaySeats) byColor.set(s.colorId, s);
+    for (const s of firestoreSeats) byColor.set(s.colorId, s);
+    return Array.from(byColor.values()).sort((a, b) => a.colorId.localeCompare(b.colorId));
+  }, [firestoreSeats, relaySeats]);
+
+  const chatMessages = useMemo(() => {
+    if (relayChat.length === 0) return firestoreChat;
+    const byId = new Map<string, CollabChatMessage>();
+    for (const m of relayChat) byId.set(m.messageId, m);
+    for (const m of firestoreChat) byId.set(m.messageId, m);
+    return Array.from(byId.values())
+      .sort((a, b) => a.createdAtMs - b.createdAtMs)
+      .slice(-150);
+  }, [firestoreChat, relayChat]);
+
+  // Merge Firestore authoritative cells, preview relay cells, and fresh optimistic cells (<4s)
+  const collabCells = useMemo(() => {
+    const merged: Record<string, CollabCellEntry> = { ...relayCells, ...firestoreCells };
+    const now = Date.now();
+    for (const [k, opt] of Object.entries(optimisticCells)) {
+      if (now - opt.ts > 4000) continue;
+      if (opt.entry) merged[k] = opt.entry;
+      else delete merged[k];
+    }
+    return merged;
+  }, [relayCells, firestoreCells, optimisticCells]);
+
+  // Identify current signed-in player's claimed color seat
+  const mySeat = useMemo(() => {
+    if (!currentUser) return null;
+    return seats.find((s) => s.userId === currentUser.uid) || null;
+  }, [seats, currentUser]);
+
+  const myPalette = useMemo(
+    () => (mySeat ? getCollabColor(mySeat.colorId) : null),
+    [mySeat]
+  );
+
+  // Board selection & navigation state
+  const initialWord = puzzle.words[Math.floor(puzzle.words.length / 2)] || puzzle.words[0];
+  const [selectedCell, setSelectedCell] = useState<{ row: number; col: number }>(() => ({
+    row: initialWord ? initialWord.row : Math.floor(puzzle.rows / 2),
+    col: initialWord ? initialWord.col : Math.floor(puzzle.cols / 2),
+  }));
+  const [direction, setDirection] = useState<Direction>(
+    initialWord ? initialWord.direction : 'across'
+  );
+  const [cellSize, setCellSize] = useState<number>(48);
+  const [showErrors, setShowErrors] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState<boolean>(() => sound.isMuted());
+  const [panTarget, setPanTarget] = useState<{
+    row: number;
+    col: number;
+    timestamp: number;
+  } | null>(() => ({
+    row: initialWord ? initialWord.row : Math.floor(puzzle.rows / 2),
+    col: initialWord ? initialWord.col : Math.floor(puzzle.cols / 2),
+    timestamp: Date.now(),
+  }));
+  const [viewportRect, setViewportRect] = useState({
+    startRow: 0,
+    endRow: 30,
+    startCol: 0,
+    endCol: 30,
+  });
+  const [streamGridWidthPx, setStreamGridWidthPx] = useState<number>(0);
+
+  // UI panels & modals
+  const [sidebarTab, setSidebarTab] = useState<CollabSidebarTab>('chat');
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(true);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [selectedSectorFilter, setSelectedSectorFilter] = useState<number | 'all'>('all');
+  const [showRadarPopup, setShowRadarPopup] = useState<boolean>(false);
+  const [showStreamMenu, setShowStreamMenu] = useState<boolean>(false);
+  const [paletteModalOpen, setPaletteModalOpen] = useState<boolean>(false);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [resetBusy, setResetBusy] = useState<boolean>(false);
+
+  const lastReadChatCountRef = useRef<number>(0);
+  const didAutoPromptPaletteRef = useRef<boolean>(false);
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const socketRef = useRef<Socket | null>(null);
+
+  // Pending batched Firestore writes per sector so rapid typing merges cleanly
+  const pendingWritesRef = useRef<
+    Map<number, Map<string, { row: number; col: number; letter: string }>>
+  >(new Map());
+  const flushTimerRef = useRef<number | null>(null);
+  const mySeatRef = useRef<CollabPlayerSeat | null>(null);
+  const currentUserRef = useRef(currentUser);
+  mySeatRef.current = mySeat;
+  currentUserRef.current = currentUser;
+
+  // Derived solved words & locked squares (completed correct words lock automatically while preserving player ink colors)
+  const { solvedWordIds, lockedCells } = useMemo(() => {
+    const solved = new Set<string>();
+    const locked = new Set<string>();
+
+    for (const w of puzzle.words) {
+      const dr = w.direction === 'down' ? 1 : 0;
+      const dc = w.direction === 'across' ? 1 : 0;
+      let allCorrect = true;
+      for (let i = 0; i < w.length; i++) {
+        const entry = collabCells[`${w.row + dr * i},${w.col + dc * i}`];
+        if (!entry || entry.letter !== w.word[i]) {
+          allCorrect = false;
+          break;
+        }
+      }
+      if (allCorrect) {
+        solved.add(w.id);
+        for (let i = 0; i < w.length; i++) {
+          locked.add(`${w.row + dr * i},${w.col + dc * i}`);
+        }
+      }
+    }
+    return { solvedWordIds: solved, lockedCells: locked };
+  }, [puzzle.words, collabCells]);
+
+  // Active word & sector
+  const activeWord: PlacedWord | null = useMemo(() => {
+    const cell = puzzle.cells[selectedCell.row]?.[selectedCell.col];
+    if (!cell || !cell.solution) return null;
+    if (direction === 'across') {
+      if (cell.acrossWordId) return puzzle.wordMap[cell.acrossWordId] || null;
+      if (cell.downWordId) return puzzle.wordMap[cell.downWordId] || null;
+    } else {
+      if (cell.downWordId) return puzzle.wordMap[cell.downWordId] || null;
+      if (cell.acrossWordId) return puzzle.wordMap[cell.acrossWordId] || null;
+    }
+    return null;
+  }, [puzzle, selectedCell, direction]);
+
+  const currentSector = useMemo(() => {
+    const cell = puzzle.cells[selectedCell.row]?.[selectedCell.col];
+    const sId = cell ? cell.sectorId : 0;
+    return puzzle.sectors[sId] || puzzle.sectors[0];
+  }, [puzzle, selectedCell]);
+
+  const selectedCellEntry = collabCells[`${selectedCell.row},${selectedCell.col}`] || null;
+
+  // Subscribe to Firestore collections (players, 36 board sectors, persistent chat)
+  // and hydrate preview relay state if running under local/AI Studio test-auth bypass
+  useEffect(() => {
+    let active = true;
+    fetchPreviewRelayState()
+      .then((snap) => {
+        if (!active || !snap) return;
+        setRelaySeats(snap.seats);
+        setRelayCells(snap.cells);
+        setRelayChat(snap.chat);
+      })
+      .catch(() => {});
+
+    const unsubPlayers = subscribeCollabPlayers(
+      (nextSeats) => setFirestoreSeats(nextSeats),
+      () => setSyncNotice('Live player roster temporarily paused — reconnecting...')
+    );
+    const unsubSectors = subscribeCollabSectors(
+      (nextCells) => {
+        setFirestoreCells(nextCells);
+        // Prune confirmed optimistic entries
+        setOptimisticCells((prev) => {
+          if (Object.keys(prev).length === 0) return prev;
+          const now = Date.now();
+          const cleaned: typeof prev = {};
+          for (const [k, v] of Object.entries(prev)) {
+            if (now - v.ts < 1500) cleaned[k] = v;
+          }
+          return cleaned;
+        });
+      },
+      () => setSyncNotice('Board sync temporarily paused — reconnecting...')
+    );
+    const unsubChat = subscribeCollabChat(
+      (nextMsgs) => setFirestoreChat(nextMsgs),
+      () => setSyncNotice('Chat sync temporarily paused — reconnecting...')
+    );
+
+    return () => {
+      active = false;
+      unsubPlayers();
+      unsubSectors();
+      unsubChat();
+    };
+  }, []);
+
+  // Track unread chat messages when chat tab/drawer is not currently visible
+  const isChatVisible =
+    sidebarTab === 'chat' &&
+    (isMobileSidebarOpen || (typeof window !== 'undefined' && window.innerWidth >= 1024 && isDesktopSidebarOpen));
+
+  useEffect(() => {
+    if (isChatVisible) {
+      lastReadChatCountRef.current = chatMessages.length;
+      setUnreadChatCount(0);
+    } else if (chatMessages.length > lastReadChatCountRef.current) {
+      setUnreadChatCount(chatMessages.length - lastReadChatCountRef.current);
+    }
+  }, [chatMessages.length, isChatVisible]);
+
+  // Gently prompt signed-in users without a claimed ink color to pick one on arrival
+  useEffect(() => {
+    if (!currentUser) {
+      didAutoPromptPaletteRef.current = false;
+      return;
+    }
+    if (mySeat) {
+      didAutoPromptPaletteRef.current = true;
+      return;
+    }
+    if (!didAutoPromptPaletteRef.current) {
+      const timer = window.setTimeout(() => {
+        if (!mySeatRef.current && currentUserRef.current) {
+          didAutoPromptPaletteRef.current = true;
+          setPaletteModalOpen(true);
+        }
+      }, 650);
+      return () => window.clearTimeout(timer);
+    }
+  }, [currentUser, mySeat]);
+
+  // Socket.IO connection for live online presence, remote cursors, and instant cell relay
+  useEffect(() => {
+    const socket = io('/collab-crossword', {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+    });
+    socketRef.current = socket;
+
+    socket.on('presence:snapshot', (payload: { players?: LiveCollabPresence[] }) => {
+      if (Array.isArray(payload?.players)) {
+        setRemotePlayers(payload.players);
+      }
+    });
+
+    socket.on('presence:cursor-update', (updated: LiveCollabPresence) => {
+      if (!updated || !updated.userId) return;
+      setRemotePlayers((prev) => {
+        const idx = prev.findIndex((p) => p.userId === updated.userId);
+        if (idx === -1) return [...prev, updated];
+        const copy = [...prev];
+        copy[idx] = updated;
+        return copy;
+      });
+    });
+
+    socket.on(
+      'cell:remote',
+      (payload: {
+        row: number;
+        col: number;
+        letter: string;
+        userId: string;
+        displayName: string;
+        colorId: string;
+        colorHex: string;
+      }) => {
+        if (!payload || typeof payload.row !== 'number' || typeof payload.col !== 'number') return;
+        const key = `${payload.row},${payload.col}`;
+        setOptimisticCells((prev) => ({
+          ...prev,
+          [key]: {
+            entry: payload.letter
+              ? {
+                  letter: payload.letter,
+                  colorId: payload.colorId,
+                  colorHex: payload.colorHex,
+                  userId: payload.userId,
+                  displayName: payload.displayName,
+                }
+              : null,
+            ts: Date.now(),
+          },
+        }));
+      }
+    );
+
+    socket.on('collab:seats', (payload: { seats?: CollabPlayerSeat[] }) => {
+      if (Array.isArray(payload?.seats)) {
+        setRelaySeats(payload.seats);
+      }
+    });
+
+    socket.on(
+      'collab:cells-patch',
+      (payload: { patch?: Record<string, CollabCellEntry | null> }) => {
+        if (!payload?.patch || typeof payload.patch !== 'object') return;
+        setRelayCells((prev) => {
+          const next = { ...prev };
+          for (const [k, v] of Object.entries(payload.patch!)) {
+            if (v) next[k] = v;
+            else delete next[k];
+          }
+          return next;
+        });
+      }
+    );
+
+    socket.on('collab:chat-message', (payload: { message?: CollabChatMessage }) => {
+      if (!payload?.message || !payload.message.messageId) return;
+      setRelayChat((prev) => {
+        if (prev.some((m) => m.messageId === payload.message!.messageId)) return prev;
+        return [...prev, payload.message!].slice(-150);
+      });
+    });
+
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, []);
+
+  // Announce presence whenever signed-in player claims or switches ink color
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+    if (currentUser && mySeat && myPalette) {
+      socket.emit('presence:join', {
+        userId: currentUser.uid,
+        displayName: getCleanDisplayName(currentUser),
+        avatarUrl: currentUser.photoURL || '',
+        colorId: mySeat.colorId,
+        colorHex: myPalette.inkHex,
+        darkHex: myPalette.darkHex,
+        row: selectedCell.row,
+        col: selectedCell.col,
+        direction,
+        activeWordId: activeWord?.id || null,
+      });
+    } else {
+      socket.emit('presence:leave');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.uid, mySeat?.colorId]);
+
+  // Emit cursor movement smoothly via Socket.IO
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket || !currentUser || !mySeat) return;
+    socket.emit('presence:cursor', {
+      row: selectedCell.row,
+      col: selectedCell.col,
+      direction,
+      activeWordId: activeWord?.id || null,
+    });
+  }, [selectedCell.row, selectedCell.col, direction, activeWord?.id, currentUser, mySeat]);
+
+  // Flush queued Firestore sector cell writes in batches
+  const flushPendingWrites = useCallback(async () => {
+    const user = currentUserRef.current;
+    const seat = mySeatRef.current;
+    if (!user || !seat) return;
+    const queued = pendingWritesRef.current;
+    if (queued.size === 0) return;
+
+    const batches = Array.from(queued.entries()).map(([sectorIdx, cellMap]) => ({
+      sectorIdx,
+      edits: Array.from(cellMap.values()),
+    }));
+    queued.clear();
+
+    let totalLettersAdded = 0;
+    for (const batch of batches) {
+      totalLettersAdded += batch.edits.filter((e) => e.letter !== '').length;
+      try {
+        await writeCollabSectorCells(batch.sectorIdx, batch.edits, user, seat.colorId);
+      } catch {
+        setSyncNotice('Could not save a letter edit — please check your connection.');
+      }
+    }
+
+    if (totalLettersAdded > 0) {
+      updateCollabSeatStats(
+        user,
+        seat.colorId,
+        seat.lettersPlaced + totalLettersAdded,
+        seat.wordsSolved
+      ).catch(() => {});
+    }
+  }, []);
+
+  const scheduleSectorCellWrite = useCallback(
+    (row: number, col: number, letter: string) => {
+      const user = currentUserRef.current;
+      const seat = mySeatRef.current;
+      const palette = seat ? getCollabColor(seat.colorId) : null;
+      if (!user || !seat || !palette) return;
+
+      const cell = puzzle.cells[row]?.[col];
+      if (!cell || !cell.solution) return;
+
+      const key = `${row},${col}`;
+      const displayName = getCleanDisplayName(user);
+
+      // Optimistic local state
+      setOptimisticCells((prev) => ({
+        ...prev,
+        [key]: {
+          entry: letter
+            ? {
+                letter,
+                colorId: seat.colorId,
+                colorHex: palette.inkHex,
+                userId: user.uid,
+                displayName,
+              }
+            : null,
+          ts: Date.now(),
+        },
+      }));
+
+      // Sub-50ms Socket.IO relay to other online browsers
+      socketRef.current?.emit('cell:update', { row, col, letter });
+
+      // Queue batched Firestore sector persistence
+      let sectorMap = pendingWritesRef.current.get(cell.sectorId);
+      if (!sectorMap) {
+        sectorMap = new Map();
+        pendingWritesRef.current.set(cell.sectorId, sectorMap);
+      }
+      sectorMap.set(key, { row, col, letter });
+
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+      }
+      flushTimerRef.current = window.setTimeout(() => {
+        flushTimerRef.current = null;
+        void flushPendingWrites();
+      }, 180);
+    },
+    [puzzle.cells, flushPendingWrites]
+  );
+
+  // Flush on unmount
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        void flushPendingWrites();
+      }
+    };
+  }, [flushPendingWrites]);
+
+  // Require sign-in & claimed color before editing cells
+  const ensureCanType = useCallback((): boolean => {
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      return false;
+    }
+    if (!mySeat) {
+      setPaletteModalOpen(true);
+      return false;
+    }
+    return true;
+  }, [currentUser, mySeat]);
+
+  const handleSelectCell = useCallback(
+    (row: number, col: number) => {
+      const cell = puzzle.cells[row]?.[col];
+      if (!cell || !cell.solution) return;
+
+      if (selectedCell.row === row && selectedCell.col === col) {
+        if (cell.acrossWordId && cell.downWordId) {
+          setDirection((d) => (d === 'across' ? 'down' : 'across'));
+        }
+      } else {
+        setSelectedCell({ row, col });
+        if (direction === 'across' && !cell.acrossWordId && cell.downWordId) {
+          setDirection('down');
+        } else if (direction === 'down' && !cell.downWordId && cell.acrossWordId) {
+          setDirection('across');
+        }
+      }
+
+      if (window.innerWidth < 1024 && mobileInputRef.current) {
+        mobileInputRef.current.focus({ preventScroll: true });
+      }
+    },
+    [puzzle.cells, selectedCell.row, selectedCell.col, direction]
+  );
+
+  const handleSelectWord = useCallback((w: PlacedWord) => {
+    setSelectedCell({ row: w.row, col: w.col });
+    setDirection(w.direction);
+    setPanTarget({ row: w.row, col: w.col, timestamp: Date.now() });
+  }, []);
+
+  const handleJumpToClueRef = useCallback(
+    (clueNumber: number, dir?: Direction) => {
+      const exact = dir
+        ? puzzle.words.find((w) => w.number === clueNumber && w.direction === dir)
+        : undefined;
+      const fallback = puzzle.words.find((w) => w.number === clueNumber);
+      const target = exact || fallback;
+      if (target) {
+        handleSelectWord(target);
+      }
+    },
+    [puzzle.words, handleSelectWord]
+  );
+
+  const handleJumpToCoords = useCallback(
+    (row: number, col: number) => {
+      const clampedR = Math.max(0, Math.min(puzzle.rows - 1, row));
+      const clampedC = Math.max(0, Math.min(puzzle.cols - 1, col));
+      const cell = puzzle.cells[clampedR]?.[clampedC];
+      if (cell && cell.solution) {
+        setSelectedCell({ row: clampedR, col: clampedC });
+      }
+      setPanTarget({ row: clampedR, col: clampedC, timestamp: Date.now() });
+    },
+    [puzzle]
+  );
+
+  const toggleActiveDirection = useCallback(() => {
+    const cell = puzzle.cells[selectedCell.row]?.[selectedCell.col];
+    if (!cell) return;
+    if (cell.acrossWordId && cell.downWordId) {
+      setDirection((d) => (d === 'across' ? 'down' : 'across'));
+    }
+  }, [puzzle.cells, selectedCell]);
+
+  const stepToAdjacentWord = useCallback(
+    (delta: 1 | -1) => {
+      if (puzzle.words.length === 0) return;
+      const idx = activeWord ? puzzle.words.findIndex((w) => w.id === activeWord.id) : -1;
+      const nextIdx =
+        idx === -1 ? 0 : (idx + delta + puzzle.words.length) % puzzle.words.length;
+      handleSelectWord(puzzle.words[nextIdx]);
+    },
+    [puzzle.words, activeWord, handleSelectWord]
+  );
+
+  const handleFindUnsolved = useCallback(() => {
+    const startIdx = activeWord ? puzzle.words.findIndex((w) => w.id === activeWord.id) : -1;
+    const total = puzzle.words.length;
+    for (let offset = 1; offset <= total; offset++) {
+      const candidate = puzzle.words[(startIdx + offset + total) % total];
+      if (!solvedWordIds.has(candidate.id)) {
+        handleSelectWord(candidate);
+        return;
+      }
+    }
+  }, [puzzle.words, activeWord, solvedWordIds, handleSelectWord]);
+
+  // Handle letter typing
+  const handleLetterInput = useCallback(
+    (rawChar: string) => {
+      const ch = rawChar.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
+      if (!ch) return;
+      if (!ensureCanType()) return;
+
+      const { row, col } = selectedCell;
+      const cell = puzzle.cells[row]?.[col];
+      if (!cell || !cell.solution) return;
+
+      const key = `${row},${col}`;
+      if (!lockedCells.has(key)) {
+        scheduleSectorCellWrite(row, col, ch);
+        sound.playKeyPress(ch.charCodeAt(0));
+
+        // Check if this letter completes the active word cleanly
+        if (activeWord) {
+          const dr = activeWord.direction === 'down' ? 1 : 0;
+          const dc = activeWord.direction === 'across' ? 1 : 0;
+          let completesWord = true;
+          for (let i = 0; i < activeWord.length; i++) {
+            const rr = activeWord.row + dr * i;
+            const cc = activeWord.col + dc * i;
+            const letterAt = rr === row && cc === col ? ch : collabCells[`${rr},${cc}`]?.letter;
+            if (letterAt !== activeWord.word[i]) {
+              completesWord = false;
+              break;
+            }
+          }
+          if (completesWord && !solvedWordIds.has(activeWord.id)) {
+            sound.playWordSolved();
+            if (currentUser && mySeat) {
+              updateCollabSeatStats(
+                currentUser,
+                mySeat.colorId,
+                mySeat.lettersPlaced + 1,
+                mySeat.wordsSolved + 1
+              ).catch(() => {});
+            }
+          }
+        }
+      }
+
+      // Advance cursor along active word
+      if (activeWord) {
+        const dr = activeWord.direction === 'down' ? 1 : 0;
+        const dc = activeWord.direction === 'across' ? 1 : 0;
+        const curPos = activeWord.direction === 'down' ? row - activeWord.row : col - activeWord.col;
+        for (let step = curPos + 1; step < activeWord.length; step++) {
+          const nr = activeWord.row + dr * step;
+          const nc = activeWord.col + dc * step;
+          if (!lockedCells.has(`${nr},${nc}`)) {
+            setSelectedCell({ row: nr, col: nc });
+            return;
+          }
+        }
+        if (curPos + 1 < activeWord.length) {
+          setSelectedCell({
+            row: activeWord.row + dr * (curPos + 1),
+            col: activeWord.col + dc * (curPos + 1),
+          });
+        }
+      }
+    },
+    [
+      ensureCanType,
+      selectedCell,
+      puzzle.cells,
+      lockedCells,
+      scheduleSectorCellWrite,
+      activeWord,
+      collabCells,
+      solvedWordIds,
+      currentUser,
+      mySeat,
+    ]
+  );
+
+  const handleBackspace = useCallback(() => {
+    if (!ensureCanType()) return;
+    const { row, col } = selectedCell;
+    const key = `${row},${col}`;
+
+    if (collabCells[key] && !lockedCells.has(key)) {
+      scheduleSectorCellWrite(row, col, '');
+      return;
+    }
+
+    if (activeWord) {
+      const dr = activeWord.direction === 'down' ? 1 : 0;
+      const dc = activeWord.direction === 'across' ? 1 : 0;
+      const curPos = activeWord.direction === 'down' ? row - activeWord.row : col - activeWord.col;
+      if (curPos > 0) {
+        const pr = activeWord.row + dr * (curPos - 1);
+        const pc = activeWord.col + dc * (curPos - 1);
+        setSelectedCell({ row: pr, col: pc });
+        if (!lockedCells.has(`${pr},${pc}`)) {
+          scheduleSectorCellWrite(pr, pc, '');
+        }
+      }
+    }
+  }, [ensureCanType, selectedCell, collabCells, lockedCells, scheduleSectorCellWrite, activeWord]);
+
+  // Hints (reveals stamped with the requesting player's ink color)
+  const handleHintEdgeLetter = useCallback(() => {
+    if (!activeWord || !ensureCanType()) return;
+    const dr = activeWord.direction === 'down' ? 1 : 0;
+    const dc = activeWord.direction === 'across' ? 1 : 0;
+    const firstR = activeWord.row;
+    const firstC = activeWord.col;
+    const lastR = activeWord.row + dr * (activeWord.length - 1);
+    const lastC = activeWord.col + dc * (activeWord.length - 1);
+
+    if (collabCells[`${firstR},${firstC}`]?.letter !== activeWord.word[0]) {
+      scheduleSectorCellWrite(firstR, firstC, activeWord.word[0]);
+      sound.playHint();
+    } else if (
+      collabCells[`${lastR},${lastC}`]?.letter !== activeWord.word[activeWord.length - 1]
+    ) {
+      scheduleSectorCellWrite(lastR, lastC, activeWord.word[activeWord.length - 1]);
+      sound.playHint();
+    }
+  }, [activeWord, ensureCanType, collabCells, scheduleSectorCellWrite]);
+
+  const handleHintRevealSquare = useCallback(() => {
+    if (!ensureCanType()) return;
+    const cell = puzzle.cells[selectedCell.row]?.[selectedCell.col];
+    if (!cell || !cell.solution) return;
+    if (lockedCells.has(`${cell.row},${cell.col}`)) return;
+    scheduleSectorCellWrite(cell.row, cell.col, cell.solution);
+    sound.playHint();
+  }, [ensureCanType, puzzle.cells, selectedCell, lockedCells, scheduleSectorCellWrite]);
+
+  // Global keyboard handler (safely ignores inputs/textareas/selects so Chat & Search type cleanly)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (paletteModalOpen || authModalOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (/^[a-zA-Z]$/.test(e.key)) {
+        e.preventDefault();
+        handleLetterInput(e.key);
+        return;
+      }
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        handleBackspace();
+        return;
+      }
+      if (e.key === ' ') {
+        e.preventDefault();
+        toggleActiveDirection();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        stepToAdjacentWord(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const dr = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+        const dc = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        let nr = selectedCell.row + dr;
+        let nc = selectedCell.col + dc;
+        while (nr >= 0 && nr < puzzle.rows && nc >= 0 && nc < puzzle.cols) {
+          if (puzzle.cells[nr][nc]?.solution) {
+            setSelectedCell({ row: nr, col: nc });
+            if (dr !== 0 && puzzle.cells[nr][nc].downWordId) setDirection('down');
+            if (dc !== 0 && puzzle.cells[nr][nc].acrossWordId) setDirection('across');
+            return;
+          }
+          nr += dr;
+          nc += dc;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    paletteModalOpen,
+    authModalOpen,
+    handleLetterInput,
+    handleBackspace,
+    toggleActiveDirection,
+    stepToAdjacentWord,
+    selectedCell,
+    puzzle,
+  ]);
+
+  // Color seat actions
+  const handleClaimColor = useCallback(
+    async (colorId: string) => {
+      if (!currentUser) {
+        setAuthModalOpen(true);
+        return { ok: false, message: 'Sign in required.' };
+      }
+      const res = await claimCollabColorSeat(currentUser, colorId, mySeat?.colorId);
+      if (!res.ok) {
+        if (res.reason === 'AUTH_REQUIRED') {
+          setAuthModalOpen(true);
+        }
+        return { ok: false, message: res.message };
+      }
+      if (shouldUsePreviewRelay(currentUser)) {
+        setRelaySeats((prev) => {
+          const filtered = prev.filter(
+            (s) => s.userId !== res.seat.userId && s.colorId !== res.seat.colorId
+          );
+          return [...filtered, res.seat].sort((a, b) => a.colorId.localeCompare(b.colorId));
+        });
+      }
+      return { ok: true };
+    },
+    [currentUser, mySeat?.colorId]
+  );
+
+  const handleReleaseSeat = useCallback(async () => {
+    if (!mySeat || !currentUser) return;
+    await releaseCollabColorSeat(currentUser, mySeat.colorId);
+    if (shouldUsePreviewRelay(currentUser)) {
+      setRelaySeats((prev) => prev.filter((s) => s.colorId !== mySeat.colorId));
+    }
+  }, [mySeat, currentUser]);
+
+  const handleSendChat = useCallback(
+    async (text: string) => {
+      if (!currentUser) {
+        setAuthModalOpen(true);
+        return;
+      }
+      const sent = await sendCollabChatMessage(currentUser, mySeat?.colorId || '', text);
+      if (!sent) {
+        setAuthModalOpen(true);
+      }
+    },
+    [currentUser, mySeat?.colorId]
+  );
+
+  const isAdminUser =
+    currentUser?.email?.toLowerCase() === 'phreakfrog@gmail.com';
+
+  const handleAdminReset = async () => {
+    if (!isAdminUser || resetBusy) return;
+    setResetBusy(true);
+    try {
+      await adminResetCollabBoard();
+      setOptimisticCells({});
+      setSyncNotice('Shared board has been reset.');
+    } catch {
+      setSyncNotice('Unable to reset board right now.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const openChatPanel = () => {
+    setSidebarTab('chat');
+    if (window.innerWidth >= 1024) setIsDesktopSidebarOpen(true);
+    else setIsMobileSidebarOpen(true);
+  };
+
+  const openCluesPanel = () => {
+    setSidebarTab('clues');
+    if (window.innerWidth >= 1024) setIsDesktopSidebarOpen(true);
+    else setIsMobileSidebarOpen(true);
+  };
+
+  const openPlayersPanel = () => {
+    setSidebarTab('players');
+    if (window.innerWidth >= 1024) setIsDesktopSidebarOpen(true);
+    else setIsMobileSidebarOpen(true);
+  };
+
+  return (
+    <div className="relative w-full h-[100dvh] overflow-hidden flex flex-col bg-[#FBF8F1] dark:bg-[#11031A] text-[#2B0938] dark:text-[#F5F3F7] select-none transition-colors">
+      {/* Hidden touch-friendly input so mobile soft keyboards type straight onto the grid */}
+      <input
+        ref={mobileInputRef}
+        type="text"
+        inputMode="text"
+        autoCapitalize="characters"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        aria-hidden="true"
+        tabIndex={-1}
+        value=""
+        onChange={(e) => {
+          const val = e.target.value.replace(/[^a-zA-Z]/g, '');
+          if (val) handleLetterInput(val.slice(-1).toUpperCase());
+          e.target.value = '';
+        }}
+        className="sr-only fixed -top-96 left-0 opacity-0 pointer-events-none"
+      />
+
+      {/* TOP HUD BAR (Full Atlas Mode — hidden in Stream Mode where controls live in Stream Menu) */}
+      {!streamLayout && (
+        <header className="min-h-12 sm:min-h-14 py-1.5 px-2 sm:px-4 gap-1.5 sm:gap-2.5 bg-white/95 dark:bg-[#1a0624]/95 border-b border-purple-200 dark:border-purple-900/60 flex flex-wrap items-center justify-between shrink-0 z-30 backdrop-blur-md">
+          {/* Left: Back + Brand + Coordinates */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <Link
+              to="/solo-games"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold text-[#4a1259] dark:text-amber-300 bg-purple-100/80 dark:bg-purple-900/50 hover:bg-purple-200/80 dark:hover:bg-purple-800/60 border border-purple-200/80 dark:border-purple-700/60 transition-colors whitespace-nowrap shrink-0"
+              title="Back to Solo Games"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Solo Games</span>
+            </Link>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <img
+                src="/assets/aistudio/3d_logo_944e5372.png"
+                alt="Colossal Co-Op"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-contain drop-shadow"
+              />
+              <div className="leading-tight">
+                <div className="text-sm sm:text-base font-extrabold tracking-tight text-[#3b0d47] dark:text-white whitespace-nowrap">
+                  Colossal <span className="text-amber-500 dark:text-[#F6C915]">Co-Op</span>
+                </div>
+                <div className="hidden md:block text-[10px] font-mono text-slate-500 dark:text-purple-300/80 truncate max-w-[190px]">
+                  {currentSector?.name}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Center Progress Readout */}
+          <div className="hidden xl:flex items-center gap-3 text-xs font-mono text-slate-600 dark:text-purple-200/90 bg-purple-50/80 dark:bg-[#240938] px-3 py-1.5 rounded-xl border border-purple-200/70 dark:border-purple-800/60">
+            <span>
+              Solved:{' '}
+              <strong className="text-[#3b0d47] dark:text-white">
+                {solvedWordIds.size.toLocaleString()}
+              </strong>
+              /{puzzle.words.length.toLocaleString()}
+            </span>
+            <span aria-hidden="true" className="opacity-40">·</span>
+            <span>
+              Seated:{' '}
+              <strong className="text-amber-600 dark:text-[#F6C915]">
+                {seats.length}/{COLLAB_MAX_PLAYERS}
+              </strong>
+            </span>
+            <span aria-hidden="true" className="opacity-40">·</span>
+            <span>
+              Online:{' '}
+              <strong className="text-emerald-600 dark:text-emerald-400">
+                {remotePlayers.length}
+              </strong>
+            </span>
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* Full Atlas / Stream Mode Switcher */}
+            <button
+              type="button"
+              onClick={() => handleToggleStreamLayout(true)}
+              title="Switch to 12×12 Stream Mode"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer whitespace-nowrap"
+            >
+              <Monitor className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
+              <span className="hidden sm:inline">Stream 12×12</span>
+            </button>
+
+            {/* Exclusive Ink Color Seat Button */}
+            <button
+              type="button"
+              onClick={() => setPaletteModalOpen(true)}
+              title={mySeat ? `Your Ink: ${myPalette?.name || mySeat.colorId}` : 'Pick your exclusive font color'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                mySeat
+                  ? 'bg-white dark:bg-[#240938] text-[#2B0938] dark:text-white border-[#D4A437]'
+                  : 'bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border-[#D4A437]'
+              }`}
+            >
+              {mySeat ? (
+                <>
+                  <span
+                    style={{ backgroundColor: mySeat.colorHex }}
+                    className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
+                  />
+                  <span className="hidden md:inline max-w-[92px] truncate">
+                    {myPalette?.name || 'My Ink'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Palette className="w-3.5 h-3.5 shrink-0" />
+                  <span>Pick Ink</span>
+                </>
+              )}
+            </button>
+
+            {/* Zoom Controls */}
+            <div className="hidden md:flex items-center bg-purple-50 dark:bg-[#11031A] border border-purple-200 dark:border-purple-800/70 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => setCellSize((s) => Math.max(32, s - 6))}
+                title="Zoom Out"
+                className="p-1 text-[#4a1259] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white rounded cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1 text-[11px] font-mono font-bold text-amber-600 dark:text-[#F6C915]">
+                {cellSize}px
+              </span>
+              <button
+                type="button"
+                onClick={() => setCellSize((s) => Math.min(72, s + 6))}
+                title="Zoom In"
+                className="p-1 text-[#4a1259] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white rounded cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowErrors((prev) => !prev)}
+              title="Check Incorrect Letters"
+              className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                showErrors
+                  ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-purple-50 dark:bg-[#240938] border-purple-200 dark:border-purple-800/70 text-[#4a1259] dark:text-purple-200'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Check</span>
+            </button>
+
+            {/* Chat / Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                if (window.innerWidth >= 1024) {
+                  setIsDesktopSidebarOpen((prev) => !prev);
+                } else {
+                  setIsMobileSidebarOpen((prev) => !prev);
+                }
+              }}
+              className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                isDesktopSidebarOpen
+                  ? 'bg-[#F6C915] text-[#1D0830] border-[#D4A437]'
+                  : 'bg-purple-50 dark:bg-[#240938] text-[#4a1259] dark:text-purple-100 border-purple-200 dark:border-purple-800/70'
+              }`}
+            >
+              {isDesktopSidebarOpen ? (
+                <PanelRightClose className="w-3.5 h-3.5 hidden lg:block" />
+              ) : (
+                <PanelRightOpen className="w-3.5 h-3.5 hidden lg:block" />
+              )}
+              <MessageSquare className="w-3.5 h-3.5 lg:hidden" />
+              <span>Chat &amp; Clues</span>
+              {unreadChatCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">
+                  {unreadChatCount}
+                </span>
+              )}
+            </button>
+
+            {/* Account Button */}
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                title="Account"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+              >
+                <UserProfileIcon
+                  user={currentUser}
+                  className="w-4 h-4 shrink-0"
+                  fallback={<UserIcon className="w-3.5 h-3.5" />}
+                />
+                <span className="max-w-[84px] truncate">{getCleanDisplayName(currentUser)}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2d0938] text-amber-300 border border-amber-400/40 text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsMuted(sound.toggleMute())}
+              title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+              className="hidden sm:inline-flex p-1.5 text-[#4a1259] dark:text-purple-200 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer"
+            >
+              {isMuted ? (
+                <VolumeX className="w-4 h-4 text-rose-500" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-amber-500 dark:text-[#F6C915]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              title={darkMode ? 'Light Mode' : 'Dark Mode'}
+              className="p-1.5 text-[#4a1259] dark:text-purple-200 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer"
+            >
+              {darkMode ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-[#4a1259]" />
+              )}
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* MAIN WORKSPACE */}
+      <div className="flex-1 flex min-h-0 relative">
+        {/* Playfield Column */}
+        <div className="flex-1 flex flex-col min-w-0 relative">
+          {streamLayout ? (
+            /* STREAM MODE TOP CLUE BANNER */
+            <div className="w-full bg-white/95 dark:bg-[#1a0624] border-b border-purple-200 dark:border-purple-900/60 flex justify-center shrink-0 z-20 px-1.5">
+              <button
+                type="button"
+                onClick={toggleActiveDirection}
+                title="Click or press Space to toggle Across/Down"
+                style={{
+                  width: streamGridWidthPx > 0 ? `${streamGridWidthPx}px` : '100%',
+                  maxWidth: '100%',
+                }}
+                className="px-2 py-1.5 sm:py-2 hover:bg-purple-50 dark:hover:bg-[#240938] flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer"
+              >
+                {activeWord ? (
+                  <>
+                    <div className="flex items-center justify-center gap-2 text-[11px] sm:text-xs shrink-0 flex-wrap">
+                      <span className="font-mono font-extrabold text-[#1D0830] bg-[#F6C915] px-2 py-0.5 rounded whitespace-nowrap">
+                        {activeWord.number} {activeWord.direction === 'across' ? 'ACROSS' : 'DOWN'}
+                      </span>
+                      <span className="font-mono font-medium text-slate-600 dark:text-purple-200 whitespace-nowrap">
+                        {activeWord.category}
+                      </span>
+                      {activeWord.isCryptic && (
+                        <span className="font-mono font-bold text-amber-600 dark:text-[#F6C915]">
+                          Cryptic
+                        </span>
+                      )}
+                      {selectedCellEntry && (
+                        <span className="font-mono text-[11px] text-slate-500 dark:text-purple-300">
+                          · Ink: <strong style={{ color: darkMode ? getCollabColor(selectedCellEntry.colorId)?.darkHex || '#F6C915' : selectedCellEntry.colorHex }}>{selectedCellEntry.displayName}</strong>
+                        </span>
+                      )}
+                    </div>
+                    <div className="w-full h-[14vh] min-h-[84px] max-h-[156px]">
+                      <StreamClueText text={activeWord.clue} />
+                    </div>
+                  </>
+                ) : (
+                  <div className="h-[14vh] min-h-[84px] max-h-[156px] flex items-center justify-center text-base font-medium text-slate-500 dark:text-purple-300 text-center">
+                    Select any white square on the 12×12 grid to view its clue
+                  </div>
+                )}
+              </button>
+            </div>
+          ) : (
+            /* FULL ATLAS TOP CLUE BAR */
+            <div className="hidden md:flex items-center justify-between gap-3 px-4 py-2 bg-white/95 dark:bg-[#1a0624] border-b border-purple-200 dark:border-purple-900/60 shrink-0 z-20">
+              <button
+                type="button"
+                onClick={() => stepToAdjacentWord(-1)}
+                title="Previous Clue (Shift+Tab)"
+                className="p-1.5 text-[#4a1259] dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleActiveDirection}
+                title="Click or press Space to toggle Across/Down"
+                className="flex-1 min-w-0 flex items-center justify-between gap-4 px-3.5 py-1.5 bg-purple-50/90 dark:bg-[#240938] hover:border-[#F6C915] border border-purple-200 dark:border-purple-800/70 rounded-lg text-left transition-colors cursor-pointer"
+              >
+                {activeWord ? (
+                  <>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono text-xs font-extrabold text-[#1D0830] bg-[#F6C915] px-2 py-0.5 rounded whitespace-nowrap shrink-0">
+                        {activeWord.number} {activeWord.direction.toUpperCase()}
+                      </span>
+                      <span className="text-sm font-semibold text-[#2B0938] dark:text-white truncate">
+                        {activeWord.clue}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-purple-300 font-mono whitespace-nowrap shrink-0">
+                      <span>{activeWord.category}</span>
+                      {activeWord.isCryptic && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-amber-600 dark:text-[#F6C915] font-bold">Cryptic</span>
+                        </>
+                      )}
+                      {selectedCellEntry && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            By{' '}
+                            <strong
+                              style={{
+                                color: darkMode
+                                  ? getCollabColor(selectedCellEntry.colorId)?.darkHex || '#F6C915'
+                                  : selectedCellEntry.colorHex,
+                              }}
+                            >
+                              {selectedCellEntry.displayName}
+                            </strong>
+                          </span>
+                        </>
+                      )}
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915] ml-1" />
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-sm text-slate-500 dark:text-purple-300">
+                    Select any white square on the grid to view its clue
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => stepToAdjacentWord(1)}
+                title="Next Clue (Tab)"
+                className="p-1.5 text-[#4a1259] dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer shrink-0"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* INTERACTIVE VIRTUALIZED BOARD */}
+          <div className="flex-1 relative min-h-0">
+            <CollabCrosswordBoard
+              puzzle={puzzle}
+              collabCells={collabCells}
+              lockedCells={lockedCells}
+              selectedCell={selectedCell}
+              direction={direction}
+              activeWord={activeWord}
+              cellSize={cellSize}
+              streamMode={streamLayout}
+              showErrors={showErrors}
+              darkMode={darkMode}
+              currentUserId={currentUser?.uid || null}
+              remotePlayers={remotePlayers}
+              panTarget={panTarget}
+              onSelectCell={handleSelectCell}
+              onViewportChange={setViewportRect}
+              onStreamWidthChange={setStreamGridWidthPx}
+              overlayContent={
+                <>
+                  {syncNotice && (
+                    <div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl bg-[#2B0938]/95 border border-[#D4A437] text-xs font-semibold text-white shadow-xl flex items-center gap-2.5">
+                      <span>{syncNotice}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSyncNotice(null)}
+                        className="text-amber-300 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {showRadarPopup && (
+                    <div
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onWheel={(e) => e.stopPropagation()}
+                      className="absolute bottom-2.5 right-2.5 z-30"
+                    >
+                      <CollabMiniMap
+                        puzzle={puzzle}
+                        collabCells={collabCells}
+                        remotePlayers={remotePlayers}
+                        activeWord={activeWord}
+                        viewportRect={viewportRect}
+                        onCenterCell={handleJumpToCoords}
+                        onClose={() => setShowRadarPopup(false)}
+                      />
+                    </div>
+                  )}
+                </>
+              }
+            />
+
+            {/* Right-edge restore tab when desktop sidebar is collapsed */}
+            {!isDesktopSidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setIsDesktopSidebarOpen(true)}
+                title="Open Chat, Clues & Players"
+                aria-label="Open Chat, Clues and Players"
+                className="hidden lg:flex items-center gap-1.5 absolute top-1/2 -translate-y-1/2 right-0 z-30 pl-2.5 pr-2 py-3 bg-[#2B0938]/95 hover:bg-[#3b0d47] text-[#F6C915] border border-r-0 border-[#D4A437] rounded-l-xl shadow-xl cursor-pointer"
+              >
+                <PanelRightOpen className="w-4 h-4" />
+                {unreadChatCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">
+                    {unreadChatCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* BOTTOM ACTION & CLUE BAR */}
+          <div
+            className={`relative bg-white/95 dark:bg-[#1a0624]/95 border-t border-purple-200 dark:border-purple-900/60 ${
+              streamLayout ? 'px-2.5 py-2' : 'px-2.5 sm:px-4 py-2 space-y-2'
+            } z-30 shrink-0`}
+          >
+            {/* Stream Mode Popover Menu */}
+            {streamLayout && showStreamMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
+                  onClick={() => setShowStreamMenu(false)}
+                />
+                <div
+                  role="dialog"
+                  aria-label="Stream Mode Menu"
+                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-[min(94vw,430px)] bg-white dark:bg-[#1c0729] border-2 border-[#D4A437]/75 rounded-2xl shadow-2xl p-3.5 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-purple-200 dark:border-purple-800/70">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <img
+                        src="/assets/aistudio/3d_logo_944e5372.png"
+                        alt="Colossal Co-Op"
+                        className="w-7 h-7 rounded-full object-contain shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-[#3b0d47] dark:text-white truncate">
+                          Colossal <span className="text-amber-500 dark:text-[#F6C915]">Co-Op</span>
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-purple-300 truncate">
+                          12×12 Stream · {solvedWordIds.size.toLocaleString()}/{puzzle.words.length.toLocaleString()} solved
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Link
+                        to="/solo-games"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#4a1259] dark:text-amber-300 bg-purple-100/80 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-700/60"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Solo Games</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setShowStreamMenu(false)}
+                        aria-label="Close Menu"
+                        className="p-1.5 rounded-lg text-[#4a1259] dark:text-purple-200 bg-purple-50 dark:bg-[#2a0c3f] border border-purple-200 dark:border-purple-800/70 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
+                        setPaletteModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#1D0830] bg-[#F6C915] hover:bg-[#FFE047] rounded-xl cursor-pointer"
+                    >
+                      <Palette className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{mySeat ? `Ink: ${myPalette?.name}` : 'Pick Font Color'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStreamLayout(false)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      <LayoutGrid className="w-4 h-4 text-amber-500 dark:text-[#F6C915] shrink-0" />
+                      <span>Full Atlas View</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
+                        openChatPanel();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-amber-500 dark:text-[#F6C915] shrink-0" />
+                      <span>Team Chat</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
+                        openCluesPanel();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      <BookOpen className="w-4 h-4 text-amber-500 dark:text-[#F6C915] shrink-0" />
+                      <span>4,535 Clues</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
+                        openPlayersPanel();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Players ({seats.length}/30)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowErrors((prev) => !prev)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4 shrink-0" />
+                      <span>Check: {showErrors ? 'On' : 'Off'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStreamMenu(false);
+                        setAuthModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      <LogIn className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        {currentUser ? getCleanDisplayName(currentUser) : 'Sign In'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDarkMode((d) => !d)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
+                    >
+                      {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+                      <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
+                    </button>
+                  </div>
+
+                  {isAdminUser && (
+                    <button
+                      type="button"
+                      disabled={resetBusy}
+                      onClick={() => void handleAdminReset()}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800/70 cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{resetBusy ? 'Resetting Shared Grid...' : 'Admin: Reset Shared Grid'}</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Mobile Active Clue Strip in Full Atlas Mode */}
+            {!streamLayout && (
+              <div className="flex md:hidden items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => stepToAdjacentWord(-1)}
+                  aria-label="Previous Clue"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleActiveDirection}
+                  className="flex-1 min-w-0 px-3 py-1.5 bg-purple-50/90 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl text-left cursor-pointer"
+                >
+                  {activeWord ? (
+                    <>
+                      <div className="text-[11px] font-mono font-bold text-amber-600 dark:text-[#F6C915]">
+                        {activeWord.number} {activeWord.direction.toUpperCase()} · {activeWord.category}
+                      </div>
+                      <p className="text-xs font-semibold text-[#2B0938] dark:text-white line-clamp-2 leading-snug">
+                        {activeWord.clue}
+                      </p>
+                    </>
+                  ) : (
+                    <span className="text-xs text-slate-500 dark:text-purple-300">
+                      Tap a white square to view its clue
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepToAdjacentWord(1)}
+                  aria-label="Next Clue"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer shrink-0"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+
+            {/* Action Buttons Row */}
+            <div
+              className={`flex items-center gap-1.5 flex-wrap ${
+                streamLayout ? 'justify-center' : 'justify-center sm:justify-between'
+              }`}
+            >
+              {!streamLayout && (
+                <div className="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-purple-300/85">
+                  <span>
+                    {puzzle.popCultureCount.toLocaleString()} Pop Culture ·{' '}
+                    {puzzle.crypticCount.toLocaleString()} Cryptic ·{' '}
+                    {puzzle.otherCount.toLocaleString()} Classic Mix
+                  </span>
+                  {isAdminUser && (
+                    <button
+                      type="button"
+                      disabled={resetBusy}
+                      onClick={() => void handleAdminReset()}
+                      className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-300/70 dark:border-rose-800/70 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{resetBusy ? 'Resetting...' : 'Reset Board'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                {streamLayout && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => stepToAdjacentWord(-1)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Prev</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleActiveDirection}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
+                      <span>Flip</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepToAdjacentWord(1)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleHintEdgeLetter}
+                  disabled={!activeWord}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
+                  <span>{streamLayout ? 'Edge' : 'Edge Letter'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleHintRevealSquare}
+                  disabled={!activeWord}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  <Compass className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>{streamLayout ? 'Square' : 'Reveal Square'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleFindUnsolved}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Search className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
+                  <span>Next Unsolved</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowRadarPopup((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer whitespace-nowrap ${
+                    showRadarPopup
+                      ? 'bg-[#F6C915] text-[#1D0830] border-[#D4A437]'
+                      : 'bg-purple-50 dark:bg-[#240938] text-[#4a1259] dark:text-purple-100 border-purple-200 dark:border-purple-800/70'
+                  }`}
+                >
+                  <LocateFixed className="w-3.5 h-3.5" />
+                  <span>Radar</span>
+                </button>
+
+                {streamLayout && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={openChatPanel}
+                      className="relative inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
+                      <span>Chat</span>
+                      {unreadChatCount > 0 && (
+                        <span className="px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">
+                          {unreadChatCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowStreamMenu((prev) => !prev)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-extrabold text-[#1D0830] bg-[#F6C915] hover:bg-[#FFE047] rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      <Menu className="w-3.5 h-3.5" />
+                      <span>Menu</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* PERSISTENT REAL-TIME CHAT + CLUES + 30-PLAYER SIDEBAR (ACTIVE IN BOTH FULL ATLAS & STREAM MODE!) */}
+        <CollabSidebar
+          puzzle={puzzle}
+          activeTab={sidebarTab}
+          onChangeTab={setSidebarTab}
+          activeWord={activeWord}
+          solvedWordIds={solvedWordIds}
+          selectedSectorFilter={selectedSectorFilter}
+          onChangeSectorFilter={setSelectedSectorFilter}
+          onSelectWord={handleSelectWord}
+          messages={chatMessages}
+          unreadChatCount={unreadChatCount}
+          seats={seats}
+          remotePlayers={remotePlayers}
+          currentUserId={currentUser?.uid || null}
+          mySeat={mySeat}
+          isSignedIn={!!currentUser}
+          darkMode={darkMode}
+          onSendMessage={handleSendChat}
+          onJumpToClueRef={handleJumpToClueRef}
+          onJumpToCoords={handleJumpToCoords}
+          onOpenColorPicker={() => setPaletteModalOpen(true)}
+          onOpenSignIn={() => setAuthModalOpen(true)}
+          isDesktopOpen={isDesktopSidebarOpen}
+          onToggleDesktop={() => setIsDesktopSidebarOpen((prev) => !prev)}
+          isOpenOnMobile={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        />
+      </div>
+
+      {/* 30-COLOR EXCLUSIVE FONT PALETTE MODAL */}
+      <ColorPaletteModal
+        isOpen={paletteModalOpen}
+        canDismiss={true}
+        isSignedIn={!!currentUser}
+        currentUserId={currentUser?.uid || null}
+        seats={seats}
+        mySeat={mySeat}
+        onClaimColor={handleClaimColor}
+        onReleaseSeat={handleReleaseSeat}
+        onOpenSignIn={() => {
+          setPaletteModalOpen(false);
+          setAuthModalOpen(true);
+        }}
+        onClose={() => setPaletteModalOpen(false)}
+      />
+
+      {/* UNIFIED SITE AUTH MODAL */}
+      <UnifiedAuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        initialGameId="mpcolossal"
+        initialTab="account"
+      />
+    </div>
+  );
+}

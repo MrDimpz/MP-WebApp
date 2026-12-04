@@ -20,6 +20,7 @@ export interface BackendStateSnapshot {
   signKeyConfigured: boolean;
   connectedOverlays: number;
   configPath: string;
+  updatedAt?: number;
 }
 
 export type ServerEvent =
@@ -29,6 +30,7 @@ export type ServerEvent =
       settings: OverlaySettings;
       rules: KeywordRule[];
       chat: ChatConnectionConfig;
+      updatedAt?: number;
     }
   | {
       type: 'chat:status';
@@ -131,6 +133,26 @@ export const backendApi = {
   deleteRule: (id: string) =>
     apiJson<{ ok: boolean }>(`/api/popup/rules/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+  updateChatConfig: (config: Partial<ChatConnectionConfig>) =>
+    apiJson<{ chat: ChatConnectionConfig; updatedAt: number }>('/api/popup/chat/config', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+  replaceFullConfig: (payload: {
+    settings?: Partial<OverlaySettings>;
+    rules?: KeywordRule[];
+    chat?: Partial<ChatConnectionConfig>;
+    updatedAt?: number;
+  }) =>
+    apiJson<{
+      settings: OverlaySettings;
+      rules: KeywordRule[];
+      chat: ChatConnectionConfig;
+      updatedAt: number;
+    }>('/api/popup/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
   connectChat: (config: Partial<ChatConnectionConfig>) =>
     apiJson<{ ok: boolean; state: BackendStateSnapshot }>('/api/popup/chat/connect', {

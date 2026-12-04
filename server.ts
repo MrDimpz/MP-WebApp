@@ -15,6 +15,7 @@ import {
 import { mountInkStream } from "./server/inkstream/mountInkStream.ts";
 import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
 import { mountPopup } from "./server/popup/mountPopup.ts";
+import { mountCollabCrossword } from "./server/collabcrossword/mountCollabCrossword.ts";
 import { getMysqlStatus } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
@@ -719,6 +720,9 @@ async function startServer() {
   const mpwh = mountMpwh(app, io);
   // Mount Keypop live-stream chat keyword overlay backend (/api/popup/* & /popup namespace)
   const popupBridge = mountPopup(app, io);
+  // Mount Colossal Co-Op live presence, cursors, and instant cell relay (/collab-crossword namespace)
+  const collabCrossword = mountCollabCrossword(app, io);
+  void collabCrossword;
 
   const sessions = new Map();
   let overlayVersionCounter = 0;

@@ -436,14 +436,19 @@ export function HostDrawer({
             <>
               {/* Coin Balance & Equipped Preview */}
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-sm font-mono font-extrabold text-[#F6C915] tabular-nums">
-                  <Coins className="w-4 h-4" />
-                  <span>{coins} FUSE COINS</span>
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm font-mono font-extrabold text-[#F6C915] tabular-nums">
+                    <Coins className="w-4 h-4" />
+                    <span>{coins} FUSE COINS</span>
+                  </div>
+                  <div className="text-[10.5px] text-purple-200/75 mt-0.5">
+                    Synced with your Member Profile Avatar Store
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={onGrantBonusCoins}
-                  className="px-2.5 py-1 rounded-lg bg-[#F6C915]/15 hover:bg-[#F6C915]/25 text-[#F6C915] border border-[#F6C915]/35 text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-[#F6C915]/15 hover:bg-[#F6C915]/25 text-[#F6C915] border border-[#F6C915]/35 text-[11px] font-bold cursor-pointer shrink-0"
                 >
                   +250 Demo Coins
                 </button>

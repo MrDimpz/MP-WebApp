@@ -52,7 +52,10 @@ export type ProgressBucketId =
   | "crossjig"
   | "grandwheel"
   | "lexicube"
-  | "grandtier";
+  | "grandtier"
+  | "strata"
+  | "wbr_cosmetics"
+  | "keypop";
 
 export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "daily_streaks",
@@ -74,6 +77,9 @@ export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "grandwheel",
   "lexicube",
   "grandtier",
+  "strata",
+  "wbr_cosmetics",
+  "keypop",
 ]);
 
 export const CLOUD_HYDRATED_EVENT = "mp-cloud-progress-hydrated";
@@ -1396,6 +1402,141 @@ export function mergeCloudBucketPayloads(
       };
     }
 
+    case "strata": {
+      const eProg = isPlainObject(existing.progression)
+        ? (existing.progression as Record<string, any>)
+        : {};
+      const iProg = isPlainObject(incoming.progression)
+        ? (incoming.progression as Record<string, any>)
+        : {};
+      const eRecords = isPlainObject(eProg.records) ? (eProg.records as Record<string, any>) : {};
+      const iRecords = isPlainObject(iProg.records) ? (iProg.records as Record<string, any>) : {};
+      const allKeys = new Set([...Object.keys(eRecords), ...Object.keys(iRecords)]);
+      const mergedRecords: Record<string, any> = {};
+      for (const key of allKeys) {
+        const er = isPlainObject(eRecords[key]) ? (eRecords[key] as Record<string, any>) : null;
+        const ir = isPlainObject(iRecords[key]) ? (iRecords[key] as Record<string, any>) : null;
+        if (!er && !ir) continue;
+        mergedRecords[key] = {
+          completed: Boolean(er?.completed || ir?.completed),
+          stars: Math.max(Number(er?.stars || 0), Number(ir?.stars || 0)),
+          bestScore: Math.max(Number(er?.bestScore || 0), Number(ir?.bestScore || 0)),
+          bestTimeRemaining: Math.max(
+            Number(er?.bestTimeRemaining || 0),
+            Number(ir?.bestTimeRemaining || 0),
+          ),
+        };
+      }
+      const solvedDates = Array.from(
+        new Set([
+          ...(Array.isArray(eProg.solvedDates) ? eProg.solvedDates : []),
+          ...(Array.isArray(iProg.solvedDates) ? iProg.solvedDates : []),
+        ]),
+      )
+        .filter((d): d is string => typeof d === "string" && d.length >= 8)
+        .sort();
+      return {
+        progression: {
+          records: mergedRecords,
+          sandboxUnlocked: Boolean(eProg.sandboxUnlocked || iProg.sandboxUnlocked),
+          lastSolvedDate:
+            String(iProg.lastSolvedDate || "") >= String(eProg.lastSolvedDate || "")
+              ? iProg.lastSolvedDate || eProg.lastSolvedDate || null
+              : eProg.lastSolvedDate || null,
+          solvedDates,
+          totalWordsFound: Math.max(
+            Number(eProg.totalWordsFound || 0),
+            Number(iProg.totalWordsFound || 0),
+          ),
+        },
+      };
+    }
+
+    case "wbr_cosmetics": {
+      const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+      const unlockedCosmetics = Array.from(
+        new Set([
+          ...baseUnlocked,
+          ...(Array.isArray(existing.unlockedCosmetics) ? existing.unlockedCosmetics : []),
+          ...(Array.isArray(incoming.unlockedCosmetics) ? incoming.unlockedCosmetics : []),
+        ]),
+      ).filter((k): k is string => typeof k === "string" && k.length > 0);
+
+      const eUpdated = Number(existing.updatedAt || 0);
+      const iUpdated = Number(incoming.updatedAt || 0);
+      const preferIncoming = iUpdated >= eUpdated;
+
+      const eCoins = Number(existing.coins);
+      const iCoins = Number(incoming.coins);
+      const validECoins = Number.isFinite(eCoins) && eCoins >= 0 ? Math.floor(eCoins) : null;
+      const validICoins = Number.isFinite(iCoins) && iCoins >= 0 ? Math.floor(iCoins) : null;
+      let coins = 450;
+      if (validECoins !== null && validICoins !== null) {
+        if (iUpdated > eUpdated) coins = validICoins;
+        else if (eUpdated > iUpdated) coins = validECoins;
+        else coins = Math.max(validECoins, validICoins);
+      } else if (validICoins !== null) {
+        coins = validICoins;
+      } else if (validECoins !== null) {
+        coins = validECoins;
+      }
+
+      const loadout = preferIncoming
+        ? isPlainObject(incoming.loadout)
+          ? incoming.loadout
+          : isPlainObject(existing.loadout)
+            ? existing.loadout
+            : { hat: "none", trail: "none", elimEffect: "classic_sparks" }
+        : isPlainObject(existing.loadout)
+          ? existing.loadout
+          : isPlainObject(incoming.loadout)
+            ? incoming.loadout
+            : { hat: "none", trail: "none", elimEffect: "classic_sparks" };
+
+      return {
+        coins,
+        unlockedCosmetics,
+        loadout,
+        updatedAt: Math.max(eUpdated, iUpdated, Date.now()),
+      };
+    }
+
+    case "keypop": {
+      const eUpdated = Number(existing.updatedAt || 0);
+      const iUpdated = Number(incoming.updatedAt || 0);
+      const eRulesCount = Array.isArray(existing.rules) ? existing.rules.length : 0;
+      const iRulesCount = Array.isArray(incoming.rules) ? incoming.rules.length : 0;
+      const preferIncoming =
+        iUpdated > eUpdated ||
+        (iUpdated === eUpdated && iRulesCount >= eRulesCount);
+
+      const primary = preferIncoming ? incoming : existing;
+      const fallback = preferIncoming ? existing : incoming;
+
+      return {
+        settings: isPlainObject(primary.settings)
+          ? primary.settings
+          : isPlainObject(fallback.settings)
+            ? fallback.settings
+            : {},
+        rules: Array.isArray(primary.rules)
+          ? primary.rules
+          : Array.isArray(fallback.rules)
+            ? fallback.rules
+            : [],
+        chat: isPlainObject(primary.chat)
+          ? primary.chat
+          : isPlainObject(fallback.chat)
+            ? fallback.chat
+            : { tiktokUsername: "", includeGifts: true, autoConnect: false },
+        showSafeGuides:
+          typeof primary.showSafeGuides === "boolean"
+            ? primary.showSafeGuides
+            : Boolean(fallback.showSafeGuides),
+        updatedAt: Math.max(eUpdated, iUpdated, Date.now()),
+      };
+    }
+
     default:
       return { ...existing, ...incoming };
   }
@@ -2660,6 +2801,133 @@ function mergeBucketWithLocal(
       return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
     }
 
+    case "strata": {
+      const progKey = `strata_progression_v1_${userPrefix}`;
+      const lProg = readJsonLocal<Record<string, any>>(progKey);
+      const rProg = isPlainObject(cloudPayload?.progression)
+        ? (cloudPayload!.progression as Record<string, any>)
+        : null;
+      let guestProg: Record<string, any> | null = null;
+      for (const gp of guestPrefixes) {
+        const g = readJsonLocal<Record<string, any>>(`strata_progression_v1_${gp}`);
+        if (g && isPlainObject(g)) {
+          guestProg = guestProg
+            ? (mergeCloudBucketPayloads("strata", { progression: guestProg }, { progression: g }).progression as Record<string, any>)
+            : g;
+        }
+      }
+      const legacyProg = readJsonLocal<Record<string, any>>("strata_progression_v1");
+      if (legacyProg && isPlainObject(legacyProg)) {
+        guestProg = guestProg
+          ? (mergeCloudBucketPayloads("strata", { progression: guestProg }, { progression: legacyProg }).progression as Record<string, any>)
+          : legacyProg;
+      }
+      const combinedLocal =
+        lProg && guestProg
+          ? (mergeCloudBucketPayloads("strata", { progression: guestProg }, { progression: lProg }).progression as Record<string, any>)
+          : lProg || guestProg;
+      if (!combinedLocal && !rProg) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+      const mergedPayload = mergeCloudBucketPayloads(
+        "strata",
+        { progression: rProg || {} },
+        { progression: combinedLocal || {} },
+      );
+      if (isPlainObject(mergedPayload.progression)) {
+        writeJsonLocal(progKey, mergedPayload.progression);
+      }
+      const sumBest = (p: Record<string, any> | null | undefined) => {
+        if (!p || !isPlainObject(p.records)) return 0;
+        return Object.values(p.records).reduce(
+          (acc: number, r: any) => acc + Number(r?.bestScore || 0) + Number(r?.stars || 0) * 1000,
+          0,
+        );
+      };
+      const localHadExtra =
+        !cloudPayload ||
+        sumBest(combinedLocal) > sumBest(rProg) ||
+        Boolean(combinedLocal?.sandboxUnlocked && !rProg?.sandboxUnlocked);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
+    }
+
+    case "wbr_cosmetics": {
+      const localKey = `mp_wbr_cosmetics_v1_${userPrefix}`;
+      let localData = readJsonLocal<Record<string, any>>(localKey);
+      if (!localData) {
+        const guestData = readJsonLocal<Record<string, any>>("mp_wbr_cosmetics_v1_guest");
+        if (guestData && isPlainObject(guestData)) {
+          localData = guestData;
+        } else if (typeof window !== "undefined") {
+          try {
+            const rawCoins = window.localStorage.getItem("wbr_coins_v1");
+            const rawUnlocked = window.localStorage.getItem("wbr_unlocked_v1");
+            const rawLoadout = window.localStorage.getItem("wbr_loadout_v1");
+            if (rawCoins || rawUnlocked || rawLoadout) {
+              localData = {
+                coins: rawCoins ? Number(rawCoins) : 450,
+                unlockedCosmetics: rawUnlocked ? JSON.parse(rawUnlocked) : ["hat:none", "trail:none", "elimEffect:classic_sparks"],
+                loadout: rawLoadout ? JSON.parse(rawLoadout) : { hat: "none", trail: "none", elimEffect: "classic_sparks" },
+                updatedAt: Date.now(),
+              };
+            }
+          } catch {}
+        }
+      }
+      const remoteData = isPlainObject(cloudPayload) ? cloudPayload : null;
+      if (!localData && !remoteData) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+
+      const mergedPayload = mergeCloudBucketPayloads(
+        "wbr_cosmetics",
+        remoteData || {},
+        localData || {},
+      );
+      writeJsonLocal(localKey, mergedPayload);
+      const rUnlockedCount = Array.isArray(remoteData?.unlockedCosmetics)
+        ? remoteData!.unlockedCosmetics.length
+        : 0;
+      const mUnlockedCount = Array.isArray(mergedPayload.unlockedCosmetics)
+        ? (mergedPayload.unlockedCosmetics as unknown[]).length
+        : 0;
+      const localHadExtra =
+        !remoteData ||
+        mUnlockedCount > rUnlockedCount ||
+        Number(localData?.updatedAt || 0) > Number(remoteData?.updatedAt || 0);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
+    }
+
+    case "keypop": {
+      const localKey = `mp_keypop_config_v1_${userPrefix}`;
+      let localData = readJsonLocal<Record<string, any>>(localKey);
+      if (!localData) {
+        const guestData = readJsonLocal<Record<string, any>>("mp_keypop_config_v1_guest");
+        if (guestData && isPlainObject(guestData)) {
+          localData = guestData;
+        }
+      }
+      const remoteData = isPlainObject(cloudPayload) ? cloudPayload : null;
+      if (!localData && !remoteData) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+
+      const mergedPayload = mergeCloudBucketPayloads(
+        "keypop",
+        remoteData || {},
+        localData || {},
+      );
+      writeJsonLocal(localKey, mergedPayload);
+      writeJsonLocal("mp_keypop_config_v1_guest", mergedPayload);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("mp-keypop-config-updated"));
+      }
+      const localHadExtra =
+        !remoteData ||
+        Number(localData?.updatedAt || 0) > Number(remoteData?.updatedAt || 0);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
+    }
+
     default:
       return { merged: null, shouldPushToCloud: false };
   }
@@ -2806,6 +3074,7 @@ export async function hydrateAllUserProgressFromCloud(
       window.dispatchEvent(new CustomEvent(CLOUD_HYDRATED_EVENT, { detail: { uid } }));
       window.dispatchEvent(new Event("tmp-daily-streak-updated"));
       window.dispatchEvent(new Event("mp-interactive-score-updated"));
+      window.dispatchEvent(new Event("mp-wbr-cosmetics-updated"));
       window.dispatchEvent(new Event("unified-auth-updated"));
       window.dispatchEvent(new Event("mp-site-auth-updated"));
     } catch (err) {
