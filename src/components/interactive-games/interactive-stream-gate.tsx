@@ -4,10 +4,15 @@ import { Lock, LogIn, Menu, Moon, Sun, UserPlus, X } from "lucide-react";
 import {
   clearActiveInteractiveStreamerSession,
   getActiveInteractiveStreamerSession,
+  isValidLiveKeyFormat,
   touchActiveInteractiveStreamerSession,
   useInteractiveAuthStore,
   validateInteractiveStreamerKey,
 } from "../../lib/interactive-key-auth";
+import {
+  liveChatBridge,
+  scheduleAutoConnectForStreamer,
+} from "../../lib/live-chat-bridge";
 import {
   INTERACTIVE_CONTACT_EMAIL,
   INTERACTIVE_CONTACT_TIKTOK_HANDLE,
@@ -17,6 +22,7 @@ import {
   useInteractiveDailyLimit,
 } from "../../lib/interactive-daily-limits";
 import {
+  getLiveConnectionSessionId,
   isVerifiedRegisteredUser,
   normalizeTikTokHandle,
   setLinkedTikTokHandle,
@@ -103,6 +109,7 @@ function InteractiveStreamGateInner({
     () => !dailyLimit.requiresAuth && !dailyLimit.isUnlimited && dailyLimit.isLimitReached
   );
   const wasSignedInRef = useRef<boolean>(isRegisteredSignedIn);
+  const autoConnectedStreamRef = useRef<string | null>(null);
 
   const openAuthModal = (mode: "login" | "register" = "login") => {
     setAuthModalMode(mode);
@@ -245,6 +252,57 @@ function InteractiveStreamGateInner({
       clearInterval(interval);
     };
   }, [activeStreamer]);
+
+  // Auto-connect to the streamer's TikTok LIVE stream after the interactive game page finishes loading
+  useEffect(() => {
+    const isBlocked =
+      !authReady || !isRegisteredSignedIn || (showLimitWall && !activeStreamer);
+    if (isBlocked) return;
+    // InkStream manages its own room-scoped TikTok LIVE connection once the host enters a room
+    if (gameSlug === "inkstream") return;
+
+    const verifiedSession = getActiveInteractiveStreamerSession();
+    const cleanHandle = (verifiedSession?.username || "").trim().replace(/^@+/, "");
+    if (!verifiedSession || !cleanHandle || !isValidLiveKeyFormat(verifiedSession.key)) {
+      return;
+    }
+
+    const connectKey = `${gameSlug}:${cleanHandle.toLowerCase()}`;
+    if (autoConnectedStreamRef.current === connectKey) {
+      return;
+    }
+
+    let triggered = false;
+    const cancel = scheduleAutoConnectForStreamer(gameSlug, cleanHandle, {
+      onConnect: (handle) => {
+        triggered = true;
+        autoConnectedStreamRef.current = connectKey;
+        if (!liveChatBridge.isAutoConnectEligible(gameSlug)) {
+          return;
+        }
+        const sessionId = getLiveConnectionSessionId(gameSlug);
+        void liveChatBridge.connectStream(handle, gameSlug, {
+          sessionId,
+          isTestMode: false,
+          forceReconnect: false,
+        });
+      },
+    });
+
+    return () => {
+      cancel();
+      if (!triggered && autoConnectedStreamRef.current === connectKey) {
+        autoConnectedStreamRef.current = null;
+      }
+    };
+  }, [
+    authReady,
+    isRegisteredSignedIn,
+    showLimitWall,
+    activeStreamer?.username,
+    activeStreamer?.key,
+    gameSlug,
+  ]);
 
   // If the signed-in website user unlocks a stream key with a TikTok @username
   // and hasn't linked a TikTok @ yet, automatically link it to their profile.

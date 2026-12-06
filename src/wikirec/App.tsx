@@ -942,6 +942,26 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
       onChat: processChatEvent,
       onLike: processLikeEvent,
       onGift: processGiftEvent,
+      onStatus: (status) => {
+        setInlineConnecting(false);
+        if (status.connected) {
+          lastActivityRef.current = Date.now();
+          touchActiveInteractiveStreamerSession();
+          setTiktokStatus((prev) => ({
+            ...prev,
+            connected: true,
+            username: status.username ? status.username.replace(/^@+/, '') : prev.username,
+            lastError: status.error || null,
+          }));
+        } else {
+          setTiktokStatus((prev) => ({
+            ...prev,
+            connected: false,
+            username: null,
+            lastError: status.error || prev.lastError,
+          }));
+        }
+      },
       deduplicator,
     });
 

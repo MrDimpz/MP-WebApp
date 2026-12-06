@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Ban, Flame, Sparkles, Tag, Timer } from 'lucide-react';
 import { CATEGORY_LABELS } from '../data/dictionary';
 import { CustomGameRules, GamePhase, PromptRule } from '../types/game';
@@ -29,6 +30,9 @@ export function CommandDeck({
   isOverlay = false,
   wipeoutMessage,
 }: CommandDeckProps) {
+  const fitBoxRef = useRef<HTMLDivElement | null>(null);
+  const fitContentRef = useRef<HTMLDivElement | null>(null);
+
   const ratio =
     totalPhaseDuration > 0
       ? Math.max(0, Math.min(1, timeRemaining / totalPhaseDuration))
@@ -69,13 +73,18 @@ export function CommandDeck({
   }
 
   const displayedRule = phase === 'WAVE_INTRO' ? spinDisplayRule ?? currentRule : currentRule;
+  const formattedRuleLabel = displayedRule?.label
+    ? displayedRule.label.replace(/\/(?!\s)/g, '/\u200B')
+    : '';
   const cleanedRuleSublabel = displayedRule?.sublabel
     ? displayedRule.sublabel
         .replace(/\s*\(\s*e\.g\.[^)]*\)/gi, '')
         .replace(/\s*\([A-Z]{2}(?:,\s*[A-Z]{2})+\.{0,3}\)/g, '')
+        .replace(/\/(?!\s)/g, '/\u200B')
         .trim()
     : '';
 
+  const bannedLettersKey = customRules.bannedLetters.join(',');
   const hasModifiers =
     customRules.bannedLetters.length > 0 || customRules.globalCategory !== 'ALL';
 
@@ -86,11 +95,113 @@ export function CommandDeck({
         ? 'TIER 2 · MEDIUM'
         : 'TIER 1 · FAST';
 
+  const fitRuleContent = useCallback(() => {
+    const box = fitBoxRef.current;
+    const content = fitContentRef.current;
+    if (!box || !content) return;
+
+    const availW = box.clientWidth;
+    const availH = box.clientHeight;
+    if (availW <= 0 || availH <= 0) return;
+
+    // Proportional base sizes that stay large and crisp while honoring the boosted sub-rule ratio
+    const baseTitle = Math.min(44, Math.max(20, availW * 0.074));
+    const baseSub = Math.min(27, Math.max(14, baseTitle * 0.62));
+    const baseMod = Math.min(18, Math.max(11, baseTitle * 0.44));
+    const baseGap = Math.max(3, Math.min(10, baseTitle * 0.16));
+
+    const applyScale = (scale: number) => {
+      const titlePx = Math.max(11, baseTitle * scale);
+      const subPx = Math.max(9.5, baseSub * scale);
+      const modPx = Math.max(8.5, baseMod * scale);
+      const gapPx = Math.max(2, baseGap * scale);
+      content.style.setProperty('--wbr-title-size', `${titlePx.toFixed(2)}px`);
+      content.style.setProperty('--wbr-sub-size', `${subPx.toFixed(2)}px`);
+      content.style.setProperty('--wbr-mod-size', `${modPx.toFixed(2)}px`);
+      content.style.setProperty('--wbr-gap', `${gapPx.toFixed(2)}px`);
+    };
+
+    const fits = () => {
+      const rect = content.getBoundingClientRect();
+      return (
+        content.scrollHeight <= availH - 1 &&
+        rect.height <= availH - 1 &&
+        content.scrollWidth <= availW + 0.5
+      );
+    };
+
+    // Fast path: try full size first
+    applyScale(1);
+    if (fits()) return;
+
+    // Binary search for the largest scale that keeps every line inside the box
+    let lo = 0.25;
+    let hi = 1;
+    applyScale(lo);
+    if (!fits()) {
+      return;
+    }
+
+    for (let i = 0; i < 8; i++) {
+      const mid = (lo + hi) / 2;
+      applyScale(mid);
+      if (fits()) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    applyScale(lo);
+  }, []);
+
+  useLayoutEffect(() => {
+    fitRuleContent();
+  }, [
+    fitRuleContent,
+    phase,
+    displayedRule?.id,
+    formattedRuleLabel,
+    cleanedRuleSublabel,
+    wipeoutMessage,
+    waitingForStart,
+    customRules.gameMode,
+    customRules.globalCategory,
+    bannedLettersKey,
+  ]);
+
+  useEffect(() => {
+    const box = fitBoxRef.current;
+    if (!box) return;
+
+    let rafId = 0;
+    const scheduleFit = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => fitRuleContent());
+    };
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleFit) : null;
+    observer?.observe(box);
+
+    let active = true;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (active) scheduleFit();
+      });
+    }
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [fitRuleContent]);
+
   return (
-    <section className="sm:h-[24%] sm:min-h-[154px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:py-2 flex flex-col justify-between gap-1 sm:gap-1.5 relative z-20">
+    <section className="h-[23%] min-h-[144px] sm:h-[24%] sm:min-h-[160px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:py-2 flex flex-col justify-between gap-1 sm:gap-1.5 relative z-20">
       {/* Main Rule / Prompt Card */}
       <div
-        className={`flex-1 rounded-xl border px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex flex-col justify-center items-center text-center relative overflow-hidden transition-colors duration-150 ${
+        className={`flex-1 min-h-0 w-full rounded-xl border px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex flex-col items-center text-center relative overflow-hidden transition-colors duration-150 ${
           isLagGrace
             ? 'bg-[#34160A] border-amber-400 wbr-danger-pulse'
             : isDanger
@@ -101,8 +212,8 @@ export function CommandDeck({
         }`}
       >
         {/* Top micro-meta row */}
-        <div className="w-full flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-purple-200/75 mb-0.5">
-          <span className={`truncate ${isLagGrace ? 'text-amber-300' : ''}`}>
+        <div className="w-full shrink-0 flex items-center justify-between gap-2 text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-purple-200/75 pb-0.5">
+          <span className={`min-w-0 truncate ${isLagGrace ? 'text-amber-300' : ''}`}>
             {phase === 'LOBBY'
               ? customRules.gameMode === 'RACE'
                 ? 'CHAT TO LINE UP AT START'
@@ -128,11 +239,11 @@ export function CommandDeck({
                         : tierLabel}
           </span>
           {isPaused ? (
-            <span className="text-[#F6C915] shrink-0">
+            <span className="text-[#F6C915] shrink-0 whitespace-nowrap">
               {waitingForStart ? 'READY · PRESS START' : 'PAUSED'}
             </span>
           ) : (
-            <span className="font-mono tabular-nums text-amber-200/90 shrink-0">
+            <span className="font-mono tabular-nums text-amber-200/90 min-w-0 truncate text-right">
               {phase === 'ACTIVE_WAVE'
                 ? customRules.gameMode === 'RACE'
                   ? 'LONGER WORDS = CLIMB FURTHER'
@@ -144,74 +255,85 @@ export function CommandDeck({
           )}
         </div>
 
-        {/* Giant Unmistakable Rule Prompt */}
-        {wipeoutMessage ? (
-          <div className="font-display font-black text-[20px] sm:text-[26px] leading-tight tracking-tight text-[#F6C915] uppercase">
-            {wipeoutMessage}
-          </div>
-        ) : phase === 'LOBBY' ? (
-          <div className="flex flex-col items-center">
-            <div className="font-display font-black text-[20px] sm:text-[28px] leading-none tracking-tight text-white uppercase">
-              TYPE <span className="text-[#F6C915]">&quot;JOIN&quot;</span> OR ANY WORD!
-            </div>
-            <p className="text-[12.5px] sm:text-[14.5px] font-semibold text-purple-100/92 mt-1 leading-snug">
-              {waitingForStart
-                ? 'Holding in Lobby — press Start when ready to begin the countdown'
-                : customRules.gameMode === 'RACE'
-                  ? 'Longer words rocket you higher — rear players drop each round!'
-                  : 'Comment in TikTok LIVE chat to drop your avatar in the arena'}
-            </p>
-          </div>
-        ) : phase === 'VICTORY' ? (
-          <div className="flex flex-col items-center">
-            <div className="flex items-center gap-1.5 font-display font-black text-[22px] sm:text-[27px] leading-none tracking-tight text-[#F6C915] uppercase">
-              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-              <span>CHAMPION CROWNED!</span>
-            </div>
-            <p className="text-[12.5px] sm:text-[14.5px] font-semibold text-purple-100/92 mt-1 leading-snug">
-              Next round lobby opens automatically
-            </p>
-          </div>
-        ) : displayedRule ? (
-          <div className="flex flex-col items-center w-full">
-            <div
-              className={`font-display font-black text-[21px] sm:text-[31px] leading-tight sm:leading-none tracking-tight uppercase transition-transform duration-75 ${
-                phase === 'WAVE_INTRO'
-                  ? 'text-[#F6C915] scale-[1.03]'
-                  : 'text-white'
-              }`}
-            >
-              {displayedRule.label}
-            </div>
-            {cleanedRuleSublabel && (
-              <p className="text-[14px] sm:text-[17px] font-bold text-[#F5EAFF] mt-1 sm:mt-1.5 leading-snug max-w-full line-clamp-2">
-                {cleanedRuleSublabel}
-              </p>
-            )}
-          </div>
-        ) : null}
+        {/* Auto-Fitting Rule, Sub-Rule & Modifiers Zone */}
+        <div
+          ref={fitBoxRef}
+          className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden"
+        >
+          <div
+            ref={fitContentRef}
+            className="w-full shrink-0 flex flex-col items-center justify-center text-center"
+          >
+            {/* Giant Unmistakable Rule Prompt */}
+            {wipeoutMessage ? (
+              <div className="font-display font-black text-[length:var(--wbr-title-size,24px)] leading-[1.08] tracking-tight text-[#F6C915] uppercase w-full [text-wrap:balance] break-words">
+                {wipeoutMessage}
+              </div>
+            ) : phase === 'LOBBY' ? (
+              <div className="flex flex-col items-center w-full">
+                <div className="font-display font-black text-[length:var(--wbr-title-size,24px)] leading-[1.08] tracking-tight text-white uppercase w-full [text-wrap:balance] break-words">
+                  TYPE <span className="text-[#F6C915]">&quot;JOIN&quot;</span> OR ANY WORD!
+                </div>
+                <p className="text-[length:var(--wbr-sub-size,15px)] font-semibold text-purple-100/92 mt-[var(--wbr-gap,4px)] leading-[1.22] w-full [text-wrap:balance] break-words">
+                  {waitingForStart
+                    ? 'Holding in Lobby — press Start when ready to begin the countdown'
+                    : customRules.gameMode === 'RACE'
+                      ? 'Longer words rocket you higher — rear players drop each round!'
+                      : 'Comment in TikTok LIVE chat to drop your avatar in the arena'}
+                </p>
+              </div>
+            ) : phase === 'VICTORY' ? (
+              <div className="flex flex-col items-center w-full">
+                <div className="flex items-center justify-center gap-1.5 font-display font-black text-[length:var(--wbr-title-size,24px)] leading-[1.08] tracking-tight text-[#F6C915] uppercase w-full [text-wrap:balance] break-words">
+                  <Sparkles className="w-[0.85em] h-[0.85em] shrink-0" />
+                  <span>CHAMPION CROWNED!</span>
+                </div>
+                <p className="text-[length:var(--wbr-sub-size,15px)] font-semibold text-purple-100/92 mt-[var(--wbr-gap,4px)] leading-[1.22] w-full [text-wrap:balance] break-words">
+                  Next round lobby opens automatically
+                </p>
+              </div>
+            ) : displayedRule ? (
+              <div className="flex flex-col items-center w-full">
+                <div
+                  className={`font-display font-black text-[length:var(--wbr-title-size,26px)] leading-[1.08] tracking-tight uppercase w-full [text-wrap:balance] break-words transition-colors duration-75 ${
+                    phase === 'WAVE_INTRO'
+                      ? 'text-[#F6C915] drop-shadow-[0_0_12px_rgba(246,201,21,0.45)]'
+                      : 'text-white'
+                  }`}
+                >
+                  {formattedRuleLabel}
+                </div>
+                {cleanedRuleSublabel && (
+                  <p className="text-[length:var(--wbr-sub-size,16px)] font-bold text-[#F5EAFF] mt-[var(--wbr-gap,4px)] leading-[1.22] w-full [text-wrap:balance] break-words">
+                    {cleanedRuleSublabel}
+                  </p>
+                )}
+              </div>
+            ) : null}
 
-        {/* Active Custom Rules Modifiers Strip */}
-        {hasModifiers && (
-          <div className="mt-1.5 flex items-center justify-center gap-3 text-[12px] sm:text-[13.5px] font-extrabold uppercase tracking-wide text-purple-100 flex-wrap">
-            {customRules.globalCategory !== 'ALL' && (
-              <span className="flex items-center gap-1 text-[#F6C915]">
-                <Tag className="w-3.5 h-3.5 shrink-0" />
-                {CATEGORY_LABELS[customRules.globalCategory]}
-              </span>
-            )}
-            {customRules.bannedLetters.length > 0 && (
-              <span className="flex items-center gap-1 text-[#FF2A6D]">
-                <Ban className="w-3.5 h-3.5 shrink-0" />
-                BANNED: {customRules.bannedLetters.join(', ')}
-              </span>
+            {/* Active Custom Rules Modifiers Strip */}
+            {hasModifiers && (
+              <div className="mt-[var(--wbr-gap,4px)] flex items-center justify-center gap-x-2.5 gap-y-0.5 text-[length:var(--wbr-mod-size,12px)] font-extrabold uppercase tracking-wide text-purple-100 flex-wrap w-full leading-tight">
+                {customRules.globalCategory !== 'ALL' && (
+                  <span className="flex items-center gap-1 text-[#F6C915]">
+                    <Tag className="w-[1em] h-[1em] shrink-0" />
+                    {CATEGORY_LABELS[customRules.globalCategory]}
+                  </span>
+                )}
+                {customRules.bannedLetters.length > 0 && (
+                  <span className="flex items-center gap-1 text-[#FF2A6D] break-words max-w-full">
+                    <Ban className="w-[1em] h-[1em] shrink-0" />
+                    BANNED: {customRules.bannedLetters.join(', ')}
+                  </span>
+                )}
+              </div>
             )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* High-Tension Fuse Countdown Bar */}
-      <div className="flex items-center gap-2 sm:gap-2.5 px-0.5 sm:px-1">
+      <div className="flex items-center gap-2 sm:gap-2.5 px-0.5 sm:px-1 shrink-0">
         <div className="flex items-center gap-1 shrink-0 min-w-[58px] sm:min-w-[66px]">
           {isDanger ? (
             <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FF2A6D] shrink-0" />

@@ -691,6 +691,34 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
       onChat: processChatEvent,
       onLike: processLikeEvent,
       onGift: processGiftEvent,
+      onStatus: (status) => {
+        if (status.reconnecting) {
+          setTiktokConnState('connecting');
+          if (status.username) {
+            const clean = status.username.replace(/^@+/, '');
+            lastConnectedUsernameRef.current = clean;
+            setConnectedUsername(clean);
+          }
+          if (status.notice) setTiktokError(status.notice);
+          return;
+        }
+        if (status.connected) {
+          recordActivity();
+          explicitlyDisconnectedRef.current = false;
+          const clean = status.username ? status.username.replace(/^@+/, '') : '';
+          if (clean) {
+            lastConnectedUsernameRef.current = clean;
+            setConnectedUsername(clean);
+          }
+          setTiktokConnState('connected');
+          setConnectedRoomId((prev) => status.roomId || prev || 'LIVE_RELAY');
+          setTiktokError(status.error || null);
+        } else if (explicitlyDisconnectedRef.current) {
+          setTiktokConnState('disconnected');
+          setConnectedUsername(null);
+          setConnectedRoomId(null);
+        }
+      },
       deduplicator,
     });
 

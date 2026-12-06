@@ -903,6 +903,22 @@ export default function App() {
       onChat: (data) => {
         handleIncomingChatMessage(data);
       },
+      onStatus: (status) => {
+        setIsLiveConnected(Boolean(status.connected));
+        if (status.username) {
+          setTiktokUsername(status.username.replace(/^@+/, ''));
+        }
+        if (status.roomId) {
+          setRoomId(status.roomId);
+        } else if (!status.connected) {
+          setRoomId('');
+        }
+        if (status.error) {
+          setTiktokError(status.error);
+        } else if (status.connected) {
+          setTiktokError(null);
+        }
+      },
       deduplicator,
     });
 

@@ -433,6 +433,21 @@ class LiveChatBridge {
     this.syncSocketMembership();
   }
 
+  public getStatus(): LiveStatusEvent {
+    return { ...this.currentStatus };
+  }
+
+  public isAutoConnectEligible(gameId: string): boolean {
+    if (this.isOverlayRoute()) return false;
+    const clean = String(gameId || "").trim().toLowerCase();
+    if (!clean) return false;
+    if (this.activeGameId === clean) {
+      if (this.explicitlyDisconnected) return false;
+      if (this.activeUsername || this.currentStatus.connected) return false;
+    }
+    return true;
+  }
+
   private hasActiveUiListeners(): boolean {
     return (
       this.statusListeners.size > 0 ||
@@ -956,3 +971,67 @@ class LiveChatBridge {
 }
 
 export const liveChatBridge = new LiveChatBridge();
+
+/**
+ * Waits for the page to finish loading plus a brief post-mount settle window
+ * so game listeners and sockets are mounted, then automatically connects the
+ * interactive game to the logged-in streamer's TikTok LIVE stream.
+ */
+export function scheduleAutoConnectForStreamer(
+  gameId: string,
+  rawUsername: string,
+  options?: {
+    delayMs?: number;
+    onConnect?: (cleanUsername: string) => void | Promise<void>;
+  },
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const cleanUsername = String(rawUsername || "")
+    .trim()
+    .replace(/^@+/, "");
+  const cleanGameId = String(gameId || "")
+    .trim()
+    .toLowerCase();
+  if (!cleanUsername || !cleanGameId) return () => {};
+
+  const delayMs = options?.delayMs ?? 600;
+  let cancelled = false;
+  let timerId: number | null = null;
+  let rafId = 0;
+
+  const triggerConnect = () => {
+    if (cancelled) return;
+    rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        if (options?.onConnect) {
+          void options.onConnect(cleanUsername);
+          return;
+        }
+        if (!liveChatBridge.isAutoConnectEligible(cleanGameId)) {
+          return;
+        }
+        const sessionId = getLiveConnectionSessionId(cleanGameId);
+        void liveChatBridge.connectStream(cleanUsername, cleanGameId, {
+          sessionId,
+          isTestMode: false,
+          forceReconnect: false,
+        });
+      }, delayMs);
+    });
+  };
+
+  if (document.readyState === "complete") {
+    triggerConnect();
+  } else {
+    window.addEventListener("load", triggerConnect, { once: true });
+  }
+
+  return () => {
+    cancelled = true;
+    window.removeEventListener("load", triggerConnect);
+    if (rafId) window.cancelAnimationFrame(rafId);
+    if (timerId !== null) window.clearTimeout(timerId);
+  };
+}

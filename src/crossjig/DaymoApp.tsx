@@ -24,8 +24,14 @@ import {
   recordDailyPuzzleSolved,
 } from '@/lib/daily-streak';
 import {
+  getActiveInteractiveStreamerSession,
+  isValidLiveKeyFormat,
+  useInteractiveAuthStore,
+} from '@/lib/interactive-key-auth';
+import {
   createEventDeduplicator,
   liveChatBridge,
+  scheduleAutoConnectForStreamer,
 } from '@/lib/live-chat-bridge';
 import { useSiteTheme } from '@/lib/site-theme';
 import {
@@ -186,8 +192,10 @@ const HOST_IDLE_LINES = [
 export default function CrossJigDaymoApp() {
   const { darkMode, toggleDarkMode } = useSiteTheme();
   const { user } = useUnifiedAuth();
+  const { activeStreamer } = useInteractiveAuthStore();
+  const autoConnectedStreamRef = useRef<string | null>(null);
   const todayDateKey = useMemo(() => getLondonTodayDateStr(), []);
-  const liveSessionId = useMemo(() => getLiveConnectionSessionId(), []);
+  const liveSessionId = useMemo(() => getLiveConnectionSessionId(DAYMO_GAME_ID), []);
 
   const [mode, setMode] = useState<GameMode>('daily');
   const [puzzle, setPuzzle] = useState<GeneratedPuzzle>(() =>
@@ -862,6 +870,39 @@ export default function CrossJigDaymoApp() {
       unsubGift();
     };
   }, [processIncomingChat, speakHost]);
+
+  // Automatically connect to TikTok LIVE after page load when logged in with a valid stream key
+  useEffect(() => {
+    const verifiedSession = getActiveInteractiveStreamerSession();
+    const cleanHandle = (verifiedSession?.username || '').trim().replace(/^@+/, '');
+    if (!verifiedSession || !cleanHandle || !isValidLiveKeyFormat(verifiedSession.key)) {
+      return;
+    }
+
+    const connectKey = `${DAYMO_GAME_ID}:${cleanHandle.toLowerCase()}`;
+    if (autoConnectedStreamRef.current === connectKey) return;
+
+    let triggered = false;
+    const cancel = scheduleAutoConnectForStreamer(DAYMO_GAME_ID, cleanHandle, {
+      onConnect: (handle) => {
+        triggered = true;
+        autoConnectedStreamRef.current = connectKey;
+        if (!liveChatBridge.isAutoConnectEligible(DAYMO_GAME_ID)) return;
+        void liveChatBridge.connectStream(handle, DAYMO_GAME_ID, {
+          sessionId: liveSessionId,
+          isTestMode: false,
+          forceReconnect: false,
+        });
+      },
+    });
+
+    return () => {
+      cancel();
+      if (!triggered && autoConnectedStreamRef.current === connectKey) {
+        autoConnectedStreamRef.current = null;
+      }
+    };
+  }, [activeStreamer?.username, activeStreamer?.key, liveSessionId]);
 
   const handleConnectTikTok = useCallback(
     async (username: string, isTestMode: boolean) => {

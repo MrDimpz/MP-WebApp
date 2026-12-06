@@ -49,7 +49,9 @@ import {
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import {
   getActiveInteractiveStreamerSession,
+  isValidLiveKeyFormat,
   touchActiveInteractiveStreamerSession,
+  useInteractiveAuthStore,
 } from '@/lib/interactive-key-auth';
 import {
   recordInteractiveRoundCompleted,
@@ -65,6 +67,7 @@ import {
 import {
   createEventDeduplicator,
   liveChatBridge,
+  scheduleAutoConnectForStreamer,
 } from '@/lib/live-chat-bridge';
 import { LanguageMenu } from '@/components/language-menu';
 import { useDictionaryLanguage } from '@/lib/dictionary-languages';
@@ -137,7 +140,7 @@ function InkStreamOverlayRoute() {
 
 function InkStreamApp() {
   const { user: siteUser } = useUnifiedAuth();
-  const activeStreamer = getActiveInteractiveStreamerSession();
+  const { activeStreamer } = useInteractiveAuthStore();
   const [dictionaryLanguage] = useDictionaryLanguage();
   const { darkMode, toggleDarkMode } = useSiteTheme();
 
@@ -173,6 +176,7 @@ function InkStreamApp() {
   mutedRef.current = muted;
   const closeGuessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSignedInRef = useRef(false);
+  const autoConnectedRoomRef = useRef<string | null>(null);
   const prevTikTokScoresRef = useRef<Map<string, number>>(new Map());
   const lastGameOverTallyTokenRef = useRef<string | null>(null);
   const chatDedupRef = useRef(createEventDeduplicator());
@@ -346,6 +350,52 @@ function InkStreamApp() {
     });
     return unsub;
   }, [room?.id, room?.ownerId, user?.id]);
+
+  // Automatically connect TikTok LIVE once the page is loaded and a streamer with a valid stream key hosts a room
+  useEffect(() => {
+    if (!room || !user || room.ownerId !== user.id) return;
+    if (room.tiktokStatus.connected) return;
+    const verifiedSession = getActiveInteractiveStreamerSession();
+    const cleanHandle = (verifiedSession?.username || '').trim().replace(/^@+/, '');
+    if (!verifiedSession || !cleanHandle || !isValidLiveKeyFormat(verifiedSession.key)) return;
+
+    const connectKey = `${room.id}:${cleanHandle.toLowerCase()}`;
+    if (autoConnectedRoomRef.current === connectKey) return;
+
+    let triggered = false;
+    const cancel = scheduleAutoConnectForStreamer('inkstream', cleanHandle, {
+      onConnect: (handle) => {
+        triggered = true;
+        autoConnectedRoomRef.current = connectKey;
+        socketRef.current?.emit('tiktok:connect', {
+          username: handle,
+          isTestMode: false,
+        });
+        if (liveChatBridge.isAutoConnectEligible('inkstream')) {
+          void liveChatBridge.connectStream(handle, 'inkstream', {
+            sessionId: liveSessionId,
+            isTestMode: false,
+            forceReconnect: false,
+          });
+        }
+      },
+    });
+
+    return () => {
+      cancel();
+      if (!triggered && autoConnectedRoomRef.current === connectKey) {
+        autoConnectedRoomRef.current = null;
+      }
+    };
+  }, [
+    room?.id,
+    room?.ownerId,
+    room?.tiktokStatus.connected,
+    user?.id,
+    activeStreamer?.username,
+    activeStreamer?.key,
+    liveSessionId,
+  ]);
 
   // Build broadcast-safe state for LIVE Studio / OBS Overlay sync (never leaks host secretWord)
   const overlayState = useMemo<InkStreamOverlayState | null>(() => {
@@ -799,6 +849,7 @@ function InkStreamApp() {
 
   const handleDisconnectTikTok = () => {
     socketRef.current?.emit('tiktok:disconnect');
+    void liveChatBridge.disconnectStream('inkstream', liveSessionId);
   };
 
   const handleSendTikTokTestChat = (nickname: string, text: string) => {

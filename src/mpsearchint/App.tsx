@@ -793,6 +793,9 @@ export default function MPSearchInteractiveApp() {
         if (status.connected) {
           setIsConnected(true);
           setConnectionError(null);
+          if (status.username) {
+            setTiktokUsername(status.username.replace(/^@+/, ''));
+          }
         } else {
           setIsConnected(false);
         }

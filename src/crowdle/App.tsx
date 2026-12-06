@@ -783,6 +783,18 @@ export default function CrowdleApp() {
     const detachChat = attachResilientChatListeners({
       gameId: 'crowdle',
       onChat: handleChatPayload,
+      onStatus: (status) => {
+        setIsConnected(Boolean(status.connected));
+        setIsConnecting(false);
+        if (status.username) {
+          setTiktokUsername(status.username.replace(/^@+/, ''));
+        }
+        if (status.error) {
+          setConnectionError(status.error);
+        } else if (status.connected) {
+          setConnectionError(null);
+        }
+      },
       deduplicator,
     });
 

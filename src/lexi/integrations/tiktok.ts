@@ -206,6 +206,21 @@ export class TikTokIntegrationService {
           false
         );
       },
+      onStatus: (status) => {
+        if (status.connected) {
+          touchActiveInteractiveStreamerSession();
+          const cleanUser = (status.username || this.username || 'streamer').replace(/^@+/, '');
+          this.username = cleanUser;
+          this.status = 'CONNECTED';
+          this.roomId = status.roomId || `live-${cleanUser}`;
+          this.lastError = status.error || null;
+          eventManager.emitGameEvent('tiktok:connected', this.getState());
+        } else if (this.status === 'CONNECTED' || this.status === 'CONNECTING') {
+          this.status = 'DISCONNECTED';
+          this.lastError = status.error || null;
+          eventManager.emitGameEvent('tiktok:disconnected', this.getState());
+        }
+      },
     });
   }
 
