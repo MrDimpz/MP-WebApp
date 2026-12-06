@@ -16,7 +16,8 @@ import {
   ChevronUp,
   Wand2,
 } from 'lucide-react';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 
 export interface PlayerAnswer {
   word: string;
@@ -321,12 +322,13 @@ export const TikTokLeaderboardPanel: React.FC<TikTokLeaderboardPanelProps> = ({
                     : 'bg-white/5 border-white/10 text-[#D6CBE2] hover:bg-white/10'
                 }`}
               >
-                <img
-                  src={getSafeAvatarUrl(p.profilePictureUrl, p.nickname)}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  onError={(e) => handleAvatarError(e, p.nickname)}
-                  className="w-4 h-4 rounded-full object-cover shrink-0"
+                <DecoratedAvatar
+                  src={p.profilePictureUrl}
+                  fallbackSrc={getSafeAvatarUrl(p.profilePictureUrl, p.nickname)}
+                  handle={p.uniqueId}
+                  displayName={p.nickname}
+                  sizeClass="w-4 h-4"
+                  hatScale={1.15}
                 />
                 <span>{p.nickname}</span>
               </button>
@@ -430,12 +432,15 @@ export const TikTokLeaderboardPanel: React.FC<TikTokLeaderboardPanelProps> = ({
                         #{rank}
                       </div>
 
-                      <img
-                        src={getSafeAvatarUrl(ans.profilePictureUrl, displayNickname)}
+                      <DecoratedAvatar
+                        src={ans.profilePictureUrl}
+                        fallbackSrc={getSafeAvatarUrl(ans.profilePictureUrl, displayNickname)}
+                        handle={ans.uniqueId}
+                        displayName={displayNickname}
                         alt={displayNickname}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => handleAvatarError(e, displayNickname)}
-                        className="w-8 h-8 rounded-full object-cover border-2 border-[#E6BE5A]/50 shrink-0"
+                        sizeClass="w-8 h-8"
+                        borderClass="border-2 border-[#E6BE5A]/50"
+                        hatScale={1.1}
                       />
 
                       <div className="min-w-0">
@@ -524,12 +529,15 @@ export const TikTokLeaderboardPanel: React.FC<TikTokLeaderboardPanelProps> = ({
                     className="flex items-start gap-2 py-1 px-2 rounded-lg hover:bg-white/5 transition-colors group text-[13px] leading-relaxed"
                   >
                     {/* Compact Viewer Avatar */}
-                    <img
-                      src={getSafeAvatarUrl(item.profilePictureUrl, cleanNick)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, cleanNick)}
-                      className="w-5 h-5 rounded-full object-cover shrink-0 mt-0.5 border border-white/20"
+                    <DecoratedAvatar
+                      src={item.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(item.profilePictureUrl, cleanNick)}
+                      handle={item.uniqueId}
+                      displayName={cleanNick}
+                      sizeClass="w-5 h-5"
+                      borderClass="border border-white/20"
+                      className="mt-0.5"
+                      hatScale={1.15}
                     />
 
                     {/* Chat Content (Streamlined, No Heavy Black Boxes) */}
@@ -576,12 +584,13 @@ export const TikTokLeaderboardPanel: React.FC<TikTokLeaderboardPanelProps> = ({
                 className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] text-[#F5F3F7] shrink-0 cursor-pointer"
                 title="Cycle persona"
               >
-                <img
-                  src={getSafeAvatarUrl(activePersona.profilePictureUrl, activePersona.nickname)}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  onError={(e) => handleAvatarError(e, activePersona.nickname)}
-                  className="w-4 h-4 rounded-full object-cover shrink-0"
+                <DecoratedAvatar
+                  src={activePersona.profilePictureUrl}
+                  fallbackSrc={getSafeAvatarUrl(activePersona.profilePictureUrl, activePersona.nickname)}
+                  handle={activePersona.uniqueId}
+                  displayName={activePersona.nickname}
+                  sizeClass="w-4 h-4"
+                  hatScale={1.15}
                 />
                 <span className="font-medium max-w-[65px] truncate">
                   {activePersona.nickname.split(' ')[0]}

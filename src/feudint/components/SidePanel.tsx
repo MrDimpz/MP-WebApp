@@ -8,6 +8,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type {
   ChatSubmission,
   FeudHofEntry,
@@ -190,11 +191,11 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {sub.avatarUrl ? (
-                      <img
+                      <DecoratedAvatar
+                        displayName={sub.playerName}
                         src={sub.avatarUrl}
                         alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-5 h-5 rounded-full object-cover border border-[#F6C915]/45 shrink-0"
+                        className="w-5 h-5 border border-[#F6C915]/45"
                       />
                     ) : null}
                     <div className="min-w-0 break-words">
@@ -486,11 +487,12 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                   <Crown className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
                   <span className="text-xs font-black text-[#F6C915]">#{idx + 1}</span>
                   {entry.avatarUrl && (
-                    <img
+                    <DecoratedAvatar
+                      handle={entry.key || entry.name}
+                      displayName={entry.name}
                       src={entry.avatarUrl}
                       alt=""
-                      referrerPolicy="no-referrer"
-                      className="w-6 h-6 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
+                      className="w-6 h-6 border border-[#F6C915]/50"
                     />
                   )}
                   <span className="text-xs font-bold truncate">{entry.name}</span>
@@ -536,11 +538,12 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                       #{idx + 1}
                     </span>
                     {player.avatarUrl ? (
-                      <img
+                      <DecoratedAvatar
+                        handle={player.username || player.name}
+                        displayName={player.name}
                         src={player.avatarUrl}
                         alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-5 h-5 rounded-full object-cover border border-[#F6C915]/45 shrink-0"
+                        className="w-5 h-5 border border-[#F6C915]/45"
                       />
                     ) : null}
                     <span className="text-xs sm:text-sm font-bold truncate">{player.name}</span>

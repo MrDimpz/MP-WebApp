@@ -13,9 +13,10 @@ import {
   Sparkles,
   FastForward,
 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
 import { RunningScoreboardPlayer, DifficultyMode, GameState } from '../types';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 import { deduplicateScoreboardPlayers } from '../utils/scoreboard';
 
 interface RoundScoreboardModalProps {
@@ -118,12 +119,15 @@ export const RoundScoreboardModal: React.FC<RoundScoreboardModalProps> = ({
                     <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 px-1.5 py-0.2 rounded-full bg-gradient-to-r from-amber-300 to-yellow-500 text-[#2d0938] font-black text-[8px] uppercase tracking-wider shadow flex items-center gap-0.5 whitespace-nowrap">
                       <Crown className="w-2.5 h-2.5 fill-current" /> 1ST
                     </div>
-                    <img
-                      src={getSafeAvatarUrl(firstPlace.profilePictureUrl, firstPlace.nickname)}
+                    <DecoratedAvatar
+                      src={firstPlace.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(firstPlace.profilePictureUrl, firstPlace.nickname)}
+                      handle={firstPlace.id}
+                      displayName={firstPlace.nickname}
                       alt={firstPlace.nickname}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, firstPlace.nickname)}
-                      className="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover border-2 border-amber-300 shadow-[0_0_16px_rgba(250,204,21,0.45)]"
+                      sizeClass="w-10 h-10 sm:w-12 sm:h-12"
+                      borderClass="border-2 border-amber-300 shadow-[0_0_16px_rgba(250,204,21,0.45)]"
+                      hatScale={1.08}
                     />
                   </div>
                   <div className="min-w-0">
@@ -168,12 +172,15 @@ export const RoundScoreboardModal: React.FC<RoundScoreboardModalProps> = ({
                   <div className="rounded-xl bg-gradient-to-br from-slate-200/20 via-slate-400/10 to-[#250732] border border-slate-300/75 px-2.5 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="relative shrink-0">
-                        <img
-                          src={getSafeAvatarUrl(secondPlace.profilePictureUrl, secondPlace.nickname)}
+                        <DecoratedAvatar
+                          src={secondPlace.profilePictureUrl}
+                          fallbackSrc={getSafeAvatarUrl(secondPlace.profilePictureUrl, secondPlace.nickname)}
+                          handle={secondPlace.id}
+                          displayName={secondPlace.nickname}
                           alt={secondPlace.nickname}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => handleAvatarError(e, secondPlace.nickname)}
-                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border-2 border-slate-200"
+                          sizeClass="w-7 h-7 sm:w-8 sm:h-8"
+                          borderClass="border-2 border-slate-200"
+                          hatScale={1.1}
                         />
                         <span className="absolute -top-1 -left-1 px-1 rounded bg-slate-200 text-slate-900 font-black text-[8px]">
                           2
@@ -204,12 +211,15 @@ export const RoundScoreboardModal: React.FC<RoundScoreboardModalProps> = ({
                   <div className="rounded-xl bg-gradient-to-br from-amber-700/25 via-orange-800/15 to-[#250732] border border-amber-600/70 px-2.5 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="relative shrink-0">
-                        <img
-                          src={getSafeAvatarUrl(thirdPlace.profilePictureUrl, thirdPlace.nickname)}
+                        <DecoratedAvatar
+                          src={thirdPlace.profilePictureUrl}
+                          fallbackSrc={getSafeAvatarUrl(thirdPlace.profilePictureUrl, thirdPlace.nickname)}
+                          handle={thirdPlace.id}
+                          displayName={thirdPlace.nickname}
                           alt={thirdPlace.nickname}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => handleAvatarError(e, thirdPlace.nickname)}
-                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border-2 border-amber-500"
+                          sizeClass="w-7 h-7 sm:w-8 sm:h-8"
+                          borderClass="border-2 border-amber-500"
+                          hatScale={1.1}
                         />
                         <span className="absolute -top-1 -left-1 px-1 rounded bg-amber-600 text-white font-black text-[8px]">
                           3
@@ -252,12 +262,15 @@ export const RoundScoreboardModal: React.FC<RoundScoreboardModalProps> = ({
                         <span className="w-5 h-5 rounded bg-purple-900/70 border border-purple-400/30 font-mono font-extrabold text-[10px] text-purple-200 flex items-center justify-center shrink-0">
                           #{rank}
                         </span>
-                        <img
-                          src={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                        <DecoratedAvatar
+                          src={player.profilePictureUrl}
+                          fallbackSrc={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                          handle={player.id}
+                          displayName={player.nickname}
                           alt={player.nickname}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => handleAvatarError(e, player.nickname)}
-                          className="w-6 h-6 rounded-full object-cover border border-white/20 shrink-0"
+                          sizeClass="w-6 h-6"
+                          borderClass="border border-white/20"
+                          hatScale={1.12}
                         />
                         <div className="min-w-0">
                           <div className="text-[11px] font-bold text-white truncate">

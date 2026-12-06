@@ -12,8 +12,9 @@ import {
   Layers,
   Zap,
 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { GameState, GameStats, RunningScoreboardPlayer } from '../types';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 import { deduplicateScoreboardPlayers } from '../utils/scoreboard';
 import { UnifiedLeaderboardPanel } from '@/components/solo-games/unified-auth-modal';
 import {
@@ -171,12 +172,15 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     >
                       {idx === 0 ? <Medal className="w-4 h-4" /> : `#${idx + 1}`}
                     </div>
-                    <img
-                      src={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                    <DecoratedAvatar
+                      src={player.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                      handle={player.id}
+                      displayName={player.nickname}
                       alt={player.nickname}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, player.nickname)}
-                      className="w-10 h-10 rounded-full object-cover border border-amber-400/50"
+                      sizeClass="w-10 h-10"
+                      borderClass="border border-amber-400/50"
+                      hatScale={1.08}
                     />
                     <div>
                       <div className="font-bold text-[#2d0938] dark:text-white">{player.nickname}</div>
@@ -236,12 +240,15 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     >
                       {idx === 0 ? <Medal className="w-4 h-4" /> : `#${idx + 1}`}
                     </div>
-                    <img
-                      src={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                    <DecoratedAvatar
+                      src={player.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                      handle={player.id}
+                      displayName={player.nickname}
                       alt={player.nickname}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, player.nickname)}
-                      className="w-10 h-10 rounded-full object-cover border border-amber-400/50"
+                      sizeClass="w-10 h-10"
+                      borderClass="border border-amber-400/50"
+                      hatScale={1.08}
                     />
                     <div>
                       <div className="font-bold text-[#2d0938] dark:text-white flex items-center gap-2">

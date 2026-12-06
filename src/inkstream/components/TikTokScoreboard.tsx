@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, Radio, Settings2 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { TikTokChatItem, TikTokPlayerScore, TikTokStatus } from '../shared/types.ts';
 
 interface TikTokScoreboardProps {
@@ -85,18 +86,16 @@ export const TikTokScoreboard: React.FC<TikTokScoreboardProps> = ({
                   #{rank}
                 </span>
 
-                {viewer.profilePictureUrl ? (
-                  <img
-                    src={viewer.profilePictureUrl}
-                    alt={viewer.nickname}
-                    referrerPolicy="no-referrer"
-                    className="w-7 h-7 rounded-full object-cover border border-[#D4A437]/50 shrink-0"
-                  />
-                ) : (
-                  <div className="w-7 h-7 rounded-full bg-[#38105c] border border-[#D4A437]/40 text-[#F6C915] text-xs font-bold flex items-center justify-center shrink-0">
-                    {initial}
-                  </div>
-                )}
+                <DecoratedAvatar
+                  src={viewer.profilePictureUrl}
+                  handle={viewer.uniqueId}
+                  displayName={viewer.nickname}
+                  alt={viewer.nickname}
+                  sizeClass="w-7 h-7"
+                  borderClass="border border-[#D4A437]/50"
+                  fallbackClass="bg-[#38105c] border-[#D4A437]/40 text-[#F6C915] text-xs font-bold"
+                  hatScale={1.1}
+                />
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">

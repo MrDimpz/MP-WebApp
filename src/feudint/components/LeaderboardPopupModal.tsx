@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Crown, Flame, Trophy, X } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { FeudHofEntry, FeudLeaderboardPopupPage } from '../types/game';
 
 export interface FeudPopupSessionPlayer {
@@ -34,28 +35,6 @@ const PlayerAvatar: React.FC<{
   rank: number;
   compact?: boolean;
 }> = ({ handle, label, avatarUrl, rank, compact = false }) => {
-  const cleanHandle = (handle || '').trim().replace(/^@+/, '').toLowerCase();
-  const proxyUrl = cleanHandle
-    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
-    : '';
-  const initialSrc = avatarUrl || proxyUrl;
-  const [src, setSrc] = useState<string>(initialSrc);
-  const [failed, setFailed] = useState<boolean>(!initialSrc);
-
-  useEffect(() => {
-    const next = avatarUrl || proxyUrl;
-    setSrc(next);
-    setFailed(!next);
-  }, [avatarUrl, proxyUrl]);
-
-  const handleError = () => {
-    if (proxyUrl && src !== proxyUrl) {
-      setSrc(proxyUrl);
-      return;
-    }
-    setFailed(true);
-  };
-
   const sizeClass = compact ? 'w-7 h-7' : 'w-8 h-8';
   const borderClass =
     rank === 1
@@ -66,24 +45,15 @@ const PlayerAvatar: React.FC<{
       ? 'border-2 border-amber-500'
       : 'border border-[#F6C915]/40';
 
-  if (!failed && src) {
-    return (
-      <img
-        src={src}
-        alt={label}
-        referrerPolicy="no-referrer"
-        onError={handleError}
-        className={`${sizeClass} rounded-full object-cover ${borderClass} bg-[#2B0944] shrink-0`}
-      />
-    );
-  }
-
   return (
-    <div
-      className={`${sizeClass} rounded-full bg-gradient-to-br from-[#6D28D9] to-[#3B0764] ${borderClass} flex items-center justify-center font-feud-display text-xs font-extrabold text-[#FFE47A] shrink-0`}
-    >
-      {(label || '?').slice(0, 1).toUpperCase()}
-    </div>
+    <DecoratedAvatar
+      handle={handle}
+      displayName={label}
+      src={avatarUrl}
+      alt={label}
+      className={`${sizeClass} ${borderClass} bg-[#2B0944]`}
+      fallbackClassName="bg-gradient-to-br from-[#6D28D9] to-[#3B0764] font-feud-display text-xs font-extrabold text-[#FFE47A]"
+    />
   );
 };
 

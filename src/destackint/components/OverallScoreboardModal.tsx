@@ -10,8 +10,9 @@ import {
   Users,
   Sparkles,
 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { RunningScoreboardPlayer } from '../types';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 import { deduplicateScoreboardPlayers } from '../utils/scoreboard';
 
 interface OverallScoreboardModalProps {
@@ -134,18 +135,27 @@ export const OverallScoreboardModal: React.FC<OverallScoreboardModalProps> = ({
                       )}
                     </div>
 
-                    <img
-                      src={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                    <DecoratedAvatar
+                      src={player.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                      handle={player.id}
+                      displayName={player.nickname}
                       alt={player.nickname}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, player.nickname)}
-                      className={`rounded-full object-cover shrink-0 ${
+                      sizeClass={
                         rank === 1
-                          ? 'w-11 h-11 border-2 border-amber-300'
+                          ? 'w-11 h-11'
                           : rank === 2 || rank === 3
-                          ? 'w-9 h-9 border-2 border-white/40'
-                          : 'w-8 h-8 border border-white/20'
-                      }`}
+                          ? 'w-9 h-9'
+                          : 'w-8 h-8'
+                      }
+                      borderClass={
+                        rank === 1
+                          ? 'border-2 border-amber-300'
+                          : rank === 2 || rank === 3
+                          ? 'border-2 border-white/40'
+                          : 'border border-white/20'
+                      }
+                      hatScale={1.08}
                     />
 
                     <div className="min-w-0">

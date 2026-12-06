@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { SmoothMarquee } from '@/components/smooth-marquee';
 import type { GuessFeedItem } from '../shared/types';
 
@@ -15,46 +16,17 @@ const LANE_CONFIGS = [
   { speedPxPerSec: 60, initialOffsetPx: 20 },
 ] as const;
 
-function getPlayerInitials(name: string): string {
-  const clean = name.replace(/^@+/, '').trim();
-  if (!clean) return '?';
-  const parts = clean.split(/[\s_-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return clean.slice(0, 2).toUpperCase();
-}
-
 function PlayerAvatar({ item }: { item: GuessFeedItem }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  const fallbackHandle = item.tiktokHandle?.replace(/^@+/, '').trim();
-  const resolvedSrc =
-    item.avatarUrl && item.avatarUrl.trim()
-      ? item.avatarUrl.trim()
-      : fallbackHandle
-      ? `/api/tiktok/avatar/${encodeURIComponent(fallbackHandle)}`
-      : '';
-
-  if (!resolvedSrc || imgFailed) {
-    return (
-      <div
-        aria-hidden="true"
-        className="h-5 w-5 rounded-full bg-gradient-to-br from-[#F6C915] to-[#B57B10] border border-[#FFE46B]/70 text-[#1D0830] flex items-center justify-center text-[8px] font-black leading-none shrink-0 select-none"
-      >
-        {getPlayerInitials(item.playerName)}
-      </div>
-    );
-  }
-
   return (
-    <img
-      src={resolvedSrc}
+    <DecoratedAvatar
+      src={item.avatarUrl}
+      handle={item.tiktokHandle}
+      displayName={item.playerName}
       alt={item.playerName}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setImgFailed(true)}
-      className="h-5 w-5 rounded-full object-cover border border-[#F6C915]/55 bg-[#140321] shrink-0"
+      sizeClass="h-5 w-5"
+      borderClass="border border-[#F6C915]/55 bg-[#140321]"
+      fallbackClass="bg-gradient-to-br from-[#F6C915] to-[#B57B10] border-[#FFE46B]/70 text-[#1D0830] text-[8px] font-black leading-none"
+      hatScale={1.15}
     />
   );
 }

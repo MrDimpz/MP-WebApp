@@ -93,6 +93,7 @@ export interface GameConfig {
   finalTimer: number;
   mode: GameMode;
   humanName: string;
+  selectedCategories?: string[];
 }
 
 export interface FeudHofEntry {

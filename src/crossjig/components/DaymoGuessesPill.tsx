@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeftRight, CheckCircle2, Radio, RotateCcw } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 
 export interface DaymoGuessItem {
   id: string;
@@ -18,43 +19,17 @@ interface DaymoGuessesPillProps {
   onOpenTikTok: () => void;
 }
 
-function getInitials(name: string): string {
-  const clean = name.replace(/^@+/, '').trim();
-  if (!clean) return '?';
-  const parts = clean.split(/[\s_-]+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return clean.slice(0, 2).toUpperCase();
-}
-
 const GuessAvatar: React.FC<{ item: DaymoGuessItem }> = ({ item }) => {
-  const [failed, setFailed] = React.useState(false);
-  const handle = item.tiktokHandle?.replace(/^@+/, '').trim();
-  const src =
-    item.avatarUrl && item.avatarUrl.trim()
-      ? item.avatarUrl.trim()
-      : handle
-        ? `/api/tiktok/avatar/${encodeURIComponent(handle)}`
-        : '';
-
-  if (!src || failed) {
-    return (
-      <span
-        aria-hidden="true"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#F6C915]/70 bg-gradient-to-br from-[#F6C915] to-[#B57B10] text-[8px] font-black leading-none text-[#1D0830]"
-      >
-        {getInitials(item.playerName)}
-      </span>
-    );
-  }
-
   return (
-    <img
-      src={src}
+    <DecoratedAvatar
+      src={item.avatarUrl}
+      handle={item.tiktokHandle}
+      displayName={item.playerName}
       alt={item.playerName}
-      referrerPolicy="no-referrer"
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className="h-5 w-5 shrink-0 rounded-full border border-[#F6C915]/60 bg-[#140321] object-cover"
+      sizeClass="h-5 w-5"
+      borderClass="border border-[#F6C915]/60 bg-[#140321]"
+      fallbackClass="bg-gradient-to-br from-[#F6C915] to-[#B57B10] text-[8px] font-black leading-none text-[#1D0830]"
+      hatScale={1.15}
     />
   );
 };

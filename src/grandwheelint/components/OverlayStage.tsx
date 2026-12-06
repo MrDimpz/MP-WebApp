@@ -14,6 +14,7 @@ import { ConfettiOverlay } from '@/grandwheel/components/ConfettiOverlay';
 import { GwIntOverlaySnapshot } from '../types';
 import { VoteTickerPill } from './VoteTickerPill';
 import { SolvePopupModal } from './SolvePopupModal';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { LeaderboardPopupModal } from './LeaderboardPopupModal';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -169,25 +170,26 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
           {/* Mini Hall of Fame Strip */}
           {snapshot.hofTop3.length > 0 && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A052C]/88 border border-[#F6C915]/25 overflow-hidden">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1A052C]/88 border border-[#F6C915]/25">
               <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[#F6C915] shrink-0">
                 <Crown className="w-3 h-3" /> HOF
               </span>
-              <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 {snapshot.hofTop3.slice(0, 3).map((entry, idx) => (
                   <div
                     key={entry.name}
                     className="flex items-center gap-1 min-w-0 text-[11px] font-bold text-[#FAF7FF]"
                   >
                     <span className="text-[#F6C915]">#{idx + 1}</span>
-                    {entry.avatarUrl && (
-                      <img
-                        src={entry.avatarUrl}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-4 h-4 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
-                      />
-                    )}
+                    <DecoratedAvatar
+                      src={entry.avatarUrl}
+                      handle={entry.key || entry.name}
+                      displayName={entry.name}
+                      sizeClass="w-4 h-4"
+                      borderClass="border border-[#F6C915]/50"
+                      fallbackClass="bg-[#3B0764] text-[8px] font-black text-[#FFE47A]"
+                      hatScale={1.15}
+                    />
                     <span className="truncate max-w-[82px]">{entry.name}</span>
                     <span className="text-emerald-300 text-[10px] shrink-0">
                       {entry.wins}W
@@ -422,14 +424,15 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                   <span className="text-[10px] font-black text-[#F6C915] shrink-0">
                     #{i + 1}
                   </span>
-                  {v.avatarUrl && (
-                    <img
-                      src={v.avatarUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
-                    />
-                  )}
+                  <DecoratedAvatar
+                    src={v.avatarUrl}
+                    handle={v.username || v.key}
+                    displayName={v.nickname}
+                    sizeClass="w-5 h-5"
+                    borderClass="border border-[#F6C915]/50"
+                    fallbackClass="bg-[#3B0764] text-[9px] font-black text-[#FFE47A]"
+                    hatScale={1.15}
+                  />
                   <div className="min-w-0 flex-1 leading-tight">
                     <div className="text-[10px] font-bold text-white truncate">
                       {v.nickname}

@@ -1,10 +1,11 @@
 import type { SurveyQuestion } from '../types/game';
 import { EXTRA_FINAL_QUESTIONS, EXTRA_MAIN_QUESTIONS } from './extraQuestions';
+import { EXPANDED_FINAL_QUESTIONS, EXPANDED_MAIN_QUESTIONS } from './expandedCategories';
 
 /**
- * 80 authentic classic Family Feud survey questions:
- * - 60 Main Round questions (6–8 answers each, summing to 100 points)
- * - 20 Top 10 Final Round questions (10 answers each, summing to 100 points)
+ * Full Feud Live survey bank (181 surveys across 50+ categories):
+ * - 136 Main Round questions (6–8 answers each, summing to 100 points)
+ * - 45 Top 10 Final Round questions (10 answers each, summing to 100 points)
  */
 const CORE_QUESTIONS: SurveyQuestion[] = [
   // ================= MAIN ROUND QUESTIONS (15) =================
@@ -341,11 +342,49 @@ const CORE_QUESTIONS: SurveyQuestion[] = [
 export const QUESTION_BANK: SurveyQuestion[] = [
   ...CORE_QUESTIONS,
   ...EXTRA_MAIN_QUESTIONS,
+  ...EXPANDED_MAIN_QUESTIONS,
   ...EXTRA_FINAL_QUESTIONS,
+  ...EXPANDED_FINAL_QUESTIONS,
 ];
 
 export const MAIN_QUESTIONS = QUESTION_BANK.filter((q) => q.type === 'main');
 export const FINAL_QUESTIONS = QUESTION_BANK.filter((q) => q.type === 'final');
+
+export interface SurveyCategorySummary {
+  name: string;
+  count: number;
+}
+
+export const MAIN_CATEGORIES: SurveyCategorySummary[] = (() => {
+  const counts = new Map<string, number>();
+  for (const q of MAIN_QUESTIONS) {
+    counts.set(q.category, (counts.get(q.category) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+})();
+
+export function getMainQuestionsByCategories(selectedCategories?: string[]): SurveyQuestion[] {
+  if (!selectedCategories || selectedCategories.length === 0) {
+    return MAIN_QUESTIONS;
+  }
+  const selectedSet = new Set(selectedCategories);
+  const filtered = MAIN_QUESTIONS.filter((q) => selectedSet.has(q.category));
+  return filtered.length > 0 ? filtered : MAIN_QUESTIONS;
+}
+
+export function getFinalQuestionsByCategories(selectedCategories?: string[]): SurveyQuestion[] {
+  if (!selectedCategories || selectedCategories.length === 0) {
+    return FINAL_QUESTIONS;
+  }
+  const selectedSet = new Set(selectedCategories);
+  const filtered = FINAL_QUESTIONS.filter((q) => {
+    const normalized = q.category.replace(/^Top 10\s*·\s*/i, '').trim();
+    return selectedSet.has(q.category) || selectedSet.has(normalized);
+  });
+  return filtered.length > 0 ? filtered : FINAL_QUESTIONS;
+}
 
 export function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
@@ -354,4 +393,143 @@ export function shuffleArray<T>(items: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+const FEUD_CATEGORY_TRACKER_STORAGE_KEY = 'feudint_category_tracker_v1';
+
+export interface FeudCategoryTrackerState {
+  usedMainCategories: string[];
+  usedFinalCategories: string[];
+  usedQuestionIds: string[];
+}
+
+function defaultTrackerState(): FeudCategoryTrackerState {
+  return {
+    usedMainCategories: [],
+    usedFinalCategories: [],
+    usedQuestionIds: [],
+  };
+}
+
+export function loadFeudCategoryTracker(): FeudCategoryTrackerState {
+  if (typeof window === 'undefined') return defaultTrackerState();
+  try {
+    const raw = window.localStorage.getItem(FEUD_CATEGORY_TRACKER_STORAGE_KEY);
+    if (!raw) return defaultTrackerState();
+    const parsed = JSON.parse(raw) as Partial<FeudCategoryTrackerState>;
+    return {
+      usedMainCategories: Array.isArray(parsed.usedMainCategories)
+        ? parsed.usedMainCategories.filter((x): x is string => typeof x === 'string')
+        : [],
+      usedFinalCategories: Array.isArray(parsed.usedFinalCategories)
+        ? parsed.usedFinalCategories.filter((x): x is string => typeof x === 'string')
+        : [],
+      usedQuestionIds: Array.isArray(parsed.usedQuestionIds)
+        ? parsed.usedQuestionIds.filter((x): x is string => typeof x === 'string')
+        : [],
+    };
+  } catch {
+    return defaultTrackerState();
+  }
+}
+
+export function saveFeudCategoryTracker(state: FeudCategoryTrackerState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(FEUD_CATEGORY_TRACKER_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function resetFeudCategoryTracker(): void {
+  saveFeudCategoryTracker(defaultTrackerState());
+}
+
+export function getFeudCategoryCycleStatus(selectedCategories?: string[]): {
+  usedCount: number;
+  totalCount: number;
+  remainingCount: number;
+} {
+  const pool = getMainQuestionsByCategories(selectedCategories);
+  const categories = Array.from(new Set(pool.map((q) => q.category)));
+  const tracker = loadFeudCategoryTracker();
+  const usedSet = new Set(tracker.usedMainCategories);
+  const usedCount = categories.filter((c) => usedSet.has(c)).length;
+  return {
+    usedCount,
+    totalCount: categories.length,
+    remainingCount: Math.max(0, categories.length - usedCount),
+  };
+}
+
+/**
+ * Picks the next survey question guaranteeing that NO category is repeated
+ * until every eligible category in the active pool has been used once.
+ * Within each category, questions are also tracked to avoid repeats.
+ */
+export function pickNextUniqueCategoryQuestion(
+  pool: SurveyQuestion[],
+  type: 'main' | 'final',
+  lastCategory?: string | null,
+): SurveyQuestion {
+  const fallbackPool = pool.length > 0 ? pool : type === 'main' ? MAIN_QUESTIONS : FINAL_QUESTIONS;
+  const tracker = loadFeudCategoryTracker();
+  const usedCatKey = type === 'main' ? 'usedMainCategories' : 'usedFinalCategories';
+  const usedCategories = new Set(tracker[usedCatKey]);
+  const usedQuestionIds = new Set(tracker.usedQuestionIds);
+
+  // Group eligible questions by category
+  const byCategory = new Map<string, SurveyQuestion[]>();
+  for (const q of fallbackPool) {
+    const list = byCategory.get(q.category) ?? [];
+    list.push(q);
+    byCategory.set(q.category, list);
+  }
+
+  const allCategories = Array.from(byCategory.keys());
+  let unusedCategories = allCategories.filter((cat) => !usedCategories.has(cat));
+
+  // Once every eligible category has been used, reset the cycle for this pool
+  if (unusedCategories.length === 0) {
+    for (const cat of allCategories) {
+      usedCategories.delete(cat);
+    }
+    unusedCategories = [...allCategories];
+  }
+
+  // When starting a fresh cycle with 2+ categories, avoid immediately repeating the previous round's category
+  let candidateCategories = unusedCategories;
+  if (lastCategory && candidateCategories.length > 1) {
+    const withoutLast = candidateCategories.filter((cat) => cat !== lastCategory);
+    if (withoutLast.length > 0) {
+      candidateCategories = withoutLast;
+    }
+  }
+
+  const chosenCategory =
+    candidateCategories[Math.floor(Math.random() * candidateCategories.length)];
+  const categoryQuestions = byCategory.get(chosenCategory) ?? fallbackPool;
+
+  let unusedQuestions = categoryQuestions.filter((q) => !usedQuestionIds.has(q.id));
+  if (unusedQuestions.length === 0) {
+    for (const q of categoryQuestions) {
+      usedQuestionIds.delete(q.id);
+    }
+    unusedQuestions = [...categoryQuestions];
+  }
+
+  const chosenQuestion =
+    unusedQuestions[Math.floor(Math.random() * unusedQuestions.length)];
+
+  usedCategories.add(chosenCategory);
+  usedQuestionIds.add(chosenQuestion.id);
+
+  saveFeudCategoryTracker({
+    ...tracker,
+    [usedCatKey]: Array.from(usedCategories),
+    usedQuestionIds: Array.from(usedQuestionIds),
+  });
+
+  return chosenQuestion;
 }

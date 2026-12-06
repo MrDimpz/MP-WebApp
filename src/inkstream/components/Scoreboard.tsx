@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, Crown, Pencil, UserX } from 'lucide-react';
 import type { PlayerState } from '../shared/types.ts';
+import { AvatarDecorationFrame } from '@/components/decorated-avatar';
 import { Avatar } from './Avatar.tsx';
 
 interface ScoreboardProps {
@@ -57,7 +58,9 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                 #{rank}
               </span>
 
-              <Avatar config={player.avatar} size={36} />
+              <AvatarDecorationFrame displayName={player.username} hatScale={1.08}>
+                <Avatar config={player.avatar} size={36} />
+              </AvatarDecorationFrame>
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">

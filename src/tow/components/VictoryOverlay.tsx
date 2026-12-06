@@ -1,4 +1,5 @@
 import { Award, Crown, Medal, Play, Trophy } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
 import type { HudSnapshot } from '../types';
 
@@ -112,14 +113,13 @@ export function VictoryOverlay({
                 <div className="relative flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-gradient-to-r from-[#F6C915]/28 via-[#F6C915]/14 to-[#160424]/95 border-2 border-[#F6C915] shadow-[0_0_20px_rgba(246,201,21,0.28)]">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="relative shrink-0">
-                      <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-[#F6C915] bg-[#160424] shadow-[0_0_12px_rgba(246,201,21,0.45)]">
-                        <img
-                          src={firstPlace.avatarUrl}
-                          alt={`${firstPlace.nickname} profile picture`}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
+                      <DecoratedAvatar
+                        handle={firstPlace.username}
+                        displayName={firstPlace.nickname}
+                        src={firstPlace.avatarUrl}
+                        alt={`${firstPlace.nickname} profile picture`}
+                        className="w-10 h-10 border-2 border-[#F6C915] bg-[#160424] shadow-[0_0_12px_rgba(246,201,21,0.45)]"
+                      />
                       <Crown
                         className="w-3.5 h-3.5 text-[#F6C915] fill-[#F6C915] absolute -top-2 -right-1 drop-shadow"
                         aria-hidden="true"
@@ -170,15 +170,14 @@ export function VictoryOverlay({
                     <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl bg-gradient-to-br from-slate-200/20 via-slate-400/10 to-[#160424]/92 border border-slate-300/75 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <div className="relative shrink-0">
-                          <div className="w-7 h-7 rounded-full overflow-hidden border-2 border-slate-200 bg-[#160424]">
-                            <img
-                              src={secondPlace.avatarUrl}
-                              alt={`${secondPlace.nickname} profile picture`}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <span className="absolute -top-1 -left-1 px-1 rounded bg-slate-200 text-slate-900 font-black text-[8px] leading-tight">
+                          <DecoratedAvatar
+                            handle={secondPlace.username}
+                            displayName={secondPlace.nickname}
+                            src={secondPlace.avatarUrl}
+                            alt={`${secondPlace.nickname} profile picture`}
+                            className="w-7 h-7 border-2 border-slate-200 bg-[#160424]"
+                          />
+                          <span className="absolute -bottom-1 -left-1 px-1 rounded bg-slate-200 text-slate-900 font-black text-[8px] leading-tight">
                             2
                           </span>
                         </div>
@@ -214,15 +213,14 @@ export function VictoryOverlay({
                     <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl bg-gradient-to-br from-amber-600/24 via-orange-700/12 to-[#160424]/92 border border-amber-500/70 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <div className="relative shrink-0">
-                          <div className="w-7 h-7 rounded-full overflow-hidden border-2 border-amber-500 bg-[#160424]">
-                            <img
-                              src={thirdPlace.avatarUrl}
-                              alt={`${thirdPlace.nickname} profile picture`}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <span className="absolute -top-1 -left-1 px-1 rounded bg-amber-600 text-white font-black text-[8px] leading-tight">
+                          <DecoratedAvatar
+                            handle={thirdPlace.username}
+                            displayName={thirdPlace.nickname}
+                            src={thirdPlace.avatarUrl}
+                            alt={`${thirdPlace.nickname} profile picture`}
+                            className="w-7 h-7 border-2 border-amber-500 bg-[#160424]"
+                          />
+                          <span className="absolute -bottom-1 -left-1 px-1 rounded bg-amber-600 text-white font-black text-[8px] leading-tight">
                             3
                           </span>
                         </div>
@@ -268,11 +266,12 @@ export function VictoryOverlay({
                         <span className="tow-font-mono text-[9.5px] font-bold text-purple-300/80 shrink-0">
                           #{idx + 4}
                         </span>
-                        <img
+                        <DecoratedAvatar
+                          handle={mvp.username}
+                          displayName={mvp.nickname}
                           src={mvp.avatarUrl}
                           alt={`${mvp.nickname} profile picture`}
-                          referrerPolicy="no-referrer"
-                          className="w-5 h-5 rounded-full object-cover border border-white/20 shrink-0"
+                          className="w-5 h-5 border border-white/20"
                         />
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"

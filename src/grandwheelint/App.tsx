@@ -44,6 +44,7 @@ import { soundEngine } from '@/grandwheel/utils/soundEngine';
 import { PuzzleBoard } from '@/grandwheel/components/PuzzleBoard';
 import { ConfettiOverlay } from '@/grandwheel/components/ConfettiOverlay';
 import { CustomPuzzleModal } from '@/grandwheel/components/Modals';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { useOverlayConfig, useOverlaySync } from '@/lib/live-overlay';
 import {
   attachResilientChatListeners,
@@ -2753,20 +2754,16 @@ export default function GrandWheelInteractiveApp() {
                         key={solver.username}
                         className="flex flex-col items-center gap-0.5 min-w-[68px] max-w-[90px] bg-black/30 rounded-xl px-2 py-1.5 border border-[#F6C915]/35"
                       >
-                        {solver.avatarUrl ? (
-                          <img
-                            src={solver.avatarUrl}
-                            alt={solver.nickname}
-                            referrerPolicy="no-referrer"
-                            className="w-9 h-9 rounded-full object-cover border-2 border-[#F6C915]"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-full bg-[#3B105E] text-[#FFE47A] text-xs font-extrabold flex items-center justify-center border-2 border-[#F6C915]">
-                            {(solver.nickname || solver.username || '?')
-                              .slice(0, 1)
-                              .toUpperCase()}
-                          </div>
-                        )}
+                        <DecoratedAvatar
+                          src={solver.avatarUrl}
+                          handle={solver.username}
+                          displayName={solver.nickname}
+                          alt={solver.nickname}
+                          sizeClass="w-9 h-9"
+                          borderClass="border-2 border-[#F6C915]"
+                          fallbackClass="bg-[#3B105E] text-[#FFE47A] text-xs font-extrabold"
+                          hatScale={1.08}
+                        />
                         <span className="text-[11px] font-bold truncate max-w-full">
                           {solver.nickname}
                         </span>
@@ -2775,20 +2772,18 @@ export default function GrandWheelInteractiveApp() {
                   </div>
                 ) : (
                   <div className="flex items-center justify-center gap-2.5">
-                    {winner.avatarUrl ? (
-                      <img
+                    {!winner.isHostReveal && (
+                      <DecoratedAvatar
                         src={winner.avatarUrl}
+                        handle={winner.username}
+                        displayName={winner.nickname}
                         alt={winner.nickname}
-                        referrerPolicy="no-referrer"
-                        className="w-11 h-11 rounded-full object-cover border-2 border-[#F6C915]"
+                        sizeClass="w-11 h-11"
+                        borderClass="border-2 border-[#F6C915]"
+                        fallbackClass="bg-[#3B105E] text-[#FFE47A] text-base font-extrabold"
+                        hatScale={1.08}
                       />
-                    ) : !winner.isHostReveal ? (
-                      <div className="w-11 h-11 rounded-full bg-[#3B105E] text-[#FFE47A] text-base font-extrabold flex items-center justify-center border-2 border-[#F6C915]">
-                        {(winner.nickname || winner.username || '?')
-                          .slice(0, 1)
-                          .toUpperCase()}
-                      </div>
-                    ) : null}
+                    )}
                     <div className="text-left min-w-0">
                       <div className="font-gw-display text-base font-bold leading-tight truncate">
                         {winner.nickname}
@@ -2907,18 +2902,15 @@ export default function GrandWheelInteractiveApp() {
                         <span className="text-xs font-black text-[#F6C915] w-5 shrink-0">
                           #{idx + 1}
                         </span>
-                        {viewer.avatarUrl ? (
-                          <img
-                            src={viewer.avatarUrl}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-7 h-7 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-7 h-7 rounded-full bg-[#3B105E] text-[#FFE47A] text-xs font-bold flex items-center justify-center shrink-0">
-                            {viewer.nickname.slice(0, 1).toUpperCase()}
-                          </div>
-                        )}
+                        <DecoratedAvatar
+                          src={viewer.avatarUrl}
+                          handle={viewer.username || viewer.key}
+                          displayName={viewer.nickname}
+                          sizeClass="w-7 h-7"
+                          borderClass="border border-[#F6C915]/50"
+                          fallbackClass="bg-[#3B105E] text-[#FFE47A] text-xs font-bold"
+                          hatScale={1.1}
+                        />
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">
                             {viewer.nickname}
@@ -2970,14 +2962,15 @@ export default function GrandWheelInteractiveApp() {
                       <span className="text-xs font-black text-[#F6C915]">
                         #{idx + 1}
                       </span>
-                      {entry.avatarUrl && (
-                        <img
-                          src={entry.avatarUrl}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-6 h-6 rounded-full object-cover border border-[#F6C915]/50 shrink-0"
-                        />
-                      )}
+                      <DecoratedAvatar
+                        src={entry.avatarUrl}
+                        handle={entry.key || entry.name}
+                        displayName={entry.name}
+                        sizeClass="w-6 h-6"
+                        borderClass="border border-[#F6C915]/50"
+                        fallbackClass="bg-[#3B105E] text-[#FFE47A] text-[10px] font-bold"
+                        hatScale={1.12}
+                      />
                       <span className="text-xs font-bold truncate">
                         {entry.name}
                       </span>
@@ -3044,14 +3037,15 @@ export default function GrandWheelInteractiveApp() {
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {item.avatarUrl && (
-                        <img
-                          src={item.avatarUrl}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-5 h-5 rounded-full object-cover shrink-0"
-                        />
-                      )}
+                      <DecoratedAvatar
+                        src={item.avatarUrl}
+                        handle={item.username}
+                        displayName={item.nickname}
+                        sizeClass="w-5 h-5"
+                        borderClass="border border-white/15"
+                        fallbackClass="bg-[#3B105E] text-[#FFE47A] text-[9px] font-bold"
+                        hatScale={1.15}
+                      />
                       <span className="font-extrabold truncate max-w-[96px]">
                         {item.nickname}
                       </span>

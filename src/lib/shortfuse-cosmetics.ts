@@ -249,6 +249,14 @@ const publicLoadoutByName = new Map<string, PlayerLoadout>();
 const publicLoadoutByUid = new Map<string, PlayerLoadout>();
 let publicCacheHydrated = false;
 let lastPublicRefreshAt = 0;
+let inFlightPublicRefresh: Promise<void> | null = null;
+
+function dispatchCosmeticsUpdated(uid?: string | null): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(WBR_COSMETICS_UPDATED_EVENT, { detail: { uid: uid ?? null } }),
+  );
+}
 
 function normalizeLookupKey(raw?: string | null): string {
   return String(raw || '')
@@ -421,51 +429,80 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
   if (!force && now - lastPublicRefreshAt < 25_000) {
     return;
   }
+  if (inFlightPublicRefresh && !force) {
+    return inFlightPublicRefresh;
+  }
+
   lastPublicRefreshAt = now;
 
-  // Hostinger MySQL primary path when connected
-  if (await shouldUseMysqlBackend()) {
-    const mysqlUsers = await mysqlGetRegisteredUsers();
-    if (mysqlUsers) {
-      for (const u of mysqlUsers) {
-        if (!u.shortFuseLoadout) continue;
-        const cleanLoadout = sanitizePlayerLoadout(u.shortFuseLoadout);
-        const uid = String(u.uid || '').trim();
-        const handleKey = normalizeLookupKey(u.linkedTikTokHandle);
-        const nameKey = normalizeLookupKey(u.displayName);
+  const run = async () => {
+    // Hostinger MySQL primary path when connected
+    if (await shouldUseMysqlBackend()) {
+      const mysqlUsers = await mysqlGetRegisteredUsers();
+      if (mysqlUsers) {
+        let count = 0;
+        for (const u of mysqlUsers) {
+          if (!u.shortFuseLoadout) continue;
+          const cleanLoadout = sanitizePlayerLoadout(u.shortFuseLoadout);
+          const uid = String(u.uid || '').trim();
+          const handleKey = normalizeLookupKey(u.linkedTikTokHandle);
+          const nameKey = normalizeLookupKey(u.displayName);
+          if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
+          if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
+          if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
+            publicLoadoutByName.set(nameKey, cleanLoadout);
+          }
+          count += 1;
+        }
+        persistPublicLoadoutsToStorage();
+        if (count > 0) {
+          dispatchCosmeticsUpdated();
+        }
+        return;
+      }
+    }
+
+    try {
+      const snap = await getDocs(collection(db, 'registeredUsers'));
+      let count = 0;
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (!data || !data.shortFuseLoadout) return;
+        const cleanLoadout = sanitizePlayerLoadout(data.shortFuseLoadout);
+        const uid = String(data.userId || docSnap.id || '').trim();
+        const handleKey = normalizeLookupKey(data.linkedTikTokHandle);
+        const nameKey = normalizeLookupKey(data.displayName);
         if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
         if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
         if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
           publicLoadoutByName.set(nameKey, cleanLoadout);
         }
-      }
+        count += 1;
+      });
       persistPublicLoadoutsToStorage();
-      return;
-    }
-  }
-
-  try {
-    const snap = await getDocs(collection(db, 'registeredUsers'));
-    snap.forEach((docSnap) => {
-      const data = docSnap.data();
-      if (!data || !data.shortFuseLoadout) return;
-      const cleanLoadout = sanitizePlayerLoadout(data.shortFuseLoadout);
-      const uid = String(data.userId || docSnap.id || '').trim();
-      const handleKey = normalizeLookupKey(data.linkedTikTokHandle);
-      const nameKey = normalizeLookupKey(data.displayName);
-      if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
-      if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
-      if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
-        publicLoadoutByName.set(nameKey, cleanLoadout);
+      if (count > 0) {
+        dispatchCosmeticsUpdated();
       }
-    });
-    persistPublicLoadoutsToStorage();
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) {
-      markFirestoreQuotaExhausted(err);
-    } else {
-      handleFirestoreError(err, OperationType.LIST, 'registeredUsers');
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        markFirestoreQuotaExhausted(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, 'registeredUsers');
+      }
     }
+  };
+
+  inFlightPublicRefresh = run().finally(() => {
+    inFlightPublicRefresh = null;
+  });
+  return inFlightPublicRefresh;
+}
+
+export function ensurePublicLoadoutsLoaded(): void {
+  if (typeof window === 'undefined') return;
+  hydratePublicLoadoutsFromStorage();
+  if (Date.now() - lastPublicRefreshAt >= 25_000 && !inFlightPublicRefresh) {
+    void refreshRegisteredUserLoadouts(false);
   }
 }
 
@@ -495,6 +532,88 @@ export function resolvePlayerLoadoutForUid(uid?: string | null): PlayerLoadout |
   if (!cleanUid) return null;
   const byUid = publicLoadoutByUid.get(cleanUid);
   return byUid ? { ...byUid } : null;
+}
+
+export function resolvePlayerAvatarLoadout(params: {
+  uid?: string | null;
+  handle?: string | null;
+  displayName?: string | null;
+  currentAuthUser?: UnifiedPlayerUser | User | null;
+}): PlayerLoadout | null {
+  hydratePublicLoadoutsFromStorage();
+  const { uid, handle, displayName, currentAuthUser } = params;
+
+  if (currentAuthUser?.uid) {
+    const authUid = currentAuthUser.uid;
+    const authHandle = normalizeLookupKey(
+      'linkedTikTokHandle' in currentAuthUser ? currentAuthUser.linkedTikTokHandle : '',
+    );
+    const authName = normalizeLookupKey(getCleanDisplayName(currentAuthUser));
+    const targetHandle = normalizeLookupKey(handle);
+    const targetName = normalizeLookupKey(displayName);
+
+    const matchesCurrentUser =
+      (uid && uid === authUid) ||
+      (authHandle && (targetHandle === authHandle || targetName === authHandle)) ||
+      (authName &&
+        authName !== 'player' &&
+        authName !== 'guest solver' &&
+        (targetName === authName || targetHandle === authName));
+
+    if (matchesCurrentUser) {
+      return loadShortFuseCosmetics(authUid).loadout;
+    }
+  }
+
+  return (
+    resolvePlayerLoadoutForUid(uid) ||
+    resolvePlayerLoadoutForViewer(handle, displayName)
+  );
+}
+
+export function usePlayerAvatarLoadout(params: {
+  uid?: string | null;
+  handle?: string | null;
+  displayName?: string | null;
+  currentAuthUser?: UnifiedPlayerUser | User | null;
+  hideCosmetics?: boolean;
+}): PlayerLoadout | null {
+  const { uid, handle, displayName, currentAuthUser, hideCosmetics = false } = params;
+
+  const compute = useCallback((): PlayerLoadout | null => {
+    if (hideCosmetics) return null;
+    return resolvePlayerAvatarLoadout({ uid, handle, displayName, currentAuthUser });
+  }, [uid, handle, displayName, currentAuthUser, hideCosmetics]);
+
+  const [loadout, setLoadout] = useState<PlayerLoadout | null>(() => compute());
+
+  useEffect(() => {
+    if (hideCosmetics) {
+      setLoadout(null);
+      return;
+    }
+    ensurePublicLoadoutsLoaded();
+    const sync = () => {
+      setLoadout(compute());
+    };
+    sync();
+    window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
+    window.addEventListener(CLOUD_HYDRATED_EVENT, sync);
+    window.addEventListener('mp-registered-users-updated', sync);
+    window.addEventListener('mp-tiktok-link-updated', sync);
+    window.addEventListener('mp-site-auth-updated', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
+      window.removeEventListener(CLOUD_HYDRATED_EVENT, sync);
+      window.removeEventListener('mp-registered-users-updated', sync);
+      window.removeEventListener('mp-tiktok-link-updated', sync);
+      window.removeEventListener('mp-site-auth-updated', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [compute, hideCosmetics]);
+
+  return loadout;
 }
 
 // ============================================================================

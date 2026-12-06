@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChatFeedItem } from '../types/game.ts';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { MessageSquare, Send, CheckCircle2, XCircle, Sparkles, Terminal } from 'lucide-react';
 
 interface LiveStreamChatPanelProps {
@@ -122,17 +123,16 @@ export const LiveStreamChatPanel: React.FC<LiveStreamChatPanelProps> = ({
               >
                 <div className="flex items-start gap-2 min-w-0 flex-1">
                   {/* Avatar / User Initials */}
-                  {item.avatarUrl ? (
-                    <img
-                      src={item.avatarUrl}
-                      alt={item.nickname}
-                      className="w-7 h-7 rounded-full border border-purple-400/50 shrink-0 object-cover"
-                    />
-                  ) : (
-                    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-[#19032b] font-display font-extrabold text-xs flex items-center justify-center shrink-0 border border-white/40 shadow-xs">
-                      {item.nickname.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
+                  <DecoratedAvatar
+                    src={item.avatarUrl}
+                    handle={item.userId}
+                    displayName={item.nickname}
+                    alt={item.nickname}
+                    sizeClass="w-7 h-7"
+                    borderClass="border border-purple-400/50"
+                    fallbackClass="bg-gradient-to-br from-amber-400 to-amber-600 text-[#19032b] font-display font-extrabold text-xs border-white/40 shadow-xs"
+                    hatScale={1.1}
+                  />
 
                   <div className="flex flex-col min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-xs truncate">

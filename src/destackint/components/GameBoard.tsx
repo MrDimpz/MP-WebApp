@@ -28,6 +28,7 @@ import { soundManager } from '../utils/audio';
 import { deduplicateScoreboardPlayers, normalizePlayerKey } from '../utils/scoreboard';
 import { TikTokLivePanel, SAMPLE_PERSONAS } from './TikTokLivePanel';
 import type { OverlayBackgroundMode } from '@/lib/live-overlay';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { stripDiacritics } from '@/lib/dictionary-languages';
 
 export interface DeStackBoardSnapshot {
@@ -1102,13 +1103,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       >
                         {index + 1}
                       </span>
-                      {player.profilePictureUrl ? (
-                        <img
-                          src={player.profilePictureUrl}
-                          alt=""
-                          className="w-6 h-6 rounded-full object-cover border border-amber-300/40 shrink-0"
-                        />
-                      ) : null}
+                      <DecoratedAvatar
+                        src={player.profilePictureUrl}
+                        handle={player.id}
+                        displayName={player.nickname}
+                        sizeClass="w-6 h-6"
+                        borderClass="border border-amber-300/40"
+                        hatScale={1.12}
+                      />
                       <span className="text-xs font-bold text-white truncate">
                         {player.nickname}
                       </span>

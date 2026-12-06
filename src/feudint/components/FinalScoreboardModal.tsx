@@ -130,7 +130,7 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
     <div
       className={
         compact
-          ? 'absolute inset-0 z-40 bg-[#12031E]/88 backdrop-blur-sm flex items-center justify-center p-2.5 overflow-y-auto rounded-2xl'
+          ? 'absolute inset-0 z-40 bg-[#12031E]/88 backdrop-blur-sm flex items-start justify-center pt-2 px-2.5 pb-3 overflow-y-auto rounded-2xl'
           : 'fixed inset-0 z-50 bg-[#12031E]/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
       }
       role="dialog"
@@ -144,13 +144,13 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
       />
 
       <div
-        className={`relative z-10 feud-gold-bezel feud-pop-in rounded-2xl p-[3px] w-full my-auto ${
-          compact ? 'max-w-[480px] max-h-full' : 'max-w-2xl'
+        className={`relative z-10 feud-gold-bezel feud-pop-in rounded-2xl p-[3px] w-full ${
+          compact ? 'max-w-[490px] max-h-full mt-0.5' : 'max-w-2xl my-auto'
         }`}
       >
         <div
           className={`bg-gradient-to-b from-[#2B0944] via-[#1B052F] to-[#130320] rounded-[14px] text-white ${
-            compact ? 'p-4 space-y-3.5 max-h-full overflow-y-auto feud-scroll' : 'p-6 sm:p-8 space-y-6'
+            compact ? 'p-3.5 space-y-2.5 max-h-full overflow-y-auto feud-scroll' : 'p-6 sm:p-8 space-y-6'
           }`}
         >
           {/* Grand Champion Header */}

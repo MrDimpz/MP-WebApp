@@ -87,7 +87,7 @@ export function CommandDeck({
         : 'TIER 1 · FAST';
 
   return (
-    <section className="sm:h-[22%] sm:min-h-[138px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:py-2 flex flex-col justify-between gap-1 sm:gap-1.5 relative z-20">
+    <section className="sm:h-[24%] sm:min-h-[154px] w-full shrink-0 px-2.5 sm:px-3 py-1 sm:py-2 flex flex-col justify-between gap-1 sm:gap-1.5 relative z-20">
       {/* Main Rule / Prompt Card */}
       <div
         className={`flex-1 rounded-xl border px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex flex-col justify-center items-center text-center relative overflow-hidden transition-colors duration-150 ${
@@ -154,7 +154,7 @@ export function CommandDeck({
             <div className="font-display font-black text-[20px] sm:text-[28px] leading-none tracking-tight text-white uppercase">
               TYPE <span className="text-[#F6C915]">&quot;JOIN&quot;</span> OR ANY WORD!
             </div>
-            <p className="text-[10px] sm:text-[11px] font-semibold text-purple-100/85 mt-0.5 sm:mt-1">
+            <p className="text-[12.5px] sm:text-[14.5px] font-semibold text-purple-100/92 mt-1 leading-snug">
               {waitingForStart
                 ? 'Holding in Lobby — press Start when ready to begin the countdown'
                 : customRules.gameMode === 'RACE'
@@ -168,7 +168,7 @@ export function CommandDeck({
               <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
               <span>CHAMPION CROWNED!</span>
             </div>
-            <p className="text-[10px] sm:text-[11px] font-semibold text-purple-100/85 mt-0.5 sm:mt-1">
+            <p className="text-[12.5px] sm:text-[14.5px] font-semibold text-purple-100/92 mt-1 leading-snug">
               Next round lobby opens automatically
             </p>
           </div>
@@ -184,7 +184,7 @@ export function CommandDeck({
               {displayedRule.label}
             </div>
             {cleanedRuleSublabel && (
-              <p className="text-[10px] sm:text-[11px] font-medium text-purple-100/85 mt-0.5 sm:mt-1 truncate max-w-full">
+              <p className="text-[14px] sm:text-[17px] font-bold text-[#F5EAFF] mt-1 sm:mt-1.5 leading-snug max-w-full line-clamp-2">
                 {cleanedRuleSublabel}
               </p>
             )}
@@ -193,16 +193,16 @@ export function CommandDeck({
 
         {/* Active Custom Rules Modifiers Strip */}
         {hasModifiers && (
-          <div className="mt-1 flex items-center justify-center gap-2.5 text-[10px] font-bold uppercase tracking-wide text-purple-100 flex-wrap">
+          <div className="mt-1.5 flex items-center justify-center gap-3 text-[12px] sm:text-[13.5px] font-extrabold uppercase tracking-wide text-purple-100 flex-wrap">
             {customRules.globalCategory !== 'ALL' && (
               <span className="flex items-center gap-1 text-[#F6C915]">
-                <Tag className="w-3 h-3" />
+                <Tag className="w-3.5 h-3.5 shrink-0" />
                 {CATEGORY_LABELS[customRules.globalCategory]}
               </span>
             )}
             {customRules.bannedLetters.length > 0 && (
               <span className="flex items-center gap-1 text-[#FF2A6D]">
-                <Ban className="w-3 h-3" />
+                <Ban className="w-3.5 h-3.5 shrink-0" />
                 BANNED: {customRules.bannedLetters.join(', ')}
               </span>
             )}

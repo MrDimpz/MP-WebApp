@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Check, Sparkles, Vote } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import {
   BannerTone,
   GwIntLastActionViewer,
@@ -204,24 +205,15 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
           : 'bg-white/90 border-[#D97706]/40 text-[#220636]'
       }`}
     >
-      {v.avatarUrl ? (
-        <img
-          src={v.avatarUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          className={`${
-            compact ? 'w-4 h-4' : 'w-5 h-5'
-          } rounded-full object-cover border border-[#F6C915] shrink-0`}
-        />
-      ) : (
-        <span
-          className={`${
-            compact ? 'w-4 h-4 text-[9px]' : 'w-5 h-5 text-[10px]'
-          } rounded-full bg-gradient-to-br from-[#6D28D9] to-[#3B0764] text-[#FFE47A] font-extrabold flex items-center justify-center border border-[#F6C915]/60 shrink-0`}
-        >
-          {(v.nickname || v.username || '?').slice(0, 1).toUpperCase()}
-        </span>
-      )}
+      <DecoratedAvatar
+        src={v.avatarUrl}
+        handle={v.username}
+        displayName={v.nickname}
+        sizeClass={compact ? 'w-4 h-4' : 'w-5 h-5'}
+        borderClass="border border-[#F6C915]"
+        fallbackClass={`bg-gradient-to-br from-[#6D28D9] to-[#3B0764] text-[#FFE47A] font-extrabold ${compact ? 'text-[9px]' : 'text-[10px]'}`}
+        hatScale={1.15}
+      />
       <span
         className={`font-bold truncate ${
           compact ? 'max-w-[78px]' : 'max-w-[110px]'
@@ -294,14 +286,15 @@ export const VoteTickerPill: React.FC<VoteTickerPillProps> = ({
           </div>
         ) : (
           <div className="flex items-center gap-2 min-w-0">
-            {lastActionViewer?.avatarUrl && (
-              <img
+            {lastActionViewer && (
+              <DecoratedAvatar
                 src={lastActionViewer.avatarUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                className={`${
-                  compact ? 'w-6 h-6' : 'w-8 h-8'
-                } rounded-full object-cover border-2 border-[#F6C915] shrink-0`}
+                handle={lastActionViewer.username}
+                displayName={lastActionViewer.nickname}
+                sizeClass={compact ? 'w-6 h-6' : 'w-8 h-8'}
+                borderClass="border-2 border-[#F6C915]"
+                fallbackClass="bg-gradient-to-br from-[#6D28D9] to-[#3B0764] text-[#FFE47A] text-[10px] font-extrabold"
+                hatScale={1.1}
               />
             )}
             <div className="min-w-0">

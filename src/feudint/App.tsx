@@ -17,7 +17,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 import './index.css';
-import { FINAL_QUESTIONS, MAIN_QUESTIONS, shuffleArray } from './data/questions';
+import {
+  getFinalQuestionsByCategories,
+  getMainQuestionsByCategories,
+  pickNextUniqueCategoryQuestion,
+} from './data/questions';
 import type {
   ChatSubmission,
   FeudHofEntry,
@@ -96,6 +100,7 @@ const DEFAULT_CONFIG: GameConfig = {
   finalTimer: 45,
   mode: 'tiktok',
   humanName: 'Host',
+  selectedCategories: [],
 };
 
 function makeId(prefix: string): string {
@@ -236,9 +241,9 @@ export default function FeudInteractiveApp() {
   const submissionsRef = useRef<ChatSubmission[]>(submissions);
   submissionsRef.current = submissions;
 
-  // Shuffled question queues
-  const mainQueueRef = useRef<SurveyQuestion[]>([]);
-  const finalQueueRef = useRef<SurveyQuestion[]>([]);
+  // Track last pulled categories so back-to-back rounds or fresh cycles never repeat immediately
+  const lastMainCategoryRef = useRef<string | null>(null);
+  const lastFinalCategoryRef = useRef<string | null>(null);
 
   // Per-try deduplication (1 guess per player per try in Main Round)
   const submittedThisTryRef = useRef<Set<string>>(new Set());
@@ -318,17 +323,25 @@ export default function FeudInteractiveApp() {
   }, [activeStreamerSession?.username, currentUser?.linkedTikTokHandle, liveHandle]);
 
   const pullNextMainQuestion = useCallback((): SurveyQuestion => {
-    if (mainQueueRef.current.length === 0) {
-      mainQueueRef.current = shuffleArray(MAIN_QUESTIONS);
-    }
-    return mainQueueRef.current.shift()!;
+    const pool = getMainQuestionsByCategories(configRef.current.selectedCategories);
+    const chosen = pickNextUniqueCategoryQuestion(
+      pool,
+      'main',
+      lastMainCategoryRef.current ?? currentQuestionRef.current?.category,
+    );
+    lastMainCategoryRef.current = chosen.category;
+    return chosen;
   }, []);
 
   const pullNextFinalQuestion = useCallback((): SurveyQuestion => {
-    if (finalQueueRef.current.length === 0) {
-      finalQueueRef.current = shuffleArray(FINAL_QUESTIONS);
-    }
-    return finalQueueRef.current.shift()!;
+    const pool = getFinalQuestionsByCategories(configRef.current.selectedCategories);
+    const chosen = pickNextUniqueCategoryQuestion(
+      pool,
+      'final',
+      lastFinalCategoryRef.current,
+    );
+    lastFinalCategoryRef.current = chosen.category;
+    return chosen;
   }, []);
 
   const startCountdown = useCallback(
@@ -1182,8 +1195,6 @@ export default function FeudInteractiveApp() {
 
     clearAllTimers();
     clearTileAvatarTimers();
-    mainQueueRef.current = shuffleArray(MAIN_QUESTIONS);
-    finalQueueRef.current = shuffleArray(FINAL_QUESTIONS);
 
     let initialPlayers: Player[] = [];
     if (configRef.current.mode === 'simulated') {

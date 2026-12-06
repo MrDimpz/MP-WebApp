@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Sparkles, Trophy, X, SkipForward } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { GwIntSolverEntry, GwIntWinnerInfo } from '../types';
 
 interface SolvePopupModalProps {
@@ -21,46 +22,17 @@ const SolverAvatar: React.FC<{
   textClass,
   borderClass = 'border-[3px] border-[#F6C915]',
 }) => {
-  const cleanHandle = (solver.username || '').trim().replace(/^@+/, '').toLowerCase();
-  const proxyUrl = cleanHandle
-    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
-    : '';
-  const initialSrc = solver.avatarUrl || proxyUrl;
-  const [src, setSrc] = useState<string>(initialSrc);
-  const [failed, setFailed] = useState<boolean>(!initialSrc);
-
-  React.useEffect(() => {
-    const next = solver.avatarUrl || proxyUrl;
-    setSrc(next);
-    setFailed(!next);
-  }, [solver.avatarUrl, proxyUrl]);
-
-  const handleError = () => {
-    if (proxyUrl && src !== proxyUrl) {
-      setSrc(proxyUrl);
-      return;
-    }
-    setFailed(true);
-  };
-
-  if (!failed && src) {
-    return (
-      <img
-        src={src}
-        alt={solver.nickname}
-        referrerPolicy="no-referrer"
-        onError={handleError}
-        className={`${sizeClass} rounded-full object-cover ${borderClass} shadow-[0_0_24px_rgba(246,201,21,0.5)] bg-[#2B0944]`}
-      />
-    );
-  }
-
   return (
-    <div
-      className={`${sizeClass} ${textClass} rounded-full bg-gradient-to-br from-[#6D28D9] to-[#3B0764] ${borderClass} shadow-[0_0_24px_rgba(246,201,21,0.4)] flex items-center justify-center font-gw-display font-extrabold text-[#FFE47A]`}
-    >
-      {(solver.nickname || solver.username || '?').slice(0, 1).toUpperCase()}
-    </div>
+    <DecoratedAvatar
+      src={solver.avatarUrl}
+      handle={solver.username}
+      displayName={solver.nickname}
+      alt={solver.nickname}
+      sizeClass={sizeClass}
+      borderClass={`${borderClass} shadow-[0_0_24px_rgba(246,201,21,0.5)] bg-[#2B0944]`}
+      fallbackClass={`${textClass} bg-gradient-to-br from-[#6D28D9] to-[#3B0764] font-gw-display font-extrabold text-[#FFE47A]`}
+      hatScale={1.08}
+    />
   );
 };
 

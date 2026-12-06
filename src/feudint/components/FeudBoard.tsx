@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Crown, Lock, Users, X } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { TileGuesser, TileState } from '../types/game';
 
 interface FeudBoardProps {
@@ -23,26 +24,6 @@ const GuesserAvatarCircle: React.FC<{
     Boolean(cleanHandle) &&
     !guesser.id.startsWith('bot-') &&
     !guesser.id.startsWith('local-');
-  const proxyUrl = isLikelyRealHandle
-    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
-    : '';
-  const initialSrc = guesser.avatarUrl || proxyUrl;
-  const [src, setSrc] = useState<string>(initialSrc);
-  const [failed, setFailed] = useState<boolean>(!initialSrc);
-
-  useEffect(() => {
-    const next = guesser.avatarUrl || proxyUrl;
-    setSrc(next);
-    setFailed(!next);
-  }, [guesser.avatarUrl, proxyUrl]);
-
-  const handleError = () => {
-    if (proxyUrl && src !== proxyUrl) {
-      setSrc(proxyUrl);
-      return;
-    }
-    setFailed(true);
-  };
 
   const sizeClass = compact ? 'w-5 h-5 text-[9px]' : 'w-7 h-7 sm:w-8 sm:h-8 text-[11px]';
   const ringClass = isFinalRound
@@ -51,27 +32,17 @@ const GuesserAvatarCircle: React.FC<{
       : 'ring-2 ring-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
     : 'ring-2 ring-[#FFE47A]/90 shadow-[0_2px_6px_rgba(0,0,0,0.55)]';
 
-  if (!failed && src) {
-    return (
-      <img
-        src={src}
-        alt={guesser.name}
-        title={guesser.name}
-        referrerPolicy="no-referrer"
-        onError={handleError}
-        className={`${sizeClass} rounded-full object-cover ${ringClass} bg-[#2B0944] shrink-0 transition-transform duration-200 hover:scale-110`}
-      />
-    );
-  }
-
   return (
-    <div
+    <DecoratedAvatar
+      handle={isLikelyRealHandle ? cleanHandle : undefined}
+      displayName={guesser.name}
+      src={guesser.avatarUrl}
+      alt={guesser.name}
       title={guesser.name}
-      style={{ backgroundColor: guesser.avatarColor || '#6D28D9' }}
-      className={`${sizeClass} rounded-full ${ringClass} flex items-center justify-center font-feud-display font-extrabold text-white uppercase shrink-0 select-none`}
-    >
-      {(guesser.name || '?').slice(0, 1)}
-    </div>
+      className={`${sizeClass} ${ringClass} bg-[#2B0944] transition-transform duration-200 hover:scale-110`}
+      fallbackStyle={{ backgroundColor: guesser.avatarColor || '#6D28D9' }}
+      fallbackClassName="font-feud-display font-extrabold text-white uppercase"
+    />
   );
 };
 

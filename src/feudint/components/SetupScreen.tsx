@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bot,
   Clock,
+  Layers,
   Moon,
   Play,
   Radio,
@@ -17,6 +18,12 @@ import {
 } from 'lucide-react';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
+import {
+  MAIN_CATEGORIES,
+  MAIN_QUESTIONS,
+  QUESTION_BANK,
+  getMainQuestionsByCategories,
+} from '../data/questions';
 import type { GameConfig, GameMode } from '../types/game';
 
 interface SetupScreenProps {
@@ -69,6 +76,17 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
 
   const setMode = (mode: GameMode) => {
     update('mode', mode);
+  };
+
+  const selectedCategories = config.selectedCategories ?? [];
+  const matchingMainCount = getMainQuestionsByCategories(selectedCategories).length;
+
+  const toggleCategory = (categoryName: string) => {
+    const exists = selectedCategories.includes(categoryName);
+    const next = exists
+      ? selectedCategories.filter((c) => c !== categoryName)
+      : [...selectedCategories, categoryName];
+    update('selectedCategories', next);
   };
 
   return (
@@ -261,7 +279,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     Host Studio Setup
                   </h2>
                 </div>
-                <span className="text-xs text-[#C8B2DE]">20 Classic Surveys + Custom</span>
+                <span className="text-xs text-[#C8B2DE] tabular-nums">
+                  {QUESTION_BANK.length} Surveys · {MAIN_CATEGORIES.length} Categories + Custom
+                </span>
               </div>
 
               {/* Game Mode Selector (3 modes) */}
@@ -506,6 +526,72 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                         {sec}s
                       </button>
                     ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Survey Categories Picker */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-[#F5EFFC]">
+                    <Layers className="w-4 h-4 text-[#F6C915]" />
+                    <span>Survey Categories</span>
+                  </span>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-[#C8B2DE] tabular-nums">
+                      {selectedCategories.length === 0
+                        ? `All ${MAIN_CATEGORIES.length} categories (${MAIN_QUESTIONS.length} rounds)`
+                        : `${selectedCategories.length} selected · ${matchingMainCount} rounds`}
+                    </span>
+                    {selectedCategories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => update('selectedCategories', [])}
+                        className="text-[#FFE47A] hover:text-white font-bold underline underline-offset-2 cursor-pointer"
+                      >
+                        Reset to All
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#140322]/90 border border-white/12 p-2.5 max-h-[148px] overflow-y-auto feud-scroll">
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => update('selectedCategories', [])}
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                        selectedCategories.length === 0
+                          ? 'bg-[#F6C915] border-[#FFE47A] text-[#1D0830]'
+                          : 'bg-[#24073D] border-white/12 text-[#E5D8F5] hover:border-[#F6C915]/45'
+                      }`}
+                    >
+                      All Categories
+                    </button>
+                    {MAIN_CATEGORIES.map((cat) => {
+                      const active = selectedCategories.includes(cat.name);
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          onClick={() => toggleCategory(cat.name)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#3C1062] border-[#F6C915] text-[#FFE47A]'
+                              : 'bg-[#210638]/80 border-white/10 text-[#D8C5EC] hover:border-[#F6C915]/40 hover:text-white'
+                          }`}
+                        >
+                          <span>{cat.name}</span>
+                          <span
+                            className={`font-feud-mono text-[10px] tabular-nums ${
+                              active ? 'text-[#F6C915]' : 'text-[#9E85B8]'
+                            }`}
+                          >
+                            {cat.count}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

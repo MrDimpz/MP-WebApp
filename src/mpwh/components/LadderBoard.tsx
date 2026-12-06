@@ -6,6 +6,7 @@ import {
   Lightbulb,
   Sparkles,
 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type {
   GuessEntry,
   LadderInstanceView,
@@ -621,17 +622,16 @@ export function LadderBoard({
 
           <div className="flex flex-col items-center text-center my-auto py-1">
             <div className="relative mb-1.5">
-              {firstQuadWinner.avatarUrl ? (
-                <img
-                  src={firstQuadWinner.avatarUrl}
-                  alt={firstQuadWinner.name}
-                  className="h-11 w-11 rounded-full object-cover border-2 border-[#F6C915] shadow-md"
-                />
-              ) : (
-                <div className="h-11 w-11 rounded-full bg-gradient-to-br from-[#F6C915] to-[#D4A437] border-2 border-white/40 flex items-center justify-center text-base font-black text-[#1D0830] shadow-md">
-                  {firstQuadWinner.name.slice(0, 1).toUpperCase()}
-                </div>
-              )}
+              <DecoratedAvatar
+                src={firstQuadWinner.avatarUrl}
+                handle={firstQuadWinner.tiktokHandle}
+                displayName={firstQuadWinner.name}
+                alt={firstQuadWinner.name}
+                sizeClass="h-11 w-11"
+                borderClass="border-2 border-[#F6C915] shadow-md"
+                fallbackClass="bg-gradient-to-br from-[#F6C915] to-[#D4A437] border-white/40 text-base font-black text-[#1D0830]"
+                hatScale={1.08}
+              />
               <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#160425] border border-[#F6C915] text-[#F6C915]">
                 <Crown className="h-3 w-3" aria-hidden="true" />
               </span>

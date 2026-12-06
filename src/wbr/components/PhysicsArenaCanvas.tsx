@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Crown, Flag, RotateCcw, Skull, Swords } from 'lucide-react';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { SmoothMarquee } from '@/components/smooth-marquee';
 import { generateProfilePicture } from '../data/avatarGenerator';
 import { PhysicsArenaEngine } from '../engine/physicsArena';
@@ -371,13 +372,18 @@ export function PhysicsArenaCanvas({
                 memorialLayout.compactRow ? (
                   <div
                     key={p.id}
-                    className={`flex items-center bg-[#24062D]/90 border border-[#FF2A6D]/45 min-w-0 overflow-hidden ${memorialLayout.cardClass}`}
+                    className={`flex items-center bg-[#24062D]/90 border border-[#FF2A6D]/45 min-w-0 ${memorialLayout.cardClass}`}
                   >
-                    <img
-                      src={p.avatarUrl || generateProfilePicture(p.username)}
+                    <DecoratedAvatar
+                      src={p.avatarUrl}
+                      fallbackSrc={generateProfilePicture(p.username)}
+                      handle={p.username}
+                      displayName={p.username}
                       alt={p.username}
-                      referrerPolicy="no-referrer"
-                      className={`rounded-full object-cover border-[#FF2A6D]/80 grayscale opacity-90 shrink-0 ${memorialLayout.avatarClass}`}
+                      sizeClass={memorialLayout.avatarClass}
+                      borderClass="border-[#FF2A6D]/80"
+                      imgClassName="grayscale opacity-90"
+                      hatScale={1.08}
                     />
                     <span
                       className={`font-bold text-rose-100/95 truncate min-w-0 ${memorialLayout.nameClass}`}
@@ -388,14 +394,19 @@ export function PhysicsArenaCanvas({
                 ) : (
                   <div
                     key={p.id}
-                    className={`flex flex-col items-center justify-center bg-[#24062D]/90 border border-[#FF2A6D]/45 text-center min-w-0 overflow-hidden ${memorialLayout.cardClass}`}
+                    className={`flex flex-col items-center justify-center bg-[#24062D]/90 border border-[#FF2A6D]/45 text-center min-w-0 ${memorialLayout.cardClass}`}
                   >
                     <div className="relative shrink-0">
-                      <img
-                        src={p.avatarUrl || generateProfilePicture(p.username)}
+                      <DecoratedAvatar
+                        src={p.avatarUrl}
+                        fallbackSrc={generateProfilePicture(p.username)}
+                        handle={p.username}
+                        displayName={p.username}
                         alt={p.username}
-                        referrerPolicy="no-referrer"
-                        className={`rounded-full object-cover border-[#FF2A6D]/80 grayscale opacity-90 ${memorialLayout.avatarClass}`}
+                        sizeClass={memorialLayout.avatarClass}
+                        borderClass="border-[#FF2A6D]/80"
+                        imgClassName="grayscale opacity-90"
+                        hatScale={1.06}
                       />
                       <span
                         className={`absolute rounded-full bg-[#FF2A6D] text-white flex items-center justify-center shadow ${memorialLayout.skullWrapClass}`}
@@ -522,11 +533,16 @@ export function PhysicsArenaCanvas({
                 ariaLabel="Knocked out players marquee"
                 renderItem={(p) => (
                   <span className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                    <img
-                      src={p.avatarUrl || generateProfilePicture(p.username)}
+                    <DecoratedAvatar
+                      src={p.avatarUrl}
+                      fallbackSrc={generateProfilePicture(p.username)}
+                      handle={p.username}
+                      displayName={p.username}
                       alt={p.username}
-                      referrerPolicy="no-referrer"
-                      className="w-4 h-4 rounded-full object-cover border border-[#FF2A6D]/60 grayscale opacity-80 shrink-0"
+                      sizeClass="w-4 h-4"
+                      borderClass="border border-[#FF2A6D]/60"
+                      imgClassName="grayscale opacity-80"
+                      hatScale={1.15}
                     />
                     <span className="text-[10.5px] font-bold text-rose-200/85 line-through decoration-[#FF2A6D]/80">
                       {p.username.replace(/^@/, '')}

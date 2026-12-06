@@ -42,6 +42,7 @@ import {
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
 import { UserProfileIcon } from '@/components/user-profile-icon';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import {
   recordInteractiveRoundCompleted,
   tryConsumeOrCheckNextRound,
@@ -971,10 +972,13 @@ export default function MPSearchInteractiveApp() {
                   <Crown className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
                 </div>
                 {first ? (
-                  <img
+                  <DecoratedAvatar
                     src={first.avatar}
-                    alt=""
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-amber-300 bg-purple-950 shrink-0"
+                    handle={first.id}
+                    displayName={first.nickname}
+                    sizeClass="w-7 h-7 sm:w-8 sm:h-8"
+                    borderClass="border-2 border-amber-300 bg-purple-950"
+                    hatScale={1.1}
                   />
                 ) : null}
                 <div className="min-w-0">
@@ -1620,10 +1624,13 @@ export default function MPSearchInteractiveApp() {
                                 >
                                   #{rank}
                                 </span>
-                                <img
+                                <DecoratedAvatar
                                   src={player.avatar}
-                                  alt=""
-                                  className="w-7 h-7 rounded-full bg-purple-900 border border-purple-400/40 shrink-0"
+                                  handle={player.id}
+                                  displayName={player.nickname}
+                                  sizeClass="w-7 h-7"
+                                  borderClass="border border-purple-400/40 bg-purple-900"
+                                  hatScale={1.1}
                                 />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">

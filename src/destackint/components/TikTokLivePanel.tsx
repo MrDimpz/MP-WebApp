@@ -14,8 +14,9 @@ import {
   Sparkles,
   Settings,
 } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { RunningScoreboardPlayer, LiveChatItem } from '../types';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 import { deduplicateScoreboardPlayers, normalizePlayerKey } from '../utils/scoreboard';
 
 interface TikTokLivePanelProps {
@@ -344,20 +345,29 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
 
                       {/* Avatar */}
                       <div className="relative shrink-0">
-                        <img
-                          src={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                        <DecoratedAvatar
+                          src={player.profilePictureUrl}
+                          fallbackSrc={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                          handle={player.id}
+                          displayName={player.nickname}
                           alt={player.nickname}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => handleAvatarError(e, player.nickname)}
-                          className={`rounded-full object-cover ${
+                          sizeClass={
                             rank === 1
-                              ? 'w-10 h-10 border-2 border-amber-300'
+                              ? 'w-10 h-10'
+                              : rank === 2 || rank === 3
+                              ? 'w-8 h-8'
+                              : 'w-7 h-7'
+                          }
+                          borderClass={
+                            rank === 1
+                              ? 'border-2 border-amber-300'
                               : rank === 2
-                              ? 'w-8 h-8 border border-slate-300'
+                              ? 'border border-slate-300'
                               : rank === 3
-                              ? 'w-8 h-8 border border-amber-600'
-                              : 'w-7 h-7 border border-white/20'
-                          }`}
+                              ? 'border border-amber-600'
+                              : 'border border-white/20'
+                          }
+                          hatScale={1.08}
                         />
                         {solvedCurrent && (
                           <span
@@ -473,12 +483,16 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
                         : 'hover:bg-white/5'
                     }`}
                   >
-                    <img
-                      src={getSafeAvatarUrl(item.profilePictureUrl, item.nickname)}
+                    <DecoratedAvatar
+                      src={item.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(item.profilePictureUrl, item.nickname)}
+                      handle={item.uniqueId}
+                      displayName={item.nickname}
                       alt={item.nickname}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, item.nickname)}
-                      className="w-5 h-5 rounded-full object-cover shrink-0 mt-0.5 border border-white/20"
+                      sizeClass="w-5 h-5"
+                      borderClass="border border-white/20"
+                      className="mt-0.5"
+                      hatScale={1.15}
                     />
                     <div className="flex-1 min-w-0">
                       <span className={`font-bold ${colorClass} mr-1.5`}>
@@ -527,12 +541,14 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
                 className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs shrink-0 cursor-pointer"
                 title="Click to switch test viewer persona"
               >
-                <img
-                  src={getSafeAvatarUrl(activePersona.profilePictureUrl, activePersona.nickname)}
+                <DecoratedAvatar
+                  src={activePersona.profilePictureUrl}
+                  fallbackSrc={getSafeAvatarUrl(activePersona.profilePictureUrl, activePersona.nickname)}
+                  handle={activePersona.uniqueId}
+                  displayName={activePersona.nickname}
                   alt={activePersona.nickname}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => handleAvatarError(e, activePersona.nickname)}
-                  className="w-5 h-5 rounded-full object-cover"
+                  sizeClass="w-5 h-5"
+                  hatScale={1.15}
                 />
                 <span className="font-bold text-[11px] max-w-[72px] truncate">
                   {activePersona.nickname}

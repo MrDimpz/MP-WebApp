@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { AvatarConfig, PublicRoomSummary, PublicUser } from '../shared/types.ts';
+import { AvatarDecorationFrame } from '@/components/decorated-avatar';
 import { Avatar, AvatarCustomizer } from './Avatar.tsx';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { LanguageMenu } from '@/components/language-menu';
@@ -326,7 +327,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 {/* Signed-in User Header */}
                 <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200">
                   <div className="flex items-center gap-3 min-w-0">
-                    <Avatar config={user.avatar} size={52} />
+                    <AvatarDecorationFrame
+                      handle={user.tiktokHandle}
+                      displayName={user.username}
+                      hatScale={1.06}
+                    >
+                      <Avatar config={user.avatar} size={52} />
+                    </AvatarDecorationFrame>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h2 className="font-display font-bold text-xl text-slate-900 truncate">

@@ -22,7 +22,8 @@ import {
   FIREBASE_PROJECT_ID,
   MAX_DISPLAY_NAME_LENGTH,
 } from '../utils/firebase';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 
 interface AuthHighScoresModalProps {
   isOpen: boolean;
@@ -183,12 +184,14 @@ export const AuthHighScoresModal: React.FC<AuthHighScoresModalProps> = ({
             {/* Signed-in Profile Strip */}
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#1E0533] border border-[#E6BE5A]/35">
               <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src={getSafeAvatarUrl(user.photoURL, user.displayName || user.email || 'User')}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  onError={(e) => handleAvatarError(e, user.displayName || user.email || 'User')}
-                  className="w-10 h-10 rounded-full object-cover border-2 border-[#F6C915] shadow-md shrink-0"
+                <DecoratedAvatar
+                  src={user.photoURL}
+                  fallbackSrc={getSafeAvatarUrl(user.photoURL, user.displayName || user.email || 'User')}
+                  uid={user.uid}
+                  displayName={user.displayName || user.email || 'User'}
+                  sizeClass="w-10 h-10"
+                  borderClass="border-2 border-[#F6C915] shadow-md"
+                  hatScale={1.08}
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">

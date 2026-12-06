@@ -1,12 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { User as UserIcon } from 'lucide-react';
-import { CLOUD_HYDRATED_EVENT } from '@/lib/cloud-progress';
-import {
-  WBR_COSMETICS_UPDATED_EVENT,
-  loadShortFuseCosmetics,
-  resolvePlayerLoadoutForUid,
-  resolvePlayerLoadoutForViewer,
-} from '@/lib/shortfuse-cosmetics';
+import { usePlayerAvatarLoadout } from '@/lib/shortfuse-cosmetics';
 import {
   getUserProfileAvatarUrl,
   useUnifiedAuth,
@@ -17,7 +11,6 @@ import {
   AvatarHatOverlay,
   getTrailRingAccent,
 } from '@/wbr/components/CosmeticPreview';
-import type { PlayerLoadout } from '@/wbr/types/game';
 
 interface UserProfileIconProps {
   user?:
@@ -52,57 +45,39 @@ export function UserProfileIcon({
     (effectiveUser as { linkedTikTokHandle?: string | null } | null)?.linkedTikTokHandle || null;
   const effectiveName =
     (effectiveUser as { displayName?: string | null } | null)?.displayName || null;
-  const isCurrentAuthUser = Boolean(
-    effectiveUid && authUser?.uid && effectiveUid === authUser.uid,
-  );
-
-  const resolveLoadout = (): PlayerLoadout | null => {
-    if (hideCosmetics || !effectiveUser) return null;
-    if (isCurrentAuthUser) {
-      return loadShortFuseCosmetics(authUser?.uid).loadout;
-    }
-    return (
-      resolvePlayerLoadoutForUid(effectiveUid) ||
-      resolvePlayerLoadoutForViewer(effectiveHandle, effectiveName)
-    );
-  };
 
   const [avatarUrl, setAvatarUrl] = useState<string>(() => getUserProfileAvatarUrl(effectiveUser));
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const [loadout, setLoadout] = useState<PlayerLoadout | null>(() => resolveLoadout());
+  const loadout = usePlayerAvatarLoadout({
+    uid: effectiveUid,
+    handle: effectiveHandle,
+    displayName: effectiveName,
+    currentAuthUser: authUser,
+    hideCosmetics: hideCosmetics || !effectiveUser,
+  });
 
   useEffect(() => {
     const sync = () => {
       const next = getUserProfileAvatarUrl(effectiveUser);
       setAvatarUrl(next);
       setFailedUrl(null);
-      setLoadout(resolveLoadout());
     };
     sync();
     window.addEventListener('mp-tiktok-avatar-updated', sync);
     window.addEventListener('mp-tiktok-link-updated', sync);
     window.addEventListener('mp-registered-users-updated', sync);
     window.addEventListener('mp-site-auth-updated', sync);
-    window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
-    window.addEventListener(CLOUD_HYDRATED_EVENT, sync);
-    window.addEventListener('storage', sync);
     return () => {
       window.removeEventListener('mp-tiktok-avatar-updated', sync);
       window.removeEventListener('mp-tiktok-link-updated', sync);
       window.removeEventListener('mp-registered-users-updated', sync);
       window.removeEventListener('mp-site-auth-updated', sync);
-      window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
-      window.removeEventListener(CLOUD_HYDRATED_EVENT, sync);
-      window.removeEventListener('storage', sync);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     effectiveUser,
     effectiveUid,
     effectiveHandle,
     effectiveName,
-    isCurrentAuthUser,
-    hideCosmetics,
     (effectiveUser as { photoURL?: string | null })?.photoURL,
   ]);
 
@@ -140,17 +115,44 @@ export function UserProfileIcon({
   }
 
   if (fallback !== undefined) {
+    if (hasHat || trailAccent) {
+      return (
+        <span
+          style={{
+            ...(size ? { width: size, height: size } : {}),
+            ...(trailAccent
+              ? {
+                  borderColor: trailAccent.ringColor,
+                  boxShadow: `0 0 8px ${trailAccent.glowColor}`,
+                }
+              : {}),
+          }}
+          className="relative inline-flex items-center justify-center rounded-full shrink-0"
+        >
+          {fallback}
+          {hasHat && loadout && <AvatarHatOverlay hat={loadout.hat} />}
+        </span>
+      );
+    }
     return <>{fallback}</>;
   }
 
-  if (hasHat && loadout) {
+  if ((hasHat && loadout) || trailAccent) {
     return (
       <span
-        style={size ? { width: size, height: size } : undefined}
+        style={{
+          ...(size ? { width: size, height: size } : {}),
+          ...(trailAccent
+            ? {
+                borderColor: trailAccent.ringColor,
+                boxShadow: `0 0 8px ${trailAccent.glowColor}`,
+              }
+            : {}),
+        }}
         className={`relative inline-flex items-center justify-center rounded-full shrink-0 ${className}`}
       >
         <UserIcon size={size} className="w-full h-full" />
-        <AvatarHatOverlay hat={loadout.hat} />
+        {hasHat && loadout && <AvatarHatOverlay hat={loadout.hat} />}
       </span>
     );
   }

@@ -7,6 +7,7 @@ import {
   renderArtworkThumbnail,
   renderCommandsToDataUrl,
 } from '../utils/canvasEngine.ts';
+import { AvatarDecorationFrame, DecoratedAvatar } from '@/components/decorated-avatar';
 import { Avatar } from './Avatar.tsx';
 
 interface GameOverPodiumProps {
@@ -141,7 +142,9 @@ export const GameOverPodium: React.FC<GameOverPodiumProps> = ({
                       {place === 1 && (
                         <Crown className="w-5 h-5 text-amber-500 mb-1" />
                       )}
-                      <Avatar config={player.avatar} size={place === 1 ? 68 : 54} />
+                      <AvatarDecorationFrame displayName={player.username} hatScale={1.04}>
+                        <Avatar config={player.avatar} size={place === 1 ? 68 : 54} />
+                      </AvatarDecorationFrame>
                     </div>
                     <p className="font-display font-bold text-sm text-slate-900 mt-2 truncate w-full">
                       {player.username}
@@ -185,24 +188,16 @@ export const GameOverPodium: React.FC<GameOverPodiumProps> = ({
                   <>
                     <div className="relative flex flex-col items-center">
                       {place === 1 && <Crown className="w-5 h-5 text-amber-500 mb-1" />}
-                      {viewer.profilePictureUrl ? (
-                        <img
-                          src={viewer.profilePictureUrl}
-                          alt={viewer.nickname}
-                          referrerPolicy="no-referrer"
-                          className={`${
-                            place === 1 ? 'w-16 h-16' : 'w-13 h-13'
-                          } rounded-full object-cover border-2 border-slate-900`}
-                        />
-                      ) : (
-                        <div
-                          className={`${
-                            place === 1 ? 'w-16 h-16 text-xl' : 'w-13 h-13 text-base'
-                          } rounded-full bg-slate-900 text-white font-bold flex items-center justify-center`}
-                        >
-                          {viewer.nickname.slice(0, 1).toUpperCase()}
-                        </div>
-                      )}
+                      <DecoratedAvatar
+                        src={viewer.profilePictureUrl}
+                        handle={viewer.uniqueId}
+                        displayName={viewer.nickname}
+                        alt={viewer.nickname}
+                        sizeClass={place === 1 ? 'w-16 h-16' : 'w-13 h-13'}
+                        borderClass="border-2 border-slate-900"
+                        fallbackClass={`bg-slate-900 text-white font-bold ${place === 1 ? 'text-xl' : 'text-base'}`}
+                        hatScale={1.08}
+                      />
                     </div>
                     <p className="font-display font-bold text-sm text-slate-900 mt-2 truncate w-full">
                       @{viewer.nickname}
@@ -244,7 +239,9 @@ export const GameOverPodium: React.FC<GameOverPodiumProps> = ({
                   <span className="font-mono-tabular font-bold text-slate-400 shrink-0">
                     #{idx + 4}
                   </span>
-                  <Avatar config={p.avatar} size={20} />
+                  <AvatarDecorationFrame displayName={p.username} hatScale={1.12}>
+                    <Avatar config={p.avatar} size={20} />
+                  </AvatarDecorationFrame>
                   <span className="font-semibold text-slate-700 truncate">{p.username}</span>
                 </div>
                 <span className="font-mono-tabular font-semibold text-slate-600 shrink-0">
@@ -267,18 +264,16 @@ export const GameOverPodium: React.FC<GameOverPodiumProps> = ({
                   <span className="font-mono-tabular font-bold text-slate-400 shrink-0">
                     #{idx + 4}
                   </span>
-                  {viewer.profilePictureUrl ? (
-                    <img
-                      src={viewer.profilePictureUrl}
-                      alt={viewer.nickname}
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 rounded-full object-cover border border-slate-300 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-5 h-5 rounded-full bg-slate-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {viewer.nickname.slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
+                  <DecoratedAvatar
+                    src={viewer.profilePictureUrl}
+                    handle={viewer.uniqueId}
+                    displayName={viewer.nickname}
+                    alt={viewer.nickname}
+                    sizeClass="w-5 h-5"
+                    borderClass="border border-slate-300"
+                    fallbackClass="bg-slate-700 text-white text-[10px] font-bold"
+                    hatScale={1.15}
+                  />
                   <span className="font-semibold text-slate-700 truncate">@{viewer.nickname}</span>
                 </div>
                 <span className="font-mono-tabular font-semibold text-slate-600 shrink-0">

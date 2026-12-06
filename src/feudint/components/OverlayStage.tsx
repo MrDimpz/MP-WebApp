@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Clock, Crown, Flame, MessageSquare, Trophy } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { FeudOverlaySnapshot } from '../types/game';
 import { FeudBoard } from './FeudBoard';
 import { RedXOverlay } from './RedXOverlay';
@@ -17,47 +18,16 @@ const OverlayMiniAvatar: React.FC<{
   handle?: string;
   label: string;
   avatarUrl?: string;
-}> = ({ handle, label, avatarUrl }) => {
-  const cleanHandle = (handle || '').trim().replace(/^@+/, '').toLowerCase();
-  const proxyUrl = cleanHandle
-    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
-    : '';
-  const initialSrc = avatarUrl || proxyUrl;
-  const [src, setSrc] = useState<string>(initialSrc);
-  const [failed, setFailed] = useState<boolean>(!initialSrc);
-
-  useEffect(() => {
-    const next = avatarUrl || proxyUrl;
-    setSrc(next);
-    setFailed(!next);
-  }, [avatarUrl, proxyUrl]);
-
-  const handleError = () => {
-    if (proxyUrl && src !== proxyUrl) {
-      setSrc(proxyUrl);
-      return;
-    }
-    setFailed(true);
-  };
-
-  if (!failed && src) {
-    return (
-      <img
-        src={src}
-        alt={label}
-        referrerPolicy="no-referrer"
-        onError={handleError}
-        className="w-4 h-4 rounded-full object-cover border border-[#F6C915]/55 bg-[#2B0944] shrink-0"
-      />
-    );
-  }
-
-  return (
-    <span className="w-4 h-4 rounded-full bg-[#3D1260] border border-[#F6C915]/45 text-[9px] font-black text-[#FFE47A] flex items-center justify-center shrink-0">
-      {(label || '?').slice(0, 1).toUpperCase()}
-    </span>
-  );
-};
+}> = ({ handle, label, avatarUrl }) => (
+  <DecoratedAvatar
+    handle={handle}
+    displayName={label}
+    src={avatarUrl}
+    alt={label}
+    className="w-4 h-4 border border-[#F6C915]/55 bg-[#2B0944]"
+    fallbackClassName="bg-[#3D1260] text-[9px] font-black text-[#FFE47A]"
+  />
+);
 
 export const OverlayStage: React.FC<OverlayStageProps> = ({
   snapshot,
@@ -78,6 +48,9 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
       : 0;
   const isUrgent = isGuessing && snapshot.timeLeft <= 5 && snapshot.timeLeft > 0;
 
+  const isFinalScoreboardActive =
+    snapshot.phase === 'GAME_OVER' && !snapshot.leaderboardPopupPage;
+
   const hasFullModalOpen = Boolean(
     snapshot.leaderboardPopupPage ||
       snapshot.phase === 'GAME_OVER' ||
@@ -90,9 +63,9 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
   return (
     <div
-      className={`feudint-root relative w-full min-h-screen flex items-center justify-center p-2.5 ${
-        isTransparent ? 'bg-transparent' : 'feud-stage-dark'
-      }`}
+      className={`feudint-root relative w-full min-h-screen flex justify-center ${
+        isFinalScoreboardActive ? 'items-start pt-3 px-2.5 pb-4' : 'items-center p-2.5'
+      } ${isTransparent ? 'bg-transparent' : 'feud-stage-dark'}`}
     >
       <div
         className={`relative w-full max-w-[540px] rounded-2xl border border-[#F6C915]/45 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 p-3.5 flex flex-col gap-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden ${

@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { resolvePlayerLoadoutForViewer } from '@/lib/shortfuse-cosmetics';
+import { drawCanvasCosmeticHat, drawCanvasTrailRing } from '@/wbr/utils/canvasHatRenderer';
 import { gameEngine } from '../engine/gameEngine';
 import type { FieldPowerUp, PlayerRecord } from '../types';
 
@@ -783,6 +785,11 @@ function drawPlayerAvatar(
     ctx.restore();
   }
 
+  const cosmeticLoadout = resolvePlayerLoadoutForViewer(player.username, player.nickname);
+  if (cosmeticLoadout?.trail && cosmeticLoadout.trail !== 'none') {
+    drawCanvasTrailRing(ctx, cx, cy, radius, cosmeticLoadout.trail);
+  }
+
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.strokeStyle = isValidFlashing
@@ -794,6 +801,10 @@ function drawPlayerAvatar(
         : 'rgba(255, 255, 255, 0.7)';
   ctx.lineWidth = isValidFlashing || isShaking || player.onFire ? 2.6 : 1.7;
   ctx.stroke();
+
+  if (cosmeticLoadout?.hat && cosmeticLoadout.hat !== 'none') {
+    drawCanvasCosmeticHat(ctx, cx, cy, cosmeticLoadout.hat, radius, 0);
+  }
 
   if (isReloading) {
     ctx.beginPath();

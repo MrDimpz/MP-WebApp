@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AllLeaderboards, PlayerRecord } from '../types/game.ts';
 import { BrandLogo, BRAND_NAME } from './BrandLogo.tsx';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { Trophy, Gift } from 'lucide-react';
 
 interface LiveLeaderboardPanelProps {
@@ -62,18 +63,16 @@ export const LiveLeaderboardPanel: React.FC<LiveLeaderboardPanelProps> = ({
           >
             {rank}
           </span>
-          <div className="w-8 h-8 rounded-full bg-slate-800 border-2 border-amber-400/60 flex items-center justify-center text-xs font-extrabold text-amber-300 shrink-0 overflow-hidden shadow-md">
-            {player.avatarUrl ? (
-              <img
-                src={player.avatarUrl}
-                alt={player.nickname}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              player.nickname.slice(0, 2).toUpperCase()
-            )}
-          </div>
+          <DecoratedAvatar
+            src={player.avatarUrl}
+            handle={player.userId}
+            displayName={player.nickname}
+            alt={player.nickname}
+            sizeClass="w-8 h-8"
+            borderClass="border-2 border-amber-400/60 bg-slate-800 shadow-md"
+            fallbackClass="bg-slate-800 text-xs font-extrabold text-amber-300"
+            hatScale={1.1}
+          />
           <div className="min-w-0">
             <div className="text-sm font-bold text-[#2B0938] dark:text-white truncate">
               {player.nickname}

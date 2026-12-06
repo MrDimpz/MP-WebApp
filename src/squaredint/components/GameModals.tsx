@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { Play, RotateCcw, Share2, Award, Check, Radio, Trophy, Repeat } from 'lucide-react';
 import { GameModeId, PuzzleBoard } from '../utils/puzzleGenerator';
 import { LeaderboardPlayer } from './TikTokLeaderboardPanel';
-import { getSafeAvatarUrl, handleAvatarError } from '../utils/avatar';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
+import { getSafeAvatarUrl } from '../utils/avatar';
 import { WinTallyBadge } from '../../components/interactive-games/win-tally-badge';
 
 interface TitleScreenProps {
@@ -349,12 +350,15 @@ export const PauseOrVictoryModal: React.FC<PauseOrVictoryModalProps> = ({
                   <span className="absolute -top-2 -left-2 z-10 w-5 h-5 rounded-full bg-slate-300 text-[#12031F] font-black text-[10px] flex items-center justify-center shadow">
                     2nd
                   </span>
-                  <img
-                    src={getSafeAvatarUrl(p2.profilePictureUrl, p2.nickname)}
+                  <DecoratedAvatar
+                    src={p2.profilePictureUrl}
+                    fallbackSrc={getSafeAvatarUrl(p2.profilePictureUrl, p2.nickname)}
+                    handle={p2.id}
+                    displayName={p2.nickname}
                     alt={p2.nickname}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleAvatarError(e, p2.nickname)}
-                    className="w-10 h-10 rounded-full object-cover border-2 border-slate-300 shadow-md"
+                    sizeClass="w-10 h-10"
+                    borderClass="border-2 border-slate-300 shadow-md"
+                    hatScale={1.1}
                   />
                 </div>
                 <div className="font-bold text-xs text-slate-100 truncate w-full px-0.5">{p2.nickname}</div>
@@ -377,12 +381,15 @@ export const PauseOrVictoryModal: React.FC<PauseOrVictoryModalProps> = ({
                   <span className="absolute -bottom-1 -right-1 z-10 w-5 h-5 rounded-full bg-[#F6C915] text-[#12031F] font-black text-[10px] flex items-center justify-center shadow-lg border border-amber-900">
                     1st
                   </span>
-                  <img
-                    src={getSafeAvatarUrl(p1.profilePictureUrl, p1.nickname)}
+                  <DecoratedAvatar
+                    src={p1.profilePictureUrl}
+                    fallbackSrc={getSafeAvatarUrl(p1.profilePictureUrl, p1.nickname)}
+                    handle={p1.id}
+                    displayName={p1.nickname}
                     alt={p1.nickname}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleAvatarError(e, p1.nickname)}
-                    className="w-12 h-12 rounded-full object-cover border-2 border-[#F6C915] shadow-lg ring-2 ring-[#F6C915]/50"
+                    sizeClass="w-12 h-12"
+                    borderClass="border-2 border-[#F6C915] shadow-lg ring-2 ring-[#F6C915]/50"
+                    hatScale={1.08}
                   />
                 </div>
                 <div className="font-extrabold text-xs text-[#FFF3B0] truncate w-full px-0.5 tracking-tight">{p1.nickname}</div>
@@ -411,12 +418,15 @@ export const PauseOrVictoryModal: React.FC<PauseOrVictoryModalProps> = ({
                   <span className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-amber-700 text-amber-100 font-black text-[10px] flex items-center justify-center shadow">
                     3rd
                   </span>
-                  <img
-                    src={getSafeAvatarUrl(p3.profilePictureUrl, p3.nickname)}
+                  <DecoratedAvatar
+                    src={p3.profilePictureUrl}
+                    fallbackSrc={getSafeAvatarUrl(p3.profilePictureUrl, p3.nickname)}
+                    handle={p3.id}
+                    displayName={p3.nickname}
                     alt={p3.nickname}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleAvatarError(e, p3.nickname)}
-                    className="w-10 h-10 rounded-full object-cover border-2 border-amber-600 shadow-md"
+                    sizeClass="w-10 h-10"
+                    borderClass="border-2 border-amber-600 shadow-md"
+                    hatScale={1.1}
                   />
                 </div>
                 <div className="font-bold text-xs text-amber-100 truncate w-full px-0.5">{p3.nickname}</div>
@@ -442,12 +452,15 @@ export const PauseOrVictoryModal: React.FC<PauseOrVictoryModalProps> = ({
                     <span className="font-mono font-bold text-[10px] text-purple-300/85 shrink-0">
                       #{idx + 4}
                     </span>
-                    <img
-                      src={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                    <DecoratedAvatar
+                      src={player.profilePictureUrl}
+                      fallbackSrc={getSafeAvatarUrl(player.profilePictureUrl, player.nickname)}
+                      handle={player.id}
+                      displayName={player.nickname}
                       alt={player.nickname}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarError(e, player.nickname)}
-                      className="w-5 h-5 rounded-full object-cover border border-white/20 shrink-0"
+                      sizeClass="w-5 h-5"
+                      borderClass="border border-white/20"
+                      hatScale={1.15}
                     />
                     <span className="text-[11px] font-semibold text-purple-100 truncate">
                       {player.nickname}

@@ -59,7 +59,8 @@ import {
   saveHighScoreToFirestore,
   syncSquaredIntFirebaseUser,
 } from './utils/firebase';
-import { getSafeAvatarUrl, handleAvatarError } from './utils/avatar';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
+import { getSafeAvatarUrl } from './utils/avatar';
 import { io, Socket } from 'socket.io-client';
 import {
   creditInteractiveScoreByTikTokHandle,
@@ -1568,12 +1569,12 @@ export default function App() {
                 }`}
               >
                 {toast.avatarUrl && (
-                  <img
+                  <DecoratedAvatar
                     src={toast.avatarUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleAvatarError(e, toast.text)}
-                    className="w-6 h-6 rounded-full object-cover border border-[#F6C915] shrink-0"
+                    displayName={toast.text}
+                    sizeClass="w-6 h-6"
+                    borderClass="border border-[#F6C915]"
+                    hatScale={1.12}
                   />
                 )}
                 <div className="flex flex-col items-center min-w-0">
@@ -1673,12 +1674,15 @@ export default function App() {
                           <span className="w-4 text-center font-mono font-bold text-[#F6C915] tabular-nums">
                             {idx + 1}
                           </span>
-                          <img
-                            src={getSafeAvatarUrl(p.profilePictureUrl, p.nickname)}
+                          <DecoratedAvatar
+                            src={p.profilePictureUrl}
+                            fallbackSrc={getSafeAvatarUrl(p.profilePictureUrl, p.nickname)}
+                            handle={p.id}
+                            displayName={p.nickname}
                             alt={p.nickname}
-                            referrerPolicy="no-referrer"
-                            onError={(e) => handleAvatarError(e, p.nickname)}
-                            className="w-5 h-5 rounded-full object-cover border border-[#F6C915]/60 shrink-0"
+                            sizeClass="w-5 h-5"
+                            borderClass="border border-[#F6C915]/60"
+                            hatScale={1.15}
                           />
                           <span className="font-bold text-white truncate">{p.nickname}</span>
                         </div>
@@ -1995,13 +1999,15 @@ export default function App() {
                   : 'Sign In / Account High Scores'
               }
             >
-              {currentUser?.photoURL ? (
-                <img
-                  src={getSafeAvatarUrl(currentUser.photoURL, currentUser.displayName || 'User')}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  onError={(e) => handleAvatarError(e, currentUser.displayName || 'User')}
-                  className="w-4 h-4 rounded-full object-cover border border-[#F6C915]"
+              {currentUser ? (
+                <DecoratedAvatar
+                  src={currentUser.photoURL}
+                  fallbackSrc={getSafeAvatarUrl(currentUser.photoURL, currentUser.displayName || 'User')}
+                  uid={currentUser.uid}
+                  displayName={currentUser.displayName || currentUser.email || 'User'}
+                  sizeClass="w-4 h-4"
+                  borderClass="border border-[#F6C915]"
+                  hatScale={1.15}
                 />
               ) : (
                 <Trophy className="w-4 h-4 text-[#F6C915]" />
@@ -2168,12 +2174,12 @@ export default function App() {
                 }`}
               >
                 {toast.avatarUrl && (
-                  <img
+                  <DecoratedAvatar
                     src={toast.avatarUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleAvatarError(e, toast.text)}
-                    className="w-7 h-7 rounded-full object-cover border border-[#F6C915] shrink-0"
+                    displayName={toast.text}
+                    sizeClass="w-7 h-7"
+                    borderClass="border border-[#F6C915]"
+                    hatScale={1.1}
                   />
                 )}
                 <div className="flex flex-col items-center justify-center">

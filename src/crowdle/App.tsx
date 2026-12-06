@@ -40,6 +40,7 @@ import {
   useOverlaySync,
 } from '@/lib/live-overlay';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import {
   triggerResilientConnect,
   triggerResilientDisconnect,
@@ -1273,11 +1274,13 @@ export default function CrowdleApp() {
                           First to find it (+50 PTS)
                         </span>
                         <div className="flex items-center gap-2 bg-white/10 px-3 py-1 rounded-full border border-amber-400/30">
-                          <img
+                          <DecoratedAvatar
                             src={activeState.targetWordGuesser.avatar}
+                            displayName={activeState.targetWordGuesser.nickname}
                             alt={activeState.targetWordGuesser.nickname}
-                            className="w-5 h-5 rounded-full border border-emerald-400 object-cover"
-                            referrerPolicy="no-referrer"
+                            sizeClass="w-5 h-5"
+                            borderClass="border border-emerald-400"
+                            hatScale={1.15}
                           />
                           <span className="text-xs font-black text-white">
                             {activeState.targetWordGuesser.nickname}
@@ -1729,11 +1732,13 @@ export default function CrowdleApp() {
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <img
+                      <DecoratedAvatar
                         src={item.avatar}
+                        displayName={item.nickname}
                         alt={item.nickname}
-                        className="w-5 h-5 rounded-full object-cover shrink-0"
-                        referrerPolicy="no-referrer"
+                        sizeClass="w-5 h-5"
+                        borderClass="border border-white/20"
+                        hatScale={1.15}
                       />
                       <span className="font-bold truncate max-w-[120px]">{item.nickname}</span>
                     </div>

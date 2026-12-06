@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bot,
   Edit3,
+  Layers,
   Plus,
   Radio,
   RefreshCw,
@@ -11,6 +12,13 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import {
+  MAIN_CATEGORIES,
+  MAIN_QUESTIONS,
+  getFeudCategoryCycleStatus,
+  getMainQuestionsByCategories,
+  resetFeudCategoryTracker,
+} from '../data/questions';
 import type { FeudWsStatus, GameConfig, SurveyAnswer, SurveyQuestion } from '../types/game';
 
 interface HostDrawerProps {
@@ -73,8 +81,22 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
     { text: '', points: '4' },
   ]);
   const [customError, setCustomError] = useState<string | null>(null);
+  const [cycleVersion, setCycleVersion] = useState(0);
 
   if (!open) return null;
+
+  const selectedCategories = config.selectedCategories ?? [];
+  const matchingMainCount = getMainQuestionsByCategories(selectedCategories).length;
+  void cycleVersion;
+  const cycleStatus = getFeudCategoryCycleStatus(selectedCategories);
+
+  const toggleCategory = (categoryName: string) => {
+    const exists = selectedCategories.includes(categoryName);
+    const next = exists
+      ? selectedCategories.filter((c) => c !== categoryName)
+      : [...selectedCategories, categoryName];
+    onChangeConfig({ ...config, selectedCategories: next });
+  };
 
   const handleLoadCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,6 +304,73 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
                 }
                 className="w-full accent-[#F6C915] cursor-pointer"
               />
+            </div>
+
+            <div className="space-y-1.5 pt-1 border-t border-white/10">
+              <div className="flex items-center justify-between gap-2 font-bold">
+                <span className="inline-flex items-center gap-1.5 text-[#F5EFFC]">
+                  <Layers className="w-3.5 h-3.5 text-[#F6C915]" />
+                  <span>Survey Categories</span>
+                </span>
+                <span className="font-feud-mono text-[11px] text-[#FFE47A] tabular-nums">
+                  {selectedCategories.length === 0
+                    ? `All (${MAIN_QUESTIONS.length})`
+                    : `${selectedCategories.length} · ${matchingMainCount} rounds`}
+                </span>
+              </div>
+              <div className="rounded-lg bg-[#140322] border border-white/12 p-2 max-h-[136px] overflow-y-auto feud-scroll">
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onChangeConfig({ ...config, selectedCategories: [] })}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-bold transition-colors cursor-pointer ${
+                      selectedCategories.length === 0
+                        ? 'bg-[#F6C915] border-[#FFE47A] text-[#1D0830]'
+                        : 'bg-[#24073D] border-white/12 text-[#E5D8F5] hover:border-[#F6C915]/45'
+                    }`}
+                  >
+                    All ({MAIN_CATEGORIES.length})
+                  </button>
+                  {MAIN_CATEGORIES.map((cat) => {
+                    const active = selectedCategories.includes(cat.name);
+                    return (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() => toggleCategory(cat.name)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#3C1062] border-[#F6C915] text-[#FFE47A]'
+                            : 'bg-[#210638]/85 border-white/10 text-[#D8C5EC] hover:border-[#F6C915]/40'
+                        }`}
+                      >
+                        <span>{cat.name}</span>
+                        <span className="font-feud-mono text-[10px] opacity-75 tabular-nums">
+                          {cat.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[#C8B2DE]">
+                <span className="tabular-nums">
+                  No-repeat tracker: {cycleStatus.remainingCount} of {cycleStatus.totalCount}{' '}
+                  categories left before reshuffle
+                </span>
+                {cycleStatus.usedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetFeudCategoryTracker();
+                      setCycleVersion((v) => v + 1);
+                    }}
+                    className="text-[#FFE47A] hover:text-white font-bold underline underline-offset-2 shrink-0 cursor-pointer"
+                  >
+                    Reset Cycle
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">

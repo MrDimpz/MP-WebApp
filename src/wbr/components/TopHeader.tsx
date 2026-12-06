@@ -1,4 +1,5 @@
 import { Bomb, Crown, Flag, Radio, Users, Volume2, VolumeX } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { generateProfilePicture } from '../data/avatarGenerator';
 import { GameMode, GamePhase, HallOfFameEntry } from '../types/game';
 
@@ -163,14 +164,14 @@ export function TopHeader({
                 <span className={`font-mono text-[10px] font-extrabold ${rankColors[idx]}`}>
                   #{idx + 1}
                 </span>
-                <span className="w-4.5 h-4.5 rounded-full flex items-center justify-center shrink-0 border border-[#F6C915]/40 overflow-hidden bg-[#2B0938]">
-                  <img
-                    src={entry.avatarUrl || generateProfilePicture(entry.username)}
-                    alt={entry.username}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </span>
+                <DecoratedAvatar
+                  handle={entry.username}
+                  displayName={entry.username}
+                  src={entry.avatarUrl || generateProfilePicture(entry.username)}
+                  fallbackSrc={generateProfilePicture(entry.username)}
+                  alt={entry.username}
+                  className="w-4.5 h-4.5 border border-[#F6C915]/40 bg-[#2B0938]"
+                />
                 <span className="text-[10.5px] font-semibold text-purple-100 truncate max-w-[66px]">
                   {entry.username.replace(/^@/, '')}
                 </span>

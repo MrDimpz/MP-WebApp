@@ -9,6 +9,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
 import { MobileHeaderDrawer } from '@/components/mobile-header-drawer';
+import { refreshRegisteredUserLoadouts } from '@/lib/shortfuse-cosmetics';
 import HomePage from '@/routes/home';
 
 function isDynamicImportError(err: unknown): boolean {
@@ -224,6 +225,17 @@ function AppShell() {
   const isOverlayRoute =
     normalizedPathname.endsWith('/overlay') ||
     (isPopupRoute && new URLSearchParams(location.search).get('mode') === 'overlay');
+
+  useEffect(() => {
+    void refreshRegisteredUserLoadouts(false);
+    const onUsersUpdated = () => {
+      void refreshRegisteredUserLoadouts(false);
+    };
+    window.addEventListener('mp-registered-users-updated', onUsersUpdated);
+    return () => {
+      window.removeEventListener('mp-registered-users-updated', onUsersUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     const origin =

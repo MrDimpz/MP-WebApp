@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Crown, Sparkles, Trophy, Users } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { FinalWinnerCelebrationData } from '../types/game';
 
 interface FinalWinnerPopupProps {
@@ -30,52 +31,24 @@ const ChampionAvatar: React.FC<{
     Boolean(cleanHandle) &&
     !data.championId.startsWith('bot-') &&
     !data.championId.startsWith('local-');
-  const proxyUrl = isLikelyRealHandle
-    ? `/api/tiktok/avatar/${encodeURIComponent(cleanHandle)}`
-    : '';
-  const initialSrc = data.championAvatarUrl || proxyUrl;
-  const [src, setSrc] = useState<string>(initialSrc);
-  const [failed, setFailed] = useState<boolean>(!initialSrc);
-
-  useEffect(() => {
-    const next = data.championAvatarUrl || proxyUrl;
-    setSrc(next);
-    setFailed(!next);
-  }, [data.championAvatarUrl, proxyUrl]);
-
-  const handleError = () => {
-    if (proxyUrl && src !== proxyUrl) {
-      setSrc(proxyUrl);
-      return;
-    }
-    setFailed(true);
-  };
-
   const sizeClass = compact ? 'w-20 h-20 text-3xl' : 'w-28 h-28 sm:w-32 sm:h-32 text-4xl';
 
   return (
-    <div className="relative inline-flex items-center justify-center">
+    <div className="relative inline-flex items-center justify-center mt-2">
       <div className="absolute -inset-2 rounded-full bg-gradient-to-tr from-[#F6C915] via-[#FFE47A] to-emerald-400 opacity-75 blur-md animate-pulse" />
       <div className="relative rounded-full p-1 bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] shadow-[0_0_36px_rgba(246,201,21,0.65)]">
-        {!failed && src ? (
-          <img
-            src={src}
-            alt={data.championName}
-            referrerPolicy="no-referrer"
-            onError={handleError}
-            className={`${sizeClass} rounded-full object-cover bg-[#2B0944]`}
-          />
-        ) : (
-          <div
-            style={{ backgroundColor: data.championAvatarColor || '#6D28D9' }}
-            className={`${sizeClass} rounded-full flex items-center justify-center font-feud-display font-black text-white uppercase`}
-          >
-            {(data.championName || 'C').slice(0, 1)}
-          </div>
-        )}
+        <DecoratedAvatar
+          handle={isLikelyRealHandle ? cleanHandle : undefined}
+          displayName={data.championName}
+          src={data.championAvatarUrl}
+          alt={data.championName}
+          className={`${sizeClass} bg-[#2B0944]`}
+          fallbackStyle={{ backgroundColor: data.championAvatarColor || '#6D28D9' }}
+          fallbackClassName="font-feud-display font-black text-white uppercase"
+        />
       </div>
-      <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-gradient-to-b from-[#FFE47A] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow-lg border-2 border-white/80">
-        <Crown className="w-5 h-5" />
+      <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-gradient-to-b from-[#FFE47A] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow-lg border-2 border-white/80">
+        <Crown className="w-4 h-4" />
       </div>
     </div>
   );

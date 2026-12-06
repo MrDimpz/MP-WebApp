@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { TikTokChatMessage } from '../types';
 import { MessageSquare } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 
 interface LiveChatBoxProps {
   messages: TikTokChatMessage[];
@@ -77,21 +78,16 @@ export const LiveChatBox: React.FC<LiveChatBoxProps> = ({
                     : 'bg-[#16041c] border-[#581c87]'
                 }`}
               >
-                {msg.profilePictureUrl && msg.profilePictureUrl.startsWith('http') ? (
-                  <img
-                    src={msg.profilePictureUrl}
-                    alt={displayName}
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover border border-[#facc15] shrink-0"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#240630] border border-[#facc15] flex items-center justify-center text-xs font-extrabold text-[#facc15] shrink-0">
-                    {initials}
-                  </div>
-                )}
+                <DecoratedAvatar
+                  src={msg.profilePictureUrl && msg.profilePictureUrl.startsWith('http') ? msg.profilePictureUrl : undefined}
+                  handle={msg.uniqueId}
+                  displayName={displayName}
+                  alt={displayName}
+                  sizeClass="w-8 h-8"
+                  borderClass="border border-[#facc15]"
+                  fallbackClass="bg-[#240630] text-xs font-extrabold text-[#facc15]"
+                  hatScale={1.1}
+                />
 
                 <div className="min-w-0 flex-1">
                   <div className={`text-xs font-extrabold truncate ${isLightMode ? 'text-[#6b21a8]' : 'text-[#facc15]'}`}>

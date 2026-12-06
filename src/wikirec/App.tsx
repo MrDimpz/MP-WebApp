@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SmoothMarquee } from '@/components/smooth-marquee';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import {
   AuthorizedUser,
   GameMode,
@@ -1747,18 +1748,15 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
                       item.guessResult === 'correct' ? 'is-correct' : ''
                     }`}
                   >
-                    <div className="csi-avatar">
-                      <img
-                        src={resolvePlayerAvatar(item.profileImage, nameLabel)}
+                    <div className="csi-avatar" style={{ overflow: 'visible' }}>
+                      <DecoratedAvatar
+                        src={item.profileImage}
+                        fallbackSrc={resolvePlayerAvatar(item.profileImage, nameLabel)}
+                        handle={item.username}
+                        displayName={nameLabel}
                         alt={nameLabel}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          const fallback = `https://i.pravatar.cc/150?u=${encodeURIComponent(nameLabel)}`;
-                          if (target.src !== fallback) {
-                            target.src = fallback;
-                          }
-                        }}
+                        sizeClass="w-full h-full"
+                        hatScale={1.14}
                       />
                     </div>
                     <div className="csi-content">
@@ -2057,19 +2055,15 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
                   className={`player-card ${rankClass}${player ? '' : ' is-empty'}`}
                 >
                   <span className="prank-badge">{rankLabel}</span>
-                  <div className="pfp">
+                  <div className="pfp" style={{ overflow: 'visible' }}>
                     {player ? (
-                      <img
-                        src={resolvePlayerAvatar(player.profileImage, cleanPlayerName)}
+                      <DecoratedAvatar
+                        src={player.profileImage}
+                        fallbackSrc={resolvePlayerAvatar(player.profileImage, cleanPlayerName)}
+                        displayName={cleanPlayerName}
                         alt={cleanPlayerName}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          const fallback = `https://i.pravatar.cc/150?u=${encodeURIComponent(cleanPlayerName)}`;
-                          if (target.src !== fallback) {
-                            target.src = fallback;
-                          }
-                        }}
+                        sizeClass="w-full h-full"
+                        hatScale={1.1}
                       />
                     ) : (
                       i + 1
@@ -2289,20 +2283,16 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
 
                       {t.finder && !isPlaceholder && (
                         <div className="tfinder">
-                          <div className="tpfp">
-                            <img
-                              src={resolvePlayerAvatar(t.finder.profileImage, finderName)}
-                            alt={finderName}
-                            referrerPolicy="no-referrer"
-                            onError={(e) => {
-                              const target = e.currentTarget;
-                              const fallback = `https://i.pravatar.cc/150?u=${encodeURIComponent(finderName)}`;
-                              if (target.src !== fallback) {
-                                target.src = fallback;
-                              }
-                            }}
-                          />
-                        </div>
+                          <div className="tpfp" style={{ overflow: 'visible' }}>
+                            <DecoratedAvatar
+                              src={t.finder.profileImage}
+                              fallbackSrc={resolvePlayerAvatar(t.finder.profileImage, finderName)}
+                              displayName={finderName}
+                              alt={finderName}
+                              sizeClass="w-full h-full"
+                              hatScale={1.15}
+                            />
+                          </div>
                         <div className="tname">{finderName}</div>
                       </div>
                     )}
@@ -2397,18 +2387,14 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
                           }}
                           onMouseLeave={() => setFlashedCells([])}
                         >
-                          <span className="fw-avatar-wrap">
-                            <img
-                              src={resolvePlayerAvatar(item.profileImage, cleanFinder)}
+                          <span className="fw-avatar-wrap" style={{ overflow: 'visible' }}>
+                            <DecoratedAvatar
+                              src={item.profileImage}
+                              fallbackSrc={resolvePlayerAvatar(item.profileImage, cleanFinder)}
+                              displayName={cleanFinder}
                               alt={cleanFinder}
-                              referrerPolicy="no-referrer"
-                              className="fw-fallback"
-                              onError={(e) => {
-                                const target = e.currentTarget;
-                                if (target.src !== fallbackUrl) {
-                                  target.src = fallbackUrl;
-                                }
-                              }}
+                              sizeClass="w-full h-full"
+                              hatScale={1.15}
                             />
                           </span>
                           <span className="fw-word">{item.word}</span>
@@ -2817,18 +2803,18 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
 
             {topThreePlayers[0] && (
               <div className="round-end-winner">
-                <div className="round-end-winner-pfp">
-                  {topThreePlayers[0].profileImage ? (
-                    <img
-                      src={topThreePlayers[0].profileImage}
-                      alt={(topThreePlayers[0].displayName || 'Player').replace(/^@/, '')}
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    (topThreePlayers[0].displayName || 'Player')
-                      .replace(/^@/, '')[0]
-                      ?.toUpperCase() || '1'
-                  )}
+                <div className="round-end-winner-pfp" style={{ overflow: 'visible' }}>
+                  <DecoratedAvatar
+                    src={topThreePlayers[0].profileImage}
+                    fallbackSrc={resolvePlayerAvatar(
+                      topThreePlayers[0].profileImage,
+                      (topThreePlayers[0].displayName || 'Player').replace(/^@/, '')
+                    )}
+                    displayName={(topThreePlayers[0].displayName || 'Player').replace(/^@/, '')}
+                    alt={(topThreePlayers[0].displayName || 'Player').replace(/^@/, '')}
+                    sizeClass="w-full h-full"
+                    hatScale={1.08}
+                  />
                 </div>
                 <div className="round-end-winner-info">
                   <span className="round-end-winner-label">Top Player</span>

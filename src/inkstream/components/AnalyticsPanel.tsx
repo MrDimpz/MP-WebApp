@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { RoomAnalyticsSnapshot, RoundArtwork } from '../shared/types.ts';
 import { downloadDataUrl, renderCommandsToDataUrl } from '../utils/canvasEngine.ts';
+import { AvatarDecorationFrame } from '@/components/decorated-avatar';
 import { Avatar } from './Avatar.tsx';
 
 interface AnalyticsPanelProps {
@@ -289,7 +290,9 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                         <tr key={m.playerId} className="hover:bg-slate-50/70">
                           <td className="py-2.5 px-4">
                             <div className="flex items-center gap-2.5">
-                              <Avatar config={m.avatar} size={28} />
+                              <AvatarDecorationFrame displayName={m.username} hatScale={1.1}>
+                                <Avatar config={m.avatar} size={28} />
+                              </AvatarDecorationFrame>
                               <span className="font-semibold text-slate-900">{m.username}</span>
                             </div>
                           </td>

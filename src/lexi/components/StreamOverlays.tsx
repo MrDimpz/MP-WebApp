@@ -2,6 +2,7 @@ import React from 'react';
 import { ActiveCelebration, RoundSummaryPayload } from '../services/gameClient.ts';
 import { BrandLogo, BRAND_NAME } from './BrandLogo.tsx';
 import { Gift, Heart, UserPlus, Share2, Sparkles, Play, RotateCcw, Crown } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
 
 interface StreamOverlaysProps {
@@ -140,18 +141,21 @@ export const StreamOverlays: React.FC<StreamOverlaysProps> = ({
               return (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-amber-500/10 border border-amber-400/40 px-3.5 py-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-amber-400/20 border border-amber-400/60 flex items-center justify-center shrink-0 overflow-hidden">
-                      {champion?.avatar ? (
-                        <img
-                          src={champion.avatar}
-                          alt={winnerName}
-                          className="w-full h-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
+                    {champion ? (
+                      <DecoratedAvatar
+                        src={champion.avatar}
+                        displayName={winnerName}
+                        alt={winnerName}
+                        sizeClass="w-8 h-8"
+                        borderClass="border border-amber-400/60 bg-amber-400/20"
+                        fallbackClass="bg-amber-400/20 text-amber-300 text-xs font-extrabold"
+                        hatScale={1.1}
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-amber-400/20 border border-amber-400/60 flex items-center justify-center shrink-0">
                         <Crown className="w-4 h-4 text-amber-300" />
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                         Round Winner
