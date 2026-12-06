@@ -588,8 +588,34 @@ export class PhysicsArenaEngine {
       }
       const existing = this.bodies.get(player.id);
       if (existing) {
+        const prevAvatarUrl = existing.player.avatarUrl;
+        const prevLoadout = existing.player.loadout;
+        const loadoutChanged =
+          prevLoadout.hat !== player.loadout.hat ||
+          prevLoadout.trail !== player.loadout.trail ||
+          prevLoadout.elimEffect !== player.loadout.elimEffect;
+
         existing.player = player;
         existing.targetRadius = baseRadius;
+
+        if (loadoutChanged) {
+          if (player.loadout.trail === 'none') {
+            existing.trail = [];
+          }
+          if (this.phase === 'LOBBY') {
+            existing.safePopTimer = Math.max(existing.safePopTimer, 0.35);
+            this.spawnSimpleSparks(existing.x, existing.y, '#F6C915', 8);
+          }
+        }
+
+        if (player.avatarUrl && player.avatarUrl !== prevAvatarUrl) {
+          const cached = this.imageCache.get(player.avatarUrl);
+          if (!cached || cached === 'error') {
+            this.imageCache.delete(player.avatarUrl);
+            this.preloadAvatar(player.avatarUrl);
+          }
+        }
+
         if (this.gameMode === 'BATTLE') {
           const isRoundActive = this.phase === 'ACTIVE_WAVE' || this.phase === 'LAG_GRACE';
           if (player.safe && isRoundActive && existing.edgeState === 'NONE') {

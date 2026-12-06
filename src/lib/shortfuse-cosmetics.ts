@@ -25,6 +25,7 @@ import {
 } from './mysql-client';
 import {
   getCleanDisplayName,
+  isPlaceholderAvatarUrl,
   normalizeTikTokHandle,
   type UnifiedPlayerUser,
   type User,
@@ -247,6 +248,9 @@ export function loadShortFuseCosmetics(uid?: string | null): ShortFuseCosmeticsS
 const publicLoadoutByHandle = new Map<string, PlayerLoadout>();
 const publicLoadoutByName = new Map<string, PlayerLoadout>();
 const publicLoadoutByUid = new Map<string, PlayerLoadout>();
+const publicAvatarByHandle = new Map<string, string>();
+const publicAvatarByName = new Map<string, string>();
+const publicAvatarByUid = new Map<string, string>();
 let publicCacheHydrated = false;
 let lastPublicRefreshAt = 0;
 let inFlightPublicRefresh: Promise<void> | null = null;
@@ -265,6 +269,21 @@ function normalizeLookupKey(raw?: string | null): string {
     .toLowerCase();
 }
 
+function sanitizePublicAvatarUrl(raw?: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || isPlaceholderAvatarUrl(trimmed)) return null;
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
 function hydratePublicLoadoutsFromStorage(): void {
   if (publicCacheHydrated || typeof window === 'undefined') return;
   publicCacheHydrated = true;
@@ -275,6 +294,9 @@ function hydratePublicLoadoutsFromStorage(): void {
       byHandle?: Record<string, PlayerLoadout>;
       byName?: Record<string, PlayerLoadout>;
       byUid?: Record<string, PlayerLoadout>;
+      avatarByHandle?: Record<string, string>;
+      avatarByName?: Record<string, string>;
+      avatarByUid?: Record<string, string>;
     };
     if (parsed.byHandle && typeof parsed.byHandle === 'object') {
       for (const [k, v] of Object.entries(parsed.byHandle)) {
@@ -293,6 +315,26 @@ function hydratePublicLoadoutsFromStorage(): void {
         if (k) publicLoadoutByUid.set(k, sanitizePlayerLoadout(v));
       }
     }
+    if (parsed.avatarByHandle && typeof parsed.avatarByHandle === 'object') {
+      for (const [k, v] of Object.entries(parsed.avatarByHandle)) {
+        const nk = normalizeLookupKey(k);
+        const cleanUrl = sanitizePublicAvatarUrl(v);
+        if (nk && cleanUrl) publicAvatarByHandle.set(nk, cleanUrl);
+      }
+    }
+    if (parsed.avatarByName && typeof parsed.avatarByName === 'object') {
+      for (const [k, v] of Object.entries(parsed.avatarByName)) {
+        const nk = normalizeLookupKey(k);
+        const cleanUrl = sanitizePublicAvatarUrl(v);
+        if (nk && cleanUrl) publicAvatarByName.set(nk, cleanUrl);
+      }
+    }
+    if (parsed.avatarByUid && typeof parsed.avatarByUid === 'object') {
+      for (const [k, v] of Object.entries(parsed.avatarByUid)) {
+        const cleanUrl = sanitizePublicAvatarUrl(v);
+        if (k && cleanUrl) publicAvatarByUid.set(k, cleanUrl);
+      }
+    }
   } catch {
     // Ignore corrupted cache
   }
@@ -304,6 +346,9 @@ function persistPublicLoadoutsToStorage(): void {
     const byHandle: Record<string, PlayerLoadout> = {};
     const byName: Record<string, PlayerLoadout> = {};
     const byUid: Record<string, PlayerLoadout> = {};
+    const avatarByHandle: Record<string, string> = {};
+    const avatarByName: Record<string, string> = {};
+    const avatarByUid: Record<string, string> = {};
     publicLoadoutByHandle.forEach((v, k) => {
       byHandle[k] = v;
     });
@@ -313,9 +358,25 @@ function persistPublicLoadoutsToStorage(): void {
     publicLoadoutByUid.forEach((v, k) => {
       byUid[k] = v;
     });
+    publicAvatarByHandle.forEach((v, k) => {
+      avatarByHandle[k] = v;
+    });
+    publicAvatarByName.forEach((v, k) => {
+      avatarByName[k] = v;
+    });
+    publicAvatarByUid.forEach((v, k) => {
+      avatarByUid[k] = v;
+    });
     window.localStorage.setItem(
       PUBLIC_LOADOUTS_CACHE_KEY,
-      JSON.stringify({ byHandle, byName, byUid }),
+      JSON.stringify({
+        byHandle,
+        byName,
+        byUid,
+        avatarByHandle,
+        avatarByName,
+        avatarByUid,
+      }),
     );
   } catch {
     // Ignore quota errors
@@ -429,7 +490,7 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
   if (!force && now - lastPublicRefreshAt < 25_000) {
     return;
   }
-  if (inFlightPublicRefresh && !force) {
+  if (inFlightPublicRefresh) {
     return inFlightPublicRefresh;
   }
 
@@ -442,17 +503,27 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
       if (mysqlUsers) {
         let count = 0;
         for (const u of mysqlUsers) {
-          if (!u.shortFuseLoadout) continue;
-          const cleanLoadout = sanitizePlayerLoadout(u.shortFuseLoadout);
           const uid = String(u.uid || '').trim();
           const handleKey = normalizeLookupKey(u.linkedTikTokHandle);
           const nameKey = normalizeLookupKey(u.displayName);
-          if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
-          if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
-          if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
-            publicLoadoutByName.set(nameKey, cleanLoadout);
+          const validNameKey =
+            nameKey && nameKey !== 'player' && nameKey !== 'guest solver' ? nameKey : '';
+
+          if (u.shortFuseLoadout) {
+            const cleanLoadout = sanitizePlayerLoadout(u.shortFuseLoadout);
+            if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
+            if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
+            if (validNameKey) publicLoadoutByName.set(validNameKey, cleanLoadout);
+            count += 1;
           }
-          count += 1;
+
+          const cleanAvatar = sanitizePublicAvatarUrl(u.avatarUrl);
+          if (cleanAvatar) {
+            if (uid) publicAvatarByUid.set(uid, cleanAvatar);
+            if (handleKey) publicAvatarByHandle.set(handleKey, cleanAvatar);
+            if (validNameKey) publicAvatarByName.set(validNameKey, cleanAvatar);
+            count += 1;
+          }
         }
         persistPublicLoadoutsToStorage();
         if (count > 0) {
@@ -467,17 +538,28 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
       let count = 0;
       snap.forEach((docSnap) => {
         const data = docSnap.data();
-        if (!data || !data.shortFuseLoadout) return;
-        const cleanLoadout = sanitizePlayerLoadout(data.shortFuseLoadout);
+        if (!data) return;
         const uid = String(data.userId || docSnap.id || '').trim();
         const handleKey = normalizeLookupKey(data.linkedTikTokHandle);
         const nameKey = normalizeLookupKey(data.displayName);
-        if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
-        if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
-        if (nameKey && nameKey !== 'player' && nameKey !== 'guest solver') {
-          publicLoadoutByName.set(nameKey, cleanLoadout);
+        const validNameKey =
+          nameKey && nameKey !== 'player' && nameKey !== 'guest solver' ? nameKey : '';
+
+        if (data.shortFuseLoadout) {
+          const cleanLoadout = sanitizePlayerLoadout(data.shortFuseLoadout);
+          if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
+          if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
+          if (validNameKey) publicLoadoutByName.set(validNameKey, cleanLoadout);
+          count += 1;
         }
-        count += 1;
+
+        const cleanAvatar = sanitizePublicAvatarUrl(data.avatarUrl || data.photoURL);
+        if (cleanAvatar) {
+          if (uid) publicAvatarByUid.set(uid, cleanAvatar);
+          if (handleKey) publicAvatarByHandle.set(handleKey, cleanAvatar);
+          if (validNameKey) publicAvatarByName.set(validNameKey, cleanAvatar);
+          count += 1;
+        }
       });
       persistPublicLoadoutsToStorage();
       if (count > 0) {
@@ -522,6 +604,26 @@ export function resolvePlayerLoadoutForViewer(
     if (byName) return { ...byName };
     const byNameAsHandle = publicLoadoutByHandle.get(nameKey);
     if (byNameAsHandle) return { ...byNameAsHandle };
+  }
+  return null;
+}
+
+export function resolvePlayerAvatarUrlForViewer(
+  handle?: string | null,
+  displayName?: string | null,
+): string | null {
+  hydratePublicLoadoutsFromStorage();
+  const handleKey = normalizeLookupKey(handle);
+  if (handleKey) {
+    const byHandle = publicAvatarByHandle.get(handleKey);
+    if (byHandle) return byHandle;
+  }
+  const nameKey = normalizeLookupKey(displayName);
+  if (nameKey) {
+    const byName = publicAvatarByName.get(nameKey);
+    if (byName) return byName;
+    const byNameAsHandle = publicAvatarByHandle.get(nameKey);
+    if (byNameAsHandle) return byNameAsHandle;
   }
   return null;
 }

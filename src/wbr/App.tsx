@@ -34,12 +34,15 @@ import {
   creditInteractiveScoreByTikTokHandle,
   getCleanDisplayName,
   getLiveConnectionSessionId,
+  isPlaceholderAvatarUrl,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
 import {
   refreshRegisteredUserLoadouts,
+  resolvePlayerAvatarUrlForViewer,
   resolvePlayerLoadoutForViewer,
   useShortFuseCosmetics,
+  WBR_COSMETICS_UPDATED_EVENT,
 } from '@/lib/shortfuse-cosmetics';
 import { BottomDock, HostDrawerTab } from './components/BottomDock';
 import { CommandDeck } from './components/CommandDeck';
@@ -271,6 +274,7 @@ export default function App() {
   const botCosmeticsRef = useRef<boolean>(botCosmeticsEnabled);
   const botTimersRef = useRef<number[]>([]);
   const bridgeRef = useRef<TikTokBridgeClient | null>(null);
+  const lastLobbyJoinRefreshRef = useRef<number>(0);
 
   // Keep refs synchronized with state
   phaseRef.current = phase;
@@ -285,68 +289,103 @@ export default function App() {
   addCoinsRef.current = addCoins;
   botCosmeticsRef.current = botCosmeticsEnabled;
 
-  // Refresh public equipped loadouts from member profiles so linked TikTok viewers wear their store gear
+  const applyLatestViewerDecorations = useCallback(() => {
+    const myTestId = makePlayerId(testUsernameRef.current);
+    const signedInUser = currentUserRef.current;
+    const myLinkedId = signedInUser?.linkedTikTokHandle
+      ? makePlayerId(signedInUser.linkedTikTokHandle)
+      : '';
+    const myCleanName = signedInUser ? getCleanDisplayName(signedInUser) : '';
+    const myNameId =
+      myCleanName && myCleanName !== 'Guest Solver' && myCleanName !== 'Player'
+        ? makePlayerId(myCleanName)
+        : '';
+    const ownProfileAvatar =
+      signedInUser?.photoURL && !isPlaceholderAvatarUrl(signedInUser.photoURL)
+        ? signedInUser.photoURL
+        : null;
+
+    setPlayers((prev) => {
+      let changed = false;
+      const next = prev.map((p) => {
+        if (p.isBot) return p;
+        const isMe =
+          p.id === myTestId ||
+          (myLinkedId !== '' && p.id === myLinkedId) ||
+          (myNameId !== '' && p.id === myNameId);
+        const resolvedLoadout = isMe
+          ? playerLoadoutRef.current
+          : resolvePlayerLoadoutForViewer(p.tiktokHandle, p.username);
+        const resolvedAvatar =
+          (isMe ? ownProfileAvatar : null) ||
+          resolvePlayerAvatarUrlForViewer(p.tiktokHandle, p.username);
+
+        const loadoutChanged = Boolean(
+          resolvedLoadout &&
+            (p.loadout.hat !== resolvedLoadout.hat ||
+              p.loadout.trail !== resolvedLoadout.trail ||
+              p.loadout.elimEffect !== resolvedLoadout.elimEffect)
+        );
+        const avatarChanged = Boolean(resolvedAvatar && resolvedAvatar !== p.avatarUrl);
+
+        if (!loadoutChanged && !avatarChanged) {
+          return p;
+        }
+        changed = true;
+        return {
+          ...p,
+          loadout: loadoutChanged && resolvedLoadout ? { ...resolvedLoadout } : p.loadout,
+          avatarUrl: avatarChanged && resolvedAvatar ? resolvedAvatar : p.avatarUrl,
+        };
+      });
+      if (changed) {
+        playersRef.current = next;
+        return next;
+      }
+      return prev;
+    });
+  }, []);
+
+  const syncViewerLoadouts = useCallback(async () => {
+    await refreshRegisteredUserLoadouts(true);
+    applyLatestViewerDecorations();
+  }, [applyLatestViewerDecorations]);
+
+  // Refresh public equipped loadouts & profile avatars frequently during LOBBY (and periodically while live)
   useEffect(() => {
     if (isOverlay) return;
     let cancelled = false;
-    const syncViewerLoadouts = async () => {
+    const runSync = async () => {
       await refreshRegisteredUserLoadouts(true);
       if (cancelled) return;
-      const myTestId = makePlayerId(testUsernameRef.current);
-      const signedInUser = currentUserRef.current;
-      const myLinkedId = signedInUser?.linkedTikTokHandle
-        ? makePlayerId(signedInUser.linkedTikTokHandle)
-        : '';
-      const myCleanName = signedInUser ? getCleanDisplayName(signedInUser) : '';
-      const myNameId =
-        myCleanName && myCleanName !== 'Guest Solver' && myCleanName !== 'Player'
-          ? makePlayerId(myCleanName)
-          : '';
-
-      setPlayers((prev) => {
-        let changed = false;
-        const next = prev.map((p) => {
-          if (p.isBot) return p;
-          const isMe =
-            p.id === myTestId ||
-            (myLinkedId !== '' && p.id === myLinkedId) ||
-            (myNameId !== '' && p.id === myNameId);
-          const resolved = isMe
-            ? playerLoadoutRef.current
-            : resolvePlayerLoadoutForViewer(p.tiktokHandle, p.username);
-          if (!resolved) return p;
-          if (
-            p.loadout.hat === resolved.hat &&
-            p.loadout.trail === resolved.trail &&
-            p.loadout.elimEffect === resolved.elimEffect
-          ) {
-            return p;
-          }
-          changed = true;
-          return { ...p, loadout: { ...resolved } };
-        });
-        if (changed) {
-          playersRef.current = next;
-          return next;
-        }
-        return prev;
-      });
+      applyLatestViewerDecorations();
     };
 
-    void syncViewerLoadouts();
-    if (!isLiveConnected) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    const interval = window.setInterval(() => {
-      void syncViewerLoadouts();
-    }, 45_000);
+    void runSync();
+
+    const handleLocalCosmeticsUpdate = () => {
+      if (!cancelled) applyLatestViewerDecorations();
+    };
+    window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, handleLocalCosmeticsUpdate);
+    window.addEventListener('storage', handleLocalCosmeticsUpdate);
+
+    const pollIntervalMs = phase === 'LOBBY' ? 4_000 : isLiveConnected ? 45_000 : 0;
+    const interval =
+      pollIntervalMs > 0
+        ? window.setInterval(() => {
+            void runSync();
+          }, pollIntervalMs)
+        : null;
+
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, handleLocalCosmeticsUpdate);
+      window.removeEventListener('storage', handleLocalCosmeticsUpdate);
+      if (interval !== null) {
+        window.clearInterval(interval);
+      }
     };
-  }, [isOverlay, isLiveConnected]);
+  }, [isOverlay, isLiveConnected, phase, applyLatestViewerDecorations]);
 
   useEffect(() => {
     if (isOverlay) return;
@@ -417,9 +456,33 @@ export default function App() {
       }
     }
     if (targetIds.size === 0) return;
-    setPlayers((prev) =>
-      prev.map((p) => (targetIds.has(p.id) ? { ...p, loadout: { ...playerLoadout } } : p))
-    );
+    const ownProfileAvatar =
+      currentUser?.photoURL && !isPlaceholderAvatarUrl(currentUser.photoURL)
+        ? currentUser.photoURL
+        : null;
+    setPlayers((prev) => {
+      let changed = false;
+      const next = prev.map((p) => {
+        if (!targetIds.has(p.id)) return p;
+        const loadoutChanged =
+          p.loadout.hat !== playerLoadout.hat ||
+          p.loadout.trail !== playerLoadout.trail ||
+          p.loadout.elimEffect !== playerLoadout.elimEffect;
+        const avatarChanged = Boolean(ownProfileAvatar && ownProfileAvatar !== p.avatarUrl);
+        if (!loadoutChanged && !avatarChanged) return p;
+        changed = true;
+        return {
+          ...p,
+          loadout: { ...playerLoadout },
+          avatarUrl: avatarChanged && ownProfileAvatar ? ownProfileAvatar : p.avatarUrl,
+        };
+      });
+      if (changed) {
+        playersRef.current = next;
+        return next;
+      }
+      return prev;
+    });
   }, [playerLoadout, testUsername, currentUser, isOverlay]);
 
   const clearBotTimers = useCallback(() => {
@@ -525,11 +588,20 @@ export default function App() {
             ? randomBotLoadout(botCosmeticsRef.current)
             : resolvePlayerLoadoutForViewer(rawHandle, displayName) || { ...DEFAULT_LOADOUT };
 
+        const memberAvatar =
+          isCurrentMember && signedInUser?.photoURL && !isPlaceholderAvatarUrl(signedInUser.photoURL)
+            ? signedInUser.photoURL
+            : !payload.isBot
+              ? resolvePlayerAvatarUrlForViewer(rawHandle, displayName)
+              : null;
+        const incomingAvatar =
+          payload.avatarUrl && !isPlaceholderAvatarUrl(payload.avatarUrl) ? payload.avatarUrl : null;
+
         const newPlayer: Player = {
           id: playerId,
           username: displayName,
           tiktokHandle: rawHandle,
-          avatarUrl: payload.avatarUrl || generateProfilePicture(identityKey),
+          avatarUrl: memberAvatar || incomingAvatar || generateProfilePicture(identityKey),
           color,
           accentColor: color,
           initials: makeInitials(displayName),
@@ -548,19 +620,76 @@ export default function App() {
         return newPlayer;
       };
 
-      // 1) LOBBY PHASE: Any incoming message joins the player
+      // 1) LOBBY PHASE: Any incoming message joins the player or refreshes their picture & decorations
       if (currentPhase === 'LOBBY') {
         if (!existingPlayer) {
           const spawned = spawnPlayer();
           if (spawned) {
             pushChatLog(displayName, rawComment, 'JOINED');
           }
-        } else if (existingPlayer.username !== displayName) {
-          const updated = playersRef.current.map((p) =>
-            p.id === playerId ? { ...p, username: displayName, initials: makeInitials(displayName) } : p
+        } else {
+          const signedInUser = currentUserRef.current;
+          const myLinkedId = signedInUser?.linkedTikTokHandle
+            ? makePlayerId(signedInUser.linkedTikTokHandle)
+            : '';
+          const myCleanName = signedInUser ? getCleanDisplayName(signedInUser) : '';
+          const myNameId =
+            myCleanName && myCleanName !== 'Guest Solver' && myCleanName !== 'Player'
+              ? makePlayerId(myCleanName)
+              : '';
+          const isCurrentMember =
+            !payload.isBot &&
+            (playerId === myTestId ||
+              (myLinkedId !== '' && playerId === myLinkedId) ||
+              (myNameId !== '' && playerId === myNameId));
+
+          const resolvedLoadout = isCurrentMember
+            ? playerLoadoutRef.current
+            : !payload.isBot
+              ? resolvePlayerLoadoutForViewer(rawHandle, displayName)
+              : null;
+          const memberAvatar =
+            isCurrentMember && signedInUser?.photoURL && !isPlaceholderAvatarUrl(signedInUser.photoURL)
+              ? signedInUser.photoURL
+              : !payload.isBot
+                ? resolvePlayerAvatarUrlForViewer(rawHandle, displayName)
+                : null;
+          const incomingAvatar =
+            payload.avatarUrl && !isPlaceholderAvatarUrl(payload.avatarUrl) ? payload.avatarUrl : null;
+          const nextAvatar = memberAvatar || incomingAvatar || existingPlayer.avatarUrl;
+
+          const nameChanged = existingPlayer.username !== displayName;
+          const avatarChanged = nextAvatar !== existingPlayer.avatarUrl;
+          const loadoutChanged = Boolean(
+            resolvedLoadout &&
+              (existingPlayer.loadout.hat !== resolvedLoadout.hat ||
+                existingPlayer.loadout.trail !== resolvedLoadout.trail ||
+                existingPlayer.loadout.elimEffect !== resolvedLoadout.elimEffect)
           );
-          playersRef.current = updated;
-          setPlayers(updated);
+
+          if (nameChanged || avatarChanged || loadoutChanged) {
+            const updated = playersRef.current.map((p) =>
+              p.id === playerId
+                ? {
+                    ...p,
+                    username: displayName,
+                    initials: makeInitials(displayName),
+                    avatarUrl: nextAvatar,
+                    loadout: loadoutChanged && resolvedLoadout ? { ...resolvedLoadout } : p.loadout,
+                  }
+                : p
+            );
+            playersRef.current = updated;
+            setPlayers(updated);
+          }
+        }
+
+        if (!payload.isBot) {
+          const nowMs = Date.now();
+          if (nowMs - lastLobbyJoinRefreshRef.current >= 2_500) {
+            lastLobbyJoinRefreshRef.current = nowMs;
+            void syncViewerLoadouts();
+          }
         }
         return;
       }
@@ -783,7 +912,7 @@ export default function App() {
         }
       }
     },
-    [pushChatLog, isOverlay]
+    [pushChatLog, isOverlay, syncViewerLoadouts]
   );
 
   // Attach Built-in Site TikTok LIVE Resilient Bridge (Socket.IO + HTTP Poll + Webhook)
