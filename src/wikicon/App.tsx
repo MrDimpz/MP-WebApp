@@ -1444,7 +1444,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
       <div
         className={`relative z-10 w-full flex ${
           isOverlay
-            ? 'max-w-[520px] items-center justify-center'
+            ? 'max-w-[695px] items-center justify-center'
             : 'flex-col lg:flex-row items-center lg:items-start justify-center gap-4 lg:gap-[50px] px-2 sm:px-4'
         }`}
       >
@@ -1459,8 +1459,8 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
           </div>
         )}
 
-        {/* ── Centered 490px (or 516px matching WiKirecTangled 20:9 overlay) App Shell ── */}
-        <div className={`order-1 lg:order-2 w-full ${isOverlay ? 'max-w-[516px]' : 'max-w-[490px] min-h-screen'} flex flex-col shrink-0`}>
+        {/* ── Centered 490px (or 691px expanded overlay) App Shell ── */}
+        <div className={`order-1 lg:order-2 w-full ${isOverlay ? 'max-w-[691px]' : 'max-w-[490px] min-h-screen'} flex flex-col shrink-0`}>
           {/* ── Top Navigation Bar (hidden in LIVE Studio overlay) ── */}
           {!isOverlay && (
           <header
@@ -1592,7 +1592,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                     gameTitle="WikiContexto"
                     gameSlug="wikicon"
                     streamerHandle={connectedUsername || authenticatedStreamer}
-                    recommendedSize="540 × 760 or 1080 × 1520"
+                    recommendedSize="715 × 760 or 1430 × 1520"
                     label="Overlay"
                     className="!px-2 !py-1.5 !text-[11px] !rounded-xl"
                   />
@@ -2287,26 +2287,26 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                   </div>
                 )}
 
-                {/* ── Authentic WikiContexto 2-Column Top Row (Compacted ~25% height) ── */}
+                {/* ── Authentic WikiContexto 2-Column Top Row (Compensated for Expanded Overlay Width) ── */}
                 {effectiveNav !== 'WIKIWORD_QUOTE' && (
-                  <section className="grid grid-cols-12 gap-2 items-stretch">
+                  <section className={`grid grid-cols-12 items-stretch ${isOverlay ? 'gap-3' : 'gap-2'}`}>
                     {/* Left Column (5 cols): Title Block + Podium */}
-                    <div className="col-span-5 flex flex-col gap-1.5">
+                    <div className={`col-span-5 flex flex-col ${isOverlay ? 'gap-2' : 'gap-1.5'}`}>
                       {/* Title Block */}
-                      <div className="flex-1 p-2 rounded-xl bg-[#240630] bg-gradient-to-br from-[#360b42] to-[#16041c] border-2 border-[#7e22ce] shadow-[inset_0_1px_7px_rgba(250,204,21,0.16)] flex flex-col justify-between opacity-100">
+                      <div className={`flex-1 ${isOverlay ? 'p-3' : 'p-2'} rounded-xl bg-[#240630] bg-gradient-to-br from-[#360b42] to-[#16041c] border-2 border-[#7e22ce] shadow-[inset_0_1px_7px_rgba(250,204,21,0.16)] flex flex-col justify-between opacity-100`}>
                         <div className="flex items-center justify-between gap-1 mb-1">
-                          <span className="text-[10px] font-bold tracking-wider text-[#d8b4fe]">
+                          <span className={`${isOverlay ? 'text-xs' : 'text-[10px]'} font-bold tracking-wider text-[#d8b4fe]`}>
                             TITLE
                           </span>
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono tabular-nums text-[#f3e8ff]">
-                            <span className="flex items-center gap-0.5">
-                              <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#2d0938] font-black text-[9px] inline-flex items-center justify-center">
+                          <div className={`flex items-center gap-2 ${isOverlay ? 'text-xs' : 'text-[10px]'} font-mono tabular-nums text-[#f3e8ff]`}>
+                            <span className="flex items-center gap-1">
+                              <span className={`${isOverlay ? 'w-4 h-4 text-[10px]' : 'w-3.5 h-3.5 text-[9px]'} rounded-full bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#2d0938] font-black inline-flex items-center justify-center`}>
                                 G
                               </span>
                               {round.guessCount}
                             </span>
-                            <span className="flex items-center gap-0.5">
-                              <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#2d0938] font-black text-[9px] inline-flex items-center justify-center">
+                            <span className="flex items-center gap-1">
+                              <span className={`${isOverlay ? 'w-4 h-4 text-[10px]' : 'w-3.5 h-3.5 text-[9px]'} rounded-full bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#2d0938] font-black inline-flex items-center justify-center`}>
                                 F
                               </span>
                               {round.revealedWordsCount}/{round.totalWords}
@@ -2315,17 +2315,17 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                         </div>
 
                         {/* Title Word Slots */}
-                        <div className="flex flex-wrap items-center gap-1 my-0.5">
+                        <div className={`flex flex-wrap items-center ${isOverlay ? 'gap-1.5 my-1' : 'gap-1 my-0.5'}`}>
                           {round.titleTokens.map((t) => (
                             <div
                               key={t.index}
-                              className={`min-h-[26px] px-2 py-0.5 rounded-lg font-extrabold text-xs flex items-center gap-1 transition-all ${
+                              className={`${isOverlay ? 'min-h-[30px] px-2.5 py-1 text-sm' : 'min-h-[26px] px-2 py-0.5 text-xs'} rounded-lg font-extrabold flex items-center gap-1 transition-all ${
                                 t.revealed
                                   ? 'bg-[#4ade80] bg-gradient-to-br from-[#86efac] to-[#22c55e] text-[#052e16] shadow-[0_0_10px_rgba(74,222,128,0.3)]'
                                   : 'bg-[#facc15] bg-gradient-to-br from-[#fef08a] to-[#facc15] text-[#2d0938] border border-[#fef9c3]'
                               }`}
                             >
-                              <span className="truncate max-w-[130px]">
+                              <span className={`truncate ${isOverlay ? 'max-w-[200px]' : 'max-w-[130px]'}`}>
                                 {t.revealed
                                   ? t.text
                                   : showLengthsOnBlocks
@@ -2338,79 +2338,79 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                       </div>
 
                       {/* Gold / Silver / Bronze Scoreboard Podium */}
-                      <div className="p-1.5 rounded-xl bg-[#240630] bg-gradient-to-br from-[#360b42] to-[#16041c] border-2 border-[#7e22ce] flex items-end justify-center gap-1 min-h-[86px] opacity-100">
+                      <div className={`${isOverlay ? 'p-2 gap-1.5 min-h-[102px]' : 'p-1.5 gap-1 min-h-[86px]'} rounded-xl bg-[#240630] bg-gradient-to-br from-[#360b42] to-[#16041c] border-2 border-[#7e22ce] flex items-end justify-center opacity-100`}>
                         {/* Silver #2 */}
-                        <div className="relative flex-1 min-w-0 h-[66px] rounded-lg border border-[#e2e8f0] bg-[#360b42] bg-gradient-to-br from-[#4a1259] to-[#240630] p-1 flex flex-col items-center justify-between text-center">
-                          <span className="absolute -top-1.5 left-1 px-1 rounded bg-[#e2e8f0] text-[#15041c] text-[8px] font-black leading-tight">
+                        <div className={`relative flex-1 min-w-0 ${isOverlay ? 'h-[80px] p-1.5' : 'h-[66px] p-1'} rounded-lg border border-[#e2e8f0] bg-[#360b42] bg-gradient-to-br from-[#4a1259] to-[#240630] flex flex-col items-center justify-between text-center`}>
+                          <span className={`absolute -top-1.5 left-1 px-1 rounded bg-[#e2e8f0] text-[#15041c] ${isOverlay ? 'text-[9px]' : 'text-[8px]'} font-black leading-tight`}>
                             2nd
                           </span>
                           {silverPlayer ? (
                             renderPlayerAvatar(
                               silverPlayer.avatar,
                               silverPlayer.displayName,
-                              'w-6 h-6 text-[9px] text-white mt-0.5',
+                              isOverlay ? 'w-8 h-8 text-[11px] text-white mt-0.5' : 'w-6 h-6 text-[9px] text-white mt-0.5',
                               'border border-[#e2e8f0]'
                             )
                           ) : (
-                            <div className="w-6 h-6 mt-0.5 rounded-full border border-[#e2e8f0] bg-[#240630] flex items-center justify-center text-[9px] font-bold text-[#e2e8f0]">
+                            <div className={`${isOverlay ? 'w-8 h-8 text-[11px]' : 'w-6 h-6 text-[9px]'} mt-0.5 rounded-full border border-[#e2e8f0] bg-[#240630] flex items-center justify-center font-bold text-[#e2e8f0]`}>
                               2
                             </div>
                           )}
-                          <div className="text-[9px] font-bold text-[#f3e8ff] truncate w-full leading-tight">
+                          <div className={`${isOverlay ? 'text-[11px]' : 'text-[9px]'} font-bold text-[#f3e8ff] truncate w-full leading-tight`}>
                             {silverPlayer ? silverPlayer.displayName : '—'}
                           </div>
-                          <div className="text-[9px] font-mono tabular-nums text-white font-bold leading-tight">
+                          <div className={`${isOverlay ? 'text-[11px]' : 'text-[9px]'} font-mono tabular-nums text-white font-bold leading-tight`}>
                             {silverPlayer ? silverPlayer.score.toLocaleString() : '0'}
                           </div>
                         </div>
 
                         {/* Gold #1 */}
-                        <div className="relative flex-1 min-w-0 h-[76px] rounded-lg border-2 border-[#facc15] bg-[#4a1259] bg-gradient-to-br from-[#7e22ce] to-[#2d0938] shadow-[0_0_12px_rgba(250,204,21,0.3)] p-1 flex flex-col items-center justify-between text-center">
-                          <Crown className="w-3.5 h-3.5 text-[#facc15] absolute -top-2 -left-0.5 -rotate-12" />
-                          <span className="absolute -top-1.5 right-1 px-1 rounded bg-[#facc15] text-[#2d0938] text-[8px] font-black leading-tight">
+                        <div className={`relative flex-1 min-w-0 ${isOverlay ? 'h-[92px] p-1.5' : 'h-[76px] p-1'} rounded-lg border-2 border-[#facc15] bg-[#4a1259] bg-gradient-to-br from-[#7e22ce] to-[#2d0938] shadow-[0_0_12px_rgba(250,204,21,0.3)] flex flex-col items-center justify-between text-center`}>
+                          <Crown className={`${isOverlay ? 'w-4 h-4 -top-2.5' : 'w-3.5 h-3.5 -top-2'} text-[#facc15] absolute -left-0.5 -rotate-12`} />
+                          <span className={`absolute -top-1.5 right-1 px-1 rounded bg-[#facc15] text-[#2d0938] ${isOverlay ? 'text-[9px]' : 'text-[8px]'} font-black leading-tight`}>
                             1st
                           </span>
                           {goldPlayer ? (
                             renderPlayerAvatar(
                               goldPlayer.avatar,
                               goldPlayer.displayName,
-                              'w-6 h-6 text-[10px] text-[#facc15] mt-0.5',
+                              isOverlay ? 'w-8 h-8 text-xs text-[#facc15] mt-0.5' : 'w-6 h-6 text-[10px] text-[#facc15] mt-0.5',
                               'border border-[#facc15]'
                             )
                           ) : (
-                            <div className="w-6 h-6 mt-0.5 rounded-full border border-[#facc15] bg-[#2d0938] flex items-center justify-center text-[9px] font-extrabold text-[#facc15]">
+                            <div className={`${isOverlay ? 'w-8 h-8 text-[11px]' : 'w-6 h-6 text-[9px]'} mt-0.5 rounded-full border border-[#facc15] bg-[#2d0938] flex items-center justify-center font-extrabold text-[#facc15]`}>
                               1
                             </div>
                           )}
-                          <div className="text-[9px] font-extrabold text-[#facc15] truncate w-full leading-tight">
+                          <div className={`${isOverlay ? 'text-[11px]' : 'text-[9px]'} font-extrabold text-[#facc15] truncate w-full leading-tight`}>
                             {goldPlayer ? goldPlayer.displayName : '—'}
                           </div>
-                          <div className="text-[9px] font-mono tabular-nums text-white font-bold leading-tight">
+                          <div className={`${isOverlay ? 'text-[11px]' : 'text-[9px]'} font-mono tabular-nums text-white font-bold leading-tight`}>
                             {goldPlayer ? goldPlayer.score.toLocaleString() : '0'}
                           </div>
                         </div>
 
                         {/* Bronze #3 */}
-                        <div className="relative flex-1 min-w-0 h-[60px] rounded-lg border border-[#d97706] bg-[#240630] bg-gradient-to-br from-[#3b0d47] to-[#16041c] p-1 flex flex-col items-center justify-between text-center">
-                          <span className="absolute -top-1.5 left-1 px-1 rounded bg-[#d97706] text-[#15041c] text-[8px] font-black leading-tight">
+                        <div className={`relative flex-1 min-w-0 ${isOverlay ? 'h-[72px] p-1.5' : 'h-[60px] p-1'} rounded-lg border border-[#d97706] bg-[#240630] bg-gradient-to-br from-[#3b0d47] to-[#16041c] flex flex-col items-center justify-between text-center`}>
+                          <span className={`absolute -top-1.5 left-1 px-1 rounded bg-[#d97706] text-[#15041c] ${isOverlay ? 'text-[9px]' : 'text-[8px]'} font-black leading-tight`}>
                             3rd
                           </span>
                           {bronzePlayer ? (
                             renderPlayerAvatar(
                               bronzePlayer.avatar,
                               bronzePlayer.displayName,
-                              'w-5 h-5 text-[9px] text-white mt-0.5',
+                              isOverlay ? 'w-7 h-7 text-[10px] text-white mt-0.5' : 'w-5 h-5 text-[9px] text-white mt-0.5',
                               'border border-[#d97706]'
                             )
                           ) : (
-                            <div className="w-5 h-5 mt-0.5 rounded-full border border-[#d97706] bg-[#16041c] flex items-center justify-center text-[8px] font-bold text-[#fbbf24]">
+                            <div className={`${isOverlay ? 'w-7 h-7 text-[10px]' : 'w-5 h-5 text-[8px]'} mt-0.5 rounded-full border border-[#d97706] bg-[#16041c] flex items-center justify-center font-bold text-[#fbbf24]`}>
                               3
                             </div>
                           )}
-                          <div className="text-[9px] font-bold text-[#f3e8ff] truncate w-full leading-tight">
+                          <div className={`${isOverlay ? 'text-[11px]' : 'text-[9px]'} font-bold text-[#f3e8ff] truncate w-full leading-tight`}>
                             {bronzePlayer ? bronzePlayer.displayName : '—'}
                           </div>
-                          <div className="text-[9px] font-mono tabular-nums text-white font-bold leading-tight">
+                          <div className={`${isOverlay ? 'text-[11px]' : 'text-[9px]'} font-mono tabular-nums text-white font-bold leading-tight`}>
                             {bronzePlayer ? bronzePlayer.score.toLocaleString() : '0'}
                           </div>
                         </div>
@@ -2418,13 +2418,13 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                     </div>
 
                     {/* Right Column (7 cols): Top-6 Semantic Rank Cards Stack */}
-                    <div className="col-span-7 grid grid-rows-6 gap-1 min-h-[196px]">
+                    <div className={`col-span-7 grid grid-rows-6 ${isOverlay ? 'gap-1.5 min-h-[224px]' : 'gap-1 min-h-[196px]'}`}>
                       {paddedRankCards.map((card, idx) => {
                         if (!card) {
                           return (
                             <div
                               key={`empty-${idx}`}
-                              className="rounded-lg bg-[#16041c] border border-[#6b21a8] px-2.5 py-0.5 flex items-center justify-between text-[10px] text-[#d8b4fe] opacity-100"
+                              className={`rounded-lg bg-[#16041c] border border-[#6b21a8] ${isOverlay ? 'px-3 py-1 text-xs' : 'px-2.5 py-0.5 text-[10px]'} flex items-center justify-between text-[#d8b4fe] opacity-100`}
                             >
                               <span>Rank #{idx + 1}</span>
                               <span className="font-mono tabular-nums">—</span>
@@ -2438,7 +2438,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                         return (
                           <div
                             key={card.norm}
-                            className="relative rounded-lg bg-[#16041c] overflow-hidden flex items-center justify-between px-2 py-0.5 opacity-100"
+                            className={`relative rounded-lg bg-[#16041c] overflow-hidden flex items-center justify-between ${isOverlay ? 'px-3 py-1' : 'px-2 py-0.5'} opacity-100`}
                             style={{
                               border: `1.5px solid hsl(${hue}, 90%, 55%)`,
                               boxShadow:
@@ -2457,21 +2457,26 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                             />
 
                             {/* Left: Rank Number + Word */}
-                            <div className="relative z-10 flex items-center gap-1 min-w-0">
-                              <span className="min-w-[38px] font-mono tabular-nums text-[11px] font-extrabold text-white flex items-center gap-0.5">
+                            <div className={`relative z-10 flex items-center ${isOverlay ? 'gap-2' : 'gap-1'} min-w-0`}>
+                              <span className={`${isOverlay ? 'min-w-[46px] text-xs' : 'min-w-[38px] text-[11px]'} font-mono tabular-nums font-extrabold text-white flex items-center gap-0.5`}>
                                 {idx === 0 && <span className="text-[#facc15]">♛</span>}#{card.rank}
                               </span>
-                              <span className="text-xs font-extrabold text-white tracking-wide truncate">
+                              <span className={`${isOverlay ? 'text-sm' : 'text-xs'} font-extrabold text-white tracking-wide truncate`}>
                                 {card.word}
                               </span>
                             </div>
 
-                            {/* Right: Finder Avatar */}
-                            <div className="relative z-10 flex items-center gap-1 shrink-0">
+                            {/* Right: Finder Name (in wide overlay) + Avatar */}
+                            <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                              {isOverlay && (
+                                <span className="text-[11px] font-semibold text-[#e9d5ff]/90 truncate max-w-[100px]">
+                                  {card.finder.displayName}
+                                </span>
+                              )}
                               {renderPlayerAvatar(
                                 card.finder.avatar,
                                 card.finder.displayName,
-                                'w-5 h-5 text-[9px] text-white',
+                                isOverlay ? 'w-6 h-6 text-[10px] text-white' : 'w-5 h-5 text-[9px] text-white',
                                 'border border-[#facc15]'
                               )}
                             </div>
@@ -2483,9 +2488,9 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                 )}
 
                 {/* ── Full-Width Word Announce Banner + Feedback Toast ── */}
-                <div className="min-h-[34px] rounded-xl border-2 border-[#facc15] bg-[#16041c] bg-gradient-to-r from-[#3b0d47] via-[#16041c] to-[#2c0938] shadow-[0_0_12px_rgba(250,204,21,0.22)] px-2.5 py-1 flex items-center justify-between gap-2 opacity-100">
+                <div className={`${isOverlay ? 'min-h-[38px] px-3.5 py-1.5' : 'min-h-[34px] px-2.5 py-1'} rounded-xl border-2 border-[#facc15] bg-[#16041c] bg-gradient-to-r from-[#3b0d47] via-[#16041c] to-[#2c0938] shadow-[0_0_12px_rgba(250,204,21,0.22)] flex items-center justify-between gap-2 opacity-100`}>
                   {feedbackToast ? (
-                    <div className="flex items-center justify-between w-full text-[11px] font-bold gap-2">
+                    <div className={`flex items-center justify-between w-full ${isOverlay ? 'text-[13px]' : 'text-[11px]'} font-bold gap-2`}>
                       <span
                         className={`truncate ${
                           feedbackToast.tone === 'gold'
@@ -2499,30 +2504,30 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                       >
                         {feedbackToast.text}
                       </span>
-                      <span className="text-[10px] text-[#d8b4fe] font-mono tabular-nums shrink-0">
+                      <span className={`${isOverlay ? 'text-xs' : 'text-[10px]'} text-[#d8b4fe] font-mono tabular-nums shrink-0`}>
                         #{round.guessCount}
                       </span>
                     </div>
                   ) : round.lastAnnouncement ? (
                     <div className="flex items-center justify-between w-full gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         {renderPlayerAvatar(
                           round.lastAnnouncement.avatar,
                           round.lastAnnouncement.displayName,
-                          'w-5 h-5 text-[9px] text-[#facc15] shrink-0',
+                          isOverlay ? 'w-6 h-6 text-[10px] text-[#facc15] shrink-0' : 'w-5 h-5 text-[9px] text-[#facc15] shrink-0',
                           'border border-[#facc15]'
                         )}
-                        <div className="text-[11px] text-[#f3e8ff] truncate">
+                        <div className={`${isOverlay ? 'text-[13px]' : 'text-[11px]'} text-[#f3e8ff] truncate`}>
                           <strong className="text-white">{round.lastAnnouncement.displayName}</strong>{' '}
                           found <strong className="text-[#facc15]">{round.lastAnnouncement.word}</strong>
                         </div>
                       </div>
-                      <div className="text-[11px] font-extrabold font-mono tabular-nums text-[#4ade80] shrink-0">
+                      <div className={`${isOverlay ? 'text-[13px]' : 'text-[11px]'} font-extrabold font-mono tabular-nums text-[#4ade80] shrink-0`}>
                         +{round.lastAnnouncement.pointsEarned.toLocaleString()}
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between w-full text-[11px] text-[#f3e8ff]">
+                    <div className={`flex items-center justify-between w-full ${isOverlay ? 'text-[13px]' : 'text-[11px]'} text-[#f3e8ff]`}>
                       <span className="truncate">
                         Guess words below to uncover the hidden Wikipedia article!
                       </span>
@@ -2658,7 +2663,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                       }
                     }}
                     className={`wk-manuscript-scroll ${
-                      isOverlay ? 'h-[415px] max-h-[calc(100vh-305px)] min-h-[250px]' : 'max-h-[245px]'
+                      isOverlay ? 'h-[365px] max-h-[calc(100vh-355px)] min-h-[240px]' : 'max-h-[245px]'
                     } overflow-y-auto overscroll-contain pr-1.5 space-y-3 leading-8 text-[18px]`}
                   >
                     {round.paragraphs.map((para, pIdx) => (
