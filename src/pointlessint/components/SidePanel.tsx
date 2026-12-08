@@ -12,6 +12,7 @@ import {
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type {
   Contestant,
+  FinalGuessSlot,
   GameMode,
   GamePhase,
   HallOfFameEntry,
@@ -40,6 +41,8 @@ interface SidePanelProps {
   isLiveConnected: boolean;
   liveHandle: string;
   darkMode: boolean;
+  finalistName?: string | null;
+  finalSlots?: FinalGuessSlot[];
   onHumanSubmit: (guess: string) => void;
   onSubmitFinalAnswers: (answers: [string, string, string]) => void;
 }
@@ -60,6 +63,8 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   isLiveConnected,
   liveHandle,
   darkMode,
+  finalistName,
+  finalSlots,
   onHumanSubmit,
   onSubmitFinalAnswers,
 }) => {
@@ -91,14 +96,18 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     setGuessInput('');
   };
 
+  const lockedFinalChatCount =
+    finalSlots?.filter((s) => s.guess.trim().length > 0).length ?? 0;
+
   const handleFinalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!finalAnswers.some((a) => a.trim().length > 0)) return;
-    onSubmitFinalAnswers([
-      finalAnswers[0].trim(),
-      finalAnswers[1].trim(),
-      finalAnswers[2].trim(),
-    ]);
+    const resolved: [string, string, string] = [
+      finalAnswers[0].trim() || finalSlots?.[0]?.guess.trim() || '',
+      finalAnswers[1].trim() || finalSlots?.[1]?.guess.trim() || '',
+      finalAnswers[2].trim() || finalSlots?.[2]?.guess.trim() || '',
+    ];
+    if (!resolved.some((a) => a.length > 0)) return;
+    onSubmitFinalAnswers(resolved);
   };
 
   const sortedScoreboard = [...contestants].sort((a, b) => {
@@ -171,10 +180,17 @@ export const SidePanel: React.FC<SidePanelProps> = ({
         >
           {phase === 'FINAL_GUESSING' && isFinalistInteractive ? (
             <form onSubmit={handleFinalSubmit} className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-extrabold uppercase tracking-wider text-[#F6C915]">
-                  Final 3 Answers (or type in TikTok chat)
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-extrabold uppercase tracking-wider text-[#F6C915] truncate">
+                  {mode === 'tiktok'
+                    ? `${finalistName || 'Finalist'}'s First 3 Chat Answers`
+                    : 'Final 3 Answers'}
                 </span>
+                {mode === 'tiktok' && (
+                  <span className="font-pl-mono text-[11px] font-extrabold text-emerald-400 shrink-0">
+                    {lockedFinalChatCount}/3 locked
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 {[0, 1, 2].map((idx) => (
@@ -191,7 +207,11 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                       next[idx] = e.target.value;
                       setFinalAnswers(next);
                     }}
-                    placeholder={`Final Answer #${idx + 1}...`}
+                    placeholder={
+                      finalSlots?.[idx]?.guess
+                        ? `Locked from chat: ${finalSlots[idx].guess}`
+                        : `Final Answer #${idx + 1}...`
+                    }
                     className={`w-full px-3 py-1.5 rounded-lg border text-sm font-medium focus:outline-none focus:border-[#F6C915] ${inputBg}`}
                   />
                 ))}

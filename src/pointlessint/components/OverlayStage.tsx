@@ -248,8 +248,11 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                 <div className="text-[11px] font-bold text-[#FFE47A] flex items-center gap-1.5">
                   <Award className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
                   <span className="truncate">
-                    {snapshot.finalistName || 'Finalist'} · 3 Shots at £
-                    {snapshot.jackpot.toLocaleString()}
+                    {snapshot.finalistName || 'Finalist'} ·{' '}
+                    {snapshot.phase === 'FINAL_GUESSING'
+                      ? 'Type First 3 Answers'
+                      : '3 Shots'}{' '}
+                    at £{snapshot.jackpot.toLocaleString()}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">

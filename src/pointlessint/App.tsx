@@ -17,11 +17,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import './index.css';
-import {
-  markQuestionPlayed,
-  pickFinalCategoryChoices,
-  pickRandomQuestion,
-} from './data/questions';
+import { pickRandomQuestion } from './data/questions';
 import type {
   BoardTileState,
   ColumnOverlayState,
@@ -52,7 +48,6 @@ import { SidePanel } from './components/SidePanel';
 import { HostDrawer } from './components/HostDrawer';
 import {
   EliminationModal,
-  FinalCategoryModal,
   GameOverModal,
   RedXOverlay,
 } from './components/BroadcastModals';
@@ -318,11 +313,11 @@ export default function PointlessInteractiveApp() {
 
   // Jackpot Final State
   const [finalistId, setFinalistId] = useState<string | null>(null);
-  const [finalCategoryChoices, setFinalCategoryChoices] = useState<PointlessQuestion[]>([]);
   const [finalSlots, setFinalSlots] = useState<FinalGuessSlot[]>(createEmptyFinalSlots);
   const [activeFinalRevealIdx, setActiveFinalRevealIdx] = useState<number | null>(null);
   const [jackpotWon, setJackpotWon] = useState(false);
   const tiktokFinalBufferRef = useRef<string[]>([]);
+  const finalRevealTriggeredRef = useRef(false);
 
   // Refs for cancellation-safe async loops & callbacks
   const revealRunIdRef = useRef(0);
@@ -332,7 +327,6 @@ export default function PointlessInteractiveApp() {
   const currentQuestionRef = useRef(currentQuestion);
   const claimedIdsRef = useRef(claimedAnswerIds);
   const jackpotRef = useRef(jackpot);
-  const finalCategoryChoicesRef = useRef(finalCategoryChoices);
   const finalistIdRef = useRef(finalistId);
   const configRef = useRef(config);
   const passNumberRef = useRef(passNumber);
@@ -353,9 +347,6 @@ export default function PointlessInteractiveApp() {
   useEffect(() => {
     jackpotRef.current = jackpot;
   }, [jackpot]);
-  useEffect(() => {
-    finalCategoryChoicesRef.current = finalCategoryChoices;
-  }, [finalCategoryChoices]);
   useEffect(() => {
     finalistIdRef.current = finalistId;
   }, [finalistId]);
@@ -501,42 +492,45 @@ export default function PointlessInteractiveApp() {
   );
 
   // =========================================================================
-  // Start Grand Final Category Selection
+  // Start Grand Final (Randomly Picks Final Question — Accepts Player's First 3 Answers)
   // =========================================================================
-  const enterFinalCategoryPick = useCallback(
-    (winnerId: string, usedIds: string[]) => {
-      revealRunIdRef.current += 1;
-      setFinalistId(winnerId);
-      const choices = pickFinalCategoryChoices(
-        usedIds,
-        configRef.current.selectedCategories
-      );
-      setFinalCategoryChoices(choices);
-      setFinalSlots(createEmptyFinalSlots());
-      tiktokFinalBufferRef.current = [];
-      setActiveFinalRevealIdx(null);
-      setJackpotWon(false);
-      setColumnOverlay(null);
-      setPhase('FINAL_CATEGORY_PICK');
-      setStatusBanner('Grand Final! Choose 1 of 3 categories to play for the Jackpot.');
-    },
-    []
-  );
-
-  const handleSelectFinalCategory = useCallback((questionId: string) => {
-    const picked = finalCategoryChoicesRef.current.find((q) => q.id === questionId);
-    if (!picked) return;
-    markQuestionPlayed('FINAL', picked.id);
-    setCurrentQuestion(picked);
-    setUsedQuestionIds((prev) => [...prev, picked.id]);
-    setBoardTiles([]);
-    setFinalSlots(createEmptyFinalSlots());
+  const startFinalRound = useCallback((winnerId: string, usedIds: string[]) => {
+    revealRunIdRef.current += 1;
+    finalRevealTriggeredRef.current = false;
     tiktokFinalBufferRef.current = [];
+    setFinalistId(winnerId);
+    finalistIdRef.current = winnerId;
+
+    const picked = pickRandomQuestion(
+      'FINAL',
+      usedIds,
+      configRef.current.selectedCategories
+    );
+    const updatedUsed = [...usedIds, picked.id];
+    setUsedQuestionIds(updatedUsed);
+    setCurrentQuestion(picked);
+    currentQuestionRef.current = picked;
+    setBoardTiles([]);
+    setClaimedOpenAnswers([]);
+    setClaimedAnswerIds([]);
+    setFinalSlots(createEmptyFinalSlots());
+    setActiveFinalRevealIdx(null);
+    setJackpotWon(false);
+    setColumnOverlay(null);
+    setRedXVisible(false);
+    setRoundNumber(4);
+    setPassNumber(1);
     setTimeLeft(configRef.current.finalTimer);
     setMaxTimer(configRef.current.finalTimer);
     setPhase('FINAL_GUESSING');
+    phaseRef.current = 'FINAL_GUESSING';
+
+    const winner = contestantsRef.current.find((c) => c.id === winnerId);
+    const winnerName = winner?.name || 'Finalist';
     setStatusBanner(
-      `Grand Final: ${picked.title} — Enter 3 answers in ${configRef.current.finalTimer}s!`
+      winner?.isTikTok
+        ? `Grand Final: ${picked.title} — ${winnerName}, type your first 3 answers in TikTok chat (${configRef.current.finalTimer}s)!`
+        : `Grand Final: ${picked.title} — ${winnerName}, enter your 3 answers in ${configRef.current.finalTimer}s!`
     );
   }, []);
 
@@ -546,10 +540,13 @@ export default function PointlessInteractiveApp() {
   // =========================================================================
   const runFinalRevealSequence = useCallback(
     async (answersToReveal: [string, string, string]) => {
+      if (phaseRef.current !== 'FINAL_GUESSING') return;
       const q = currentQuestionRef.current;
       const fin = contestantsRef.current.find((c) => c.id === finalistIdRef.current);
       if (!q || !fin) return;
 
+      finalRevealTriggeredRef.current = true;
+      phaseRef.current = 'FINAL_REVEALING';
       const runId = ++revealRunIdRef.current;
       setPhase('FINAL_REVEALING');
       setStatusBanner('Enlarging Pointless Column for the 3 Final shots — just ONE 0 wins!');
@@ -1233,7 +1230,7 @@ export default function PointlessInteractiveApp() {
 
     const active = contestantsRef.current.filter((c) => !c.eliminated);
     if (active.length <= 1) {
-      if (active[0]) enterFinalCategoryPick(active[0].id, usedQuestionIds);
+      if (active[0]) startFinalRound(active[0].id, usedQuestionIds);
       return;
     }
 
@@ -1260,7 +1257,7 @@ export default function PointlessInteractiveApp() {
 
     // Full 4-Round Show with unlimited chat players:
     // - After Round 1 (Open): trim highest scorers (keep Top 4..8 for Round 2, or n-1 if <=4)
-    // - After Round 2 (Board): advance the Top 2 lowest scorers to Round 3 Head-to-Head
+    // - After Round 2 (Open, matching Round 1): advance the Top 2 lowest scorers to Round 3 Head-to-Head
     const sortedLowestFirst = [...active].sort(
       (a, b) => a.roundScore - b.roundScore || a.totalScore - b.totalScore
     );
@@ -1280,7 +1277,7 @@ export default function PointlessInteractiveApp() {
       .reverse(); // highest score first for spotlight
 
     if (eliminatedList.length === 0) {
-      startRound(2, 1, 'BOARD', usedQuestionIds, false);
+      startRound(2, 1, 'OPEN', usedQuestionIds, false);
       return;
     }
 
@@ -1295,13 +1292,13 @@ export default function PointlessInteractiveApp() {
     });
     setLastEliminated(eliminatedList);
     setPhase('ELIMINATION');
-  }, [enterFinalCategoryPick, roundNumber, startRound, usedQuestionIds]);
+  }, [roundNumber, startFinalRound, startRound, usedQuestionIds]);
 
   const handleContinueAfterElimination = useCallback(() => {
     const survivors = contestantsRef.current.filter((c) => !c.eliminated);
     if (survivors.length <= 1) {
       if (survivors[0]) {
-        enterFinalCategoryPick(survivors[0].id, usedQuestionIds);
+        startFinalRound(survivors[0].id, usedQuestionIds);
       }
       return;
     }
@@ -1310,8 +1307,9 @@ export default function PointlessInteractiveApp() {
       startRound(3, 1, 'HEAD_TO_HEAD', usedQuestionIds, false);
       return;
     }
-    startRound(2, 1, 'BOARD', usedQuestionIds, false);
-  }, [enterFinalCategoryPick, roundNumber, startRound, usedQuestionIds]);
+    // Round 2 matches Round 1 (Open Category)
+    startRound(2, 1, 'OPEN', usedQuestionIds, false);
+  }, [roundNumber, startFinalRound, startRound, usedQuestionIds]);
 
   const handleContinueAfterH2H = useCallback(() => {
     const active = contestantsRef.current.filter((c) => !c.eliminated);
@@ -1326,11 +1324,11 @@ export default function PointlessInteractiveApp() {
         contestantsRef.current = next;
         return next;
       });
-      enterFinalCategoryPick(champ.id, usedQuestionIds);
+      startFinalRound(champ.id, usedQuestionIds);
       return;
     }
     startRound(3, passNumber + 1, 'HEAD_TO_HEAD', usedQuestionIds, false);
-  }, [enterFinalCategoryPick, passNumber, startRound, usedQuestionIds]);
+  }, [passNumber, startFinalRound, startRound, usedQuestionIds]);
 
   // =========================================================================
   // Start a Brand New Show
@@ -1410,38 +1408,43 @@ export default function PointlessInteractiveApp() {
         captureLiveTikTokPlayerAvatar(username, evt.avatarUrl);
       }
 
-      // FINAL CATEGORY PICK: Viewers can vote 1, 2, or 3
-      if (phaseRef.current === 'FINAL_CATEGORY_PICK') {
-        const digit = comment.match(/^[123]$/)?.[0];
-        if (digit) {
-          const idx = Number(digit) - 1;
-          const choice = finalCategoryChoicesRef.current[idx];
-          if (choice) {
-            handleSelectFinalCategory(choice.id);
-          }
-        }
-        return;
-      }
-
-      // FINAL GUESSING: Collect up to 3 answers from finalist or live chat
+      // FINAL GUESSING: Strictly accept the finalist player's first 3 answers
       if (phaseRef.current === 'FINAL_GUESSING') {
+        if (finalRevealTriggeredRef.current || tiktokFinalBufferRef.current.length >= 3) {
+          return;
+        }
         const fin = contestantsRef.current.find((c) => c.id === finalistIdRef.current);
-        const isFinalistSender =
-          !fin?.isTikTok ||
-          (fin.username && fin.username.toLowerCase() === username.toLowerCase());
-        if (!isFinalistSender && configRef.current.mode !== 'tiktok') return;
+        if (!fin) return;
+
+        const lowerUser = (username || displayName).toLowerCase();
+        const lowerDisplay = displayName.toLowerCase();
+        const isFinalistSender = Boolean(
+          (fin.username && fin.username.toLowerCase() === lowerUser) ||
+            fin.name.toLowerCase() === lowerDisplay ||
+            fin.name.toLowerCase() === lowerUser
+        );
+        // Only accept answers from the finalist player (ignore other viewers in chat)
+        if (fin.isTikTok && !isFinalistSender) return;
 
         if (comment.length > 60) return;
 
-        if (tiktokFinalBufferRef.current.length < 3) {
-          tiktokFinalBufferRef.current = [...tiktokFinalBufferRef.current, comment];
-          const buf = tiktokFinalBufferRef.current;
-          setFinalSlots((prev) =>
-            prev.map((s, idx) => (idx < buf.length ? { ...s, guess: buf[idx] } : s))
-          );
-          if (buf.length >= 3) {
-            runFinalRevealSequence([buf[0], buf[1], buf[2]]);
-          }
+        const nextBuf = [...tiktokFinalBufferRef.current, comment].slice(0, 3);
+        tiktokFinalBufferRef.current = nextBuf;
+        setFinalSlots((prev) =>
+          prev.map((s, idx) => (idx < nextBuf.length ? { ...s, guess: nextBuf[idx] } : s))
+        );
+        if (nextBuf.length >= 3) {
+          finalRevealTriggeredRef.current = true;
+          const lockedThree: [string, string, string] = [
+            nextBuf[0],
+            nextBuf[1],
+            nextBuf[2],
+          ];
+          window.setTimeout(() => {
+            if (phaseRef.current === 'FINAL_GUESSING') {
+              void runFinalRevealSequence(lockedThree);
+            }
+          }, 480);
         }
         return;
       }
@@ -1515,7 +1518,7 @@ export default function PointlessInteractiveApp() {
         return next;
       });
     },
-    [handleSelectFinalCategory, isLiveConnected, runFinalRevealSequence]
+    [isLiveConnected, runFinalRevealSequence]
   );
 
   // =========================================================================
@@ -1728,18 +1731,7 @@ export default function PointlessInteractiveApp() {
     }
   }, [config.mode, contestants, currentQuestion?.kind, phase, runPassRevealSequence]);
 
-  // If Finalist is a Bot, auto-pick category and submit 3 answers
-  useEffect(() => {
-    if (phase === 'FINAL_CATEGORY_PICK' && finalist?.isBot && finalCategoryChoices.length > 0) {
-      const t = window.setTimeout(() => {
-        const pick =
-          finalCategoryChoices[Math.floor(Math.random() * finalCategoryChoices.length)];
-        handleSelectFinalCategory(pick.id);
-      }, 2200);
-      return () => window.clearTimeout(t);
-    }
-  }, [finalCategoryChoices, finalist?.isBot, handleSelectFinalCategory, phase]);
-
+  // If Finalist is a Bot, auto-submit 3 answers in the Final
   useEffect(() => {
     if (phase === 'FINAL_GUESSING' && finalist?.isBot && currentQuestion) {
       const t = window.setTimeout(() => {
@@ -1774,25 +1766,15 @@ export default function PointlessInteractiveApp() {
       const t = window.setTimeout(handleContinueAfterH2H, 3400);
       return () => window.clearTimeout(t);
     }
-    if (phase === 'FINAL_CATEGORY_PICK' && finalCategoryChoices.length > 0) {
-      const t = window.setTimeout(() => {
-        const pick =
-          finalCategoryChoices[Math.floor(Math.random() * finalCategoryChoices.length)];
-        handleSelectFinalCategory(pick.id);
-      }, 6500);
-      return () => window.clearTimeout(t);
-    }
     if (phase === 'GAME_OVER') {
       const t = window.setTimeout(() => handleStartShow(true), 8000);
       return () => window.clearTimeout(t);
     }
   }, [
     autoPlay,
-    finalCategoryChoices,
     handleAdvanceAfterPass,
     handleContinueAfterElimination,
     handleContinueAfterH2H,
-    handleSelectFinalCategory,
     handleStartShow,
     phase,
   ]);
@@ -2204,10 +2186,17 @@ export default function PointlessInteractiveApp() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {phase === 'GUESSING' && (
+            {(phase === 'GUESSING' || phase === 'FINAL_GUESSING') && (
               <button
                 type="button"
-                onClick={() => runPassRevealSequence()}
+                onClick={() => {
+                  if (phase === 'GUESSING') {
+                    runPassRevealSequence();
+                  } else {
+                    const buf = tiktokFinalBufferRef.current;
+                    runFinalRevealSequence([buf[0] || '', buf[1] || '', buf[2] || '']);
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE47A] text-[#220636] text-xs font-extrabold uppercase tracking-wider cursor-pointer"
               >
                 <FastForward className="w-3.5 h-3.5" />
@@ -2285,6 +2274,8 @@ export default function PointlessInteractiveApp() {
               isLiveConnected={isLiveConnected}
               liveHandle={liveHandle}
               darkMode={darkMode}
+              finalistName={finalist?.name ?? null}
+              finalSlots={finalSlots}
               onHumanSubmit={handleHumanSubmit}
               onSubmitFinalAnswers={runFinalRevealSequence}
             />
@@ -2305,16 +2296,6 @@ export default function PointlessInteractiveApp() {
           roundNumber={roundNumber}
           survivors={survivors}
           onContinue={handleContinueAfterElimination}
-        />
-      )}
-
-      {/* Grand Final Category Picker Modal */}
-      {phase === 'FINAL_CATEGORY_PICK' && finalist && (
-        <FinalCategoryModal
-          finalist={finalist}
-          jackpot={jackpot}
-          choices={finalCategoryChoices}
-          onPickCategory={handleSelectFinalCategory}
         />
       )}
 
@@ -2342,7 +2323,12 @@ export default function PointlessInteractiveApp() {
         config={config}
         onChangeConfig={setConfig}
         onForceRevealNow={() => {
-          if (phase === 'GUESSING') runPassRevealSequence();
+          if (phase === 'GUESSING') {
+            runPassRevealSequence();
+          } else if (phase === 'FINAL_GUESSING') {
+            const buf = tiktokFinalBufferRef.current;
+            runFinalRevealSequence([buf[0] || '', buf[1] || '', buf[2] || '']);
+          }
         }}
         onLoadCustomQuestion={handleLoadCustomQuestion}
         onRestartShow={() => handleStartShow()}

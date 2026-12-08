@@ -9,8 +9,6 @@ interface PointlessTowerProps {
   contained?: boolean;
 }
 
-const TOTAL_SEGMENTS = 25; // Each segment represents 4 points (100 -> 0)
-
 export const PointlessTower: React.FC<PointlessTowerProps> = ({
   columnOverlay,
   jackpot,
@@ -37,6 +35,36 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
     return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
   }, [revealedEntries]);
 
+  // Compute collision-free pill positions while keeping every column-edge tick & pointer at EXACT score%
+  const positionedPins = useMemo(() => {
+    const minGapPct = contained ? 9.5 : 7.5;
+    const raw = scorePins.map(([score, group]) => {
+      const exactPct = Math.max(0, Math.min(100, score));
+      return { score, group, exactPct, pillPct: exactPct };
+    });
+
+    // Forward pass (bottom -> top) to separate overlapping badges
+    for (let i = 1; i < raw.length; i++) {
+      if (raw[i].pillPct - raw[i - 1].pillPct < minGapPct) {
+        raw[i].pillPct = raw[i - 1].pillPct + minGapPct;
+      }
+    }
+    // Clamp top to 100 and run backward pass (top -> bottom)
+    if (raw.length > 0 && raw[raw.length - 1].pillPct > 100) {
+      raw[raw.length - 1].pillPct = 100;
+      for (let i = raw.length - 2; i >= 0; i--) {
+        if (raw[i + 1].pillPct - raw[i].pillPct < minGapPct) {
+          raw[i].pillPct = raw[i + 1].pillPct - minGapPct;
+        }
+      }
+    }
+    // Clamp bottom floor cleanly to 0
+    for (const item of raw) {
+      item.pillPct = Math.max(0, Math.min(100, item.pillPct));
+    }
+    return raw;
+  }, [contained, scorePins]);
+
   if (!columnOverlay || !columnOverlay.active) return null;
 
   const {
@@ -56,14 +84,13 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
   const isHolding = status === 'holding';
   const isCounting = status === 'counting';
 
-  const segments = contained ? 25 : 30;
-  const litSegments = isWrong
-    ? segments
-    : currentDisplayScore === 0
-      ? 0
-      : Math.ceil(
-          (Math.max(0, Math.min(100, currentDisplayScore)) / 100) * segments
-        );
+  const clampedDisplayScore = Math.max(0, Math.min(100, currentDisplayScore));
+  const fillPct = isWrong ? 100 : clampedDisplayScore;
+
+  const majorTicks = contained
+    ? [0, 20, 40, 60, 80, 100]
+    : [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+  const minorTicks = Array.from({ length: 21 }, (_, idx) => idx * 5);
 
   const statusHeadline = isPointless
     ? 'POINTLESS! +£250 JACKPOT'
@@ -156,134 +183,284 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
 
           {/* Center Enlarged Column + Passed Players Roster */}
           <div className="relative z-10 flex-1 min-h-0 grid grid-cols-12 gap-3 sm:gap-5 items-stretch">
-            {/* Left / Center: Giant Vertical 100 -> 0 Column with Live Score-Height Avatar Pins */}
+            {/* Left / Center: Giant Precision 0..100 Vertical Column with Exact Score-Height Avatar Pins */}
             <div
               className={`${
                 contained ? 'col-span-6' : 'col-span-12 lg:col-span-7'
               } min-h-0 flex flex-col items-center justify-between gap-2 py-1`}
             >
-              {/* Column + Scale + Floating Player Avatar Pins */}
-              <div className="relative flex-1 w-full min-h-0 flex items-stretch justify-center gap-2.5 sm:gap-4 px-2">
-                {/* Scale Numbers 100..0 */}
+              {/* Shared Vertical Coordinate Frame: Scale, Column Inner Track & Pin Rail share exact 0%..100% height */}
+              <div
+                className={`relative flex-1 w-full min-h-0 flex items-stretch justify-center px-2 ${
+                  contained ? 'py-3.5 gap-1.5' : 'py-5 gap-2'
+                }`}
+              >
+                {/* Left Precision Scale Ruler (Exact bottom: mark% centered with translateY(50%)) */}
                 <div
-                  className={`flex flex-col justify-between py-2 font-pl-mono font-extrabold text-[#C8B2DE] text-right select-none shrink-0 ${
-                    contained ? 'text-[10px] w-6' : 'text-xs sm:text-sm w-8'
+                  className={`relative select-none shrink-0 font-pl-mono font-extrabold text-[#C8B2DE] ${
+                    contained ? 'w-8 text-[9px]' : 'w-11 text-[11px] sm:text-xs'
                   }`}
                 >
-                  <span>100</span>
-                  <span>75</span>
-                  <span>50</span>
-                  <span>25</span>
-                  <span className="text-[#F6C915]">0</span>
+                  {!isWrong && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-[2px] z-20 transition-[bottom] duration-75 ease-linear"
+                      style={{
+                        bottom: `${clampedDisplayScore}%`,
+                        transform: 'translateY(50%)',
+                      }}
+                    >
+                      <span className="block w-0 h-0 border-y-[4px] border-y-transparent border-l-[6px] border-l-[#F6C915] drop-shadow-[0_0_6px_rgba(246,201,21,0.95)]" />
+                    </div>
+                  )}
+                  {minorTicks.map((mark) => {
+                    const isMajor = majorTicks.includes(mark);
+                    return (
+                      <div
+                        key={`scale-tick-${mark}`}
+                        className="absolute right-0 flex items-center justify-end gap-1"
+                        style={{
+                          bottom: `${mark}%`,
+                          transform: 'translateY(50%)',
+                        }}
+                      >
+                        {isMajor && (
+                          <span
+                            className={`leading-none tabular-nums ${
+                              mark === 0
+                                ? 'text-[#F6C915]'
+                                : mark === 100
+                                  ? 'text-red-300'
+                                  : 'text-[#D5BEEB]'
+                            }`}
+                          >
+                            {mark}
+                          </span>
+                        )}
+                        <span
+                          className={`block shrink-0 ${
+                            isMajor
+                              ? mark === 0
+                                ? 'w-2 h-[2px] bg-[#F6C915]'
+                                : 'w-2 h-[1.5px] bg-[#F6C915]/60'
+                              : 'w-1 h-[1px] bg-[#C8B2DE]/35'
+                          }`}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
 
-                {/* Vertical Segmented Column Housing */}
-                <div className="relative flex flex-col items-center shrink-0">
+                {/* Vertical Precision 100 -> 0 Column Housing (outer bezel overhangs via negative inset so inner track is exact 0..100%) */}
+                <div
+                  className={`relative shrink-0 ${
+                    contained ? 'w-24' : 'w-36 sm:w-44'
+                  }`}
+                >
+                  {/* Outer Bezel Frame */}
                   <div
-                    className={`relative flex-1 ${
-                      contained
-                        ? 'w-24 p-1.5 gap-[2.5px]'
-                        : 'w-36 sm:w-44 p-2.5 gap-[3.5px]'
-                    } rounded-2xl bg-[#080110] border-2 flex flex-col-reverse justify-between transition-colors duration-200 ${
+                    className={`pointer-events-none absolute ${
+                      contained ? '-inset-1.5 rounded-xl' : '-inset-2 rounded-2xl'
+                    } bg-[#080110] border-2 transition-colors duration-200 ${
                       isWrong
                         ? 'border-red-500 shadow-[0_0_32px_rgba(239,68,68,0.55)]'
                         : isPointless
                           ? 'border-[#F6C915] shadow-[0_0_46px_rgba(246,201,21,0.75)]'
-                          : 'border-[#F6C915]/50 shadow-[inset_0_0_24px_rgba(0,0,0,0.9)]'
+                          : 'border-[#F6C915]/55 shadow-[inset_0_0_24px_rgba(0,0,0,0.9)]'
                     }`}
-                  >
-                    {Array.from({ length: segments }, (_, i) => {
-                      const isLit = i < litSegments;
-                      const isTopCap = i === litSegments - 1 && isLit && !isWrong;
+                  />
 
-                      let barColor = 'bg-[#1D0733]/65';
-                      if (isWrong) {
-                        barColor = 'bg-gradient-to-r from-red-700 via-red-500 to-red-700';
-                      } else if (isLit) {
-                        if (isTopCap) {
-                          barColor =
-                            'bg-gradient-to-r from-[#FFF0A6] via-[#F6C915] to-[#FFF0A6] shadow-[0_0_12px_rgba(246,201,21,0.95)]';
-                        } else if (i < Math.ceil(segments * 0.25)) {
-                          barColor =
-                            'bg-gradient-to-r from-emerald-600 via-emerald-400 to-emerald-600';
-                        } else if (i < Math.ceil(segments * 0.6)) {
-                          barColor =
-                            'bg-gradient-to-r from-[#6D28D9] via-[#A855F7] to-[#6D28D9]';
-                        } else {
-                          barColor =
-                            'bg-gradient-to-r from-[#581C87] via-[#9333EA] to-[#581C87]';
-                        }
-                      }
+                  {/* Exact 0%..100% Inner Column Track */}
+                  <div className="relative w-full h-full">
+                    {/* Clipped Fill & Broadcast Striation Layer */}
+                    <div className="absolute inset-0 rounded-lg bg-[#140424] overflow-hidden">
+                      {/* Exact 1-Point Precision Fill Bar */}
+                      <div
+                        className="absolute left-0 right-0 bottom-0 transition-[height] duration-75 ease-linear"
+                        style={{
+                          height: `${fillPct}%`,
+                          background: isWrong
+                            ? 'linear-gradient(90deg, #991B1B 0%, #EF4444 50%, #991B1B 100%)'
+                            : 'linear-gradient(0deg, #10B981 0%, #34D399 16%, #9333EA 45%, #7E22CE 75%, #581C87 100%)',
+                        }}
+                      />
 
-                      return (
+                      {/* Subtle Engraved 50-Bar Broadcast Striation Overlay (keeps iconic Pointless look without quantizing height!) */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          backgroundImage:
+                            'repeating-linear-gradient(to top, rgba(8,1,16,0.58) 0px, rgba(8,1,16,0.58) 1.5px, transparent 1.5px, transparent 2%)',
+                        }}
+                      />
+
+                      {/* Crisp 10-Point Calibration Lines inside Column */}
+                      {[10, 20, 30, 40, 50, 60, 70, 80, 90].map((mark) => (
                         <div
-                          key={i}
-                          className={`w-full flex-1 rounded-[2px] transition-colors duration-100 ${barColor}`}
+                          key={`col-mark-${mark}`}
+                          className="pointer-events-none absolute left-0 right-0 h-px bg-white/12"
+                          style={{
+                            bottom: `${mark}%`,
+                            transform: 'translateY(50%)',
+                          }}
                         />
-                      );
-                    })}
+                      ))}
+                    </div>
+
+                    {/* Unclipped Exact Revealed Player Score Hairlines Across the Column (never clipped at 0% or 100%) */}
+                    {positionedPins.map((pin) => (
+                      <div
+                        key={`col-pin-line-${pin.score}`}
+                        className={`pointer-events-none absolute left-0 right-0 z-10 ${
+                          pin.score === 0
+                            ? 'h-[2.5px] bg-[#F6C915] shadow-[0_0_10px_#F6C915]'
+                            : pin.score >= 100
+                              ? 'h-[2px] bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.9)]'
+                              : 'h-[2px] bg-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
+                        }`}
+                        style={{
+                          bottom: `${pin.exactPct}%`,
+                          transform: 'translateY(50%)',
+                        }}
+                      />
+                    ))}
+
+                    {/* Unclipped Live Glowing Golden Level Cap at EXACT currentDisplayScore% */}
+                    {!isWrong && (
+                      <div
+                        className="pointer-events-none absolute left-0 right-0 z-20 h-[3px] bg-gradient-to-r from-[#FFF7C2] via-[#F6C915] to-[#FFF7C2] shadow-[0_0_14px_rgba(246,201,21,0.98)] transition-[bottom] duration-75 ease-linear"
+                        style={{
+                          bottom: `${clampedDisplayScore}%`,
+                          transform: 'translateY(50%)',
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
 
-                {/* Live Avatar Pin Rail positioned at each player's exact score height (0% -> 100%) */}
-                <div className="relative flex-1 min-w-[96px] sm:min-w-[160px] my-2">
-                  {/* Subtle horizontal guide lines */}
-                  {[0, 25, 50, 75, 100].map((mark) => (
+                {/* Right Precision Avatar Pin Rail (EXACT same 0%..100% coordinate frame as Column Inner Track) */}
+                <div className="relative flex-1 min-w-[110px] sm:min-w-[175px]">
+                  {/* Subtle horizontal calibration guide lines aligned to exact major ticks */}
+                  {majorTicks.map((mark) => (
                     <div
-                      key={mark}
-                      className="absolute left-0 right-0 border-t border-dashed border-[#F6C915]/15 pointer-events-none"
-                      style={{ bottom: `${mark}%` }}
+                      key={`rail-guide-${mark}`}
+                      className={`pointer-events-none absolute left-0 right-0 border-t border-dashed ${
+                        mark === 0
+                          ? 'border-[#F6C915]/35'
+                          : 'border-[#F6C915]/12'
+                      }`}
+                      style={{
+                        bottom: `${mark}%`,
+                        transform: 'translateY(50%)',
+                      }}
                     />
                   ))}
 
-                  {/* Moving Sweep Line Indicator */}
+                  {/* Moving Live Sweep Laser at EXACT currentDisplayScore% */}
                   {isCounting && (
                     <div
-                      className="absolute left-0 right-0 border-t-2 border-[#F6C915] shadow-[0_0_12px_#F6C915] transition-all duration-75 pointer-events-none"
+                      className="pointer-events-none absolute left-0 right-0 z-20 flex items-center transition-[bottom] duration-75 ease-linear"
                       style={{
-                        bottom: `${Math.max(0, Math.min(100, currentDisplayScore))}%`,
+                        bottom: `${clampedDisplayScore}%`,
+                        transform: 'translateY(50%)',
                       }}
-                    />
+                    >
+                      <span className="w-2 h-2 rotate-45 bg-[#F6C915] shadow-[0_0_10px_#F6C915] -ml-1 shrink-0" />
+                      <span className="flex-1 h-[2px] bg-gradient-to-r from-[#F6C915] via-[#FFE47A]/80 to-transparent shadow-[0_0_10px_#F6C915]" />
+                    </div>
                   )}
 
-                  {/* Player Profile Picture Pins popping in as the column passes their score */}
-                  {scorePins.map(([score, group]) => {
-                    const clampedPct = Math.max(2, Math.min(96, score));
-                    const isZeroPin = score === 0;
-                    const isWrongPin = score >= 100;
+                  {/* SVG Precision Leader Lines from EXACT score% on Column Edge to each Player Score Pill */}
+                  <svg
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-y-0 left-0 h-full overflow-visible z-10 ${
+                      contained ? 'w-5' : 'w-7'
+                    }`}
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                  >
+                    {positionedPins.map((pin) => {
+                      const yExact = 100 - pin.exactPct;
+                      const yPill = 100 - pin.pillPct;
+                      const strokeColor =
+                        pin.score === 0
+                          ? '#F6C915'
+                          : pin.score >= 100
+                            ? '#F87171'
+                            : '#34D399';
+                      return (
+                        <path
+                          key={`leader-${pin.score}`}
+                          d={`M 0 ${yExact} C 45 ${yExact}, 55 ${yPill}, 100 ${yPill}`}
+                          fill="none"
+                          stroke={strokeColor}
+                          strokeWidth="2"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      );
+                    })}
+                  </svg>
+
+                  {/* Exact Column-Edge Anchor Dots at EXACT score% */}
+                  {positionedPins.map((pin) => {
+                    const isZeroPin = pin.score === 0;
+                    const isWrongPin = pin.score >= 100;
+                    return (
+                      <div
+                        key={`anchor-${pin.score}`}
+                        className="pointer-events-none absolute left-0 z-20"
+                        style={{
+                          bottom: `${pin.exactPct}%`,
+                          transform: 'translate(-50%, 50%)',
+                        }}
+                      >
+                        <span
+                          className={`block rounded-full border border-[#0B0115] ${
+                            contained ? 'w-2 h-2' : 'w-2.5 h-2.5'
+                          } ${
+                            isZeroPin
+                              ? 'bg-[#F6C915] shadow-[0_0_10px_#F6C915]'
+                              : isWrongPin
+                                ? 'bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.9)]'
+                                : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
+                          }`}
+                        />
+                      </div>
+                    );
+                  })}
+
+                  {/* Player Profile Picture Badges centered accurately with translateY(50%) on outer anchor */}
+                  {positionedPins.map((pin) => {
+                    const isZeroPin = pin.score === 0;
+                    const isWrongPin = pin.score >= 100;
                     const maxAvatars = contained ? 3 : 5;
-                    const visibleGroup = group.slice(0, maxAvatars);
-                    const overflowCount = group.length - visibleGroup.length;
+                    const visibleGroup = pin.group.slice(0, maxAvatars);
+                    const overflowCount = pin.group.length - visibleGroup.length;
 
                     return (
                       <div
-                        key={`pin-${score}`}
-                        className="pl-pop-in absolute left-0 flex items-center gap-1.5 -translate-y-1/2 z-10 max-w-full"
-                        style={{ bottom: `${clampedPct}%` }}
+                        key={`pin-${pin.score}`}
+                        className={`absolute right-0 z-10 flex items-center ${
+                          contained ? 'left-5' : 'left-7'
+                        }`}
+                        style={{
+                          bottom: `${pin.pillPct}%`,
+                          transform: 'translateY(50%)',
+                        }}
                       >
-                        <span
-                          className={`h-0.5 shrink-0 ${
-                            contained ? 'w-2.5' : 'w-4'
-                          } ${
-                            isZeroPin
-                              ? 'bg-[#F6C915]'
-                              : isWrongPin
-                                ? 'bg-red-500'
-                                : 'bg-emerald-400'
-                          }`}
-                        />
                         <div
-                          className={`flex items-center gap-1 rounded-full border shadow-lg ${
-                            contained ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                          className={`pl-pop-in inline-flex items-center gap-1 rounded-full border shadow-lg max-w-full ${
+                            contained ? 'px-1.5 py-0.5' : 'px-2 py-0.5'
                           } ${
                             isZeroPin
                               ? 'bg-[#78350F]/95 border-[#F6C915] pl-pointless-glow'
                               : isWrongPin
                                 ? 'bg-red-950/95 border-red-400/80'
-                                : 'bg-[#2B0944]/95 border-emerald-400/70'
+                                : 'bg-[#2B0944]/95 border-emerald-400/75'
                           }`}
                         >
-                          <div className="flex items-center -space-x-1.5">
+                          <div className="flex items-center -space-x-1.5 shrink-0">
                             {visibleGroup.map((p) => (
                               <DecoratedAvatar
                                 key={p.contestantId}
@@ -292,7 +469,7 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
                                 src={p.avatarUrl}
                                 alt={p.contestantName}
                                 className={`${
-                                  contained ? 'w-5 h-5' : 'w-7 h-7'
+                                  contained ? 'w-5 h-5' : 'w-6 h-6 sm:w-7 sm:h-7'
                                 } border-2 border-[#F6C915]/80`}
                                 fallbackClassName="text-[9px] font-black text-white"
                                 fallbackStyle={{ backgroundColor: p.avatarColor }}
@@ -300,12 +477,12 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
                             ))}
                           </div>
                           {overflowCount > 0 && (
-                            <span className="text-[10px] font-extrabold text-[#FFE47A] pl-0.5">
+                            <span className="text-[10px] font-extrabold text-[#FFE47A] pl-0.5 shrink-0">
                               +{overflowCount}
                             </span>
                           )}
                           <span
-                            className={`font-pl-mono font-extrabold tabular-nums ${
+                            className={`font-pl-mono font-extrabold tabular-nums shrink-0 ${
                               contained ? 'text-[10px]' : 'text-xs'
                             } ${
                               isZeroPin
@@ -315,7 +492,7 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
                                   : 'text-emerald-300'
                             }`}
                           >
-                            {isZeroPin ? '0!' : score}
+                            {isZeroPin ? '0!' : pin.score}
                           </span>
                         </div>
                       </div>
