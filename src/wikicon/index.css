@@ -9,6 +9,11 @@
   font-family: var(--font-sans);
 }
 
+.wikicon-root.wikicon-overlay {
+  min-height: 0;
+  height: auto;
+}
+
 .wk-canvas-dark {
   background-color: #15041c;
   background-image:

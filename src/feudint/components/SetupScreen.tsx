@@ -8,6 +8,7 @@ import {
   Moon,
   Play,
   Radio,
+  Repeat,
   SlidersHorizontal,
   Sun,
   Trophy,
@@ -45,6 +46,9 @@ interface SetupScreenProps {
   onOpenAuth: () => void;
   dailyStreak: { streak: number; solvedToday: boolean };
   streamerHandle: string;
+  autoPlay: boolean;
+  onToggleAutoPlay: () => void;
+  onStartAutomatedGame: () => void;
 }
 
 const THRESHOLD_PRESETS = [50, 100, 150, 200];
@@ -69,6 +73,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   onOpenAuth,
   dailyStreak,
   streamerHandle,
+  autoPlay,
+  onToggleAutoPlay,
+  onStartAutomatedGame,
 }) => {
   const update = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => {
     onChangeConfig({ ...config, [key]: value });
@@ -596,16 +603,49 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 </div>
               </div>
 
-              {/* Start Show CTA */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={onStartGame}
-                  className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-xl font-bold uppercase tracking-wider shadow-[0_10px_30px_-8px_rgba(246,201,21,0.55)] hover:brightness-105 active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer"
-                >
-                  <Play className="w-5 h-5 fill-current" />
-                  <span>Start Feud Live Show</span>
-                </button>
+              {/* Autonomous Mode Toggle & Start Show CTAs */}
+              <div className="pt-1 space-y-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#140322]/90 border border-white/12 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
+                      <Repeat className={`w-3.5 h-3.5 ${autoPlay ? 'text-emerald-400' : 'text-[#F6C915]'}`} />
+                      <span>Autonomous Show Mode</span>
+                    </div>
+                    <p className="text-[11px] text-[#C8B2DE] leading-snug mt-0.5">
+                      Automatically advances rounds, launches the Top 10 Finale, and starts new shows hands-free.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onToggleAutoPlay}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      autoPlay
+                        ? 'bg-emerald-500 border-emerald-300 text-[#052E16]'
+                        : 'bg-[#24073D] border-white/15 text-[#E5D8F5] hover:border-[#F6C915]/50'
+                    }`}
+                  >
+                    {autoPlay ? 'Auto: ON' : 'Auto: OFF'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onStartGame}
+                    className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-lg sm:text-xl font-bold uppercase tracking-wider shadow-[0_10px_30px_-8px_rgba(246,201,21,0.55)] hover:brightness-105 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Play className="w-5 h-5 fill-current shrink-0" />
+                    <span>Start Feud Live</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onStartAutomatedGame}
+                    className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-600 text-[#052E16] font-feud-display text-lg sm:text-xl font-bold uppercase tracking-wider shadow-[0_10px_30px_-8px_rgba(16,185,129,0.5)] hover:brightness-105 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Repeat className="w-5 h-5 shrink-0" />
+                    <span>Automate Show</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

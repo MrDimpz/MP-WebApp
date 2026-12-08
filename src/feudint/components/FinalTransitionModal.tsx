@@ -11,6 +11,7 @@ interface FinalTransitionModalProps {
   remainingChat: TransitionPlayerLike[];
   threshold: number;
   finalTimer: number;
+  autoAdvanceCountdown?: number | null;
   compact?: boolean;
   readOnly?: boolean;
   onStartFinal?: () => void;
@@ -21,6 +22,7 @@ export const FinalTransitionModal: React.FC<FinalTransitionModalProps> = ({
   remainingChat,
   threshold,
   finalTimer,
+  autoAdvanceCountdown = null,
   compact = false,
   readOnly = false,
   onStartFinal,
@@ -132,7 +134,7 @@ export const FinalTransitionModal: React.FC<FinalTransitionModalProps> = ({
             </div>
           </div>
 
-          {!readOnly && onStartFinal && (
+          {!readOnly && onStartFinal ? (
             <div className="pt-1">
               <button
                 type="button"
@@ -140,10 +142,18 @@ export const FinalTransitionModal: React.FC<FinalTransitionModalProps> = ({
                 className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-xl font-bold uppercase tracking-wider shadow-[0_10px_28px_-6px_rgba(246,201,21,0.55)] hover:brightness-105 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" />
-                <span>Start Top 10 Challenge</span>
+                <span>
+                  {autoAdvanceCountdown !== null
+                    ? `Start Top 10 Challenge (${autoAdvanceCountdown}s)`
+                    : 'Start Top 10 Challenge'}
+                </span>
               </button>
             </div>
-          )}
+          ) : readOnly && autoAdvanceCountdown !== null ? (
+            <div className="pt-1 text-center text-xs font-extrabold uppercase tracking-widest text-emerald-300 font-feud-mono tabular-nums">
+              Starting Top 10 Challenge in {autoAdvanceCountdown}s…
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

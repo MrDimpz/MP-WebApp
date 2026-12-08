@@ -15,6 +15,7 @@ interface FinalScoreboardModalProps {
   players: ScoreboardPlayerLike[];
   finalistsRoundScore: number;
   chatRoundScore: number;
+  autoAdvanceCountdown?: number | null;
   compact?: boolean;
   readOnly?: boolean;
   onPlayAgain?: () => void;
@@ -37,6 +38,7 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
   players,
   finalistsRoundScore,
   chatRoundScore,
+  autoAdvanceCountdown = null,
   compact = false,
   readOnly = false,
   onPlayAgain,
@@ -349,8 +351,8 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
             </div>
           </div>
 
-          {/* Actions (Host view only) */}
-          {!readOnly && (
+          {/* Actions (Host view) or Auto-Run countdown (Overlay view) */}
+          {!readOnly ? (
             <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
               {onPlayAgain && (
                 <button
@@ -359,7 +361,11 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
                   className="w-full sm:flex-1 py-3 px-6 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-lg font-bold uppercase tracking-wider hover:brightness-105 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer shadow-lg"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>Play Again</span>
+                  <span>
+                    {autoAdvanceCountdown !== null
+                      ? `Play Again (${autoAdvanceCountdown}s)`
+                      : 'Play Again'}
+                  </span>
                 </button>
               )}
               {onBackToSetup && (
@@ -373,7 +379,11 @@ export const FinalScoreboardModal: React.FC<FinalScoreboardModalProps> = ({
                 </button>
               )}
             </div>
-          )}
+          ) : autoAdvanceCountdown !== null ? (
+            <div className="pt-1 text-center text-xs font-extrabold uppercase tracking-widest text-emerald-300 font-feud-mono tabular-nums">
+              Starting Next Show in {autoAdvanceCountdown}s…
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

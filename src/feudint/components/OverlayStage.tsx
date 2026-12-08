@@ -286,6 +286,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
             remainingChat={overlayRemainingChat}
             threshold={snapshot.threshold}
             finalTimer={snapshot.maxTimer}
+            autoAdvanceCountdown={snapshot.autoAdvanceCountdown ?? null}
             compact
             readOnly
           />
@@ -306,6 +307,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
             players={snapshot.topPlayers}
             finalistsRoundScore={snapshot.finalistsRoundScore}
             chatRoundScore={snapshot.chatRoundScore}
+            autoAdvanceCountdown={snapshot.autoAdvanceCountdown ?? null}
             compact
             readOnly
           />
@@ -317,6 +319,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           sessionPlayers={snapshot.topPlayers}
           allTimePlayers={snapshot.hofTop10}
           roundScoreboardTitle={snapshot.roundScoreboardTitle}
+          autoAdvanceNote={snapshot.autoAdvanceNote ?? null}
           compact
           readOnly
         />

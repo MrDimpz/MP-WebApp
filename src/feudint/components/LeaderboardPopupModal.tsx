@@ -21,6 +21,7 @@ interface LeaderboardPopupModalProps {
   roundScoreboardTitle?: string | null;
   primaryActionLabel?: string | null;
   primaryActionIsFinale?: boolean;
+  autoAdvanceNote?: string | null;
   compact?: boolean;
   readOnly?: boolean;
   onPrimaryAction?: () => void;
@@ -105,6 +106,7 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
   roundScoreboardTitle = null,
   primaryActionLabel = null,
   primaryActionIsFinale = false,
+  autoAdvanceNote = null,
   compact = false,
   readOnly = false,
   onPrimaryAction,
@@ -410,7 +412,9 @@ export const LeaderboardPopupModal: React.FC<LeaderboardPopupModalProps> = ({
             </div>
           ) : (
             <div className="pt-1.5 border-t border-white/15 text-center text-[10px] font-bold uppercase tracking-widest text-[#FFE47A]/90 shrink-0">
-              {isSession
+              {autoAdvanceNote
+                ? autoAdvanceNote
+                : isSession
                 ? roundScoreboardTitle || 'Feud Live · Session Top 10'
                 : 'Feud Live · All-Time Top 10'}
             </div>

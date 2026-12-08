@@ -1826,28 +1826,30 @@ a {
 
 &.wikirec-overlay {
   --app-width: min(516px, 100%);
-  min-height: 100vh;
-  justify-content: center;
+  min-height: 0;
+  height: auto;
+  justify-content: flex-start;
   align-items: center;
-  padding: 14px 12px;
+  padding: 6px 12px;
 }
 
 &.wikirec-overlay.wikirec-overlay-transparent {
   background: transparent !important;
   background-image: none !important;
-  min-height: 100vh;
-  padding: 14px 12px;
+  min-height: 0;
+  height: auto;
+  padding: 6px 12px;
 }
 
 &.wikirec-overlay .app-stage {
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;
   width: 100%;
   max-width: 520px;
 }
 
 &.wikirec-overlay .game-center-col {
-  gap: 10px;
+  gap: 8px;
 }
 
 &.wikirec-overlay.wikirec-overlay-transparent .topbar {

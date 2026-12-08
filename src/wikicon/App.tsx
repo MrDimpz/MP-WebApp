@@ -1414,7 +1414,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
     <div
       className={`wikicon-root relative z-10 ${
         isOverlay
-          ? `min-h-screen justify-center py-3 ${overlayBg === 'transparent' ? 'bg-transparent' : ''}`
+          ? `wikicon-overlay justify-start px-[12px] py-[6px] ${overlayBg === 'transparent' ? 'bg-transparent' : ''}`
           : 'min-h-screen'
       } flex flex-col items-center transition-colors duration-200 ${
         isOverlay && overlayBg === 'transparent'
@@ -1441,7 +1441,13 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
       )}
 
       {/* ── Horizontal Flex Wrapper: Live Chat Box on Left (Only when Authorised User Logged In) + 50px Gap + 490px Game Shell ── */}
-      <div className="relative z-10 w-full flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 lg:gap-[50px] px-2 sm:px-4">
+      <div
+        className={`relative z-10 w-full flex ${
+          isOverlay
+            ? 'max-w-[520px] items-center justify-center'
+            : 'flex-col lg:flex-row items-center lg:items-start justify-center gap-4 lg:gap-[50px] px-2 sm:px-4'
+        }`}
+      >
         {/* Live Chat Stream Box to the left of the game with 50px gap — hidden in LIVE Studio overlay & Solo Games mode */}
         {!isOverlay && !isSoloRoute && (authenticatedStreamer || connectedUsername) && (
           <div className="order-2 lg:order-1 pt-2 lg:pt-4 w-full max-w-[490px] lg:w-auto flex justify-center">
@@ -1453,8 +1459,8 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
           </div>
         )}
 
-        {/* ── Centered 490px (or 520px 20:9 overlay) App Shell ── */}
-        <div className={`order-1 lg:order-2 w-full ${isOverlay ? 'max-w-[520px]' : 'max-w-[490px] min-h-screen'} flex flex-col shrink-0`}>
+        {/* ── Centered 490px (or 516px matching WiKirecTangled 20:9 overlay) App Shell ── */}
+        <div className={`order-1 lg:order-2 w-full ${isOverlay ? 'max-w-[516px]' : 'max-w-[490px] min-h-screen'} flex flex-col shrink-0`}>
           {/* ── Top Navigation Bar (hidden in LIVE Studio overlay) ── */}
           {!isOverlay && (
           <header
@@ -1586,7 +1592,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                     gameTitle="WikiContexto"
                     gameSlug="wikicon"
                     streamerHandle={connectedUsername || authenticatedStreamer}
-                    recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+                    recommendedSize="540 × 760 or 1080 × 1520"
                     label="Overlay"
                     className="!px-2 !py-1.5 !text-[11px] !rounded-xl"
                   />
@@ -1956,7 +1962,7 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
           )}
 
           {isOverlay && !round && (
-            <main className="relative z-10 flex-1 w-full px-3.5 py-6">
+            <main className="relative z-10 flex-1 w-full px-0 py-0">
               <div className="p-5 rounded-2xl bg-[#240630] border-2 border-[#7e22ce] text-center shadow-lg space-y-2 opacity-100">
                 <div className="text-xs font-extrabold uppercase tracking-widest text-[#facc15]">
                   WikiContexto LIVE Overlay
@@ -1968,14 +1974,19 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
             </main>
           )}
 
-          {/* ── VIEW 4: ACTIVE GAMEPLAY ARENA (490px Portrait Width) ── */}
+          {/* ── VIEW 4: ACTIVE GAMEPLAY ARENA (490px Portrait Width, or 516px matching WiKirecTangled in Overlay) ── */}
           {(effectiveNav === 'DAILY' ||
             effectiveNav === 'SOLO' ||
             effectiveNav === 'ONLINE' ||
             effectiveNav === 'WIKIREC_GRID' ||
             effectiveNav === 'WIKIWORD_QUOTE') &&
             round && (
-              <main key={`wk-arena-${round.roundId}`} className="relative z-10 flex-1 w-full px-3.5 py-2.5 space-y-2">
+              <main
+                key={`wk-arena-${round.roundId}`}
+                className={`relative z-10 flex-1 w-full ${
+                  isOverlay ? 'px-0 py-0 space-y-2' : 'px-3.5 py-2.5 space-y-2'
+                }`}
+              >
                 {/* Compact Workspace Mode & Utility Toolbar (hidden in LIVE Studio overlay) */}
                 {!isOverlay && (
                 <div className="flex flex-col gap-1.5 p-1.5 rounded-xl bg-[#240630] border border-[#6b21a8]">
@@ -2525,14 +2536,14 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                 {/* ── Scrolling Marquee for Guessed Words ── */}
                 {round.recentTicker.length > 0 && (
                   <div
-                    className={`relative flex items-center overflow-hidden py-1 px-2.5 rounded-xl border opacity-100 ${
+                    className={`relative flex items-center overflow-hidden py-0.5 px-2.5 rounded-xl border opacity-100 ${
                       isLightMode
                         ? 'bg-white border-[#c084fc] text-[#2d0938]'
                         : 'bg-[#240630] border-[#6b21a8] text-[#f3e8ff]'
                     }`}
                   >
                     <span
-                      className={`text-[10px] font-bold shrink-0 pr-2 mr-2 border-r z-10 ${
+                      className={`text-[13px] font-bold shrink-0 pr-2 mr-2 border-r z-10 ${
                         isLightMode
                           ? 'bg-white text-[#6b21a8] border-[#c084fc]'
                           : 'bg-[#240630] text-[#d8b4fe] border-[#6b21a8]'
@@ -2547,11 +2558,11 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                         getItemKey={(item) => item.norm}
                         speedPxPerSec={46}
                         gapPx={12}
-                        heightClassName="h-5"
+                        heightClassName="h-6"
                         order="newest-first"
                         ariaLabel="Recent guessed words marquee"
                         renderItem={(item) => (
-                          <span className="text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                          <span className="text-[14px] font-mono tabular-nums whitespace-nowrap shrink-0 inline-flex items-center gap-1">
                             <strong className={isLightMode ? 'text-[#2d0938]' : 'text-white'}>
                               {item.word}
                             </strong>
@@ -2647,8 +2658,8 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                       }
                     }}
                     className={`wk-manuscript-scroll ${
-                      isOverlay ? 'max-h-[400px]' : 'max-h-[245px]'
-                    } overflow-y-auto overscroll-contain pr-1.5 space-y-3 leading-7 text-[15px]`}
+                      isOverlay ? 'h-[415px] max-h-[calc(100vh-305px)] min-h-[250px]' : 'max-h-[245px]'
+                    } overflow-y-auto overscroll-contain pr-1.5 space-y-3 leading-8 text-[18px]`}
                   >
                     {round.paragraphs.map((para, pIdx) => (
                       <p key={pIdx} className="break-words">
@@ -2682,8 +2693,8 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                               type="button"
                               onClick={() => setShowLengthsOnBlocks((v) => !v)}
                               title={`${tok.isNumber ? `${tok.digitCount} digits` : `${tok.length} letters`} (Click to toggle lengths)`}
-                              style={{ minWidth: `${blockWidthCh * 0.56}rem` }}
-                              className={`inline-flex items-center justify-center align-baseline mx-0.5 px-1 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-bold cursor-pointer select-none transition-all ${
+                              style={{ minWidth: `${blockWidthCh * 0.62}rem` }}
+                              className={`inline-flex items-center justify-center align-baseline mx-0.5 px-1 py-0.5 rounded-md text-[13px] font-mono tabular-nums font-bold cursor-pointer select-none transition-all ${
                                 tok.isNumber
                                   ? 'bg-[#f59e0b] text-[#2d0938] border border-[#fde047]'
                                   : tok.isTitleWord

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Compass,
   LocateFixed,
+  Lock,
   MessageSquare,
   Palette,
   PanelRightClose,
@@ -41,6 +42,7 @@ interface CollabSidebarProps {
   unreadChatCount: number;
   seats: CollabPlayerSeat[];
   remotePlayers: LiveCollabPresence[];
+  lockedClueOwners: Map<string, LiveCollabPresence>;
   currentUserId: string | null;
   mySeat: CollabPlayerSeat | null;
   isSignedIn: boolean;
@@ -69,6 +71,7 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
   unreadChatCount,
   seats,
   remotePlayers,
+  lockedClueOwners,
   currentUserId,
   mySeat,
   isSignedIn,
@@ -247,8 +250,9 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
   }, [seats, onlineByUserId]);
 
   const handleWordClick = (w: PlacedWord) => {
+    const isLockedByOther = lockedClueOwners.has(w.id);
     onSelectWord(w);
-    if (onCloseMobile) onCloseMobile();
+    if (!isLockedByOther && onCloseMobile) onCloseMobile();
   };
 
   return (
@@ -448,24 +452,33 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                   {visibleClueList.map((w) => {
                     const isSolved = solvedWordIds.has(w.id);
                     const isCurrent = activeWord?.id === w.id;
+                    const lockedBy = lockedClueOwners.get(w.id);
                     return (
                       <button
                         key={w.id}
                         ref={shouldVirtualize ? (node) => measureRowHeight(w.id, node) : undefined}
                         type="button"
                         onClick={() => handleWordClick(w)}
-                        className={`w-full text-left px-3.5 py-2.5 border-b border-purple-200/50 dark:border-purple-900/50 transition-colors cursor-pointer flex items-start gap-2.5 ${
-                          isCurrent
-                            ? 'bg-amber-400/20 dark:bg-[#F6C915]/15 text-[#2B0938] dark:text-white'
+                        aria-disabled={Boolean(lockedBy)}
+                        className={`w-full text-left px-3.5 py-2.5 border-b border-purple-200/50 dark:border-purple-900/50 transition-colors flex items-start gap-2.5 ${
+                          lockedBy
+                            ? 'bg-slate-100/80 dark:bg-[#130320] text-slate-500 dark:text-purple-300/60 cursor-not-allowed opacity-80'
+                            : isCurrent
+                            ? 'bg-amber-400/20 dark:bg-[#F6C915]/15 text-[#2B0938] dark:text-white cursor-pointer'
                             : isSolved
-                            ? 'bg-emerald-50/60 dark:bg-emerald-950/20 text-slate-500 dark:text-purple-300/60 hover:bg-purple-50 dark:hover:bg-purple-900/30'
-                            : 'hover:bg-purple-50/80 dark:hover:bg-purple-900/30 text-[#2B0938] dark:text-purple-100'
+                            ? 'bg-emerald-50/60 dark:bg-emerald-950/20 text-slate-500 dark:text-purple-300/60 hover:bg-purple-50 dark:hover:bg-purple-900/30 cursor-pointer'
+                            : 'hover:bg-purple-50/80 dark:hover:bg-purple-900/30 text-[#2B0938] dark:text-purple-100 cursor-pointer'
                         }`}
                       >
                         <div className="shrink-0 w-12 flex items-center gap-1">
-                          {isSolved && (
+                          {lockedBy ? (
+                            <Lock
+                              className="w-3.5 h-3.5 shrink-0"
+                              style={{ color: lockedBy.colorHex }}
+                            />
+                          ) : isSolved ? (
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          )}
+                          ) : null}
                           <span className="font-mono text-xs font-bold text-amber-600 dark:text-[#F6C915]">
                             {w.number}
                             {w.direction === 'across' ? 'A' : 'D'}
@@ -475,13 +488,24 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                           <p className={`text-xs leading-snug ${isSolved ? 'line-through opacity-70' : 'font-medium'}`}>
                             {w.clue}
                           </p>
-                          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-purple-300/75 font-mono">
+                          <div className="mt-1 flex items-center flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-purple-300/75 font-mono">
                             <span className="truncate">{w.category}</span>
                             {w.isCryptic && (
                               <>
                                 <span aria-hidden="true">·</span>
                                 <span className="text-amber-600 dark:text-[#F6C915] font-semibold">
                                   Cryptic
+                                </span>
+                              </>
+                            )}
+                            {lockedBy && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  style={{ color: darkMode ? lockedBy.darkHex || lockedBy.colorHex : lockedBy.colorHex }}
+                                  className="font-bold truncate"
+                                >
+                                  In use by {lockedBy.displayName}
                                 </span>
                               </>
                             )}
@@ -582,6 +606,13 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                           </div>
                           <div className="text-[10px] font-mono text-slate-500 dark:text-purple-300/80 truncate mt-0.5">
                             {palette?.name || seat.colorId} · {seat.lettersPlaced.toLocaleString()} letters
+                            {live?.activeWordId && puzzle.wordMap[live.activeWordId] ? (
+                              <>
+                                {' · '}
+                                On {puzzle.wordMap[live.activeWordId].number}
+                                {puzzle.wordMap[live.activeWordId].direction === 'across' ? 'A' : 'D'}
+                              </>
+                            ) : null}
                           </div>
                         </div>
                       </div>

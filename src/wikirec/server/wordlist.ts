@@ -277,6 +277,366 @@ export const CURATED_WIKI_ARTICLES: SeasonalWikiArticleSeed[] = [
     titleWords: ['voyager', 'space', 'probe'],
     keywords: ['star', 'planet', 'orbit', 'moon', 'ring', 'saturn', 'jupiter', 'solar', 'radio', 'signal', 'disk', 'gold', 'record', 'earth', 'launch', 'rocket', 'flight', 'deep', 'craft', 'camera'],
   },
+  {
+    title: 'Machu Picchu Inca Citadel',
+    category: 'World Heritage',
+    seasonTag: 'general',
+    extract: 'Machu Picchu is a fifteenth-century Inca citadel located in the Eastern Cordillera of southern Peru high on a mountain ridge above the Sacred Valley. Built with dry-stone walls fitted without mortar, it aligns with astronomical solstices and mountain peaks.',
+    url: 'https://en.wikipedia.org/wiki/Machu_Picchu',
+    titleWords: ['machu', 'picchu', 'inca', 'citadel'],
+    keywords: ['peru', 'andes', 'stone', 'ridge', 'peak', 'valley', 'temple', 'terrace', 'cloud', 'ruin', 'empire', 'trail', 'gold', 'sun', 'river', 'mountain', 'ancient', 'wall', 'king', 'llama'],
+  },
+  {
+    title: 'Mariana Trench Ocean Floor',
+    category: 'Oceanography',
+    seasonTag: 'general',
+    extract: 'The Mariana Trench is an oceanic trench located in the western Pacific Ocean east of the Mariana Islands. It is the deepest known oceanic trench on Earth, plunging to Challenger Deep nearly eleven thousand meters below sea level under crushing pressure.',
+    url: 'https://en.wikipedia.org/wiki/Mariana_Trench',
+    titleWords: ['mariana', 'trench', 'ocean', 'floor'],
+    keywords: ['deep', 'pacific', 'water', 'crust', 'plate', 'pressure', 'dark', 'abyss', 'sub', 'dive', 'vent', 'fish', 'crab', 'shrimp', 'sea', 'floor', 'earth', 'depth', 'island', 'sonar'],
+  },
+  {
+    title: 'Rosetta Stone Egyptian Script',
+    category: 'Archaeology',
+    seasonTag: 'general',
+    extract: 'The Rosetta Stone is a granodiorite stele inscribed with three versions of a decree issued in Memphis, Egypt in 196 BC. Because the decree appears in ancient Egyptian hieroglyphs, Demotic script, and Ancient Greek, it provided the vital key to deciphering hieroglyphics.',
+    url: 'https://en.wikipedia.org/wiki/Rosetta_Stone',
+    titleWords: ['rosetta', 'stone', 'script'],
+    keywords: ['egypt', 'greek', 'carve', 'tablet', 'symbol', 'read', 'king', 'priest', 'temple', 'museum', 'code', 'word', 'text', 'scholar', 'history', 'royal', 'slab', 'nile', 'delta', 'glyph'],
+  },
+  {
+    title: 'Mount Vesuvius Volcanic Eruption',
+    category: 'Geology & History',
+    seasonTag: 'general',
+    extract: 'Mount Vesuvius is a stratovolcano on the Gulf of Naples in Campania, Italy. It is best known for its catastrophic eruption in AD 79 that buried the Roman cities of Pompeii and Herculaneum beneath layers of volcanic ash and pumice.',
+    url: 'https://en.wikipedia.org/wiki/Mount_Vesuvius',
+    titleWords: ['mount', 'vesuvius', 'volcanic', 'eruption'],
+    keywords: ['lava', 'ash', 'smoke', 'crater', 'italy', 'naples', 'roman', 'city', 'ruin', 'magma', 'rock', 'cone', 'fire', 'cloud', 'quake', 'slope', 'earth', 'heat', 'bay', 'stone'],
+  },
+  {
+    title: 'Hubble Space Telescope',
+    category: 'Astronomy & Optics',
+    seasonTag: 'general',
+    extract: 'The Hubble Space Telescope is a space telescope launched into low Earth orbit in 1990. Orbiting above the distortion of Earth atmosphere, its mirror captures sharp deep-field images of distant galaxies, nebulae, and star clusters.',
+    url: 'https://en.wikipedia.org/wiki/Hubble_Space_Telescope',
+    titleWords: ['hubble', 'space', 'telescope'],
+    keywords: ['orbit', 'mirror', 'lens', 'star', 'galaxy', 'nebula', 'light', 'cosmos', 'deep', 'field', 'planet', 'launch', 'shuttle', 'solar', 'panel', 'image', 'sky', 'dark', 'comet', 'moon'],
+  },
+  {
+    title: 'Amazon Tropical Rainforest Basin',
+    category: 'Ecology & Geography',
+    seasonTag: 'general',
+    extract: 'The Amazon rainforest is a moist broadleaf tropical forest covering most of the Amazon basin in South America. Fed by the mighty Amazon River, its dense canopy shelters jaguars, macaws, river dolphins, and millions of insect and plant species.',
+    url: 'https://en.wikipedia.org/wiki/Amazon_rainforest',
+    titleWords: ['amazon', 'tropical', 'basin'],
+    keywords: ['river', 'tree', 'canopy', 'jungle', 'rain', 'green', 'leaf', 'bird', 'macaw', 'jaguar', 'monkey', 'frog', 'vine', 'plant', 'brazil', 'wild', 'humid', 'water', 'earth', 'wood'],
+  },
+  {
+    title: 'Silk Road Ancient Trade',
+    category: 'World History',
+    seasonTag: 'general',
+    extract: 'The Silk Road was a vast network of Eurasian trade routes active from the second century BC until the mid-fifteenth century. Caravans carried silk, spices, paper, glass, tea, and ideas between East Asia, Persia, Arabia, and the Mediterranean.',
+    url: 'https://en.wikipedia.org/wiki/Silk_Road',
+    titleWords: ['silk', 'road', 'ancient', 'trade'],
+    keywords: ['camel', 'desert', 'oasis', 'spice', 'gold', 'tea', 'paper', 'cloth', 'china', 'persia', 'market', 'city', 'route', 'path', 'horse', 'jade', 'glass', 'silver', 'coin', 'travel'],
+  },
+  {
+    title: 'Panama Canal Shipping Route',
+    category: 'Civil Engineering',
+    seasonTag: 'general',
+    extract: 'The Panama Canal is an artificial waterway in Panama connecting the Atlantic Ocean with the Pacific Ocean across the Isthmus of Panama. Massive lock chambers lift ocean vessels up to Gatun Lake and lower them back to sea level.',
+    url: 'https://en.wikipedia.org/wiki/Panama_Canal',
+    titleWords: ['panama', 'canal', 'shipping', 'route'],
+    keywords: ['ship', 'lock', 'water', 'lake', 'ocean', 'sea', 'port', 'cargo', 'trade', 'gate', 'bridge', 'steel', 'river', 'coast', 'basin', 'vessel', 'hull', 'dock', 'zone', 'earth'],
+  },
+  {
+    title: 'Yellowstone Geothermal Geyser Park',
+    category: 'Natural Wonders',
+    seasonTag: 'general',
+    extract: 'Yellowstone National Park sits atop a massive volcanic caldera in the western United States. Famous for Old Faithful, prismatic hot springs, steaming fumaroles, and wild herds of bison and wolves, it was established as the first national park in 1872.',
+    url: 'https://en.wikipedia.org/wiki/Yellowstone_National_Park',
+    titleWords: ['geyser', 'park', 'spring'],
+    keywords: ['steam', 'hot', 'pool', 'bison', 'wolf', 'bear', 'elk', 'pine', 'forest', 'river', 'canyon', 'falls', 'rock', 'heat', 'earth', 'vent', 'basin', 'wild', 'trail', 'lake'],
+  },
+  {
+    title: 'Terracotta Army Clay Warriors',
+    category: 'Chinese Archaeology',
+    seasonTag: 'general',
+    extract: 'The Terracotta Army is a collection of thousands of life-sized clay sculptures depicting the armies of Qin Shi Huang, the first Emperor of China. Buried near his mausoleum in Xi an, each soldier features unique facial expressions, armor, and weapons.',
+    url: 'https://en.wikipedia.org/wiki/Terracotta_Army',
+    titleWords: ['army', 'clay', 'warriors'],
+    keywords: ['china', 'tomb', 'statue', 'horse', 'chariot', 'sword', 'spear', 'armor', 'emperor', 'pit', 'earth', 'kiln', 'paint', 'bronze', 'guard', 'rank', 'face', 'stone', 'dig', 'relic'],
+  },
+  {
+    title: 'Sahara Desert Sand Dunes',
+    category: 'World Geography',
+    seasonTag: 'general',
+    extract: 'The Sahara is a vast desert spanning North Africa from the Atlantic coast to the Red Sea. Its landscapes include towering golden sand seas called ergs, rocky plateaus, dry river valleys, and palm-fringed desert oases.',
+    url: 'https://en.wikipedia.org/wiki/Sahara',
+    titleWords: ['sahara', 'desert', 'sand', 'dunes'],
+    keywords: ['africa', 'sun', 'heat', 'dry', 'wind', 'dune', 'oasis', 'palm', 'camel', 'rock', 'dust', 'storm', 'night', 'star', 'cold', 'salt', 'well', 'caravan', 'ridge', 'gold'],
+  },
+  {
+    title: 'Eiffel Tower Iron Lattice',
+    category: 'Architecture & Landmarks',
+    seasonTag: 'general',
+    extract: 'The Eiffel Tower is a wrought-iron lattice tower standing on the Champ de Mars in Paris, France. Designed by engineer Gustave Eiffel for the 1889 World Fair, it rises over three hundred meters above the Seine River.',
+    url: 'https://en.wikipedia.org/wiki/Eiffel_Tower',
+    titleWords: ['eiffel', 'tower', 'iron', 'lattice'],
+    keywords: ['paris', 'france', 'steel', 'rivet', 'arch', 'view', 'deck', 'lift', 'light', 'sparkle', 'night', 'river', 'park', 'city', 'tall', 'spire', 'radio', 'beam', 'fair', 'art'],
+  },
+  {
+    title: 'Galapagos Island Giant Tortoise',
+    category: 'Evolutionary Biology',
+    seasonTag: 'general',
+    extract: 'The Galapagos Islands are a volcanic archipelago straddling the equator in the Pacific Ocean. Their isolated wildlife—including giant tortoises, marine iguanas, and Darwin finches—inspired Charles Darwin theory of evolution by natural selection.',
+    url: 'https://en.wikipedia.org/wiki/Gal%C3%A1pagos_Islands',
+    titleWords: ['galapagos', 'island', 'giant', 'tortoise'],
+    keywords: ['finch', 'bird', 'shell', 'iguana', 'seal', 'lava', 'rock', 'ocean', 'beagle', 'darwin', 'reef', 'coast', 'wild', 'species', 'plant', 'cactus', 'wave', 'sand', 'crater', 'life'],
+  },
+  {
+    title: 'Stonehenge Prehistoric Ring Monument',
+    category: 'Prehistoric Archaeology',
+    seasonTag: 'general',
+    extract: 'Stonehenge is a prehistoric monument on Salisbury Plain in Wiltshire, England. Its iconic outer ring of vertical sarsen standing stones topped with horizontal lintels aligns closely with sunrise on the summer solstice and sunset on the winter solstice.',
+    url: 'https://en.wikipedia.org/wiki/Stonehenge',
+    titleWords: ['ring', 'monument', 'stone'],
+    keywords: ['circle', 'england', 'plain', 'sun', 'dawn', 'dusk', 'rock', 'slate', 'barrow', 'ditch', 'earth', 'ridge', 'sky', 'star', 'ancient', 'druid', 'myth', 'field', 'grass', 'hill'],
+  },
+  {
+    title: 'Viking Longship Nordic Voyages',
+    category: 'Medieval History',
+    seasonTag: 'general',
+    extract: 'Viking longships were sleek clinker-built wooden vessels used by Norse explorers, traders, and raiders across the North Atlantic. Shallow drafts allowed them to sail both open seas and shallow rivers from Scandinavia to Iceland, Greenland, and Vinland.',
+    url: 'https://en.wikipedia.org/wiki/Longship',
+    titleWords: ['viking', 'longship', 'nordic', 'voyages'],
+    keywords: ['ship', 'oar', 'sail', 'mast', 'oak', 'wood', 'dragon', 'prow', 'shield', 'sea', 'fjord', 'storm', 'wave', 'north', 'ice', 'coast', 'river', 'trade', 'rune', 'helm'],
+  },
+  {
+    title: 'Golden Gate Suspension Bridge',
+    category: 'Iconic Engineering',
+    seasonTag: 'general',
+    extract: 'The Golden Gate Bridge is a suspension bridge spanning the Golden Gate strait between San Francisco Bay and the Pacific Ocean. Painted in vivid International Orange to stand out in coastal fog, its twin Art Deco steel towers are world-famous.',
+    url: 'https://en.wikipedia.org/wiki/Golden_Gate_Bridge',
+    titleWords: ['golden', 'gate', 'bridge'],
+    keywords: ['bay', 'fog', 'cable', 'wire', 'tower', 'steel', 'orange', 'red', 'span', 'road', 'water', 'tide', 'wind', 'ship', 'coast', 'cliff', 'park', 'city', 'arch', 'deck'],
+  },
+  {
+    title: 'Printing Press Movable Type',
+    category: 'History of Invention',
+    seasonTag: 'general',
+    extract: 'Around 1440 in Mainz, Johannes Gutenberg introduced the mechanical movable-type printing press to Europe. Combining metal alloy type, oil-based ink, and a wooden screw press, it sparked the Printing Revolution and spread literacy worldwide.',
+    url: 'https://en.wikipedia.org/wiki/Printing_press',
+    titleWords: ['printing', 'press', 'movable', 'type'],
+    keywords: ['book', 'page', 'ink', 'paper', 'metal', 'lead', 'letter', 'font', 'print', 'sheet', 'screw', 'wood', 'craft', 'read', 'word', 'copy', 'bind', 'quill', 'text', 'news'],
+  },
+  {
+    title: 'Petra Rose Red Rock',
+    category: 'Ancient Architecture',
+    seasonTag: 'general',
+    extract: 'Petra is an archaeological city in southern Jordan carved directly into rose-red sandstone cliffs by the Nabataeans. Entered through the narrow Siq canyon, its ornate Treasury facade and ingenious water conduits thrived along desert caravan routes.',
+    url: 'https://en.wikipedia.org/wiki/Petra',
+    titleWords: ['petra', 'rose', 'red', 'rock'],
+    keywords: ['jordan', 'cliff', 'canyon', 'sand', 'stone', 'carve', 'tomb', 'temple', 'pillar', 'arch', 'water', 'canal', 'desert', 'trade', 'spice', 'ruin', 'cave', 'stair', 'sun', 'wall'],
+  },
+  {
+    title: 'Giant Panda Bamboo Forest',
+    category: 'Wildlife Conservation',
+    seasonTag: 'general',
+    extract: 'The giant panda is a black-and-white bear native to misty mountain bamboo forests in central China. Though classified as a carnivore, its diet consists almost entirely of bamboo shoots and leaves, grasped with a specialized wrist bone acting like a thumb.',
+    url: 'https://en.wikipedia.org/wiki/Giant_panda',
+    titleWords: ['giant', 'panda', 'bamboo', 'forest'],
+    keywords: ['bear', 'black', 'white', 'fur', 'paw', 'claw', 'leaf', 'shoot', 'stem', 'mist', 'hill', 'china', 'cub', 'climb', 'tree', 'wild', 'chew', 'eat', 'nap', 'park'],
+  },
+  {
+    title: 'Saturn Planetary Ice Rings',
+    category: 'Planetary Science',
+    seasonTag: 'general',
+    extract: 'Saturn is the sixth planet from the Sun and the second-largest gas giant in the Solar System. Its prominent ring system consists of billions of water-ice particles and rocky debris orbiting alongside more than a hundred moons including Titan and Enceladus.',
+    url: 'https://en.wikipedia.org/wiki/Saturn',
+    titleWords: ['saturn', 'ice', 'rings'],
+    keywords: ['planet', 'gas', 'giant', 'moon', 'titan', 'orbit', 'solar', 'dust', 'rock', 'band', 'storm', 'cloud', 'wind', 'gold', 'space', 'probe', 'star', 'sky', 'cold', 'core'],
+  },
+  {
+    title: 'Venice Grand Lagoon Canals',
+    category: 'European Cities',
+    seasonTag: 'general',
+    extract: 'Venice is a historic city in northeastern Italy built across more than a hundred small islands in a marshy Adriatic lagoon. Connected by stone footbridges and navigated by wooden gondolas and water buses, its palaces line the sweeping Grand Canal.',
+    url: 'https://en.wikipedia.org/wiki/Venice',
+    titleWords: ['venice', 'grand', 'lagoon', 'canals'],
+    keywords: ['italy', 'water', 'boat', 'oar', 'bridge', 'island', 'stone', 'mask', 'glass', 'square', 'palace', 'bell', 'tower', 'sea', 'tide', 'dock', 'art', 'paint', 'arch', 'port'],
+  },
+  {
+    title: 'Antarctica Frozen Polar Continent',
+    category: 'Polar Geography',
+    seasonTag: 'winter',
+    extract: 'Antarctica is Earth southernmost and least-populated continent, encircling the geographic South Pole. Covered by an immense ice sheet holding most of the planet fresh water, its icy coasts host emperor penguins, seals, and international research stations.',
+    url: 'https://en.wikipedia.org/wiki/Antarctica',
+    titleWords: ['frozen', 'polar', 'continent'],
+    keywords: ['ice', 'snow', 'cold', 'wind', 'pole', 'south', 'shelf', 'glacier', 'berg', 'seal', 'whale', 'bird', 'krill', 'frost', 'white', 'camp', 'sled', 'ocean', 'star', 'dark'],
+  },
+  {
+    title: 'Honeybee Hive Pollination Dance',
+    category: 'Entomology',
+    seasonTag: 'general',
+    extract: 'Honeybees live in highly organized colonies inside hexagonal beeswax honeycombs. Forager bees perform a waggle dance to communicate the exact direction and distance of nectar-rich flowers relative to the sun, pollinating vital crops worldwide.',
+    url: 'https://en.wikipedia.org/wiki/Honey_bee',
+    titleWords: ['honeybee', 'hive', 'dance'],
+    keywords: ['bee', 'wax', 'comb', 'honey', 'queen', 'drone', 'wing', 'buzz', 'sting', 'pollen', 'flower', 'sweet', 'gold', 'cell', 'swarm', 'nectar', 'bloom', 'sun', 'plant', 'garden'],
+  },
+  {
+    title: 'Grand Canyon Colorado River',
+    category: 'Geological Formations',
+    seasonTag: 'general',
+    extract: 'The Grand Canyon is a steep-sided gorge carved by the Colorado River in northern Arizona. Exposing nearly two billion years of colorful sedimentary rock layers, its mile-deep cliffs shift from ochre and crimson to violet at sunrise and sunset.',
+    url: 'https://en.wikipedia.org/wiki/Grand_Canyon',
+    titleWords: ['grand', 'canyon', 'colorado', 'river'],
+    keywords: ['rock', 'cliff', 'gorge', 'red', 'layer', 'stone', 'trail', 'rim', 'mule', 'raft', 'water', 'rapid', 'eagle', 'desert', 'sun', 'mesa', 'ridge', 'wall', 'view', 'deep'],
+  },
+  {
+    title: 'Origami Japanese Paper Folding',
+    category: 'Traditional Arts',
+    seasonTag: 'general',
+    extract: 'Origami is the Japanese art of paper folding, transforming a flat square sheet of paper into intricate sculptures without cuts or glue. Classic forms include the paper crane, lotus flower, frog, and geometric modular polyhedra.',
+    url: 'https://en.wikipedia.org/wiki/Origami',
+    titleWords: ['origami', 'japanese', 'paper', 'folding'],
+    keywords: ['fold', 'crease', 'square', 'sheet', 'crane', 'bird', 'wing', 'star', 'box', 'art', 'craft', 'hand', 'angle', 'edge', 'line', 'shape', 'japan', 'silk', 'color', 'form'],
+  },
+  {
+    title: 'Wright Brothers Powered Flight',
+    category: 'Aviation History',
+    seasonTag: 'general',
+    extract: 'Orville and Wilbur Wright achieved the first controlled, sustained flight of a powered heavier-than-air aircraft near Kitty Hawk, North Carolina in December 1903. Their three-axis wing-warping control system laid the foundation for modern aviation.',
+    url: 'https://en.wikipedia.org/wiki/Wright_brothers',
+    titleWords: ['wright', 'brothers', 'powered', 'flight'],
+    keywords: ['wing', 'plane', 'fly', 'sky', 'wind', 'dune', 'sand', 'wood', 'cloth', 'wire', 'prop', 'motor', 'pilot', 'glide', 'air', 'lift', 'tail', 'track', 'beach', 'bird'],
+  },
+  {
+    title: 'Coral Atoll Pacific Lagoon',
+    category: 'Marine Geography',
+    seasonTag: 'general',
+    extract: 'An atoll is a ring-shaped coral reef, island, or series of islets surrounding a sheltered central lagoon. Formed over millennia as volcanic islands slowly sink beneath tropical seas, atolls create vibrant turquoise havens for reef fish and seabirds.',
+    url: 'https://en.wikipedia.org/wiki/Atoll',
+    titleWords: ['coral', 'atoll', 'pacific', 'lagoon'],
+    keywords: ['reef', 'ring', 'island', 'sand', 'palm', 'water', 'blue', 'tide', 'wave', 'fish', 'shell', 'shark', 'dive', 'boat', 'shore', 'ocean', 'sea', 'sun', 'warm', 'bird'],
+  },
+  {
+    title: 'Chess Grandmaster Strategy Board',
+    category: 'Mind Sports',
+    seasonTag: 'general',
+    extract: 'Chess is an abstract strategy board game played between two opponents on a checkered sixty-four-square grid. Each player commands sixteen pieces—including pawns, knights, bishops, rooks, a queen, and a king—seeking checkmate.',
+    url: 'https://en.wikipedia.org/wiki/Chess',
+    titleWords: ['chess', 'strategy', 'board'],
+    keywords: ['king', 'queen', 'rook', 'knight', 'pawn', 'bishop', 'check', 'mate', 'move', 'rank', 'file', 'clock', 'game', 'play', 'white', 'black', 'square', 'match', 'trap', 'win'],
+  },
+  {
+    title: 'Apollo Lunar Moon Landing',
+    category: 'Spaceflight History',
+    seasonTag: 'general',
+    extract: 'Apollo 11 was the historic 1969 spaceflight that first landed humans on the Moon. Launched atop a Saturn V rocket, the lunar module Eagle touched down in the Sea of Tranquility as astronauts collected lunar rock samples and planted a flag.',
+    url: 'https://en.wikipedia.org/wiki/Apollo_11',
+    titleWords: ['apollo', 'lunar', 'moon', 'landing'],
+    keywords: ['rocket', 'space', 'orbit', 'eagle', 'dust', 'crater', 'suit', 'boot', 'step', 'flag', 'earth', 'radio', 'crew', 'launch', 'stage', 'craft', 'star', 'sky', 'rock', 'sea'],
+  },
+  {
+    title: 'Bioluminescent Glowing Ocean Waves',
+    category: 'Marine Biology',
+    seasonTag: 'general',
+    extract: 'Bioluminescence is the production and emission of visible light by living organisms through a chemical reaction involving luciferin. In coastal oceans, microscopic dinoflagellates make breaking waves and boat wakes glow electric blue at night.',
+    url: 'https://en.wikipedia.org/wiki/Bioluminescence',
+    titleWords: ['glowing', 'ocean', 'waves'],
+    keywords: ['light', 'glow', 'blue', 'night', 'sea', 'wave', 'shore', 'beach', 'dark', 'spark', 'jelly', 'squid', 'fish', 'cell', 'deep', 'flash', 'reef', 'water', 'tide', 'neon'],
+  },
+  {
+    title: 'Angkor Wat Temple Complex',
+    category: 'Southeast Asian Heritage',
+    seasonTag: 'general',
+    extract: 'Angkor Wat is a vast stone temple complex in northern Cambodia originally constructed in the early twelfth century by the Khmer Empire. Surrounded by a wide moat, its five lotus-bud towers and carved bas-relief galleries stand among jungle trees.',
+    url: 'https://en.wikipedia.org/wiki/Angkor_Wat',
+    titleWords: ['angkor', 'wat', 'temple', 'complex'],
+    keywords: ['stone', 'tower', 'moat', 'water', 'carve', 'wall', 'lotus', 'tree', 'root', 'jungle', 'dawn', 'sun', 'ruin', 'king', 'hall', 'gate', 'bridge', 'arch', 'statue', 'gold'],
+  },
+  {
+    title: 'Espresso Coffee Bean Roasting',
+    category: 'Culinary Arts',
+    seasonTag: 'general',
+    extract: 'Coffee is a brewed beverage prepared from roasted seeds of tropical Coffea cherries grown across equatorial highlands. Roasting transforms green beans into aromatic dark gems whose oils and flavors produce espresso, cappuccino, and pour-over brews.',
+    url: 'https://en.wikipedia.org/wiki/Coffee',
+    titleWords: ['espresso', 'coffee', 'bean', 'roasting'],
+    keywords: ['roast', 'brew', 'cup', 'mug', 'steam', 'foam', 'milk', 'crema', 'grind', 'mill', 'aroma', 'dark', 'warm', 'cafe', 'seed', 'plant', 'cherry', 'taste', 'sip', 'morning'],
+  },
+  {
+    title: 'Great Wall Northern China',
+    category: 'Ancient Fortifications',
+    seasonTag: 'general',
+    extract: 'The Great Wall of China is a series of stone, brick, and tamped-earth fortifications winding across mountain ridges and steppes of northern China. Built over centuries by successive dynasties, watchtowers relayed beacon smoke signals across valleys.',
+    url: 'https://en.wikipedia.org/wiki/Great_Wall_of_China',
+    titleWords: ['great', 'wall', 'northern', 'china'],
+    keywords: ['brick', 'stone', 'tower', 'ridge', 'hill', 'gate', 'pass', 'guard', 'smoke', 'fire', 'step', 'stair', 'wind', 'mist', 'empire', 'border', 'fort', 'path', 'mountain', 'sky'],
+  },
+  {
+    title: 'Sunken Titanic Ocean Liner',
+    category: 'Maritime History',
+    seasonTag: 'general',
+    extract: 'RMS Titanic was a British passenger ocean liner built in Belfast that sank in the North Atlantic Ocean during her maiden voyage in April 1912 after striking an iceberg. Her wreck was discovered nearly four kilometers beneath the waves in 1985.',
+    url: 'https://en.wikipedia.org/wiki/Titanic',
+    titleWords: ['sunken', 'titanic', 'ocean', 'liner'],
+    keywords: ['ship', 'hull', 'deck', 'bow', 'stern', 'funnel', 'steam', 'ice', 'berg', 'sea', 'cold', 'night', 'star', 'boat', 'radio', 'signal', 'wreck', 'deep', 'bell', 'port'],
+  },
+  {
+    title: 'Chocolate Cacao Bean Harvest',
+    category: 'Food & Botanicals',
+    seasonTag: 'general',
+    extract: 'Chocolate is made from the fermented, dried, and roasted seeds of the tropical cacao tree. Prized by ancient Maya and Aztec civilizations as a spiced ceremonial drink, modern chocolatiers temper cocoa butter into smooth bars and truffles.',
+    url: 'https://en.wikipedia.org/wiki/Chocolate',
+    titleWords: ['chocolate', 'cacao', 'bean', 'harvest'],
+    keywords: ['cocoa', 'sweet', 'dark', 'milk', 'bar', 'melt', 'pod', 'tree', 'seed', 'roast', 'sugar', 'spice', 'drink', 'cake', 'candy', 'cream', 'gold', 'rich', 'taste', 'maya'],
+  },
+  {
+    title: 'Olympic Torch Summer Games',
+    category: 'World Sports',
+    seasonTag: 'general',
+    extract: 'The Olympic Games are leading international sporting competitions inspired by ancient festivals held at Olympia in Greece. Athletes from over two hundred nations gather beneath the five interlocking rings to compete for gold, silver, and bronze medals.',
+    url: 'https://en.wikipedia.org/wiki/Olympic_Games',
+    titleWords: ['olympic', 'torch', 'summer', 'games'],
+    keywords: ['flame', 'ring', 'gold', 'silver', 'bronze', 'medal', 'track', 'swim', 'jump', 'run', 'throw', 'team', 'arena', 'stadium', 'crown', 'laurel', 'greece', 'race', 'sport', 'win'],
+  },
+  {
+    title: 'Lighthouse Coastal Warning Beacon',
+    category: 'Maritime Navigation',
+    seasonTag: 'general',
+    extract: 'A lighthouse is a tall coastal tower designed to emit rotating beams of light through Fresnel lenses to guide mariners past rocky reefs, shoals, and harbor entrances. From the ancient Pharos of Alexandria to modern automated beacons, they guard sea lanes.',
+    url: 'https://en.wikipedia.org/wiki/Lighthouse',
+    titleWords: ['coastal', 'warning', 'beacon'],
+    keywords: ['light', 'beam', 'lens', 'tower', 'cliff', 'rock', 'wave', 'storm', 'fog', 'horn', 'ship', 'sail', 'coast', 'shore', 'harbor', 'lamp', 'glass', 'stair', 'sea', 'night'],
+  },
+  {
+    title: 'Redwood Coastal Giant Trees',
+    category: 'Botany & Forests',
+    seasonTag: 'general',
+    extract: 'Coast redwoods along the misty Pacific coastline of northern California are the tallest living trees on Earth, soaring over one hundred meters high. Thick tannin-rich bark protects these ancient giants from forest fires and insects for two millennia.',
+    url: 'https://en.wikipedia.org/wiki/Sequoia_sempervirens',
+    titleWords: ['redwood', 'coastal', 'giant', 'trees'],
+    keywords: ['tree', 'bark', 'trunk', 'wood', 'forest', 'fog', 'mist', 'fern', 'moss', 'cone', 'seed', 'root', 'shade', 'tall', 'green', 'grove', 'trail', 'rain', 'fire', 'ring'],
+  },
+  {
+    title: 'Colosseum Roman Stone Arena',
+    category: 'Classical Antiquity',
+    seasonTag: 'general',
+    extract: 'The Colosseum is a monumental elliptical amphitheatre in the heart of Rome built of travertine limestone, tuff, and brick-faced concrete. Completed in AD 80, its tiered arches and underground hypogeum hosted spectacles for fifty thousand spectators.',
+    url: 'https://en.wikipedia.org/wiki/Colosseum',
+    titleWords: ['colosseum', 'roman', 'stone', 'arena'],
+    keywords: ['rome', 'italy', 'arch', 'vault', 'column', 'tier', 'seat', 'sand', 'floor', 'gate', 'crowd', 'brick', 'marble', 'ruin', 'empire', 'stage', 'tunnel', 'wall', 'ring', 'dome'],
+  },
+  {
+    title: 'Origami Paper Crane Legend',
+    category: 'Folklore & Culture',
+    seasonTag: 'general',
+    extract: 'In Japanese folklore, the red-crowned crane is a symbol of longevity and good fortune. Traditional legend holds that anyone who folds one thousand paper cranes strung together on threads will be granted a heartfelt wish for peace or healing.',
+    url: 'https://en.wikipedia.org/wiki/One_thousand_origami_cranes',
+    titleWords: ['paper', 'crane', 'legend'],
+    keywords: ['bird', 'wing', 'fold', 'paper', 'wish', 'peace', 'hope', 'thread', 'string', 'color', 'japan', 'myth', 'story', 'gift', 'heart', 'sky', 'fly', 'luck', 'gold', 'silk'],
+  },
 ];
 
 let cachedTrie: Trie | null = null;
@@ -586,23 +946,127 @@ function getDateSeasonalWikiSlugs(now = new Date()): {
   };
 }
 
-// Track recently played article titles and round counter so articles never repeat
-const recentArticleTitles: string[] = [];
-const MAX_RECENT_HISTORY = 40;
+// Persistent non-repeating history of played Wikipedia articles (survives reloads & streams)
+const RECENT_ARTICLES_STORAGE_KEY = 'mp_wikirec_recent_articles_v2';
+const MAX_RECENT_HISTORY = 300;
+let recentArticleTitles: string[] = loadPersistedRecentArticles();
 let roundSelectionCounter = 0;
 
-function markArticleUsed(title: string) {
-  const norm = title.trim().toLowerCase();
-  if (!recentArticleTitles.includes(norm)) {
-    recentArticleTitles.push(norm);
-    if (recentArticleTitles.length > MAX_RECENT_HISTORY) {
-      recentArticleTitles.shift();
+// Prefetched queue of genuine random English Wikipedia articles fetched in CORS-safe batches
+let randomArticleQueue: WikiArticleSeed[] = [];
+let prefetchInFlight: Promise<void> | null = null;
+
+function loadPersistedRecentArticles(): string[] {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(RECENT_ARTICLES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .slice(-MAX_RECENT_HISTORY);
+        }
+      }
     }
+  } catch {
+    // Ignore storage errors in private browsing or SSR
+  }
+  return [];
+}
+
+function savePersistedRecentArticles() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(
+        RECENT_ARTICLES_STORAGE_KEY,
+        JSON.stringify(recentArticleTitles.slice(-MAX_RECENT_HISTORY))
+      );
+    }
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
+function cryptoRandomInt(maxExclusive: number): number {
+  if (maxExclusive <= 1) return 0;
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+      let val = 0;
+      do {
+        crypto.getRandomValues(buf);
+        val = buf[0];
+      } while (val >= limit);
+      return val % maxExclusive;
+    }
+  } catch {
+    // Fall back to Math.random
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = cryptoRandomInt(i + 1);
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function normalizeArticleKey(title: string): string {
+  return title
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)\s*/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function markArticleUsed(title: string) {
+  const norm = normalizeArticleKey(title);
+  if (!norm) return;
+  const existingIdx = recentArticleTitles.indexOf(norm);
+  if (existingIdx !== -1) {
+    recentArticleTitles.splice(existingIdx, 1);
+  }
+  recentArticleTitles.push(norm);
+  if (recentArticleTitles.length > MAX_RECENT_HISTORY) {
+    recentArticleTitles.splice(0, recentArticleTitles.length - MAX_RECENT_HISTORY);
+  }
+  savePersistedRecentArticles();
+}
+
 function isArticleRecentlyUsed(title: string): boolean {
-  return recentArticleTitles.includes(title.trim().toLowerCase());
+  const norm = normalizeArticleKey(title);
+  return norm.length > 0 && recentArticleTitles.includes(norm);
+}
+
+function isDisambiguationOrList(title: string, description: string, extract: string): boolean {
+  const t = title.toLowerCase();
+  const d = description.toLowerCase();
+  const e = extract.toLowerCase();
+  if (
+    t.startsWith('list of ') ||
+    t.startsWith('index of ') ||
+    t.startsWith('outline of ') ||
+    t.startsWith('timeline of ') ||
+    t.startsWith('glossary of ') ||
+    /^\d{3,4}(\s|$)/.test(t)
+  ) {
+    return true;
+  }
+  if (d.includes('disambiguation') || d.includes('wikimedia list article')) {
+    return true;
+  }
+  if (e.includes('may refer to:') || e.includes('can refer to:')) {
+    return true;
+  }
+  return false;
 }
 
 function buildArticleSeedFromWikiSummary(
@@ -614,7 +1078,9 @@ function buildArticleSeedFromWikiSummary(
     .replace(/_/g, ' ')
     .trim();
   const extract = String(data?.extract || '').trim();
-  if (!rawTitle || extract.length < 80) return null;
+  const description = String(data?.description || '').trim();
+  if (!rawTitle || extract.length < 90) return null;
+  if (isDisambiguationOrList(rawTitle, description, extract)) return null;
 
   const words = (rawTitle.toLowerCase().match(/[a-z]+/g) || []).filter(
     (w) => w.length >= 3 && w.length <= 9 && !STOPLIST.has(w)
@@ -625,19 +1091,136 @@ function buildArticleSeedFromWikiSummary(
   const extractTokens = (extract.toLowerCase().match(/[a-z]{4,10}/g) || []).filter(
     (w) => !STOPLIST.has(w)
   );
+  if (extractTokens.length < 8) return null;
 
   return {
     title: rawTitle,
-    category: data?.description
-      ? `${defaultCategory} · ${String(data.description).slice(0, 36)}`
+    category: description
+      ? `${defaultCategory} · ${description.slice(0, 36)}`
       : defaultCategory,
     extract,
     url:
+      data?.fullurl ||
       data?.content_urls?.desktop?.page ||
-      `https://en.wikipedia.org/wiki/${encodeURIComponent(rawTitle)}`,
+      `https://en.wikipedia.org/wiki/${encodeURIComponent(rawTitle.replace(/ /g, '_'))}`,
     titleWords: uniqueTitleWords,
     keywords: Array.from(new Set(extractTokens)).slice(0, 30),
   };
+}
+
+/**
+ * Fetches a batch of 25 genuinely random English Wikipedia main-namespace articles
+ * using MediaWiki's CORS-safe Action API (origin=*, zero custom headers -> no preflight!).
+ */
+async function fetchRandomWikipediaBatch(timeoutMs = 4500): Promise<WikiArticleSeed[]> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const cacheBust = `${Date.now()}_${cryptoRandomInt(1_000_000)}`;
+    const url =
+      `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
+      `&generator=random&grnnamespace=0&grnlimit=25` +
+      `&prop=extracts|description|info&exintro=1&explaintext=1&exchars=900&inprop=url` +
+      `&_cb=${cacheBust}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const pagesObj = data?.query?.pages;
+    if (!pagesObj || typeof pagesObj !== 'object') return [];
+
+    const multiWord: WikiArticleSeed[] = [];
+    const singleWord: WikiArticleSeed[] = [];
+    const seen = new Set<string>();
+
+    for (const page of Object.values<any>(pagesObj)) {
+      const built = buildArticleSeedFromWikiSummary(page, 'Wikipedia Random');
+      if (!built) continue;
+      const key = normalizeArticleKey(built.title);
+      if (!key || seen.has(key) || isArticleRecentlyUsed(built.title)) continue;
+      seen.add(key);
+      if (built.titleWords.length >= 2) {
+        multiWord.push(built);
+      } else if (built.extract.length >= 160) {
+        singleWord.push(built);
+      }
+    }
+
+    // Prefer rich 2–4 word titles, append strong single-word articles only if needed
+    const combined = [
+      ...shuffleArray(multiWord),
+      ...shuffleArray(singleWord).slice(0, 2),
+    ];
+    return combined;
+  } catch {
+    return [];
+  }
+}
+
+async function ensureRandomArticleQueue(minCount = 1): Promise<void> {
+  // Drop any queued items that may have been played meanwhile
+  randomArticleQueue = randomArticleQueue.filter(
+    (a) => !isArticleRecentlyUsed(a.title)
+  );
+  if (randomArticleQueue.length >= minCount) return;
+
+  if (prefetchInFlight) {
+    await prefetchInFlight;
+    return;
+  }
+
+  prefetchInFlight = (async () => {
+    const existingKeys = new Set(
+      randomArticleQueue.map((a) => normalizeArticleKey(a.title))
+    );
+    // Up to 2 fast batches so we reliably get fresh multi-word Wikipedia articles
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const batch = await fetchRandomWikipediaBatch(4500);
+      for (const art of batch) {
+        const key = normalizeArticleKey(art.title);
+        if (!existingKeys.has(key) && !isArticleRecentlyUsed(art.title)) {
+          existingKeys.add(key);
+          randomArticleQueue.push(art);
+        }
+      }
+      if (randomArticleQueue.length >= Math.max(minCount, 6)) break;
+    }
+    randomArticleQueue = shuffleArray(randomArticleQueue);
+  })().finally(() => {
+    prefetchInFlight = null;
+  });
+
+  await prefetchInFlight;
+}
+
+/**
+ * CORS-safe fetch of a specific Wikipedia article slug via MediaWiki Action API.
+ */
+async function fetchWikipediaArticleBySlug(
+  slug: string,
+  categoryLabel: string,
+  timeoutMs = 3500
+): Promise<WikiArticleSeed | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const titleParam = encodeURIComponent(decodeURIComponent(slug).replace(/_/g, ' '));
+    const url =
+      `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
+      `&titles=${titleParam}&redirects=1` +
+      `&prop=extracts|description|info&exintro=1&explaintext=1&exchars=900&inprop=url`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const pagesObj = data?.query?.pages;
+    if (!pagesObj || typeof pagesObj !== 'object') return null;
+    const firstPage = Object.values<any>(pagesObj).find((p) => p && !p.missing);
+    if (!firstPage) return null;
+    return buildArticleSeedFromWikiSummary(firstPage, categoryLabel);
+  } catch {
+    return null;
+  }
 }
 
 // Cache Wikipedia "On This Day" articles per MM-DD so we don't re-fetch on every round
@@ -654,13 +1237,11 @@ async function getOnThisDayCandidates(now = new Date()): Promise<WikiArticleSeed
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 3200);
+    // No custom headers -> simple CORS GET request supported by Wikimedia REST API
     const res = await fetch(
       `https://en.wikipedia.org/api/rest_v1/feed/onthisday/all/${mm}/${dd}`,
-      {
-        headers: { 'User-Agent': 'WiKirecTangled/2.0 (WordTycoon Live Puzzle)' },
-        signal: controller.signal,
-      }
+      { signal: controller.signal }
     );
     clearTimeout(timer);
     if (res.ok) {
@@ -678,17 +1259,17 @@ async function getOnThisDayCandidates(now = new Date()): Promise<WikiArticleSeed
           if (
             built &&
             built.titleWords.length >= 2 &&
-            !seen.has(built.title.toLowerCase())
+            !seen.has(normalizeArticleKey(built.title))
           ) {
-            seen.add(built.title.toLowerCase());
+            seen.add(normalizeArticleKey(built.title));
             candidates.push(built);
           }
         }
       }
       if (candidates.length > 0) {
         cachedOnThisDayKey = key;
-        cachedOnThisDayArticles = candidates;
-        return candidates;
+        cachedOnThisDayArticles = shuffleArray(candidates);
+        return cachedOnThisDayArticles;
       }
     }
   } catch {}
@@ -710,7 +1291,7 @@ export async function fetchWikipediaRoundArticle(options?: {
     ];
     const chosen = options.seedKey
       ? compactCandidates[Math.abs(hashCode(options.seedKey)) % compactCandidates.length]
-      : compactCandidates[Math.floor(Math.random() * compactCandidates.length)];
+      : compactCandidates[cryptoRandomInt(compactCandidates.length)];
     trie.insert(chosen);
     return {
       title: chosen.toUpperCase(),
@@ -734,76 +1315,61 @@ export async function fetchWikipediaRoundArticle(options?: {
   const now = new Date();
   const seasonalInfo = getDateSeasonalWikiSlugs(now);
 
-  // Rotate intelligently so date/holiday articles are prioritized without being repetitive:
-  // - Round 1, 2, 4, 5, 7... -> Seasonal / Holiday (e.g. Halloween, Christmas, Easter) or "On This Day" Wikipedia article
-  // - Every 3rd round -> General / Random Wikipedia article for variety
-  const preferDateRelated = roundSelectionCounter % 3 !== 0;
+  // Sprinkle an unused seasonal / On-This-Day article occasionally (1 in every 6 rounds)
+  // while keeping ~83% of LIVE rounds genuinely random across all of Wikipedia!
+  const tryDateThemed = roundSelectionCounter % 6 === 0;
 
-  if (preferDateRelated) {
-    // 1. Try an unused Seasonal / Holiday Wikipedia article (e.g., Halloween, Christmas, Easter)
-    const unusedSlugs = seasonalInfo.slugs.filter((slug) => {
-      const decoded = decodeURIComponent(slug).replace(/_/g, ' ');
-      return !isArticleRecentlyUsed(decoded);
-    });
-
-    if (unusedSlugs.length > 0 && roundSelectionCounter % 2 === 1) {
-      const chosenSlug = unusedSlugs[Math.floor(Math.random() * unusedSlugs.length)];
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 2200);
-        const res = await fetch(
-          `https://en.wikipedia.org/api/rest_v1/page/summary/${chosenSlug}`,
-          {
-            headers: { 'User-Agent': 'WiKirecTangled/2.0 (WordTycoon Live Puzzle)' },
-            signal: controller.signal,
-          }
-        );
-        clearTimeout(timer);
-        if (res.ok) {
-          const data = await res.json();
-          const article = buildArticleSeedFromWikiSummary(data, seasonalInfo.label);
-          if (article && !isArticleRecentlyUsed(article.title)) {
-            markArticleUsed(article.title);
-            registerArticleWordsInDictionary(article, trie, freq);
-            return article;
-          }
-        }
-      } catch {}
-    }
-
-    // 2. Try an unused Wikipedia "On This Day" holiday/event article for today's date
+  if (tryDateThemed) {
+    // 1. Try an unused Wikipedia "On This Day" article for today's date
     const onThisDayPool = await getOnThisDayCandidates(now);
     const unusedOnThisDay = onThisDayPool.filter((a) => !isArticleRecentlyUsed(a.title));
-    if (unusedOnThisDay.length > 0) {
-      const pickedOtd =
-        unusedOnThisDay[Math.floor(Math.random() * unusedOnThisDay.length)];
+    if (unusedOnThisDay.length > 0 && cryptoRandomInt(2) === 0) {
+      const pickedOtd = unusedOnThisDay[cryptoRandomInt(unusedOnThisDay.length)];
       markArticleUsed(pickedOtd.title);
       registerArticleWordsInDictionary(pickedOtd, trie, freq);
       return pickedOtd;
     }
 
-    // 3. Fallback to an unused curated seasonal article matching the current season
-    const matchingCuratedSeasonal = CURATED_WIKI_ARTICLES.filter(
-      (a) =>
-        a.seasonTag === seasonalInfo.seasonTag && !isArticleRecentlyUsed(a.title)
+    // 2. Otherwise try an unused seasonal slug via CORS-safe MediaWiki API
+    const unusedSlugs = shuffleArray(
+      seasonalInfo.slugs.filter((slug) => {
+        const decoded = decodeURIComponent(slug).replace(/_/g, ' ');
+        return !isArticleRecentlyUsed(decoded);
+      })
     );
-    if (matchingCuratedSeasonal.length > 0) {
-      const picked =
-        matchingCuratedSeasonal[
-          Math.floor(Math.random() * matchingCuratedSeasonal.length)
-        ];
-      markArticleUsed(picked.title);
-      registerArticleWordsInDictionary(picked, trie, freq);
-      return picked;
+    if (unusedSlugs.length > 0) {
+      const article = await fetchWikipediaArticleBySlug(
+        unusedSlugs[0],
+        seasonalInfo.label
+      );
+      if (article && !isArticleRecentlyUsed(article.title)) {
+        markArticleUsed(article.title);
+        registerArticleWordsInDictionary(article, trie, freq);
+        return article;
+      }
     }
   }
 
-  // Try fetching a live random Wikipedia summary (with fast 2200ms timeout)
+  // Primary LIVE source: genuine random Wikipedia articles from CORS-safe batch queue
+  await ensureRandomArticleQueue(1);
+  while (randomArticleQueue.length > 0) {
+    const candidate = randomArticleQueue.shift()!;
+    if (!isArticleRecentlyUsed(candidate.title)) {
+      markArticleUsed(candidate.title);
+      registerArticleWordsInDictionary(candidate, trie, freq);
+      // Warm up the queue in the background when running low so the next round is instant
+      if (randomArticleQueue.length < 4) {
+        void ensureRandomArticleQueue(6);
+      }
+      return candidate;
+    }
+  }
+
+  // Secondary live fallback: direct CORS-safe REST random summary (no forbidden headers)
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 3200);
     const res = await fetch('https://en.wikipedia.org/api/rest_v1/page/random/summary', {
-      headers: { 'User-Agent': 'WiKirecTangled/2.0 (WordTycoon Live Puzzle)' },
       signal: controller.signal,
     });
     clearTimeout(timer);
@@ -824,23 +1390,26 @@ export async function fetchWikipediaRoundArticle(options?: {
       }
     }
   } catch {
-    // Fallback cleanly to curated encyclopedic articles
+    // Fall back cleanly to expanded non-repeating curated deck
   }
 
-  // Final non-repeating curated fallback (prioritizing current season first, then general)
-  const seasonalUnused = CURATED_WIKI_ARTICLES.filter(
-    (a) => a.seasonTag === seasonalInfo.seasonTag && !isArticleRecentlyUsed(a.title)
-  );
-  const generalUnused = CURATED_WIKI_ARTICLES.filter(
+  // Offline / fallback deck: never repeat any of the 48+ curated articles until all are exhausted
+  const unusedCurated = CURATED_WIKI_ARTICLES.filter(
     (a) => !isArticleRecentlyUsed(a.title)
   );
-  const pool =
-    seasonalUnused.length > 0
-      ? seasonalUnused
-      : generalUnused.length > 0
-      ? generalUnused
-      : CURATED_WIKI_ARTICLES;
-  const picked = pool[Math.floor(Math.random() * pool.length)];
+  let picked: WikiArticleSeed;
+  if (unusedCurated.length > 0) {
+    picked = unusedCurated[cryptoRandomInt(unusedCurated.length)];
+  } else {
+    // All curated articles have been played — pick from the least-recently-used third
+    const orderedByAge = [...CURATED_WIKI_ARTICLES].sort((a, b) => {
+      const idxA = recentArticleTitles.indexOf(normalizeArticleKey(a.title));
+      const idxB = recentArticleTitles.indexOf(normalizeArticleKey(b.title));
+      return idxA - idxB;
+    });
+    const oldestSlice = orderedByAge.slice(0, Math.max(5, Math.ceil(orderedByAge.length / 3)));
+    picked = oldestSlice[cryptoRandomInt(oldestSlice.length)];
+  }
   markArticleUsed(picked.title);
   registerArticleWordsInDictionary(picked, trie, freq);
   return picked;

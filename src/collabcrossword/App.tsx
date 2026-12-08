@@ -12,6 +12,7 @@ import {
   HelpCircle,
   LayoutGrid,
   LocateFixed,
+  Lock,
   LogIn,
   Menu,
   MessageSquare,
@@ -58,7 +59,10 @@ import { CollabCrosswordBoard } from './components/CollabCrosswordBoard';
 import { ColorPaletteModal } from './components/ColorPaletteModal';
 import { CollabSidebar, type CollabSidebarTab } from './components/CollabSidebar';
 import { CollabMiniMap } from './components/CollabMiniMap';
-import type { LiveCollabPresence } from '../../server/collabcrossword/mountCollabCrossword';
+import type {
+  ClueLockDeniedPayload,
+  LiveCollabPresence,
+} from '../../server/collabcrossword/mountCollabCrossword';
 import {
   getCleanDisplayName,
   useUnifiedAuth,
@@ -189,6 +193,11 @@ export default function CollabCrosswordApp() {
   const [relayChat, setRelayChat] = useState<CollabChatMessage[]>([]);
   const [remotePlayers, setRemotePlayers] = useState<LiveCollabPresence[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [clueLockNotice, setClueLockNotice] = useState<{
+    message: string;
+    colorHex: string;
+  } | null>(null);
+  const clueLockNoticeTimerRef = useRef<number | null>(null);
 
   const seats = useMemo(() => {
     if (relaySeats.length === 0) return firestoreSeats;
@@ -335,6 +344,103 @@ export default function CollabCrosswordApp() {
 
   const selectedCellEntry = collabCells[`${selectedCell.row},${selectedCell.col}`] || null;
 
+  // Map of wordId -> active remote player currently working on that clue
+  const lockedClueOwners = useMemo(() => {
+    const map = new Map<string, LiveCollabPresence>();
+    for (const p of remotePlayers) {
+      if (currentUser?.uid && p.userId === currentUser.uid) continue;
+      if (p.activeWordId) {
+        map.set(p.activeWordId, p);
+      }
+    }
+    return map;
+  }, [remotePlayers, currentUser?.uid]);
+
+  const showClueLockedNotice = useCallback(
+    (
+      word: PlacedWord | null | undefined,
+      owner: { displayName: string; colorHex: string }
+    ) => {
+      const label = word
+        ? `${word.number} ${word.direction === 'across' ? 'ACROSS' : 'DOWN'}`
+        : 'That clue';
+      setClueLockNotice({
+        message: `${label} is currently being used by ${owner.displayName}.`,
+        colorHex: owner.colorHex || '#F6C915',
+      });
+      sound.playBackspace();
+      if (clueLockNoticeTimerRef.current !== null) {
+        window.clearTimeout(clueLockNoticeTimerRef.current);
+      }
+      clueLockNoticeTimerRef.current = window.setTimeout(() => {
+        clueLockNoticeTimerRef.current = null;
+        setClueLockNotice(null);
+      }, 3200);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (clueLockNoticeTimerRef.current !== null) {
+        window.clearTimeout(clueLockNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const findFirstUnlockedWord = useCallback(
+    (
+      startAfterWordId: string | null | undefined,
+      owners: Map<string, LiveCollabPresence>,
+      preferUnsolved = true
+    ): PlacedWord | null => {
+      const total = puzzle.words.length;
+      if (total === 0) return null;
+      const startIdx = startAfterWordId
+        ? puzzle.words.findIndex((w) => w.id === startAfterWordId)
+        : -1;
+      if (preferUnsolved) {
+        for (let offset = 1; offset <= total; offset++) {
+          const candidate = puzzle.words[(startIdx + offset + total) % total];
+          if (!solvedWordIds.has(candidate.id) && !owners.has(candidate.id)) {
+            return candidate;
+          }
+        }
+      }
+      for (let offset = 1; offset <= total; offset++) {
+        const candidate = puzzle.words[(startIdx + offset + total) % total];
+        if (!owners.has(candidate.id)) {
+          return candidate;
+        }
+      }
+      return null;
+    },
+    [puzzle.words, solvedWordIds]
+  );
+
+  const selectedCellRef = useRef(selectedCell);
+  const directionRef = useRef(direction);
+  const activeWordRef = useRef<PlacedWord | null>(activeWord);
+  const lockedClueOwnersRef = useRef(lockedClueOwners);
+  const findFirstUnlockedWordRef = useRef(findFirstUnlockedWord);
+  selectedCellRef.current = selectedCell;
+  directionRef.current = direction;
+  activeWordRef.current = activeWord;
+  lockedClueOwnersRef.current = lockedClueOwners;
+  findFirstUnlockedWordRef.current = findFirstUnlockedWord;
+
+  // If our current clue is already owned by another player (e.g. on initial load), move to an open clue
+  useEffect(() => {
+    if (!activeWord) return;
+    if (!lockedClueOwners.has(activeWord.id)) return;
+    const openWord = findFirstUnlockedWord(activeWord.id, lockedClueOwners, true);
+    if (openWord) {
+      setSelectedCell({ row: openWord.row, col: openWord.col });
+      setDirection(openWord.direction);
+      setPanTarget({ row: openWord.row, col: openWord.col, timestamp: Date.now() });
+    }
+  }, [activeWord, lockedClueOwners, findFirstUnlockedWord]);
+
   // Subscribe to Firestore collections (players, 36 board sectors, persistent chat)
   // and hydrate preview relay state if running under local/AI Studio test-auth bypass
   useEffect(() => {
@@ -424,6 +530,29 @@ export default function CollabCrosswordApp() {
     });
     socketRef.current = socket;
 
+    socket.on('connect', () => {
+      const user = currentUserRef.current;
+      const seat = mySeatRef.current;
+      const palette = seat ? getCollabColor(seat.colorId) : null;
+      if (user && seat && palette) {
+        const currentWordId = activeWordRef.current?.id || null;
+        const safeWordId =
+          currentWordId && !lockedClueOwnersRef.current.has(currentWordId) ? currentWordId : null;
+        socket.emit('presence:join', {
+          userId: user.uid,
+          displayName: getCleanDisplayName(user),
+          avatarUrl: user.photoURL || '',
+          colorId: seat.colorId,
+          colorHex: palette.inkHex,
+          darkHex: palette.darkHex,
+          row: selectedCellRef.current.row,
+          col: selectedCellRef.current.col,
+          direction: directionRef.current,
+          activeWordId: safeWordId,
+        });
+      }
+    });
+
     socket.on('presence:snapshot', (payload: { players?: LiveCollabPresence[] }) => {
       if (Array.isArray(payload?.players)) {
         setRemotePlayers(payload.players);
@@ -439,6 +568,36 @@ export default function CollabCrosswordApp() {
         copy[idx] = updated;
         return copy;
       });
+    });
+
+    socket.on('clue:denied', (payload: ClueLockDeniedPayload) => {
+      if (!payload?.wordId || !payload.lockedBy) return;
+      const deniedWord = puzzle.wordMap[payload.wordId] || null;
+      showClueLockedNotice(deniedWord, payload.lockedBy);
+
+      const fallbackWordId = payload.fallbackWordId || null;
+      if (
+        fallbackWordId &&
+        fallbackWordId !== payload.wordId &&
+        !lockedClueOwnersRef.current.has(fallbackWordId) &&
+        typeof payload.fallbackRow === 'number' &&
+        typeof payload.fallbackCol === 'number'
+      ) {
+        setSelectedCell({ row: payload.fallbackRow, col: payload.fallbackCol });
+        setDirection(payload.fallbackDirection === 'down' ? 'down' : 'across');
+        return;
+      }
+
+      const openWord = findFirstUnlockedWordRef.current(
+        payload.wordId,
+        lockedClueOwnersRef.current,
+        true
+      );
+      if (openWord) {
+        setSelectedCell({ row: openWord.row, col: openWord.col });
+        setDirection(openWord.direction);
+        setPanTarget({ row: openWord.row, col: openWord.col, timestamp: Date.now() });
+      }
     });
 
     socket.on(
@@ -505,13 +664,16 @@ export default function CollabCrosswordApp() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [puzzle.wordMap, showClueLockedNotice]);
 
   // Announce presence whenever signed-in player claims or switches ink color
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
     if (currentUser && mySeat && myPalette) {
+      const currentWordId = activeWord?.id || null;
+      const safeWordId =
+        currentWordId && !lockedClueOwnersRef.current.has(currentWordId) ? currentWordId : null;
       socket.emit('presence:join', {
         userId: currentUser.uid,
         displayName: getCleanDisplayName(currentUser),
@@ -522,7 +684,7 @@ export default function CollabCrosswordApp() {
         row: selectedCell.row,
         col: selectedCell.col,
         direction,
-        activeWordId: activeWord?.id || null,
+        activeWordId: safeWordId,
       });
     } else {
       socket.emit('presence:leave');
@@ -530,17 +692,26 @@ export default function CollabCrosswordApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.uid, mySeat?.colorId]);
 
-  // Emit cursor movement smoothly via Socket.IO
+  // Emit cursor movement smoothly via Socket.IO (never emit a clue already locked by someone else)
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket || !currentUser || !mySeat) return;
+    if (activeWord?.id && lockedClueOwners.has(activeWord.id)) return;
     socket.emit('presence:cursor', {
       row: selectedCell.row,
       col: selectedCell.col,
       direction,
       activeWordId: activeWord?.id || null,
     });
-  }, [selectedCell.row, selectedCell.col, direction, activeWord?.id, currentUser, mySeat]);
+  }, [
+    selectedCell.row,
+    selectedCell.col,
+    direction,
+    activeWord?.id,
+    currentUser,
+    mySeat,
+    lockedClueOwners,
+  ]);
 
   // Flush queued Firestore sector cell writes in batches
   const flushPendingWrites = useCallback(async () => {
@@ -560,7 +731,13 @@ export default function CollabCrosswordApp() {
     for (const batch of batches) {
       totalLettersAdded += batch.edits.filter((e) => e.letter !== '').length;
       try {
-        await writeCollabSectorCells(batch.sectorIdx, batch.edits, user, seat.colorId);
+        await writeCollabSectorCells(
+          batch.sectorIdx,
+          batch.edits,
+          user,
+          seat.colorId,
+          activeWordRef.current?.id || null
+        );
       } catch {
         setSyncNotice('Could not save a letter edit — please check your connection.');
       }
@@ -607,7 +784,12 @@ export default function CollabCrosswordApp() {
       }));
 
       // Sub-50ms Socket.IO relay to other online browsers
-      socketRef.current?.emit('cell:update', { row, col, letter });
+      socketRef.current?.emit('cell:update', {
+        row,
+        col,
+        letter,
+        wordId: activeWordRef.current?.id || null,
+      });
 
       // Queue batched Firestore sector persistence
       let sectorMap = pendingWritesRef.current.get(cell.sectorId);
@@ -638,7 +820,7 @@ export default function CollabCrosswordApp() {
     };
   }, [flushPendingWrites]);
 
-  // Require sign-in & claimed color before editing cells
+  // Require sign-in, claimed color, and an unlocked clue before editing cells
   const ensureCanType = useCallback((): boolean => {
     if (!currentUser) {
       setAuthModalOpen(true);
@@ -648,24 +830,65 @@ export default function CollabCrosswordApp() {
       setPaletteModalOpen(true);
       return false;
     }
+    if (activeWord) {
+      const owner = lockedClueOwners.get(activeWord.id);
+      if (owner) {
+        showClueLockedNotice(activeWord, owner);
+        return false;
+      }
+    }
     return true;
-  }, [currentUser, mySeat]);
+  }, [currentUser, mySeat, activeWord, lockedClueOwners, showClueLockedNotice]);
 
   const handleSelectCell = useCallback(
     (row: number, col: number) => {
       const cell = puzzle.cells[row]?.[col];
       if (!cell || !cell.solution) return;
 
+      const acrossWord = cell.acrossWordId ? puzzle.wordMap[cell.acrossWordId] || null : null;
+      const downWord = cell.downWordId ? puzzle.wordMap[cell.downWordId] || null : null;
+      const acrossOwner = acrossWord ? lockedClueOwners.get(acrossWord.id) || null : null;
+      const downOwner = downWord ? lockedClueOwners.get(downWord.id) || null : null;
+
       if (selectedCell.row === row && selectedCell.col === col) {
-        if (cell.acrossWordId && cell.downWordId) {
-          setDirection((d) => (d === 'across' ? 'down' : 'across'));
+        if (acrossWord && downWord) {
+          const nextDir: Direction = direction === 'across' ? 'down' : 'across';
+          const targetWord = nextDir === 'across' ? acrossWord : downWord;
+          const targetOwner = nextDir === 'across' ? acrossOwner : downOwner;
+          if (targetOwner) {
+            showClueLockedNotice(targetWord, targetOwner);
+            return;
+          }
+          setDirection(nextDir);
         }
       } else {
-        setSelectedCell({ row, col });
-        if (direction === 'across' && !cell.acrossWordId && cell.downWordId) {
-          setDirection('down');
-        } else if (direction === 'down' && !cell.downWordId && cell.acrossWordId) {
-          setDirection('across');
+        const preferredDir: Direction =
+          direction === 'across'
+            ? acrossWord
+              ? 'across'
+              : 'down'
+            : downWord
+            ? 'down'
+            : 'across';
+        const alternateDir: Direction = preferredDir === 'across' ? 'down' : 'across';
+        const preferredWord = preferredDir === 'across' ? acrossWord : downWord;
+        const preferredOwner = preferredDir === 'across' ? acrossOwner : downOwner;
+        const alternateWord = alternateDir === 'across' ? acrossWord : downWord;
+        const alternateOwner = alternateDir === 'across' ? acrossOwner : downOwner;
+
+        if (preferredWord && !preferredOwner) {
+          setSelectedCell({ row, col });
+          setDirection(preferredDir);
+        } else if (alternateWord && !alternateOwner) {
+          setSelectedCell({ row, col });
+          setDirection(alternateDir);
+        } else {
+          const blockingWord = preferredWord || alternateWord;
+          const blockingOwner = preferredOwner || alternateOwner;
+          if (blockingOwner) {
+            showClueLockedNotice(blockingWord, blockingOwner);
+          }
+          return;
         }
       }
 
@@ -673,14 +896,30 @@ export default function CollabCrosswordApp() {
         mobileInputRef.current.focus({ preventScroll: true });
       }
     },
-    [puzzle.cells, selectedCell.row, selectedCell.col, direction]
+    [
+      puzzle.cells,
+      puzzle.wordMap,
+      selectedCell.row,
+      selectedCell.col,
+      direction,
+      lockedClueOwners,
+      showClueLockedNotice,
+    ]
   );
 
-  const handleSelectWord = useCallback((w: PlacedWord) => {
-    setSelectedCell({ row: w.row, col: w.col });
-    setDirection(w.direction);
-    setPanTarget({ row: w.row, col: w.col, timestamp: Date.now() });
-  }, []);
+  const handleSelectWord = useCallback(
+    (w: PlacedWord) => {
+      const owner = lockedClueOwners.get(w.id);
+      if (owner) {
+        showClueLockedNotice(w, owner);
+        return;
+      }
+      setSelectedCell({ row: w.row, col: w.col });
+      setDirection(w.direction);
+      setPanTarget({ row: w.row, col: w.col, timestamp: Date.now() });
+    },
+    [lockedClueOwners, showClueLockedNotice]
+  );
 
   const handleJumpToClueRef = useCallback(
     (clueNumber: number, dir?: Direction) => {
@@ -702,30 +941,51 @@ export default function CollabCrosswordApp() {
       const clampedC = Math.max(0, Math.min(puzzle.cols - 1, col));
       const cell = puzzle.cells[clampedR]?.[clampedC];
       if (cell && cell.solution) {
-        setSelectedCell({ row: clampedR, col: clampedC });
+        const acrossUnlocked = Boolean(cell.acrossWordId && !lockedClueOwners.has(cell.acrossWordId));
+        const downUnlocked = Boolean(cell.downWordId && !lockedClueOwners.has(cell.downWordId));
+        if (acrossUnlocked) {
+          setSelectedCell({ row: clampedR, col: clampedC });
+          setDirection('across');
+        } else if (downUnlocked) {
+          setSelectedCell({ row: clampedR, col: clampedC });
+          setDirection('down');
+        }
       }
       setPanTarget({ row: clampedR, col: clampedC, timestamp: Date.now() });
     },
-    [puzzle]
+    [puzzle, lockedClueOwners]
   );
 
   const toggleActiveDirection = useCallback(() => {
     const cell = puzzle.cells[selectedCell.row]?.[selectedCell.col];
     if (!cell) return;
     if (cell.acrossWordId && cell.downWordId) {
-      setDirection((d) => (d === 'across' ? 'down' : 'across'));
+      const nextDir: Direction = direction === 'across' ? 'down' : 'across';
+      const targetWordId = nextDir === 'across' ? cell.acrossWordId : cell.downWordId;
+      const owner = lockedClueOwners.get(targetWordId);
+      if (owner) {
+        showClueLockedNotice(puzzle.wordMap[targetWordId], owner);
+        return;
+      }
+      setDirection(nextDir);
     }
-  }, [puzzle.cells, selectedCell]);
+  }, [puzzle.cells, puzzle.wordMap, selectedCell, direction, lockedClueOwners, showClueLockedNotice]);
 
   const stepToAdjacentWord = useCallback(
     (delta: 1 | -1) => {
-      if (puzzle.words.length === 0) return;
+      const total = puzzle.words.length;
+      if (total === 0) return;
       const idx = activeWord ? puzzle.words.findIndex((w) => w.id === activeWord.id) : -1;
-      const nextIdx =
-        idx === -1 ? 0 : (idx + delta + puzzle.words.length) % puzzle.words.length;
-      handleSelectWord(puzzle.words[nextIdx]);
+      for (let step = 1; step <= total; step++) {
+        const nextIdx = idx === -1 ? (step - 1) % total : (idx + delta * step + total * 2) % total;
+        const candidate = puzzle.words[nextIdx];
+        if (!lockedClueOwners.has(candidate.id)) {
+          handleSelectWord(candidate);
+          return;
+        }
+      }
     },
-    [puzzle.words, activeWord, handleSelectWord]
+    [puzzle.words, activeWord, lockedClueOwners, handleSelectWord]
   );
 
   const handleFindUnsolved = useCallback(() => {
@@ -733,12 +993,12 @@ export default function CollabCrosswordApp() {
     const total = puzzle.words.length;
     for (let offset = 1; offset <= total; offset++) {
       const candidate = puzzle.words[(startIdx + offset + total) % total];
-      if (!solvedWordIds.has(candidate.id)) {
+      if (!solvedWordIds.has(candidate.id) && !lockedClueOwners.has(candidate.id)) {
         handleSelectWord(candidate);
         return;
       }
     }
-  }, [puzzle.words, activeWord, solvedWordIds, handleSelectWord]);
+  }, [puzzle.words, activeWord, solvedWordIds, lockedClueOwners, handleSelectWord]);
 
   // Handle letter typing
   const handleLetterInput = useCallback(
@@ -918,10 +1178,37 @@ export default function CollabCrosswordApp() {
         let nr = selectedCell.row + dr;
         let nc = selectedCell.col + dc;
         while (nr >= 0 && nr < puzzle.rows && nc >= 0 && nc < puzzle.cols) {
-          if (puzzle.cells[nr][nc]?.solution) {
-            setSelectedCell({ row: nr, col: nc });
-            if (dr !== 0 && puzzle.cells[nr][nc].downWordId) setDirection('down');
-            if (dc !== 0 && puzzle.cells[nr][nc].acrossWordId) setDirection('across');
+          const nextCell = puzzle.cells[nr][nc];
+          if (nextCell?.solution) {
+            const preferredDir: Direction =
+              dr !== 0
+                ? nextCell.downWordId
+                  ? 'down'
+                  : 'across'
+                : nextCell.acrossWordId
+                ? 'across'
+                : 'down';
+            const alternateDir: Direction = preferredDir === 'across' ? 'down' : 'across';
+            const preferredWordId =
+              preferredDir === 'across' ? nextCell.acrossWordId : nextCell.downWordId;
+            const alternateWordId =
+              alternateDir === 'across' ? nextCell.acrossWordId : nextCell.downWordId;
+
+            if (preferredWordId && !lockedClueOwners.has(preferredWordId)) {
+              setSelectedCell({ row: nr, col: nc });
+              setDirection(preferredDir);
+              return;
+            }
+            if (alternateWordId && !lockedClueOwners.has(alternateWordId)) {
+              setSelectedCell({ row: nr, col: nc });
+              setDirection(alternateDir);
+              return;
+            }
+            const lockedId = preferredWordId || alternateWordId;
+            const owner = lockedId ? lockedClueOwners.get(lockedId) : undefined;
+            if (owner) {
+              showClueLockedNotice(lockedId ? puzzle.wordMap[lockedId] : null, owner);
+            }
             return;
           }
           nr += dr;
@@ -941,6 +1228,8 @@ export default function CollabCrosswordApp() {
     stepToAdjacentWord,
     selectedCell,
     puzzle,
+    lockedClueOwners,
+    showClueLockedNotice,
   ]);
 
   // Color seat actions
@@ -1406,14 +1695,43 @@ export default function CollabCrosswordApp() {
               darkMode={darkMode}
               currentUserId={currentUser?.uid || null}
               remotePlayers={remotePlayers}
+              lockedClueOwners={lockedClueOwners}
               panTarget={panTarget}
               onSelectCell={handleSelectCell}
               onViewportChange={setViewportRect}
               onStreamWidthChange={setStreamGridWidthPx}
               overlayContent={
                 <>
+                  {clueLockNotice && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-xl bg-[#2B0938]/95 border-2 border-[#D4A437] text-xs font-bold text-white shadow-2xl flex items-center gap-2 max-w-[92vw]"
+                    >
+                      <span
+                        style={{ backgroundColor: clueLockNotice.colorHex }}
+                        className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 border border-white/30"
+                      >
+                        <Lock className="w-3 h-3 text-white" />
+                      </span>
+                      <span className="truncate">{clueLockNotice.message}</span>
+                      <button
+                        type="button"
+                        onClick={() => setClueLockNotice(null)}
+                        className="text-amber-300 hover:text-white cursor-pointer shrink-0"
+                        aria-label="Dismiss notice"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
                   {syncNotice && (
-                    <div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl bg-[#2B0938]/95 border border-[#D4A437] text-xs font-semibold text-white shadow-xl flex items-center gap-2.5">
+                    <div
+                      className={`pointer-events-auto absolute ${
+                        clueLockNotice ? 'top-14' : 'top-3'
+                      } left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl bg-[#2B0938]/95 border border-[#D4A437] text-xs font-semibold text-white shadow-xl flex items-center gap-2.5`}
+                    >
                       <span>{syncNotice}</span>
                       <button
                         type="button"
@@ -1726,7 +2044,7 @@ export default function CollabCrosswordApp() {
                 <button
                   type="button"
                   onClick={handleHintEdgeLetter}
-                  disabled={!activeWord}
+                  disabled={!activeWord || lockedClueOwners.has(activeWord.id)}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
                 >
                   <HelpCircle className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
@@ -1736,7 +2054,7 @@ export default function CollabCrosswordApp() {
                 <button
                   type="button"
                   onClick={handleHintRevealSquare}
-                  disabled={!activeWord}
+                  disabled={!activeWord || lockedClueOwners.has(activeWord.id)}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
                 >
                   <Compass className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -1810,6 +2128,7 @@ export default function CollabCrosswordApp() {
           unreadChatCount={unreadChatCount}
           seats={seats}
           remotePlayers={remotePlayers}
+          lockedClueOwners={lockedClueOwners}
           currentUserId={currentUser?.uid || null}
           mySeat={mySeat}
           isSignedIn={!!currentUser}

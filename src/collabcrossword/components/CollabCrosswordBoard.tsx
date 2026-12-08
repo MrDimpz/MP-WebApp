@@ -17,6 +17,7 @@ interface CollabCrosswordBoardProps {
   darkMode?: boolean;
   currentUserId?: string | null;
   remotePlayers: LiveCollabPresence[];
+  lockedClueOwners: Map<string, LiveCollabPresence>;
   panTarget: { row: number; col: number; timestamp: number } | null;
   onSelectCell: (row: number, col: number) => void;
   onViewportChange?: (rect: {
@@ -44,6 +45,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   darkMode = false,
   currentUserId,
   remotePlayers,
+  lockedClueOwners,
   panTarget,
   onSelectCell,
   onViewportChange,
@@ -243,6 +245,24 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
     return map;
   }, [remotePlayers, currentUserId]);
 
+  // Index all cells belonging to clues currently locked by other players
+  const remoteActiveWordCells = useMemo(() => {
+    const map = new Map<string, LiveCollabPresence>();
+    for (const [wordId, owner] of lockedClueOwners.entries()) {
+      const w = puzzle.wordMap[wordId];
+      if (!w) continue;
+      const dr = w.direction === 'down' ? 1 : 0;
+      const dc = w.direction === 'across' ? 1 : 0;
+      for (let i = 0; i < w.length; i++) {
+        const key = `${w.row + dr * i},${w.col + dc * i}`;
+        if (!map.has(key)) {
+          map.set(key, owner);
+        }
+      }
+    }
+    return map;
+  }, [lockedClueOwners, puzzle.wordMap]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const el = containerRef.current;
@@ -300,6 +320,13 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
       const isLocked = lockedCells.has(key);
       const isWrong = showErrors && val !== '' && val !== cell.solution;
       const remoteHere = remoteCursorMap.get(key);
+      const remoteWordOwner = remoteActiveWordCells.get(key);
+      const acrossOwner = cell.acrossWordId ? lockedClueOwners.get(cell.acrossWordId) : undefined;
+      const downOwner = cell.downWordId ? lockedClueOwners.get(cell.downWordId) : undefined;
+      const isCellFullyLockedByOther =
+        (!cell.acrossWordId || Boolean(acrossOwner)) &&
+        (!cell.downWordId || Boolean(downOwner)) &&
+        Boolean(acrossOwner || downOwner);
 
       let bgClass = 'bg-[#FAF7F0]';
       if (isSelected) {
@@ -317,15 +344,21 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
       const borderRightThick = (c + 1) % sectorSpan === 0 && c < boardCols - 1;
       const borderBottomThick = (r + 1) % sectorSpan === 0 && r < boardRows - 1;
 
+      const lockTooltipSuffix = isCellFullyLockedByOther
+        ? ` · Clue in use by ${(acrossOwner || downOwner)!.displayName}`
+        : remoteWordOwner
+        ? ` · Crossing clue in use by ${remoteWordOwner.displayName}`
+        : '';
+
       renderedCells.push(
         <div
           key={key}
           role="button"
           tabIndex={-1}
           title={
-            entry
+            (entry
               ? `${val} · Placed by ${entry.displayName}${isLocked ? ' (Solved)' : ''}`
-              : `R${r + 1}:C${c + 1}`
+              : `R${r + 1}:C${c + 1}`) + lockTooltipSuffix
           }
           onClick={() => {
             if (dragRef.current.moved) return;
@@ -336,17 +369,25 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
             transform: `translate3d(${c * effectiveCellSize}px, ${r * effectiveCellSize}px, 0)`,
             width: effectiveCellSize,
             height: effectiveCellSize,
+            backgroundColor:
+              !isSelected && !isInActiveWord && remoteWordOwner
+                ? `${remoteWordOwner.colorHex}24`
+                : undefined,
             boxShadow: remoteHere
               ? `inset 0 0 0 2.5px ${remoteHere[0].colorHex}`
               : isSelected
               ? 'inset 0 0 0 2.5px #2B0938'
+              : remoteWordOwner && !isInActiveWord
+              ? `inset 0 0 0 1.5px ${remoteWordOwner.colorHex}99`
               : undefined,
           }}
           className={`${bgClass} border border-[#2B0938]/25 ${
             borderRightThick ? 'border-r-2 border-r-[#D4A437]' : ''
           } ${
             borderBottomThick ? 'border-b-2 border-b-[#D4A437]' : ''
-          } flex items-center justify-center cursor-pointer select-none transition-colors duration-75`}
+          } flex items-center justify-center ${
+            isCellFullyLockedByOther ? 'cursor-not-allowed' : 'cursor-pointer'
+          } select-none transition-colors duration-75`}
         >
           {cell.number !== undefined && (
             <span

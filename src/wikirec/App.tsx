@@ -1492,7 +1492,7 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
               gameTitle="WiKirecTangled"
               gameSlug="wikirec"
               streamerHandle={authorizedStreamer?.username || tiktokStatus.username}
-              recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+              recommendedSize="540 × 760 or 1080 × 1520"
             />
           )}
           <LoggedInIndicator />

@@ -596,7 +596,8 @@ export async function writeCollabSectorCells(
   sectorIndex: number,
   edits: Array<{ row: number; col: number; letter: string }>,
   user: UnifiedPlayerUser,
-  colorId: string
+  colorId: string,
+  activeWordId?: string | null
 ): Promise<void> {
   if (edits.length === 0) return;
   const displayName = sanitizeDisplayName(user);
@@ -613,6 +614,7 @@ export async function writeCollabSectorCells(
           displayName,
           colorId,
           colorHex: palette.inkHex,
+          activeWordId: activeWordId || null,
           edits,
         }),
       });

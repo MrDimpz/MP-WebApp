@@ -18,6 +18,20 @@ export interface LiveCollabPresence {
   updatedAt: number;
 }
 
+export interface ClueLockDeniedPayload {
+  wordId: string;
+  lockedBy: {
+    userId: string;
+    displayName: string;
+    colorId: string;
+    colorHex: string;
+  };
+  fallbackRow?: number;
+  fallbackCol?: number;
+  fallbackDirection?: 'across' | 'down';
+  fallbackWordId?: string | null;
+}
+
 export interface RelayCollabSeat {
   colorId: string;
   colorHex: string;
@@ -192,6 +206,18 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     return Array.from(byUser.values()).sort((a, b) => a.colorId.localeCompare(b.colorId));
   };
 
+  const findClueOwner = (
+    wordId: string | null | undefined,
+    excludeUserId?: string
+  ): LiveCollabPresence | null => {
+    if (!wordId) return null;
+    for (const entry of buildDeduplicatedPresence()) {
+      if (excludeUserId && entry.userId === excludeUserId) continue;
+      if (entry.activeWordId === wordId) return entry;
+    }
+    return null;
+  };
+
   const broadcastPresence = () => {
     nsp.emit('presence:snapshot', {
       players: buildDeduplicatedPresence(),
@@ -209,6 +235,7 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
         displayName: p.displayName,
         colorId: p.colorId,
         colorHex: p.colorHex,
+        activeWordId: p.activeWordId,
       })),
     });
   });
@@ -358,9 +385,23 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     const colorHex = String(body.colorHex || '').trim();
     const displayName = sanitizeDisplayName(body.displayName);
     const edits = Array.isArray(body.edits) ? body.edits.slice(0, 200) : [];
+    const activeWordId =
+      typeof body.activeWordId === 'string' && body.activeWordId.trim()
+        ? body.activeWordId.trim().slice(0, 32)
+        : null;
 
     if (!VALID_UID_RE.test(userId) || !VALID_COLOR_ID_RE.test(colorId) || !VALID_HEX_RE.test(colorHex)) {
       res.status(400).json({ ok: false });
+      return;
+    }
+
+    const clueOwner = findClueOwner(activeWordId, userId);
+    if (clueOwner) {
+      res.status(409).json({
+        ok: false,
+        reason: 'CLUE_IN_USE',
+        message: `That clue is currently being used by ${clueOwner.displayName}.`,
+      });
       return;
     }
 
@@ -447,6 +488,24 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       if (!payload || typeof payload !== 'object') return;
       const clean = sanitizePresencePayload(socket.id, payload);
       if (!clean) return;
+      const requestedWordId = clean.activeWordId;
+      const owner = findClueOwner(requestedWordId, clean.userId);
+      if (owner && requestedWordId) {
+        clean.activeWordId = null;
+        activeSockets.set(socket.id, clean);
+        broadcastPresence();
+        const denied: ClueLockDeniedPayload = {
+          wordId: requestedWordId,
+          lockedBy: {
+            userId: owner.userId,
+            displayName: owner.displayName,
+            colorId: owner.colorId,
+            colorHex: owner.colorHex,
+          },
+        };
+        socket.emit('clue:denied', denied);
+        return;
+      }
       activeSockets.set(socket.id, clean);
       broadcastPresence();
     });
@@ -457,11 +516,32 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       const row = Number(payload.row);
       const col = Number(payload.col);
       if (!Number.isFinite(row) || !Number.isFinite(col)) return;
+      const requestedWordId =
+        typeof payload.activeWordId === 'string' && payload.activeWordId.trim()
+          ? payload.activeWordId.trim().slice(0, 32)
+          : null;
+      const owner = findClueOwner(requestedWordId, existing.userId);
+      if (owner && requestedWordId) {
+        const denied: ClueLockDeniedPayload = {
+          wordId: requestedWordId,
+          lockedBy: {
+            userId: owner.userId,
+            displayName: owner.displayName,
+            colorId: owner.colorId,
+            colorHex: owner.colorHex,
+          },
+          fallbackRow: existing.row,
+          fallbackCol: existing.col,
+          fallbackDirection: existing.direction,
+          fallbackWordId: existing.activeWordId,
+        };
+        socket.emit('clue:denied', denied);
+        return;
+      }
       existing.row = Math.max(0, Math.min(400, Math.floor(row)));
       existing.col = Math.max(0, Math.min(400, Math.floor(col)));
       existing.direction = payload.direction === 'down' ? 'down' : 'across';
-      existing.activeWordId =
-        typeof payload.activeWordId === 'string' ? payload.activeWordId.trim().slice(0, 32) : null;
+      existing.activeWordId = requestedWordId;
       existing.updatedAt = Date.now();
       socket.broadcast.emit('presence:cursor-update', existing);
     });
@@ -470,6 +550,28 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     socket.on('cell:update', (payload: Record<string, unknown>) => {
       const existing = activeSockets.get(socket.id);
       if (!existing || !payload || typeof payload !== 'object') return;
+      const requestedWordId =
+        typeof payload.wordId === 'string' && payload.wordId.trim()
+          ? payload.wordId.trim().slice(0, 32)
+          : existing.activeWordId;
+      const owner = findClueOwner(requestedWordId, existing.userId);
+      if (owner && requestedWordId) {
+        const denied: ClueLockDeniedPayload = {
+          wordId: requestedWordId,
+          lockedBy: {
+            userId: owner.userId,
+            displayName: owner.displayName,
+            colorId: owner.colorId,
+            colorHex: owner.colorHex,
+          },
+          fallbackRow: existing.row,
+          fallbackCol: existing.col,
+          fallbackDirection: existing.direction,
+          fallbackWordId: existing.activeWordId,
+        };
+        socket.emit('clue:denied', denied);
+        return;
+      }
       const row = Number(payload.row);
       const col = Number(payload.col);
       const letter = String(payload.letter || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);

@@ -159,4 +159,7 @@ export interface FeudOverlaySnapshot {
   isLiveConnected: boolean;
   liveHandle: string;
   darkMode: boolean;
+  autoPlay?: boolean;
+  autoAdvanceCountdown?: number | null;
+  autoAdvanceNote?: string | null;
 }

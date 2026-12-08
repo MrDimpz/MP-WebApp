@@ -9,6 +9,7 @@ import {
   Flame,
   Moon,
   Radio,
+  Repeat,
   Sliders,
   SlidersHorizontal,
   Sun,
@@ -174,6 +175,28 @@ export default function FeudInteractiveApp() {
   const [pendingFinaleAfterPopup, setPendingFinaleAfterPopup] = useState<boolean>(false);
   const [winnerCelebration, setWinnerCelebration] =
     useState<FinalWinnerCelebrationData | null>(null);
+
+  // Autonomous Show Mode (runs rounds, Top 10 Finale, and new shows hands-free)
+  const [autoPlay, setAutoPlay] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('feudint_autoplay_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [autoAdvanceCountdown, setAutoAdvanceCountdown] = useState<number | null>(null);
+
+  const toggleAutoPlay = useCallback(() => {
+    setAutoPlay((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('feudint_autoplay_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   // Hall of Fame (All-Time Win Tally)
   const [hofEntries, setHofEntries] = useState<FeudHofEntry[]>(() =>
@@ -1191,7 +1214,10 @@ export default function FeudInteractiveApp() {
   const startNewGame = useCallback(() => {
     soundEngine.unlock();
     const allowed = tryConsumeOrCheckNextRound('feudint');
-    if (!allowed) return;
+    if (!allowed) {
+      setAutoPlay(false);
+      return;
+    }
 
     clearAllTimers();
     clearTileAvatarTimers();
@@ -1219,9 +1245,22 @@ export default function FeudInteractiveApp() {
     startMainRound(firstQuestion, 1);
   }, [clearAllTimers, clearTileAvatarTimers, pullNextMainQuestion, startMainRound]);
 
+  const startAutomatedGame = useCallback(() => {
+    setAutoPlay(true);
+    try {
+      window.localStorage.setItem('feudint_autoplay_v1', '1');
+    } catch {
+      // Ignore storage errors
+    }
+    startNewGame();
+  }, [startNewGame]);
+
   const handleNextMainRound = useCallback(() => {
     const allowed = tryConsumeOrCheckNextRound('feudint');
-    if (!allowed) return;
+    if (!allowed) {
+      setAutoPlay(false);
+      return;
+    }
     setLeaderboardPopupPage(null);
     const nextQ = pullNextMainQuestion();
     startMainRound(nextQ, roundNumberRef.current + 1);
@@ -1233,6 +1272,70 @@ export default function FeudInteractiveApp() {
     setPhase('FINAL_TRANSITION');
     phaseRef.current = 'FINAL_TRANSITION';
   }, []);
+
+  // Stable refs for autonomous phase transitions
+  const autoActionsRef = useRef({
+    handleNextMainRound,
+    handleOpenFinalTransition,
+    startFinalRound,
+    startNewGame,
+  });
+  autoActionsRef.current = {
+    handleNextMainRound,
+    handleOpenFinalTransition,
+    startFinalRound,
+    startNewGame,
+  };
+
+  // Autonomous progression through host pause points (MAIN_ROUND_END, FINAL_TRANSITION, GAME_OVER)
+  useEffect(() => {
+    if (isOverlay || !autoPlay) {
+      setAutoAdvanceCountdown(null);
+      return;
+    }
+
+    let delaySeconds: number | null = null;
+    if (phase === 'MAIN_ROUND_END') {
+      delaySeconds = 8;
+    } else if (phase === 'FINAL_TRANSITION') {
+      delaySeconds = 8;
+    } else if (phase === 'GAME_OVER') {
+      delaySeconds = 12;
+    }
+
+    if (delaySeconds === null) {
+      setAutoAdvanceCountdown(null);
+      return;
+    }
+
+    let remaining = delaySeconds;
+    setAutoAdvanceCountdown(remaining);
+
+    const intervalId = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(intervalId);
+        setAutoAdvanceCountdown(null);
+        if (phase === 'MAIN_ROUND_END') {
+          if (pendingFinaleAfterPopup) {
+            autoActionsRef.current.handleOpenFinalTransition();
+          } else {
+            autoActionsRef.current.handleNextMainRound();
+          }
+        } else if (phase === 'FINAL_TRANSITION') {
+          autoActionsRef.current.startFinalRound();
+        } else if (phase === 'GAME_OVER') {
+          autoActionsRef.current.startNewGame();
+        }
+      } else {
+        setAutoAdvanceCountdown(remaining);
+      }
+    }, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [autoPlay, isOverlay, pendingFinaleAfterPopup, phase]);
 
   // =========================================================================
   // SUBMISSIONS: LIVE TIKTOK CHAT, HUMAN PLAYER, HOST MANUAL & BULK PASTE
@@ -1631,6 +1734,22 @@ export default function FeudInteractiveApp() {
     maxTimer > 0 ? Math.max(0, Math.min(100, (timeLeft / maxTimer) * 100)) : 0;
   const isUrgent = isGuessing && timeLeft <= 5 && timeLeft > 0;
 
+  const autoAdvanceNote = useMemo(() => {
+    if (!autoPlay || autoAdvanceCountdown === null) return null;
+    if (phase === 'MAIN_ROUND_END') {
+      return pendingFinaleAfterPopup
+        ? `Auto-Run · Launching Top 10 Finale in ${autoAdvanceCountdown}s`
+        : `Auto-Run · Next Survey Round in ${autoAdvanceCountdown}s`;
+    }
+    if (phase === 'FINAL_TRANSITION') {
+      return `Auto-Run · Starting Top 10 Challenge in ${autoAdvanceCountdown}s`;
+    }
+    if (phase === 'GAME_OVER') {
+      return `Auto-Run · Starting Next Show in ${autoAdvanceCountdown}s`;
+    }
+    return null;
+  }, [autoAdvanceCountdown, autoPlay, pendingFinaleAfterPopup, phase]);
+
   // Build Overlay Snapshot & Sync with /overlay Browser Source
   const localOverlaySnapshot = useMemo<FeudOverlaySnapshot>(() => {
     return {
@@ -1675,6 +1794,9 @@ export default function FeudInteractiveApp() {
       isLiveConnected,
       liveHandle,
       darkMode,
+      autoPlay,
+      autoAdvanceCountdown,
+      autoAdvanceNote,
     };
   }, [
     phase,
@@ -1700,6 +1822,9 @@ export default function FeudInteractiveApp() {
     isLiveConnected,
     liveHandle,
     darkMode,
+    autoPlay,
+    autoAdvanceCountdown,
+    autoAdvanceNote,
   ]);
 
   const effectiveStreamerHandle =
@@ -1750,6 +1875,9 @@ export default function FeudInteractiveApp() {
           onOpenAuth={() => setAuthModalOpen(true)}
           dailyStreak={dailyStreak}
           streamerHandle={effectiveStreamerHandle}
+          autoPlay={autoPlay}
+          onToggleAutoPlay={toggleAutoPlay}
+          onStartAutomatedGame={startAutomatedGame}
         />
         <UnifiedAuthModal
           isOpen={authModalOpen}
@@ -1833,6 +1961,29 @@ export default function FeudInteractiveApp() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {/* Autonomous Show Mode Toggle */}
+          <button
+            type="button"
+            onClick={toggleAutoPlay}
+            title="Automatically advance rounds, launch the Top 10 Finale, and start new shows hands-free"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+              autoPlay
+                ? 'bg-emerald-500 border-emerald-300 text-[#052E16] shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                : darkMode
+                ? 'bg-[#2B0944] hover:bg-[#3A0F5C] border-white/20 text-[#E5D8F5]'
+                : 'bg-[#F4ECFC] hover:bg-[#EADBF9] border-[#D7C4EC] text-[#4C266D]'
+            }`}
+          >
+            <Repeat className={`w-3.5 h-3.5 ${autoPlay ? 'animate-spin' : ''}`} style={autoPlay ? { animationDuration: '6s' } : undefined} />
+            <span>
+              {autoPlay
+                ? autoAdvanceCountdown !== null
+                  ? `Auto (${autoAdvanceCountdown}s)`
+                  : 'Auto: ON'
+                : 'Automate'}
+            </span>
+          </button>
+
           {/* Centered Top 10 Session / All-Time Leaderboard Pop-Up Trigger */}
           <button
             type="button"
@@ -2090,7 +2241,11 @@ export default function FeudInteractiveApp() {
                   className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-base font-bold uppercase tracking-wider shadow-lg hover:brightness-105 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Flame className="w-4 h-4" />
-                  <span>Launch Top 10 Finale</span>
+                  <span>
+                    {autoAdvanceCountdown !== null
+                      ? `Launch Top 10 Finale (${autoAdvanceCountdown}s)`
+                      : 'Launch Top 10 Finale'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               )}
@@ -2101,7 +2256,11 @@ export default function FeudInteractiveApp() {
                   onClick={handleNextMainRound}
                   className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] font-feud-display text-base font-bold uppercase tracking-wider shadow-lg hover:brightness-105 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
-                  <span>Next Survey Round</span>
+                  <span>
+                    {autoAdvanceCountdown !== null
+                      ? `Next Survey Round (${autoAdvanceCountdown}s)`
+                      : 'Next Survey Round'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               )}
@@ -2114,10 +2273,15 @@ export default function FeudInteractiveApp() {
             sessionPlayers={sortedPlayers.slice(0, 10)}
             allTimePlayers={hofEntries.slice(0, 10)}
             roundScoreboardTitle={roundScoreboardTitle}
+            autoAdvanceNote={autoAdvanceNote}
             primaryActionLabel={
               phase === 'MAIN_ROUND_END'
                 ? pendingFinaleAfterPopup
-                  ? 'Launch Top 10 Finale'
+                  ? autoAdvanceCountdown !== null
+                    ? `Launch Top 10 Finale (${autoAdvanceCountdown}s)`
+                    : 'Launch Top 10 Finale'
+                  : autoAdvanceCountdown !== null
+                  ? `Next Survey Round (${autoAdvanceCountdown}s)`
                   : 'Next Survey Round'
                 : null
             }
@@ -2169,6 +2333,7 @@ export default function FeudInteractiveApp() {
           remainingChat={remainingChat}
           threshold={config.threshold}
           finalTimer={config.finalTimer}
+          autoAdvanceCountdown={autoAdvanceCountdown}
           onStartFinal={() => startFinalRound()}
         />
       )}
@@ -2187,6 +2352,7 @@ export default function FeudInteractiveApp() {
           players={players}
           finalistsRoundScore={finalistsRoundScore}
           chatRoundScore={chatRoundScore}
+          autoAdvanceCountdown={autoAdvanceCountdown}
           onPlayAgain={startNewGame}
           onBackToSetup={() => {
             clearAllTimers();
