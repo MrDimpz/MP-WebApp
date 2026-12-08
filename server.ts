@@ -2213,6 +2213,68 @@ async function startServer() {
   });
 
   // ============================================================================
+  // Pointless Live Multiplayer Room State & Lookup API
+  // ============================================================================
+  interface PointlessRoomPlayer {
+    id: string;
+    name: string;
+    avatarColor: string;
+    connected: boolean;
+    socketId: string;
+  }
+  interface PointlessLiveRoom {
+    code: string;
+    hostSocketId: string;
+    createdAt: number;
+    players: Map<string, PointlessRoomPlayer>;
+    latestSnapshot: unknown;
+  }
+  const pointlessRooms = new Map<string, PointlessLiveRoom>();
+  const generatePointlessRoomCode = (): string => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for (let attempt = 0; attempt < 50; attempt++) {
+      let code = "";
+      for (let i = 0; i < 4; i++) {
+        code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      if (!pointlessRooms.has(code)) return code;
+    }
+    return `P${Date.now().toString(36).slice(-3).toUpperCase()}`;
+  };
+  const serializePointlessRoomPlayers = (room: PointlessLiveRoom) =>
+    Array.from(room.players.values()).map(({ id, name, avatarColor, connected }) => ({
+      id,
+      name,
+      avatarColor,
+      connected,
+    }));
+
+  app.get("/api/pointless/rooms/:code", (req, res) => {
+    const code = String(req.params.code || "").trim().toUpperCase();
+    const room = pointlessRooms.get(code);
+    if (!room) {
+      res.status(404).json({ exists: false });
+      return;
+    }
+    const snap = room.latestSnapshot as { phase?: string } | null;
+    res.json({
+      exists: true,
+      code: room.code,
+      playerCount: room.players.size,
+      phase: snap?.phase ?? "SETUP",
+    });
+  });
+
+  setInterval(() => {
+    const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+    for (const [code, room] of pointlessRooms.entries()) {
+      if (room.createdAt < cutoff && room.players.size === 0) {
+        pointlessRooms.delete(code);
+      }
+    }
+  }, 30 * 60 * 1000);
+
+  // ============================================================================
   // Socket.IO Handlers (Strictly scoped to each client's individual session & game)
   // ============================================================================
   io.on("connection", (socket) => {
@@ -2575,6 +2637,194 @@ async function startServer() {
     socket.on("disconnect", () => {
       // Release orphaned TikTok LIVE upstream subscriptions if no other socket or active poller remains
       scheduleSessionOrphanCleanup(activeSession);
+
+      // Update Pointless Live remote player offline state if connected to a room
+      const plCode = socket.data.pointlessRoomCode as string | undefined;
+      const plPlayerId = socket.data.pointlessPlayerId as string | undefined;
+      if (plCode && plPlayerId && pointlessRooms.has(plCode)) {
+        const plRoom = pointlessRooms.get(plCode)!;
+        const plPlayer = plRoom.players.get(plPlayerId);
+        if (plPlayer && plPlayer.socketId === socket.id) {
+          plPlayer.connected = false;
+          io.to(plRoom.hostSocketId).emit("pointless:room:players_updated", {
+            code: plCode,
+            players: serializePointlessRoomPlayers(plRoom),
+          });
+        }
+      }
+    });
+
+    // =========================================================================
+    // Pointless Live Multiplayer Room Socket.IO Handlers
+    // =========================================================================
+    socket.on(
+      "pointless:room:create",
+      (
+        payload: { existingCode?: string } | undefined,
+        ack?: (res: { ok: boolean; code?: string; players?: Array<{ id: string; name: string; avatarColor: string; connected: boolean }>; error?: string }) => void,
+      ) => {
+        const requested = payload?.existingCode?.trim().toUpperCase();
+        if (requested && pointlessRooms.has(requested)) {
+          const existing = pointlessRooms.get(requested)!;
+          existing.hostSocketId = socket.id;
+          socket.join(`pointless:${requested}`);
+          ack?.({ ok: true, code: requested, players: serializePointlessRoomPlayers(existing) });
+          return;
+        }
+        const code = generatePointlessRoomCode();
+        const room = {
+          code,
+          hostSocketId: socket.id,
+          createdAt: Date.now(),
+          players: new Map<string, { id: string; name: string; avatarColor: string; connected: boolean; socketId: string }>(),
+          latestSnapshot: null as unknown,
+        };
+        pointlessRooms.set(code, room);
+        socket.join(`pointless:${code}`);
+        ack?.({ ok: true, code, players: [] });
+      },
+    );
+
+    socket.on(
+      "pointless:player:join",
+      (
+        payload: { code?: string; name?: string; playerId?: string; avatarColor?: string },
+        ack?: (res: { ok: boolean; playerId?: string; code?: string; snapshot?: unknown; error?: string }) => void,
+      ) => {
+        const code = String(payload?.code || "").trim().toUpperCase();
+        const rawName = String(payload?.name || "").trim().slice(0, 28);
+        if (!code || !pointlessRooms.has(code)) {
+          ack?.({ ok: false, error: "Room code not found. Check the 4-letter code on the host screen." });
+          return;
+        }
+        if (!rawName) {
+          ack?.({ ok: false, error: "Enter your contestant name to join." });
+          return;
+        }
+        const room = pointlessRooms.get(code)!;
+        const playerId =
+          payload?.playerId && room.players.has(payload.playerId)
+            ? payload.playerId
+            : `remote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const palette = ["#7C3AED", "#D97706", "#059669", "#DB2777", "#9333EA", "#CA8A04"];
+        const avatarColor = payload?.avatarColor || palette[room.players.size % palette.length];
+        room.players.set(playerId, {
+          id: playerId,
+          name: rawName,
+          avatarColor,
+          connected: true,
+          socketId: socket.id,
+        });
+        socket.join(`pointless:${code}`);
+        socket.data.pointlessRoomCode = code;
+        socket.data.pointlessPlayerId = playerId;
+        io.to(room.hostSocketId).emit("pointless:room:players_updated", {
+          code,
+          players: serializePointlessRoomPlayers(room),
+        });
+        ack?.({
+          ok: true,
+          playerId,
+          code,
+          snapshot: room.latestSnapshot,
+        });
+      },
+    );
+
+    socket.on("pointless:host:sync_state", (payload: { code?: string; snapshot?: unknown }) => {
+      const code = String(payload?.code || "").trim().toUpperCase();
+      const room = pointlessRooms.get(code);
+      if (!room || room.hostSocketId !== socket.id) return;
+      room.latestSnapshot = payload.snapshot ?? null;
+      socket.to(`pointless:${code}`).emit("pointless:room:state", payload.snapshot);
+    });
+
+    socket.on(
+      "pointless:player:submit_guess",
+      (
+        payload: { code?: string; playerId?: string; guess?: string; clueId?: string },
+        ack?: (res: { ok: boolean; error?: string }) => void,
+      ) => {
+        const code = String(payload?.code || "").trim().toUpperCase();
+        const room = pointlessRooms.get(code);
+        if (!room) {
+          ack?.({ ok: false, error: "Room closed." });
+          return;
+        }
+        const playerId = payload?.playerId || (socket.data.pointlessPlayerId as string | undefined);
+        const player = playerId ? room.players.get(playerId) : undefined;
+        if (!player) {
+          ack?.({ ok: false, error: "You are not registered in this room." });
+          return;
+        }
+        const guess = String(payload?.guess || "").trim().slice(0, 80);
+        if (!guess) {
+          ack?.({ ok: false, error: "Type an answer before submitting." });
+          return;
+        }
+        io.to(room.hostSocketId).emit("pointless:room:player_guess", {
+          code,
+          playerId: player.id,
+          playerName: player.name,
+          avatarColor: player.avatarColor,
+          guess,
+          clueId: payload?.clueId,
+        });
+        ack?.({ ok: true });
+      },
+    );
+
+    socket.on(
+      "pointless:player:pick_final_category",
+      (payload: { code?: string; playerId?: string; questionId?: string }) => {
+        const code = String(payload?.code || "").trim().toUpperCase();
+        const room = pointlessRooms.get(code);
+        if (!room || !payload?.questionId) return;
+        io.to(room.hostSocketId).emit("pointless:room:final_category_picked", {
+          playerId: payload.playerId || socket.data.pointlessPlayerId,
+          questionId: payload.questionId,
+        });
+      },
+    );
+
+    socket.on(
+      "pointless:player:submit_final_answers",
+      (
+        payload: { code?: string; playerId?: string; answers?: [string, string, string] },
+        ack?: (res: { ok: boolean }) => void,
+      ) => {
+        const code = String(payload?.code || "").trim().toUpperCase();
+        const room = pointlessRooms.get(code);
+        if (!room || !Array.isArray(payload?.answers)) {
+          ack?.({ ok: false });
+          return;
+        }
+        const cleaned: [string, string, string] = [
+          String(payload.answers[0] || "").trim().slice(0, 80),
+          String(payload.answers[1] || "").trim().slice(0, 80),
+          String(payload.answers[2] || "").trim().slice(0, 80),
+        ];
+        io.to(room.hostSocketId).emit("pointless:room:final_answers_submitted", {
+          playerId: payload.playerId || socket.data.pointlessPlayerId,
+          answers: cleaned,
+        });
+        ack?.({ ok: true });
+      },
+    );
+
+    socket.on("pointless:host:kick_player", (payload: { code?: string; playerId?: string }) => {
+      const code = String(payload?.code || "").trim().toUpperCase();
+      const room = pointlessRooms.get(code);
+      if (!room || room.hostSocketId !== socket.id || !payload?.playerId) return;
+      const target = room.players.get(payload.playerId);
+      if (target) {
+        io.to(target.socketId).emit("pointless:room:kicked", { code });
+        room.players.delete(payload.playerId);
+        io.to(room.hostSocketId).emit("pointless:room:players_updated", {
+          code,
+          players: serializePointlessRoomPlayers(room),
+        });
+      }
     });
 
     socket.on("join-overlay", (payload) => {

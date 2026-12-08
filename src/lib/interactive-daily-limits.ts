@@ -16,7 +16,8 @@ export type InteractiveGameSlug =
   | 'wbr'
   | 'tow'
   | 'grandwheelint'
-  | 'feudint';
+  | 'feudint'
+  | 'pointlessint';
 
 export const MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY = 3;
 export const INTERACTIVE_CONTACT_EMAIL = 'admin@missingpiecepuzzles.fun';
@@ -351,6 +352,7 @@ export function useAllInteractiveDailyLimits(): Record<
     tow: getInteractiveGameDailyUsage('tow'),
     grandwheelint: getInteractiveGameDailyUsage('grandwheelint'),
     feudint: getInteractiveGameDailyUsage('feudint'),
+    pointlessint: getInteractiveGameDailyUsage('pointlessint'),
   });
 
   const [allUsage, setAllUsage] = useState<

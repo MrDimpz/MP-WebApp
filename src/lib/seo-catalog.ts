@@ -894,6 +894,48 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Strata", path: "/solo-games/strata" },
     ],
   },
+  "/solo-games/feud": {
+    canonicalPath: "/solo-games/feud",
+    title: "Feud Solo — Single-Player 100-Person Survey Game | The Missing Piece",
+    description:
+      "Play Feud Solo free in your browser across 181 classic 100-person surveys! Flip gold tiles with fuzzy matching, dodge 3 Red X strikes, sweep boards, and beat the Top-10 Lightning Final.",
+    keywords: "feud solo, family feud solo, survey game online, single player trivia, the missing piece",
+    ogImagePath: "/feudint-website-thumbnail.svg",
+    ogImageAlt: "Feud Solo single-player 100-person survey game show on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "Feud Solo — 100-Person Survey Challenge",
+    summary:
+      "Single-player 100-person survey game show with 181 non-repeating surveys, 3-strike boards, Clean Sweep bonuses, Top-10 Lightning Finals, and cloud leaderboards.",
+    gameGenre: "Single-Player Survey Quiz Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Feud Solo", path: "/solo-games/feud" },
+    ],
+  },
+  "/solo-games/pointless": {
+    canonicalPath: "/solo-games/pointless",
+    title: "Pointless Solo — Single-Player 100-Person Obscure Trivia | The Missing Piece",
+    description:
+      "Play Pointless Solo free in your browser across 84 curated 100-person trivia boards! Drop the full-screen 100-to-0 column, score 0-point Pointless answers, and win the Grand Final Jackpot.",
+    keywords: "pointless solo, pointless quiz online, obscure trivia game, 100 people surveyed, the missing piece",
+    ogImagePath: "/pointlessint-website-thumbnail.svg",
+    ogImageAlt: "Pointless Solo single-player obscure trivia column game on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "Pointless Solo — Aim for Zero",
+    summary:
+      "Single-player 100-person obscure trivia game show across 84 non-repeating boards featuring Open, Clue Board, Head-to-Head, Grand Final Jackpot, and Endless modes.",
+    gameGenre: "Single-Player Trivia Quiz Show",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Pointless Solo", path: "/solo-games/pointless" },
+    ],
+  },
   "/solo-games/crossjig/daymo": {
     canonicalPath: "/solo-games/crossjig/daymo",
     title: "CrossJig Daymo — Special Edition Crossword Jigsaw",
@@ -914,6 +956,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Solo Word Games", path: "/solo-games" },
       { name: "CrossJig", path: "/solo-games/crossjig" },
       { name: "Daymo", path: "/solo-games/crossjig/daymo" },
+    ],
+  },
+  "/interactive-games/pointless": {
+    canonicalPath: "/interactive-games/pointless",
+    title: "Pointless Live — Interactive TikTok LIVE Low-Score Trivia | The Missing Piece",
+    description:
+      "Host Pointless Live on TikTok LIVE, with friends in live multiplayer rooms, or solo against bots! Find the lowest-scoring 100-person survey answers and chase a 0-point Pointless Jackpot.",
+    keywords:
+      "pointless live, tiktok live trivia game, pointless quiz online, interactive stream game, 100 people survey quiz, the missing piece",
+    ogImagePath: "/pointlessint-website-thumbnail.svg",
+    ogImageAlt: "Pointless Live interactive broadcast trivia game on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "Pointless Live — Aim for Zero",
+    summary:
+      "Find the most obscure correct answers from 100-person surveys across Open, Board, Head-to-Head, and Jackpot Final rounds with TikTok LIVE chat, multiplayer rooms, and a 715 × 760 broadcast overlay.",
+    gameGenre: "Interactive Live Quiz Show",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Interactive Games", path: "/interactive-games" },
+      { name: "Pointless Live", path: "/interactive-games/pointless" },
     ],
   },
   "/about": {
@@ -979,6 +1043,7 @@ const ALIAS_TO_CANONICAL: Record<string, string> = {
   "/interactive-games/wbr": "/interactive-games/short-fuse",
   "/interactive-games/grandwheelint": "/interactive-games/grandwheel",
   "/interactive-games/feudint": "/interactive-games/feud",
+  "/interactive-games/pointlessint": "/interactive-games/pointless",
   "/crossjig/daymo": "/solo-games/crossjig/daymo",
 };
 
@@ -1194,6 +1259,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 11, name: "Tug of Words", url: `${origin}/interactive-games/tow` },
           { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` },
           { "@type": "ListItem", position: 13, name: "Feud Live", url: `${origin}/interactive-games/feud` },
+          { "@type": "ListItem", position: 14, name: "Pointless Live", url: `${origin}/interactive-games/pointless` },
         ],
       },
     });

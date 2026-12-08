@@ -156,6 +156,15 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
     virtualHeight: 760,
     sizeLabel: '715 × 760 · 1430 × 1520',
   },
+  {
+    id: 'pointlessint',
+    title: 'Pointless Live',
+    hostPath: '/interactive-games/pointless',
+    overlaySlug: 'pointless',
+    virtualWidth: 715,
+    virtualHeight: 760,
+    sizeLabel: '715 × 760 · 1430 × 1520',
+  },
 ];
 
 interface ScaledOverlayStageProps {

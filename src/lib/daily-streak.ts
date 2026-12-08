@@ -33,7 +33,10 @@ export type DailyStreakGameId =
   | 'wbr'
   | 'tow'
   | 'grandwheelint'
-  | 'feudint';
+  | 'feudint'
+  | 'pointlessint'
+  | 'feud'
+  | 'pointless';
 
 export interface StoredGameStreak {
   solvedDates: string[];

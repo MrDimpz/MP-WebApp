@@ -918,6 +918,55 @@ export function InteractiveGamesPage() {
               />
             </div>
           </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('pointlessint')}
+                <span className="card-number">13 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/pointless"
+              className="game-art game-art-thumb"
+              aria-label="Play Pointless Live 100-person obscure trivia game show"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/pointlessint-website-thumbnail.svg"
+                alt="Preview of Pointless Live animated 100 to 0 countdown tower, royal plum and gold clue board, and 715 by 760 TikTok LIVE overlay"
+              />
+            </Link>
+            <h3>Pointless Live</h3>
+            <p>
+              Play the iconic 100-person obscure trivia TV show where everyone in TikTok LIVE
+              chat plays together on the live scoreboard, or practice solo vs AI pairs! Features
+              a full-screen 100→0 Pointless Column reveal showing player avatars as it passes
+              their scores, Open, Board, Head-to-Head &amp; Jackpot Final rounds, Auto-Play, and
+              a synced LIVE Studio Overlay.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/pointless">
+                Play Pointless Live{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <LiveOverlayButton
+                gameTitle="Pointless Live"
+                gameSlug="pointless"
+                streamerHandle={activeStreamer?.username}
+                recommendedSize="715 × 760 or 1430 × 1520"
+                label="LIVE Overlay"
+                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+              />
+            </div>
+          </article>
         </div>
 
         <GorillaShackTile />

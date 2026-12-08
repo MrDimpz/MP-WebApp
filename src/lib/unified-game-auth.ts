@@ -78,6 +78,8 @@ export type SoloGameId =
   | "lexicube"
   | "grandtier"
   | "strata"
+  | "feud"
+  | "pointless"
   | "cruciverbalist"
   | "crossword";
 
@@ -94,7 +96,8 @@ export type InteractiveGameId =
   | "wbr"
   | "tow"
   | "grandwheelint"
-  | "feudint";
+  | "feudint"
+  | "pointlessint";
 
 export { OperationType, handleFirestoreError };
 export type { FirestoreErrorInfo };
@@ -194,6 +197,14 @@ export const SOLO_GAME_LABELS: Record<
     title: "Strata",
     metric: "3D Physics Anagram Score",
   },
+  feud: {
+    title: "Feud Solo",
+    metric: "Solo Survey Points",
+  },
+  pointless: {
+    title: "Pointless Solo",
+    metric: "Solo Pointless Score",
+  },
   cruciverbalist: {
     title: "Cruciverbalist Crossword",
     metric: "Crossword Rating",
@@ -218,6 +229,7 @@ export const INTERACTIVE_GAME_LABELS: Record<InteractiveGameId, string> = {
   tow: "Tug of Words",
   grandwheelint: "Grand Wheel Live",
   feudint: "Feud Live",
+  pointlessint: "Pointless Live",
 };
 
 const LOCAL_LEADERBOARD_STORAGE_KEY = "mp_unified_solo_leaderboards_v1";
@@ -1927,6 +1939,7 @@ export function creditInteractiveScoreByTikTokHandle(params: {
       tow: 0,
       grandwheelint: 0,
       feudint: 0,
+      pointlessint: 0,
     },
     recentEvents: [],
     updatedAt: Date.now(),
@@ -2795,6 +2808,8 @@ export function subscribeToAllLeaderboards(
       lexicube: [],
       grandtier: [],
       strata: [],
+      feud: [],
+      pointless: [],
       cruciverbalist: [],
       crossword: [],
     };

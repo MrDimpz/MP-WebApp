@@ -108,6 +108,12 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function startsWithPunctuation(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  return /^[\p{P}`~^+=<>|$%]/u.test(trimmed);
+}
+
 function createInitialTiles(question: SurveyQuestion): TileState[] {
   return question.answers.map((answer) => ({
     answer,
@@ -727,7 +733,7 @@ export default function FeudInteractiveApp() {
     if (phaseRef.current !== 'FINAL_GUESSING') return;
     if (!currentQuestionRef.current) return;
     const trimmed = rawGuess.trim();
-    if (!trimmed || trimmed.startsWith('@')) return;
+    if (!trimmed || startsWithPunctuation(trimmed)) return;
 
     // During FINAL_GUESSING: do NOT reveal answers or spoil hit/miss!
     // Store unlimited guesses silently until time expires.
@@ -1343,7 +1349,7 @@ export default function FeudInteractiveApp() {
   const submitGuessForPlayer = useCallback(
     (player: Player, rawGuess: string) => {
       const trimmed = rawGuess.trim();
-      if (!trimmed || trimmed.startsWith('@')) return;
+      if (!trimmed || startsWithPunctuation(trimmed)) return;
 
       if (phaseRef.current === 'MAIN_GUESSING') {
         if (submittedThisTryRef.current.has(player.id)) return;
@@ -1389,7 +1395,7 @@ export default function FeudInteractiveApp() {
   const handleHostSubmitSingle = useCallback(
     (playerName: string, guess: string) => {
       const trimmedGuess = guess.trim();
-      if (!trimmedGuess || trimmedGuess.startsWith('@')) return;
+      if (!trimmedGuess || startsWithPunctuation(trimmedGuess)) return;
       soundEngine.unlock();
       const player = ensurePlayer({
         username: playerName,
@@ -1418,7 +1424,7 @@ export default function FeudInteractiveApp() {
           name = line.slice(0, sepIdx).trim() || 'Viewer';
           guess = line.slice(sepIdx + 1).trim();
         }
-        if (!guess || guess.startsWith('@')) continue;
+        if (!guess || startsWithPunctuation(guess)) continue;
         const player = ensurePlayer({
           username: name,
           name,
@@ -1442,7 +1448,7 @@ export default function FeudInteractiveApp() {
       }
       if (ev.type !== 'chat') return;
       const comment = (ev.comment || '').trim();
-      if (!comment || comment.startsWith('@')) return;
+      if (!comment || startsWithPunctuation(comment)) return;
       if (
         phaseRef.current !== 'MAIN_GUESSING' &&
         phaseRef.current !== 'FINAL_GUESSING'

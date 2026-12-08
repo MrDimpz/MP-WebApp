@@ -1,0 +1,204 @@
+/* Scoped styles for Pointless Live (The Missing Piece Royal Plum & Brushed Gold Studio Edition) */
+.pointless-root {
+  --pl-display: "Oswald", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --pl-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --pl-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--pl-sans);
+}
+
+.pointless-root .font-pl-display {
+  font-family: var(--pl-display);
+}
+
+.pointless-root .font-pl-mono {
+  font-family: var(--pl-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Missing Piece Royal Plum & Brushed Gold Studio Stage Backdrops */
+.pointless-root.pl-stage-dark {
+  background:
+    radial-gradient(ellipse 80% 52% at 50% 6%, rgba(126, 34, 206, 0.34) 0%, rgba(52, 10, 84, 0.24) 48%, transparent 76%),
+    radial-gradient(ellipse 56% 42% at 88% 88%, rgba(246, 201, 21, 0.12) 0%, transparent 65%),
+    radial-gradient(ellipse 46% 42% at 12% 86%, rgba(16, 185, 129, 0.1) 0%, transparent 65%),
+    linear-gradient(180deg, #1E0732 0%, #140423 55%, #0D0216 100%);
+  color: #FAF7FF;
+}
+
+.pointless-root.pl-stage-light {
+  background:
+    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(147, 51, 234, 0.12), transparent 70%),
+    radial-gradient(ellipse 48% 44% at 88% 88%, rgba(212, 164, 55, 0.14), transparent 65%),
+    linear-gradient(180deg, #FBF8FF 0%, #F4ECFB 58%, #ECE1F6 100%);
+  color: #220636;
+}
+
+/* Missing Piece Brushed Gold Broadcast Bezel */
+.pointless-root .pl-gold-bezel {
+  background: linear-gradient(145deg, #FFF0A6 0%, #F6C915 36%, #9E6B0E 68%, #FFE07D 100%);
+  box-shadow:
+    0 20px 50px -15px rgba(10, 1, 20, 0.8),
+    0 0 34px -8px rgba(246, 201, 21, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+/* Missing Piece Royal Amethyst & Gold Studio Bezel for Pointless Tower */
+.pointless-root .pl-tower-bezel {
+  background: linear-gradient(160deg, #FFE47A 0%, #9333EA 36%, #4C1D95 70%, #F6C915 100%);
+  box-shadow:
+    0 20px 44px -14px rgba(10, 1, 20, 0.85),
+    0 0 36px -8px rgba(147, 51, 234, 0.38);
+}
+
+/* 3D Clue Tile Flip Mechanics */
+.pointless-root .pl-tile-perspective {
+  perspective: 1100px;
+}
+
+.pointless-root .pl-tile-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pointless-root .pl-tile-inner.is-flipped {
+  transform: rotateX(180deg);
+}
+
+.pointless-root .pl-tile-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.pointless-root .pl-tile-back {
+  transform: rotateX(180deg);
+}
+
+/* Missing Piece Royal Plum Tile Surfaces */
+.pointless-root .pl-tile-front {
+  background: linear-gradient(180deg, #4B1478 0%, #310B52 54%, #22063B 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(233, 213, 255, 0.24),
+    inset 0 -3px 6px rgba(10, 2, 20, 0.72);
+}
+
+.pointless-root .pl-tile-revealed {
+  background: linear-gradient(180deg, #5B1990 0%, #3A0E61 55%, #250741 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 228, 122, 0.24),
+    inset 0 -3px 6px rgba(10, 2, 20, 0.6),
+    0 0 22px -4px rgba(246, 201, 21, 0.32);
+}
+
+.pointless-root .pl-tile-pointless {
+  background: linear-gradient(180deg, #92400E 0%, #78350F 45%, #451A03 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(254, 240, 138, 0.48),
+    0 0 26px -4px rgba(246, 201, 21, 0.68);
+}
+
+/* Studio Bulb Chase */
+@keyframes plBulbPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.pointless-root .pl-studio-bulb {
+  animation: plBulbPulse 2.2s ease-in-out infinite;
+}
+
+.pointless-root .pl-studio-bulb-alt {
+  animation: plBulbPulse 2.2s ease-in-out 1.1s infinite;
+}
+
+/* Dramatic Red X Slam */
+@keyframes plStrikeSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+  78% {
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.pointless-root .animate-pl-strike {
+  animation: plStrikeSlam 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes plPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.pointless-root .pl-pop-in {
+  animation: plPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes plPointlessGlow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(246, 201, 21, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 42px rgba(254, 240, 138, 0.85);
+  }
+}
+
+.pointless-root .pl-pointless-glow {
+  animation: plPointlessGlow 1.4s ease-in-out infinite;
+}
+
+/* Slim Missing Piece Gold Scrollbar */
+.pointless-root .pl-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pointless-root .pl-scroll::-webkit-scrollbar-track {
+  background: rgba(18, 3, 30, 0.35);
+}
+
+.pointless-root .pl-scroll::-webkit-scrollbar-thumb {
+  background: rgba(246, 201, 21, 0.34);
+  border-radius: 3px;
+}
+
+.pointless-root .pl-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(246, 201, 21, 0.62);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pointless-root .pl-tile-inner {
+    transition: transform 0.01ms;
+  }
+  .pointless-root .pl-studio-bulb,
+  .pointless-root .pl-studio-bulb-alt,
+  .pointless-root .animate-pl-strike,
+  .pointless-root .pl-pop-in,
+  .pointless-root .pl-pointless-glow {
+    animation: none;
+  }
+}

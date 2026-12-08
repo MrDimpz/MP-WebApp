@@ -107,7 +107,7 @@ export function SoloGameList() {
                   Your Google / Email login is synced across Crossword, Missing Rebus, Squared,
                   Thematix, DeStack, MP Colossal, Unolingo, WiKirecTangled, WikiContexto, MP Search,
                   MP Difference, TEKSCOdle, Word Hunt, Going Deep, WORDLOCK, CrossJig, Grand Wheel,
-                  LexiCube, Grand Tier &amp; Strata.
+                  LexiCube, Grand Tier, Strata, Feud Solo &amp; Pointless Solo.
                 </p>
               </>
             ) : (
@@ -119,8 +119,8 @@ export function SoloGameList() {
                   Sign in with Google or Email &amp; Password
                 </div>
                 <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5">
-                  Use a single account across all 17 solo games to record your high scores and
-                  compete on the visitor leaderboards.
+                  Use a single account across all solo games to record your high scores and compete
+                  on the visitor leaderboards.
                 </p>
               </>
             )}
@@ -1151,6 +1151,98 @@ export function SoloGameList() {
             <button
               type="button"
               onClick={() => openModal('strata', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">21 /</span>
+          </div>
+          <Link
+            to="/solo-games/feud"
+            className="game-art game-art-thumb"
+            aria-label="Open Feud Solo single-player 100-person survey game show"
+          >
+            <img
+              className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
+              src="/feudint-website-thumbnail.svg"
+              alt="Feud Solo — Single-Player 100-Person Survey Game Show website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>Feud Solo — 100-Person Survey</h3>
+          <p>
+            Play the classic TV survey game show solo across 181 surveys and 50+ categories! Flip
+            3D gold board tiles with 85% fuzzy &amp; synonym matching, dodge 3 Red X strikes, earn
+            +50 Clean Sweep bonuses, conquer the Top-10 Lightning Final, or test your streak in
+            Endless mode.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/feud">
+              Play Feud Solo{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('feud', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">22 /</span>
+          </div>
+          <Link
+            to="/solo-games/pointless"
+            className="game-art game-art-thumb"
+            aria-label="Open Pointless Solo single-player 100-person obscure trivia game show"
+          >
+            <img
+              className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
+              src="/pointlessint-website-thumbnail.svg"
+              alt="Pointless Solo — Single-Player 100-Person Obscure Trivia website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>Pointless Solo — Obscure Trivia</h3>
+          <p>
+            Hunt for the most obscure correct answers across 84 non-repeating 100-person trivia
+            boards! Watch the enlarged full-screen Pointless Column drop from 100 to 0, rack up
+            +£250 Jackpot bonuses for 0-point hits, and take 3 shots in the Grand Final or play
+            3-life Endless mode.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/pointless">
+              Play Pointless Solo{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('pointless', 'leaderboards')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
             >
               <Trophy size={13} />

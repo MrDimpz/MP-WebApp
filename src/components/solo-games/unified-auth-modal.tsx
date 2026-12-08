@@ -185,6 +185,18 @@ const SOLO_GAME_META: Record<
     shortTitle: 'Strata',
     subtitle: '3D Layered Ceramic Physics Anagram Campaign & Star Ratings',
   },
+  feud: {
+    number: '21',
+    title: 'Feud Solo — 100-Person Survey Show',
+    shortTitle: 'Feud Solo',
+    subtitle: 'Single-Player 100-Person Survey Boards & Top-10 Lightning Final Scores',
+  },
+  pointless: {
+    number: '22',
+    title: 'Pointless Solo — Obscure Trivia Column',
+    shortTitle: 'Pointless Solo',
+    subtitle: 'Single-Player 100-Person Obscure Trivia & Grand Final Jackpot Scores',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -208,6 +220,8 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'lexicube',
   'grandtier',
   'strata',
+  'feud',
+  'pointless',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -246,6 +260,8 @@ export function UnifiedLeaderboardPanel({
     lexicube: [],
     grandtier: [],
     strata: [],
+    feud: [],
+    pointless: [],
     cruciverbalist: [],
     crossword: [],
   });

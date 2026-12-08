@@ -87,6 +87,8 @@ const GrandWheelPage = lazyWithRetry(() => import('@/routes/grandwheel'));
 const LexiCubePage = lazyWithRetry(() => import('@/routes/lexicube'));
 const GrandTierPage = lazyWithRetry(() => import('@/routes/grandtier'));
 const StrataPage = lazyWithRetry(() => import('@/routes/strata'));
+const FeudSoloPage = lazyWithRetry(() => import('@/routes/feud-solo'));
+const PointlessSoloPage = lazyWithRetry(() => import('@/routes/pointless-solo'));
 const SquaredIntGamePage = lazyWithRetry(() => import('@/routes/squaredint-game'));
 const WikirecGamePage = lazyWithRetry(() => import('@/routes/wikirec-game'));
 const WikiconGamePage = lazyWithRetry(() => import('@/routes/wikicon-game'));
@@ -102,6 +104,7 @@ const WbrGamePage = lazyWithRetry(() => import('@/routes/wbr-game'));
 const TowGamePage = lazyWithRetry(() => import('@/routes/tow-game'));
 const GrandWheelGamePage = lazyWithRetry(() => import('@/routes/grandwheel-game'));
 const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
+const PointlessGamePage = lazyWithRetry(() => import('@/routes/pointless-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
 const AboutPage = lazyWithRetry(() => import('@/routes/about'));
@@ -138,6 +141,8 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/lexicube',
   '/solo-games/grandtier',
   '/solo-games/strata',
+  '/solo-games/feud',
+  '/solo-games/pointless',
   '/interactive-games/overlays',
   '/interactive-games/wikirec',
   '/interactive-games/wikirec/overlay',
@@ -177,6 +182,10 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/feud/overlay',
   '/interactive-games/feudint',
   '/interactive-games/feudint/overlay',
+  '/interactive-games/pointless',
+  '/interactive-games/pointless/overlay',
+  '/interactive-games/pointlessint',
+  '/interactive-games/pointlessint/overlay',
   '/popup',
   '/popup/overlay',
 ]);
@@ -313,6 +322,8 @@ function AppShell() {
           <Route path="/solo-games/lexicube" element={<LexiCubePage />} />
           <Route path="/solo-games/grandtier" element={<GrandTierPage />} />
           <Route path="/solo-games/strata" element={<StrataPage />} />
+          <Route path="/solo-games/feud" element={<FeudSoloPage />} />
+          <Route path="/solo-games/pointless" element={<PointlessSoloPage />} />
           <Route path="/interactive-games/overlays" element={<InteractiveOverlaysWallPage />} />
           <Route path="/interactive-games/wikirec" element={<WikirecGamePage />} />
           <Route path="/interactive-games/wikirec/overlay" element={<WikirecGamePage />} />
@@ -352,6 +363,10 @@ function AppShell() {
           <Route path="/interactive-games/feud/overlay" element={<FeudGamePage />} />
           <Route path="/interactive-games/feudint" element={<FeudGamePage />} />
           <Route path="/interactive-games/feudint/overlay" element={<FeudGamePage />} />
+          <Route path="/interactive-games/pointless" element={<PointlessGamePage />} />
+          <Route path="/interactive-games/pointless/overlay" element={<PointlessGamePage />} />
+          <Route path="/interactive-games/pointlessint" element={<PointlessGamePage />} />
+          <Route path="/interactive-games/pointlessint/overlay" element={<PointlessGamePage />} />
           </Routes>
         </Suspense>
       </>
@@ -384,6 +399,8 @@ function AppShell() {
           <Route path="/interactive-games/grandwheelint" element={<GrandWheelGamePage />} />
           <Route path="/interactive-games/feud" element={<FeudGamePage />} />
           <Route path="/interactive-games/feudint" element={<FeudGamePage />} />
+          <Route path="/interactive-games/pointless" element={<PointlessGamePage />} />
+          <Route path="/interactive-games/pointlessint" element={<PointlessGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />

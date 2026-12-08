@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <radialGradient id="plBgGlow" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#42126A"/>
+      <stop offset="55%" stop-color="#1E0633"/>
+      <stop offset="100%" stop-color="#11021D"/>
+    </radialGradient>
+    <linearGradient id="plGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0A6"/>
+      <stop offset="48%" stop-color="#F6C915"/>
+      <stop offset="100%" stop-color="#B88318"/>
+    </linearGradient>
+    <linearGradient id="plTowerFrame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE47A"/>
+      <stop offset="45%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#F6C915"/>
+    </linearGradient>
+    <linearGradient id="plLiveBadge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="plTileFront" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4A1575"/>
+      <stop offset="100%" stop-color="#22063A"/>
+    </linearGradient>
+    <linearGradient id="plTileZero" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#92400E"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="500" fill="url(#plBgGlow)"/>
+
+  <!-- Ambient Studio Spotlights -->
+  <circle cx="210" cy="230" r="220" fill="#9333EA" opacity="0.12"/>
+  <circle cx="620" cy="240" r="210" fill="#F6C915" opacity="0.1"/>
+
+  <!-- Top Left TIKTOK LIVE Badge -->
+  <rect x="34" y="24" width="178" height="36" rx="18" fill="url(#plLiveBadge)" stroke="#A7F3D0" stroke-width="1.5"/>
+  <circle cx="58" cy="42" r="6" fill="#FFFFFF"/>
+  <text x="74" y="48" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" fill="#FFFFFF" letter-spacing="1.4">TIKTOK LIVE</text>
+
+  <!-- Top Right Title -->
+  <text x="766" y="46" text-anchor="end" font-family="Oswald, system-ui, sans-serif" font-size="28" font-weight="800" fill="#FFE47A" letter-spacing="2.2">POINTLESS LIVE</text>
+  <text x="766" y="66" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#D4C2EA" letter-spacing="2">THE MISSING PIECE · 100 → 0 TOWER</text>
+
+  <!-- Left: Royal Plum & Gold Question Board -->
+  <g transform="translate(34, 88)">
+    <rect width="504" height="314" rx="18" fill="url(#plGold)"/>
+    <rect x="5" y="5" width="494" height="304" rx="14" fill="#160426"/>
+
+    <!-- Top Chase Bulbs -->
+    <g fill="#FFE47A">
+      <circle cx="32" cy="18" r="3.5"/>
+      <circle cx="78" cy="18" r="3.5" opacity="0.45"/>
+      <circle cx="124" cy="18" r="3.5"/>
+      <circle cx="170" cy="18" r="3.5" opacity="0.45"/>
+      <circle cx="216" cy="18" r="3.5"/>
+      <circle cx="262" cy="18" r="3.5" opacity="0.45"/>
+      <circle cx="308" cy="18" r="3.5"/>
+      <circle cx="354" cy="18" r="3.5" opacity="0.45"/>
+      <circle cx="400" cy="18" r="3.5"/>
+      <circle cx="446" cy="18" r="3.5" opacity="0.45"/>
+      <circle cx="474" cy="18" r="3.5"/>
+    </g>
+
+    <!-- Board Header -->
+    <rect x="20" y="30" width="464" height="50" rx="10" fill="#10021C" stroke="#F6C915" stroke-opacity="0.4" stroke-width="1.2"/>
+    <text x="34" y="50" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFE47A" letter-spacing="1.2">100 PEOPLE · 100 SECONDS · LOWEST SCORE WINS</text>
+    <text x="34" y="70" font-family="Oswald, sans-serif" font-size="19" font-weight="700" fill="#FFFFFF" letter-spacing="1">LANDLOCKED COUNTRIES OF THE WORLD</text>
+
+    <!-- Clue / Answer Tiles -->
+    <g transform="translate(20, 92)">
+      <!-- Tile 1: Pointless 0 -->
+      <rect x="0" y="0" width="464" height="58" rx="10" fill="url(#plTileZero)" stroke="#F6C915" stroke-width="2.2"/>
+      <text x="18" y="25" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFE47A" letter-spacing="1">POINTLESS ANSWER · +£250 JACKPOT!</text>
+      <text x="18" y="47" font-family="Oswald, sans-serif" font-size="22" font-weight="800" fill="#FFFFFF" letter-spacing="1">ESWATINI</text>
+      <rect x="372" y="8" width="82" height="42" rx="8" fill="url(#plGold)"/>
+      <text x="413" y="37" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="900" fill="#220636">0</text>
+
+      <!-- Tile 2: Low Score -->
+      <rect x="0" y="68" width="464" height="58" rx="10" fill="url(#plTileFront)" stroke="#10B981" stroke-width="1.8"/>
+      <text x="18" y="93" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#A7F3D0" letter-spacing="1">SUPERB LOW SCORE</text>
+      <text x="18" y="115" font-family="Oswald, sans-serif" font-size="22" font-weight="800" fill="#FFFFFF" letter-spacing="1">LIECHTENSTEIN</text>
+      <rect x="372" y="76" width="82" height="42" rx="8" fill="#10021C" stroke="#10B981" stroke-width="1.5"/>
+      <text x="413" y="105" text-anchor="middle" font-family="Oswald, sans-serif" font-size="25" font-weight="800" fill="#34D399">4</text>
+
+      <!-- Tile 3: Unrevealed Board Clue -->
+      <rect x="0" y="136" width="464" height="58" rx="10" fill="url(#plTileFront)" stroke="#9333EA" stroke-width="1.6"/>
+      <text x="18" y="161" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#D4C2EA" letter-spacing="1">BOARD CLUE · UNREVEALED</text>
+      <text x="18" y="183" font-family="Oswald, sans-serif" font-size="20" font-weight="700" fill="#FFE47A" letter-spacing="1">H _ M _ L _ Y _ N   K _ N G D _ M</text>
+      <rect x="372" y="144" width="82" height="42" rx="8" fill="#2B0944" stroke="#F6C915" stroke-opacity="0.45" stroke-width="1.4"/>
+      <text x="413" y="172" text-anchor="middle" font-family="Oswald, sans-serif" font-size="20" font-weight="800" fill="#FFE47A">?</text>
+    </g>
+  </g>
+
+  <!-- Right: Iconic Animated 100 -> 0 Pointless Column -->
+  <g transform="translate(554, 88)">
+    <rect width="212" height="314" rx="18" fill="url(#plTowerFrame)"/>
+    <rect x="5" y="5" width="202" height="304" rx="14" fill="#130320"/>
+
+    <text x="106" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#FFE47A" letter-spacing="1.8">JACKPOT</text>
+    <text x="106" y="53" text-anchor="middle" font-family="Oswald, sans-serif" font-size="24" font-weight="800" fill="#F6C915">£1,500</text>
+
+    <!-- Tower Housing -->
+    <rect x="52" y="66" width="108" height="186" rx="12" fill="#090112" stroke="#F6C915" stroke-width="2"/>
+    <!-- Dark unlit top segments (dropped past 100 -> 0!) -->
+    <g fill="#22073B">
+      <rect x="62" y="76" width="88" height="9" rx="2"/>
+      <rect x="62" y="89" width="88" height="9" rx="2"/>
+      <rect x="62" y="102" width="88" height="9" rx="2"/>
+      <rect x="62" y="115" width="88" height="9" rx="2"/>
+      <rect x="62" y="128" width="88" height="9" rx="2"/>
+      <rect x="62" y="141" width="88" height="9" rx="2"/>
+      <rect x="62" y="154" width="88" height="9" rx="2"/>
+      <rect x="62" y="167" width="88" height="9" rx="2"/>
+      <rect x="62" y="180" width="88" height="9" rx="2"/>
+      <rect x="62" y="193" width="88" height="9" rx="2"/>
+      <rect x="62" y="206" width="88" height="9" rx="2"/>
+    </g>
+    <!-- Glowing Low Segments -->
+    <rect x="62" y="219" width="88" height="9" rx="2" fill="#10B981"/>
+    <rect x="62" y="232" width="88" height="10" rx="2" fill="#F6C915"/>
+
+    <!-- Digital Score Readout -->
+    <rect x="44" y="248" width="124" height="48" rx="10" fill="url(#plGold)" stroke="#FFF5C0" stroke-width="2"/>
+    <text x="106" y="283" text-anchor="middle" font-family="Oswald, sans-serif" font-size="34" font-weight="900" fill="#220636">0 · ZERO!</text>
+  </g>
+
+  <!-- Bottom Feature Bar -->
+  <g transform="translate(34, 418)">
+    <rect width="732" height="58" rx="14" fill="#1D0630" stroke="#F6C915" stroke-opacity="0.45" stroke-width="1.5"/>
+    <circle cx="30" cy="29" r="10" fill="#F6C915"/>
+    <text x="50" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">4-Round TV Show · <tspan fill="#FFE47A">Everyone in TikTok Chat Plays!</tspan></text>
+    <rect x="526" y="13" width="190" height="32" rx="8" fill="#2B0944" stroke="#F6C915" stroke-opacity="0.5" stroke-width="1.2"/>
+    <text x="621" y="34" text-anchor="middle" font-family="Oswald, sans-serif" font-size="14" font-weight="700" fill="#FFE47A" letter-spacing="1.5">715×760 OVERLAY</text>
+  </g>
+</svg>
