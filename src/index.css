@@ -963,7 +963,7 @@ html.tiktok-live-overlay body::before {
   );
 }
 
-/* Word Hunt Extreme: Hide scrollbars cleanly on host and lock 620x900 overlay viewport */
+/* Word Hunt Extreme: Hide scrollbars cleanly on host and lock 715x760 overlay viewport */
 html.mpwh-hide-scrollbar,
 html.mpwh-hide-scrollbar body,
 .mpwh-hide-scrollbar {

@@ -76,7 +76,11 @@ export const FeudBoard: React.FC<FeudBoardProps> = ({
   const bulbCount = compact ? 14 : 18;
   const bulbIndices = Array.from({ length: bulbCount }, (_, i) => i);
 
-  const tileHeightClass = compact ? 'h-[60px]' : 'h-[78px] sm:h-[86px]';
+  const tileHeightClass = compact
+    ? rowCount >= 5
+      ? 'h-[48px]'
+      : 'h-[54px]'
+    : 'h-[78px] sm:h-[86px]';
 
   return (
     <div className="w-full">
@@ -84,7 +88,7 @@ export const FeudBoard: React.FC<FeudBoardProps> = ({
       <div className="feud-gold-bezel rounded-2xl p-[3px] sm:p-1">
         <div
           className={`bg-gradient-to-b from-[#23073B] via-[#170428] to-[#11021D] rounded-[14px] relative overflow-hidden ${
-            compact ? 'px-2.5 py-2.5' : 'px-3.5 py-3.5 sm:px-5 sm:py-4'
+            compact ? 'px-2.5 py-2' : 'px-3.5 py-3.5 sm:px-5 sm:py-4'
           }`}
         >
           {/* Subtle Missing Piece Emblem Watermark */}
@@ -102,7 +106,7 @@ export const FeudBoard: React.FC<FeudBoardProps> = ({
           {/* Top marquee chase bulbs */}
           <div
             className={`relative z-10 flex items-center justify-between px-2 ${
-              compact ? 'mb-2' : 'mb-3'
+              compact ? 'mb-1.5' : 'mb-3'
             }`}
             aria-hidden="true"
           >
@@ -119,7 +123,7 @@ export const FeudBoard: React.FC<FeudBoardProps> = ({
           {/* Board Sub-header: Survey Pot + Strikes (Main) OR Finalists vs Chat Duel (Final) */}
           <div
             className={`relative z-10 flex flex-wrap items-center justify-between gap-2 ${
-              compact ? 'mb-2.5' : 'mb-3.5'
+              compact ? 'mb-1.5' : 'mb-3.5'
             }`}
           >
             {!isFinalRound ? (
@@ -496,7 +500,7 @@ export const FeudBoard: React.FC<FeudBoardProps> = ({
           {/* Bottom marquee bulbs */}
           <div
             className={`relative z-10 flex items-center justify-between px-2 ${
-              compact ? 'mt-2' : 'mt-3'
+              compact ? 'mt-1.5' : 'mt-3'
             }`}
             aria-hidden="true"
           >

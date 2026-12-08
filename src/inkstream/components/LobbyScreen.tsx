@@ -271,7 +271,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               gameTitle="InkStream"
               gameSlug="inkstream"
               streamerHandle={user?.tiktokHandle}
-              recommendedSize="640 × 720 or 1080 × 1920"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="LIVE Overlay"
             />
             {user ? (

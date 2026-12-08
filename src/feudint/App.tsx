@@ -2006,7 +2006,7 @@ export default function FeudInteractiveApp() {
             gameTitle="Feud Live"
             gameSlug="feud"
             streamerHandle={effectiveStreamerHandle}
-            recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+            recommendedSize="715 × 760 or 1430 × 1520"
             label="Overlay"
           />
 

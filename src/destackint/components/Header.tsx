@@ -195,7 +195,7 @@ export const Header: React.FC<HeaderProps> = ({
           gameTitle="DeStack Interactive"
           gameSlug="destackint"
           streamerHandle={tiktokUsername}
-          recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+          recommendedSize="715 × 760 or 1430 × 1520"
           label="LIVE Overlay"
         />
 

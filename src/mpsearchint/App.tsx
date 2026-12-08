@@ -1158,26 +1158,26 @@ export default function MPSearchInteractiveApp() {
     const isTransparent = overlayConfig.bg === 'transparent';
     return (
       <div
-        className={`dark w-screen h-screen overflow-hidden flex items-center justify-center p-3 select-none ${
+        className={`dark w-screen h-screen overflow-hidden flex items-center justify-center p-2.5 select-none ${
           isTransparent ? 'bg-transparent' : 'bg-[#12031E]'
         }`}
       >
         <div
           key={`ov-arena-${roundNumber}-${currentPuzzle.dateKey}`}
-          className="w-full max-w-[540px] flex flex-col"
+          className="w-full max-w-[660px] flex flex-col"
         >
-          <div className="mb-2 flex items-center justify-between px-3 py-2 rounded-xl bg-[#1F0632] border border-amber-400/50 text-white">
-            <div className="flex items-center gap-2">
-              <img src="/brand-logo.png" alt="" className="w-6 h-6 object-contain" />
+          <div className="mb-2 flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#1F0632] border border-amber-400/50 text-white">
+            <div className="flex items-center gap-2.5">
+              <img src="/brand-logo.png" alt="" className="w-7 h-7 object-contain" />
               <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+                <div className="text-[11px] font-extrabold uppercase tracking-widest text-amber-300">
                   Round #{roundNumber} · {currentPuzzle.category}
                 </div>
-                <div className="text-sm font-black leading-tight">{currentPuzzle.themeTitle}</div>
+                <div className="text-base font-black leading-tight">{currentPuzzle.themeTitle}</div>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 rounded-lg bg-purple-900 border border-purple-700 text-xs font-mono font-black text-amber-300">
+              <span className="px-3 py-1 rounded-lg bg-purple-900 border border-purple-700 text-xs font-mono font-black text-amber-300">
                 {foundWords.length} / {currentPuzzle.words.length} Words
               </span>
             </div>
@@ -1279,7 +1279,7 @@ export default function MPSearchInteractiveApp() {
                 gameTitle="MP Search Interactive"
                 gameSlug="mpsearch"
                 streamerHandle={tiktokUsername}
-                recommendedSize="580 × 660 or 1080 × 1920"
+                recommendedSize="715 × 760 or 1430 × 1520"
               />
 
               <DailyStreakBadge

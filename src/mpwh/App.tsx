@@ -676,7 +676,7 @@ function MpwhHostApp() {
               gameTitle="Word Hunt Extreme"
               gameSlug="mpwh"
               streamerHandle={resolvedOverlayStreamer || undefined}
-              recommendedSize="620 × 900 or 1080 × 1920"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="Overlay"
             />
 

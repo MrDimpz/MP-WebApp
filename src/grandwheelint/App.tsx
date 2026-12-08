@@ -1912,7 +1912,7 @@ export default function GrandWheelInteractiveApp() {
             gameTitle="Grand Wheel Live"
             gameSlug="grandwheel"
             streamerHandle={liveHandle || activeStreamerSession?.username || ''}
-            recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+            recommendedSize="715 × 760 or 1430 × 1520"
             label="LIVE Overlay"
           />
 
@@ -3339,7 +3339,7 @@ export default function GrandWheelInteractiveApp() {
                     streamerHandle={
                       liveHandle || activeStreamerSession?.username || ''
                     }
-                    recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                    recommendedSize="715 × 760 or 1430 × 1520"
                     label="LIVE Overlay"
                   />
                   <DailyStreakBadge

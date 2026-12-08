@@ -274,7 +274,7 @@ export function BottomDock({
               gameTitle="Short Fuse"
               gameSlug="short-fuse"
               streamerHandle={streamerHandle}
-              recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="LIVE Overlay"
               className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-amber-300 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             />

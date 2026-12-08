@@ -391,7 +391,7 @@ export function InteractiveGamesPage() {
                 gameTitle="WiKirecTangled"
                 gameSlug="wikirec"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -438,7 +438,7 @@ export function InteractiveGamesPage() {
                 gameTitle="WikiContexto"
                 gameSlug="wikicon"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -485,7 +485,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Squared Interactive"
                 gameSlug="squaredint"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -532,7 +532,7 @@ export function InteractiveGamesPage() {
                 gameTitle="DeStack Interactive"
                 gameSlug="destackint"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -579,7 +579,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Crowdle"
                 gameSlug="crowdle"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -626,7 +626,7 @@ export function InteractiveGamesPage() {
                 gameTitle="MP Search Interactive"
                 gameSlug="mpsearch"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="920 × 640 or 1080 × 1920"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -673,7 +673,7 @@ export function InteractiveGamesPage() {
                 gameTitle="InkStream"
                 gameSlug="inkstream"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="640 × 720 or 1080 × 1920"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -720,7 +720,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Word Hunt Extreme"
                 gameSlug="mpwh"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="620 × 900 or 1080 × 1920"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -768,7 +768,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Short Fuse"
                 gameSlug="short-fuse"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -816,7 +816,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Tug of Words"
                 gameSlug="tow"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -864,7 +864,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Grand Wheel Live"
                 gameSlug="grandwheel"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />
@@ -912,7 +912,7 @@ export function InteractiveGamesPage() {
                 gameTitle="Feud Live"
                 gameSlug="feud"
                 streamerHandle={activeStreamer?.username}
-                recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+                recommendedSize="715 × 760 or 1430 × 1520"
                 label="LIVE Overlay"
                 onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
               />

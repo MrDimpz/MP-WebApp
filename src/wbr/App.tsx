@@ -1990,7 +1990,7 @@ export default function App() {
               gameTitle="Short Fuse"
               gameSlug="short-fuse"
               streamerHandle={liveHandle || activeStreamerSession?.username || ''}
-              recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="LIVE Overlay"
             />
 
@@ -2031,7 +2031,11 @@ export default function App() {
         }`}
       >
         <div
-          className={`relative h-full w-full sm:w-auto sm:aspect-[9/16] max-w-full flex flex-col overflow-hidden ${
+          className={`relative h-full w-full ${
+            isOverlay
+              ? 'sm:w-auto sm:aspect-[715/760] max-w-full'
+              : 'sm:w-auto sm:aspect-[9/16] max-w-full'
+          } flex flex-col overflow-hidden ${
             isTransparentOverlay ? 'wbr-studio-grid-bg-transparent' : 'wbr-studio-grid-bg'
           } ${
             isOverlay

@@ -865,18 +865,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const hostBoardKey = `${difficulty}-${layoutMode}-${puzzle.words.join(',')}-${resetSignal}-${resetCount}-${puzzleRoundNonce}`;
 
   if (isOverlay) {
-    const topPlayers = deduplicateScoreboardPlayers(scoreboard).slice(0, 5);
+    const topPlayers = deduplicateScoreboardPlayers(scoreboard).slice(0, 8);
     const isTransparent = overlayBg === 'transparent';
 
     return (
       <div
-        className={`relative flex-1 w-full flex flex-col items-center justify-center px-3 py-4 select-none overflow-hidden ${
+        className={`relative flex-1 w-full flex flex-col items-center justify-center px-2.5 py-2.5 select-none overflow-hidden ${
           isTransparent ? 'bg-transparent' : 'bg-[#1a0522]'
         }`}
       >
-        <div className="relative z-10 w-full max-w-[510px] mx-auto flex flex-col items-center gap-3">
+        <div className="relative z-10 w-full max-w-[695px] mx-auto flex flex-col items-center gap-2.5">
           {/* Compact Round Progress & Word Reveal Countdown */}
-          <div className="w-full px-3.5 py-2.5 rounded-2xl bg-[#240630]/92 border border-purple-300/45 shadow-[0_10px_28px_rgba(0,0,0,0.45)] flex items-center justify-between gap-3">
+          <div className="w-full px-3.5 py-2 rounded-2xl bg-[#240630]/92 border border-purple-300/45 shadow-[0_10px_28px_rgba(0,0,0,0.45)] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <img
@@ -884,7 +884,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   alt="DeStack"
                   className="w-6 h-6 rounded-full object-contain shrink-0"
                 />
-                <span className="text-xs font-extrabold uppercase tracking-wider text-purple-100">
+                <span className="text-sm font-extrabold uppercase tracking-wider text-purple-100">
                   <strong className="font-black text-amber-300 tabular-nums">{wordsRemaining}</strong>{' '}
                   {wordsRemaining === 1 ? 'WORD LEFT' : 'WORDS LEFT'}
                 </span>
@@ -910,7 +910,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               </div>
             </div>
 
-            <div className="relative w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-300/70 flex items-center justify-center text-amber-300 font-black font-mono text-base tabular-nums shrink-0">
+            <div className="relative w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/70 flex items-center justify-center text-amber-300 font-black font-mono text-sm tabular-nums shrink-0">
               {activeBoard.wordTimeLeft}s
               <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 36 36">
                 <path
@@ -933,200 +933,194 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             </div>
           </div>
 
-          {/* Recessed Tile Stack Board */}
-          <div className="relative w-full aspect-square bg-[#360b42]/95 border-2 border-purple-300/50 rounded-2xl shadow-[0_14px_32px_rgba(0,0,0,0.48),inset_0_5px_14px_rgba(0,0,0,0.45)] p-[30px] sm:p-[36px] overflow-hidden pt-14 sm:pt-16 pointer-events-none">
-            {/* Centered Logo Watermark (94% of board at 20% opacity) */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none select-none"
-            >
-              <img
-                src="/assets/aistudio/3d_logo_944e5372.png"
-                alt=""
-                className="w-[94%] h-[94%] object-contain opacity-20"
-              />
-            </div>
-
-            <div className="absolute top-2 left-2 right-2 z-30 flex items-center justify-center gap-1 bg-black/70 px-2 py-1 rounded-xl border border-purple-200/35 text-[10px] text-purple-100 font-bold">
-              <span className="text-amber-300 uppercase tracking-wider text-[9px] font-black shrink-0">Layers:</span>
-              {Array.from({ length: puzzle.totalLayers }).map((_, idx) => (
-                <div key={idx} className="flex items-center gap-1 shrink-0 px-1 py-0.5 rounded bg-white/5 border border-white/25">
-                  <span className={`w-2.5 h-2.5 rounded-full border ${LAYER_KEY_ITEMS[idx]?.color || 'bg-[#ffd166] border-[#fff099]'}`} />
-                  <span>L{idx + 1}</span>
-                </div>
-              ))}
-            </div>
-
-            <div key={overlayBoardKey} className="contents">
-              {activeBoard.tiles.map((tile, idx) => {
-                if (tile.isCleared || tile.inRackIndex !== null) return null;
-                const isExposed = tile.isExposed;
-
-                return (
-                  <div
-                    key={tile.id}
-                    style={{
-                      left: `${tile.x}%`,
-                      top: `${tile.y}%`,
-                      width: tileSizePct,
-                      height: tileSizePct,
-                      zIndex: tile.layer * 10 + (isExposed ? 5 : 0),
-                      '--tile-delay': `${Math.min(idx, 30) * 14}ms`,
-                    } as React.CSSProperties}
-                    className={`puzzle-tile-enter -translate-x-1/2 -translate-y-1/2 absolute rounded-xl flex items-center justify-center font-extrabold ${
-                      isHardMode ? 'text-xs sm:text-[15px]' : 'text-lg sm:text-2xl'
-                    } tracking-tight ${getLayerOutlineClass(tile.layer, isExposed)}`}
-                  >
-                    <span className="select-none">{tile.letter}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Final Scoreboard Popup Directly Above/Over the Game Board */}
-            {boardOverlay && (
-              <div className="absolute inset-0 z-40 rounded-2xl overflow-hidden animate-fadeIn pointer-events-auto">
-                {boardOverlay}
-              </div>
-            )}
-          </div>
-
-          {/* Live Status / Word Revealed Toast */}
-          {(activeBoard.statusMessage || isShowingCompletedWord) && (
-            <div className="w-full px-3 py-1.5 rounded-xl bg-[#240630]/92 border border-amber-400/45 text-center shadow-lg">
-              {activeBoard.statusMessage ? (
-                <span className="text-xs font-bold text-amber-200 tracking-wide">
-                  {activeBoard.statusMessage}
-                </span>
-              ) : (
-                <span className="text-xs font-bold text-amber-300 tracking-wider uppercase inline-flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" /> Word Revealed: {activeBoard.completedWordLetters?.join('')}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* 5-Letter Answer Rack */}
-          <div
-            key={isShowingCompletedWord ? `gold-ov-${activeBoard.goldFlashKey}` : 'active-rack-ov'}
-            className={`w-full grid grid-cols-5 gap-2 px-0.5 pointer-events-none ${
-              activeBoard.isErrorShake ? 'animate-shake' : ''
-            }`}
-          >
-            {[0, 1, 2, 3, 4].map((idx) => {
-              const activeTile = activeBoard.rack[idx];
-              const completedLetter = isShowingCompletedWord ? activeBoard.completedWordLetters?.[idx] : null;
-              const displayLetter = activeTile ? activeTile.letter : completedLetter;
-
-              return (
+          {/* 2-Column Main Stage sized for 715 × 760 */}
+          <div className="w-full grid grid-cols-[minmax(0,1fr)_225px] gap-2.5 items-stretch">
+            {/* Left Column: Pyramid Board + Answer Rack + Clue */}
+            <div className="flex flex-col gap-2 min-w-0">
+              <div className="relative w-full aspect-square bg-[#360b42]/95 border-2 border-purple-300/50 rounded-2xl shadow-[0_14px_32px_rgba(0,0,0,0.48),inset_0_5px_14px_rgba(0,0,0,0.45)] p-[26px] overflow-hidden pt-12 pointer-events-none">
                 <div
-                  key={idx}
-                  className={`aspect-square rounded-xl flex items-center justify-center font-extrabold text-xl sm:text-2xl ${
-                    isShowingCompletedWord && completedLetter
-                      ? 'bg-gradient-to-b from-[#fffbeb] to-[#fef08a] text-[#2d0938] border-[3px] border-amber-400 animate-gold-flash'
-                      : activeTile
-                      ? 'bg-[#fbf6e8] text-[#231929] border-2 border-[#fff04d] shadow-[0_5px_0_#7c581e]'
-                      : 'bg-[#360b42]/92 border border-purple-300/45 shadow-[inset_0_2px_6px_rgba(0,0,0,0.38)]'
-                  }`}
+                  aria-hidden="true"
+                  className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none select-none"
                 >
-                  {displayLetter ? <span className="-mt-0.5">{displayLetter}</span> : null}
+                  <img
+                    src="/assets/aistudio/3d_logo_944e5372.png"
+                    alt=""
+                    className="w-[94%] h-[94%] object-contain opacity-20"
+                  />
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Visible Timer Centralised Below Guess Bar */}
-          <div className="w-full flex justify-center">
-            <div
-              className={`inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border shadow-md transition-colors ${
-                activeBoard.wordTimeLeft <= 5
-                  ? 'bg-rose-950/95 border-rose-400/80 text-rose-200 animate-pulse'
-                  : activeBoard.wordTimeLeft <= 10
-                  ? 'bg-amber-950/95 border-amber-400/80 text-amber-200'
-                  : 'bg-[#240630]/95 border-purple-300/45 text-amber-300'
-              }`}
-            >
-              <Timer className="w-4 h-4 shrink-0" />
-              <span className="text-sm font-black font-mono tabular-nums">
-                {activeBoard.wordTimeLeft}s
-              </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider opacity-85">
-                {activeBoard.isTimerPaused
-                  ? 'Paused'
-                  : activeBoard.wordTimeLeft <= 10
-                  ? 'Final 10s · Hint Shown'
-                  : 'Word Timer'}
-              </span>
-            </div>
-          </div>
+                <div className="absolute top-2 left-2 right-2 z-30 flex items-center justify-center gap-1 bg-black/70 px-2 py-1 rounded-xl border border-purple-200/35 text-[10px] text-purple-100 font-bold">
+                  <span className="text-amber-300 uppercase tracking-wider text-[9px] font-black shrink-0">Layers:</span>
+                  {Array.from({ length: puzzle.totalLayers }).map((_, idx) => (
+                    <div key={idx} className="flex items-center gap-1 shrink-0 px-1 py-0.5 rounded bg-white/5 border border-white/25">
+                      <span className={`w-2.5 h-2.5 rounded-full border ${LAYER_KEY_ITEMS[idx]?.color || 'bg-[#ffd166] border-[#fff099]'}`} />
+                      <span>L{idx + 1}</span>
+                    </div>
+                  ))}
+                </div>
 
-          {/* Clue Banner (Shown manually or automatically for the last 10 seconds) */}
-          {activeBoard.showHintText && (
-            <div className="w-full px-4 py-2 rounded-full bg-white text-[#2d0938] border-2 border-amber-400 text-xs font-extrabold text-center shadow-[0_4px_0_rgba(0,0,0,0.35)]">
-              💡 Clue: {activeBoard.currentHint}
-            </div>
-          )}
+                <div key={overlayBoardKey} className="contents">
+                  {activeBoard.tiles.map((tile, idx) => {
+                    if (tile.isCleared || tile.inRackIndex !== null) return null;
+                    const isExposed = tile.isExposed;
 
-          {/* Compact Top-5 Running Chat Speed Leaderboard */}
-          <div className="w-full rounded-2xl bg-[#240630]/92 border border-purple-300/45 shadow-[0_10px_28px_rgba(0,0,0,0.45)] p-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5" /> Top Chat Solvers
-              </span>
-              <span className="text-[10px] font-bold text-purple-200/80 uppercase tracking-wide">
-                Type the 5-letter word!
-              </span>
-            </div>
-
-            {topPlayers.length === 0 ? (
-              <div className="py-2 text-center text-xs font-semibold text-purple-200/80">
-                Find the exposed 5-letter word &amp; type it in chat to score speed points!
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {topPlayers.map((player, index) => (
-                  <div
-                    key={player.id}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/30 border border-purple-300/20"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                          index === 0
-                            ? 'bg-amber-400 text-[#2d0938]'
-                            : index === 1
-                            ? 'bg-slate-200 text-slate-900'
-                            : index === 2
-                            ? 'bg-amber-700 text-amber-100'
-                            : 'bg-purple-800/80 text-purple-200'
-                        }`}
+                    return (
+                      <div
+                        key={tile.id}
+                        style={{
+                          left: `${tile.x}%`,
+                          top: `${tile.y}%`,
+                          width: tileSizePct,
+                          height: tileSizePct,
+                          zIndex: tile.layer * 10 + (isExposed ? 5 : 0),
+                          '--tile-delay': `${Math.min(idx, 30) * 14}ms`,
+                        } as React.CSSProperties}
+                        className={`puzzle-tile-enter -translate-x-1/2 -translate-y-1/2 absolute rounded-xl flex items-center justify-center font-extrabold ${
+                          isHardMode ? 'text-xs sm:text-[15px]' : 'text-lg sm:text-2xl'
+                        } tracking-tight ${getLayerOutlineClass(tile.layer, isExposed)}`}
                       >
-                        {index + 1}
-                      </span>
-                      <DecoratedAvatar
-                        src={player.profilePictureUrl}
-                        handle={player.id}
-                        displayName={player.nickname}
-                        sizeClass="w-6 h-6"
-                        borderClass="border border-amber-300/40"
-                        hatScale={1.12}
-                      />
-                      <span className="text-xs font-bold text-white truncate">
-                        {player.nickname}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
-                      <span className="text-[10px] font-bold text-purple-200/85">
-                        {player.wordsSolved}w · {player.bestSpeedSeconds.toFixed(1)}s
-                      </span>
-                      <span className="text-xs font-black text-amber-300">
-                        {player.totalScore.toLocaleString()}
-                      </span>
-                    </div>
+                        <span className="select-none">{tile.letter}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {boardOverlay && (
+                  <div className="absolute inset-0 z-40 rounded-2xl overflow-hidden animate-fadeIn pointer-events-auto">
+                    {boardOverlay}
                   </div>
-                ))}
+                )}
               </div>
-            )}
+
+              {/* 5-Letter Answer Rack */}
+              <div
+                key={isShowingCompletedWord ? `gold-ov-${activeBoard.goldFlashKey}` : 'active-rack-ov'}
+                className={`w-full grid grid-cols-5 gap-2 px-0.5 pointer-events-none ${
+                  activeBoard.isErrorShake ? 'animate-shake' : ''
+                }`}
+              >
+                {[0, 1, 2, 3, 4].map((idx) => {
+                  const activeTile = activeBoard.rack[idx];
+                  const completedLetter = isShowingCompletedWord ? activeBoard.completedWordLetters?.[idx] : null;
+                  const displayLetter = activeTile ? activeTile.letter : completedLetter;
+
+                  return (
+                    <div
+                      key={idx}
+                      className={`h-[66px] rounded-xl flex items-center justify-center font-extrabold text-2xl ${
+                        isShowingCompletedWord && completedLetter
+                          ? 'bg-gradient-to-b from-[#fffbeb] to-[#fef08a] text-[#2d0938] border-[3px] border-amber-400 animate-gold-flash'
+                          : activeTile
+                          ? 'bg-[#fbf6e8] text-[#231929] border-2 border-[#fff04d] shadow-[0_5px_0_#7c581e]'
+                          : 'bg-[#360b42]/92 border border-purple-300/45 shadow-[inset_0_2px_6px_rgba(0,0,0,0.38)]'
+                      }`}
+                    >
+                      {displayLetter ? <span className="-mt-0.5">{displayLetter}</span> : null}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Live Status / Word Revealed Toast or Clue Banner */}
+              {activeBoard.showHintText ? (
+                <div className="w-full px-3.5 py-1.5 rounded-full bg-white text-[#2d0938] border-2 border-amber-400 text-xs font-extrabold text-center shadow-[0_4px_0_rgba(0,0,0,0.35)]">
+                  💡 Clue: {activeBoard.currentHint}
+                </div>
+              ) : (activeBoard.statusMessage || isShowingCompletedWord) ? (
+                <div className="w-full px-3 py-1.5 rounded-xl bg-[#240630]/92 border border-amber-400/45 text-center shadow-lg">
+                  {activeBoard.statusMessage ? (
+                    <span className="text-xs font-bold text-amber-200 tracking-wide">
+                      {activeBoard.statusMessage}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-bold text-amber-300 tracking-wider uppercase inline-flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5" /> Word Revealed: {activeBoard.completedWordLetters?.join('')}
+                    </span>
+                  )}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Right Column: Timer Pill + Top Chat Solvers Leaderboard */}
+            <div className="flex flex-col gap-2 min-w-0">
+              <div
+                className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-2xl border shadow-md transition-colors ${
+                  activeBoard.wordTimeLeft <= 5
+                    ? 'bg-rose-950/95 border-rose-400/80 text-rose-200 animate-pulse'
+                    : activeBoard.wordTimeLeft <= 10
+                    ? 'bg-amber-950/95 border-amber-400/80 text-amber-200'
+                    : 'bg-[#240630]/95 border-purple-300/45 text-amber-300'
+                }`}
+              >
+                <Timer className="w-4 h-4 shrink-0" />
+                <span className="text-base font-black font-mono tabular-nums">
+                  {activeBoard.wordTimeLeft}s
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider opacity-85 truncate">
+                  {activeBoard.isTimerPaused
+                    ? 'Paused'
+                    : activeBoard.wordTimeLeft <= 10
+                    ? 'Hint Shown'
+                    : 'Word Timer'}
+                </span>
+              </div>
+
+              <div className="w-full flex-1 rounded-2xl bg-[#240630]/92 border border-purple-300/45 shadow-[0_10px_28px_rgba(0,0,0,0.45)] p-2.5 flex flex-col min-h-0">
+                <div className="flex items-center justify-between gap-1 mb-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1">
+                    <Trophy className="w-3.5 h-3.5 shrink-0" /> Top Solvers
+                  </span>
+                  <span className="text-[9px] font-bold text-purple-200/80 uppercase tracking-wide">
+                    5-Letter Chat
+                  </span>
+                </div>
+
+                {topPlayers.length === 0 ? (
+                  <div className="flex-1 flex items-center justify-center py-2 text-center text-xs font-semibold text-purple-200/80 px-1">
+                    Find the exposed 5-letter word &amp; type it in chat to score speed points!
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 overflow-hidden">
+                    {topPlayers.map((player, index) => (
+                      <div
+                        key={player.id}
+                        className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl bg-black/30 border border-purple-300/20"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                              index === 0
+                                ? 'bg-amber-400 text-[#2d0938]'
+                                : index === 1
+                                ? 'bg-slate-200 text-slate-900'
+                                : index === 2
+                                ? 'bg-amber-700 text-amber-100'
+                                : 'bg-purple-800/80 text-purple-200'
+                            }`}
+                          >
+                            {index + 1}
+                          </span>
+                          <DecoratedAvatar
+                            src={player.profilePictureUrl}
+                            handle={player.id}
+                            displayName={player.nickname}
+                            sizeClass="w-5 h-5"
+                            borderClass="border border-amber-300/40"
+                            hatScale={1.12}
+                          />
+                          <span className="text-xs font-bold text-white truncate">
+                            {player.nickname}
+                          </span>
+                        </div>
+                        <span className="text-xs font-black text-amber-300 tabular-nums shrink-0">
+                          {player.totalScore.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>

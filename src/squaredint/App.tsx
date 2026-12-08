@@ -1512,43 +1512,43 @@ export default function App() {
   });
 
   if (isOverlay) {
-    const topPlayers = leaderboard.slice(0, 5);
-    const recentWords = gameAnswers.slice(0, 4);
+    const topPlayers = leaderboard.slice(0, 8);
+    const recentWords = gameAnswers.slice(0, 6);
 
     return (
       <div
-        className={`relative w-full min-h-screen font-sans text-[#F5F3F7] select-none flex flex-col items-center justify-center p-3 ${
+        className={`relative w-full min-h-screen font-sans text-[#F5F3F7] select-none flex flex-col items-center justify-center p-2.5 overflow-hidden ${
           overlayBg === 'transparent'
             ? 'bg-transparent'
             : 'bg-[radial-gradient(circle_at_50%_15%,#44106B_0%,#210536_58%,#11021D_100%)]'
         }`}
       >
-        <div className="w-full max-w-[508px] flex flex-col items-center gap-3.5">
+        <div className="w-full max-w-[695px] flex flex-col items-center gap-2.5">
           {/* Compact Score & Words Left by Letter Length Strip */}
           <div className="w-full px-3.5 py-2 rounded-2xl bg-[#170428]/92 border-2 border-[#D4A437]/75 shadow-[0_8px_24px_rgba(0,0,0,0.55)] space-y-1.5">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-display font-extrabold text-sm text-[#F6C915] tracking-tight whitespace-nowrap">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="font-display font-extrabold text-base text-[#F6C915] tracking-tight whitespace-nowrap">
                   Squared #{basePuzzle.puzzleNumber}
                 </span>
-                <span className="text-[11px] font-mono text-[#D6CBE2] tabular-nums whitespace-nowrap">
+                <span className="text-xs font-mono text-[#D6CBE2] tabular-nums whitespace-nowrap">
                   {foundWords.size}/{requiredWords.size} · {totalRemainingWords} left
                 </span>
               </div>
-              <span className="font-mono font-extrabold text-xs text-[#F6C915] tabular-nums whitespace-nowrap shrink-0">
+              <span className="font-mono font-extrabold text-sm text-[#F6C915] tabular-nums whitespace-nowrap shrink-0">
                 {score.toLocaleString()} pts
               </span>
             </div>
             {remainingByLength.length > 0 && (
-              <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#E6BE5A] shrink-0">
+              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#E6BE5A] shrink-0">
                   Left
                 </span>
                 <div className="flex flex-wrap items-center justify-end gap-1">
                   {remainingByLength.map((item) => (
                     <span
                       key={item.length}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border font-mono tabular-nums text-[11px] ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono tabular-nums text-xs ${
                         item.remaining === 0
                           ? 'bg-emerald-950/60 border-emerald-400/40 text-emerald-300'
                           : 'bg-[#26093E]/90 border-[#E6BE5A]/35 text-[#F5F3F7]'
@@ -1570,7 +1570,7 @@ export default function App() {
           </div>
 
           {/* Live Word Toast / Banner */}
-          <div className="w-full min-h-[46px] flex items-center justify-center">
+          <div className="w-full min-h-[44px] flex items-center justify-center">
             {toast ? (
               <div
                 key={toast.id}
@@ -1594,11 +1594,11 @@ export default function App() {
                   />
                 )}
                 <div className="flex flex-col items-center min-w-0">
-                  <span className="font-display font-bold text-xs sm:text-sm truncate max-w-full">
+                  <span className="font-display font-bold text-sm truncate max-w-full">
                     {toast.text}
                   </span>
                   {toast.subtext && (
-                    <span className="text-[10px] font-mono opacity-90 truncate max-w-full">
+                    <span className="text-[11px] font-mono opacity-90 truncate max-w-full">
                       {toast.subtext}
                     </span>
                   )}
@@ -1612,82 +1612,68 @@ export default function App() {
             )}
           </div>
 
-          {/* Board Frame */}
-          <div className="w-full flex items-center justify-center p-2.5 rounded-2xl bg-[#170428]/90 border-2 border-[#D4A437]/75 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
-            <WordGridBoard
-              key={`ov-grid-${basePuzzle.id}`}
-              grid={grid}
-              size={basePuzzle.size}
-              activePath={[]}
-              onPathChange={() => {}}
-              onSubmitPath={() => {}}
-              remainingStartsPerCell={remainingStartsPerCell}
-              remainingUsesPerCell={remainingUsesPerCell}
-              showStartBadges={showStartBadges}
-              hintedPath={hintedPath}
-              hintedCells={hintedCells}
-              rotationSteps={rotationSteps}
-              boardDarkMode={boardDarkMode}
-              shakeTrigger={shakeTrigger}
-            />
-          </div>
+          {/* 2-Column Main Broadcast Area sized cleanly inside 715 × 760 */}
+          <div className="w-full grid grid-cols-[minmax(0,1fr)_228px] gap-2.5 items-stretch">
+            <div className="flex flex-col gap-2.5 min-w-0">
+              {/* Board Frame */}
+              <div className="w-full flex items-center justify-center p-2.5 rounded-2xl bg-[#170428]/90 border-2 border-[#D4A437]/75 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
+                <WordGridBoard
+                  key={`ov-grid-${basePuzzle.id}`}
+                  grid={grid}
+                  size={basePuzzle.size}
+                  activePath={[]}
+                  onPathChange={() => {}}
+                  onSubmitPath={() => {}}
+                  remainingStartsPerCell={remainingStartsPerCell}
+                  remainingUsesPerCell={remainingUsesPerCell}
+                  showStartBadges={showStartBadges}
+                  hintedPath={hintedPath}
+                  hintedCells={hintedCells}
+                  rotationSteps={rotationSteps}
+                  boardDarkMode={boardDarkMode}
+                  shakeTrigger={shakeTrigger}
+                />
+              </div>
 
-          {/* Missing Piece Bonus Word Clue Strip */}
-          <div className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#19042B]/92 border border-[#E6BE5A]/50 text-xs shadow-md">
-            <div className="flex items-center gap-1.5 font-semibold text-[#E6BE5A]">
-              <Compass className="w-3.5 h-3.5 text-[#F6C915]" />
-              <span>★ Missing Piece Word:</span>
+              {/* Missing Piece Bonus Word Clue Strip */}
+              <div className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#19042B]/92 border border-[#E6BE5A]/50 text-xs shadow-md">
+                <div className="flex items-center gap-1.5 font-semibold text-[#E6BE5A]">
+                  <Compass className="w-3.5 h-3.5 text-[#F6C915]" />
+                  <span>★ Missing Piece:</span>
+                </div>
+                <span className="font-mono font-bold tracking-widest text-[#F6C915] tabular-nums">
+                  {foundFeatured
+                    ? basePuzzle.featuredWord
+                    : basePuzzle.featuredWord
+                        .split('')
+                        .map((ch, idx) =>
+                          idx < (revealedPrefixes.get(basePuzzle.featuredWord) || 1) ? ch : '·'
+                        )
+                        .join(' ')}
+                </span>
+              </div>
             </div>
-            <span className="font-mono font-bold tracking-widest text-[#F6C915] tabular-nums">
-              {foundFeatured
-                ? basePuzzle.featuredWord
-                : basePuzzle.featuredWord
-                    .split('')
-                    .map((ch, idx) =>
-                      idx < (revealedPrefixes.get(basePuzzle.featuredWord) || 1) ? ch : '·'
-                    )
-                    .join(' ')}
-            </span>
-          </div>
 
-          {/* Final Victory Popup displayed on the LIVE Overlay */}
-          {gameState === 'VICTORY' && (
-            <PauseOrVictoryModal
-              type="VICTORY"
-              puzzle={basePuzzle}
-              score={score}
-              foundCount={foundWords.size}
-              totalRequired={requiredWords.size}
-              bonusCount={bonusWords.length}
-              foundFeatured={foundFeatured}
-              leaderboard={leaderboard}
-              overlayOnly
-              autoAdvanceSecondsLeft={autoAdvanceSecondsLeft}
-              winnerWinsCount={syncedTopWinnerWins}
-            />
-          )}
-
-          {/* Compact Top Live Players & Recent Solved Words */}
-          {(topPlayers.length > 0 || recentWords.length > 0) && (
-            <div className="w-full p-2.5 rounded-2xl bg-[#170428]/92 border border-[#E6BE5A]/45 shadow-[0_8px_24px_rgba(0,0,0,0.5)] space-y-2">
-              {topPlayers.length > 0 && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#E6BE5A]">
-                    <span className="flex items-center gap-1">
-                      <Trophy className="w-3 h-3 text-[#F6C915]" /> Top Players
-                    </span>
-                    <span className="font-mono tabular-nums text-[#D6CBE2]">
-                      {leaderboard.length} active
-                    </span>
-                  </div>
-                  <div className="space-y-1">
+            {/* Right Column: Live Top Players & Recent Solved Words */}
+            <div className="w-full p-2.5 rounded-2xl bg-[#170428]/92 border border-[#E6BE5A]/45 shadow-[0_8px_24px_rgba(0,0,0,0.5)] flex flex-col justify-between gap-2 min-w-0">
+              <div className="space-y-1.5 min-h-0 flex-1 flex flex-col">
+                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#E6BE5A]">
+                  <span className="flex items-center gap-1">
+                    <Trophy className="w-3.5 h-3.5 text-[#F6C915]" /> Top Players
+                  </span>
+                  <span className="font-mono tabular-nums text-[#D6CBE2]">
+                    {leaderboard.length} active
+                  </span>
+                </div>
+                {topPlayers.length > 0 ? (
+                  <div className="space-y-1.5 overflow-hidden">
                     {topPlayers.map((p, idx) => (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#24083C]/90 border border-white/10 text-xs"
+                        className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-[#24083C]/90 border border-white/10 text-xs"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-4 text-center font-mono font-bold text-[#F6C915] tabular-nums">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="w-4 text-center font-mono font-bold text-[#F6C915] tabular-nums shrink-0">
                             {idx + 1}
                           </span>
                           <DecoratedAvatar
@@ -1708,11 +1694,15 @@ export default function App() {
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <div className="flex-1 flex items-center justify-center text-center px-2 text-xs text-[#C4B4D6]">
+                    Type words in TikTok chat to claim the #1 spot!
+                  </div>
+                )}
+              </div>
 
               {recentWords.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+                <div className="flex flex-wrap items-center gap-1 pt-2 border-t border-white/10">
                   {recentWords.map((ans) => (
                     <span
                       key={ans.id}
@@ -1725,6 +1715,23 @@ export default function App() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Final Victory Popup displayed on the LIVE Overlay */}
+          {gameState === 'VICTORY' && (
+            <PauseOrVictoryModal
+              type="VICTORY"
+              puzzle={basePuzzle}
+              score={score}
+              foundCount={foundWords.size}
+              totalRequired={requiredWords.size}
+              bonusCount={bonusWords.length}
+              foundFeatured={foundFeatured}
+              leaderboard={leaderboard}
+              overlayOnly
+              autoAdvanceSecondsLeft={autoAdvanceSecondsLeft}
+              winnerWinsCount={syncedTopWinnerWins}
+            />
           )}
         </div>
       </div>
@@ -1969,7 +1976,7 @@ export default function App() {
               gameTitle="Squared Interactive"
               gameSlug="squaredint"
               streamerHandle={tiktokUsername}
-              recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="LIVE Overlay"
             />
 

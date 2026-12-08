@@ -1128,7 +1128,7 @@ function InkStreamApp() {
               gameTitle="InkStream"
               gameSlug="inkstream"
               streamerHandle={resolvedOverlayStreamer}
-              recommendedSize="640 × 720 or 1080 × 1920"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="Overlay"
             />
 

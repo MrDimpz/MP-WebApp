@@ -102,9 +102,9 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
       <ConfettiOverlay active={snapshot.phase === 'ROUND_WON'} />
 
-      {/* 9:16 Portrait Broadcast Container — tightly stacked with Missing Piece studio backdrop */}
+      {/* 715 × 760 Broadcast Container — tightly stacked with Missing Piece studio backdrop */}
       <div
-        className={`relative z-10 w-full max-w-[540px] flex flex-col justify-start px-2 py-2 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
+        className={`relative z-10 w-full max-w-[695px] flex flex-col justify-start px-2.5 py-2 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
             ? 'bg-gradient-to-b from-[#260740]/95 via-[#1A052C]/96 to-[#12031E]/98'
             : 'bg-gradient-to-b from-[#260740] via-[#1A052C] to-[#12031E]'
@@ -190,7 +190,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                       fallbackClass="bg-[#3B0764] text-[8px] font-black text-[#FFE47A]"
                       hatScale={1.15}
                     />
-                    <span className="truncate max-w-[82px]">{entry.name}</span>
+                    <span className="truncate max-w-[125px]">{entry.name}</span>
                     <span className="text-emerald-300 text-[10px] shrink-0">
                       {entry.wins}W
                     </span>
@@ -201,8 +201,8 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           )}
         </div>
 
-        {/* 2. 4x14 Studio Puzzle Board */}
-        <div className="relative z-10 shrink-0">
+        {/* 2. 4x14 Studio Puzzle Board (width-capped to keep total height cleanly under 760px) */}
+        <div className="relative z-10 shrink-0 w-full max-w-[620px] mx-auto">
           <PuzzleBoard
             grid={grid}
             category={snapshot.category}

@@ -1049,6 +1049,18 @@ export default function CrowdleApp() {
     const isDark = theme === 'dark' || isOverlay;
 
     const getTileSize = () => {
+      if (isOverlay) {
+        switch (activeState.wordLength) {
+          case 6:
+            return 'w-[58px] h-[54px] text-4xl leading-none';
+          case 7:
+            return 'w-[52px] h-[52px] text-3xl leading-none';
+          case 8:
+            return 'w-[48px] h-[50px] text-3xl leading-none';
+          default:
+            return 'w-[64px] h-[56px] text-4xl leading-none';
+        }
+      }
       switch (activeState.wordLength) {
         case 6:
           return 'w-12 h-11 text-3xl leading-none';
@@ -1101,7 +1113,7 @@ export default function CrowdleApp() {
     return (
       <div
         className={`w-full rounded-[28px] flex flex-col relative overflow-hidden border transition-all ${
-          isOverlay ? 'max-w-[508px] p-5 gap-4' : 'max-w-[430px] p-4 gap-3'
+          isOverlay ? 'max-w-[691px] p-4 gap-3' : 'max-w-[430px] p-4 gap-3'
         } ${
           transparent && isOverlay
             ? 'bg-[#170428]/90 border-amber-400/40 shadow-[0_0_45px_rgba(0,0,0,0.85)]'
@@ -1248,7 +1260,11 @@ export default function CrowdleApp() {
         </div>
 
         {/* 5-Row Wordle Grid + Behind-the-Grid End-of-Round Celebration/Defeat Reveal */}
-        <div className="relative z-10 py-1 flex items-center justify-center min-h-[248px]">
+        <div
+          className={`relative z-10 py-1 flex items-center justify-center ${
+            isOverlay ? 'min-h-[304px]' : 'min-h-[248px]'
+          }`}
+        >
           {/* Victory / Defeat Message (Revealed as tiles tumble away) */}
           <AnimatePresence>
             {isTumbling && (
@@ -1526,7 +1542,9 @@ export default function CrowdleApp() {
                   type="button"
                   key={key}
                   onClick={() => handleKeyPress(key)}
-                  className={`w-7 h-7 rounded-md font-black text-[15px] leading-none flex items-center justify-center border transition-all duration-200 ${getKeyColor(
+                  className={`${
+                    isOverlay ? 'w-12 h-9 text-lg' : 'w-7 h-7 text-[15px]'
+                  } rounded-md font-black leading-none flex items-center justify-center border transition-all duration-200 ${getKeyColor(
                     key
                   )}`}
                 >
@@ -1553,7 +1571,7 @@ export default function CrowdleApp() {
   if (isOverlay) {
     return (
       <div
-        className={`w-screen min-h-screen flex items-center justify-center p-3 overflow-hidden select-none ${
+        className={`w-full min-h-screen flex items-center justify-center p-2.5 overflow-hidden select-none ${
           transparent ? 'bg-transparent' : 'bg-[#0e021a]'
         }`}
       >
@@ -1639,7 +1657,7 @@ export default function CrowdleApp() {
             gameTitle="Crowdle"
             gameSlug="crowdle"
             streamerHandle={tiktokUsername}
-            recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+            recommendedSize="715 × 760 or 1430 × 1520"
             label="LIVE Overlay"
           />
 

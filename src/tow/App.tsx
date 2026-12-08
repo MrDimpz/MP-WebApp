@@ -544,7 +544,7 @@ export default function App() {
               gameTitle="Tug of Words"
               gameSlug="tow"
               streamerHandle={liveHandle || activeStreamerSession?.username || ''}
-              recommendedSize="540 × 960 or 1080 × 1920 (9:16)"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="LIVE Overlay"
             />
 
@@ -585,7 +585,11 @@ export default function App() {
         }`}
       >
         <div
-          className={`relative h-full w-full sm:w-auto sm:aspect-[9/16] max-w-[540px] flex flex-col overflow-hidden ${
+          className={`relative h-full w-full ${
+            isOverlay
+              ? 'sm:w-auto sm:aspect-[715/760] max-w-full'
+              : 'sm:w-auto sm:aspect-[9/16] max-w-[540px]'
+          } flex flex-col overflow-hidden ${
             isTransparentOverlay ? 'tow-studio-grid-bg-transparent' : 'tow-studio-grid-bg'
           } ${
             isOverlay

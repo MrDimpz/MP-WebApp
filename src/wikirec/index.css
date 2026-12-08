@@ -1825,7 +1825,7 @@ a {
 }
 
 &.wikirec-overlay {
-  --app-width: min(516px, 100%);
+  --app-width: min(691px, 100%);
   min-height: 0;
   height: auto;
   justify-content: flex-start;
@@ -1845,11 +1845,90 @@ a {
   justify-content: center;
   align-items: flex-start;
   width: 100%;
-  max-width: 520px;
+  max-width: 695px;
 }
 
 &.wikirec-overlay .game-center-col {
-  gap: 8px;
+  gap: 6px;
+}
+
+&.wikirec-overlay .layout {
+  gap: 6px 14px;
+}
+
+&.wikirec-overlay .title-chips {
+  font-size: 1.12rem;
+  gap: 5px;
+}
+
+&.wikirec-overlay .title-chip.hidden-word {
+  font-size: 0.88rem;
+  padding: 2px 8px;
+}
+
+&.wikirec-overlay .player-card {
+  padding: 7px 6px 5px;
+}
+
+&.wikirec-overlay .player-card .pfp {
+  width: 40px;
+  height: 40px;
+}
+
+&.wikirec-overlay .player-card .pname {
+  font-size: 0.74rem;
+}
+
+&.wikirec-overlay .player-card .pscore {
+  font-size: 0.8rem;
+}
+
+&.wikirec-overlay .tcard {
+  height: 36px;
+}
+
+&.wikirec-overlay .tlabel,
+&.wikirec-overlay .tfinder {
+  height: 27px;
+}
+
+&.wikirec-overlay .tword {
+  font-size: 1rem;
+}
+
+&.wikirec-overlay .tname {
+  font-size: 0.78rem;
+}
+
+&.wikirec-overlay .found-words-card {
+  height: 94px;
+  min-height: 94px;
+}
+
+&.wikirec-overlay .fw-marquee-lane {
+  height: 28px;
+}
+
+&.wikirec-overlay .found-word-item {
+  height: 28px;
+}
+
+&.wikirec-overlay .fw-word {
+  font-size: 0.94rem;
+}
+
+&.wikirec-overlay .fw-finder {
+  font-size: 0.78rem;
+}
+
+&.wikirec-overlay .grid {
+  max-width: 632px;
+  gap: 5px;
+  padding: 6px;
+}
+
+&.wikirec-overlay .cell {
+  font-size: clamp(1.85rem, 3.6vw, 2.35rem);
 }
 
 &.wikirec-overlay.wikirec-overlay-transparent .topbar {

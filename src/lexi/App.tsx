@@ -284,13 +284,13 @@ export default function App() {
     const topContributors = (activeGameState.leaderboards?.round || []).slice(0, 3);
     return (
       <div
-        className={`lexi-root min-h-screen flex flex-col items-center justify-center p-3 ${
+        className={`lexi-root min-h-screen w-full flex flex-col items-center justify-center p-2.5 overflow-hidden ${
           overlayBg === 'transparent'
             ? 'bg-transparent text-slate-100'
             : 'bg-slate-950 text-slate-100'
         }`}
       >
-        <div className="w-full max-w-[516px] mx-auto flex flex-col gap-3.5">
+        <div className="w-full max-w-[695px] mx-auto flex flex-col gap-2.5">
           {/* Compact Round Status & Countdown Strip */}
           <div className="px-4 py-2 rounded-2xl bg-[#190429]/92 border-2 border-amber-400/60 shadow-[0_8px_24px_rgba(0,0,0,0.6)] flex flex-wrap items-center justify-between gap-3 text-xs font-mono tabular-nums">
             <div className="flex items-center gap-2.5">
@@ -326,7 +326,7 @@ export default function App() {
           {/* Arcade Cabinet Game Board + Community Target Bar + Word Slots */}
           <div
             key={`ov-cabinet-${activeGameState.roundNumber}`}
-            className="arcade-board-cabinet relative rounded-3xl p-2 sm:p-3 flex flex-col gap-2 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
+            className="arcade-board-cabinet relative rounded-3xl p-2.5 flex flex-col gap-2 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
           >
             <StreamOverlays
               key={`ov-so-${activeGameState.roundNumber}`}
@@ -586,7 +586,7 @@ export default function App() {
               gameTitle="Lexi Tiles"
               gameSlug="lexi"
               streamerHandle={gameState.tiktok?.username || ''}
-              recommendedSize="540 × 1200 or 1080 × 2400 (20:9)"
+              recommendedSize="715 × 760 or 1430 × 1520"
               label="LIVE Overlay"
             />
             <button

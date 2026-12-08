@@ -27,11 +27,11 @@ export function MpwhOverlayView({
 
   return (
     <div
-      className={`dark w-full max-w-[620px] h-[900px] max-h-screen mx-auto ${bgClass} text-white p-2.5 flex flex-col overflow-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
+      className={`dark w-full max-w-[715px] h-[760px] max-h-screen mx-auto ${bgClass} text-white p-2 flex flex-col overflow-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
     >
       <div className="w-full flex-1 min-h-0 rounded-2xl border border-[#F6C915]/55 bg-[#1B052E]/95 shadow-2xl overflow-hidden flex flex-col">
         {/* Fixed-Height Overlay Brand Bar */}
-        <div className="h-12 px-4 border-b border-[#D4A437]/30 bg-[#140321]/90 flex items-center justify-between gap-3 shrink-0">
+        <div className="h-11 px-4 border-b border-[#D4A437]/30 bg-[#140321]/90 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/aistudio/3d_logo_944e5372.png"
@@ -64,7 +64,7 @@ export function MpwhOverlayView({
         </div>
 
         {/* Fixed-Height Body */}
-        <div className="relative flex-1 min-h-0 overflow-hidden p-3 flex flex-col gap-2">
+        <div className="relative flex-1 min-h-0 overflow-hidden p-2.5 flex flex-col gap-1.5">
           {/* Missing Piece Emblem Watermark (25% opacity, 90% size of main board section) */}
           <div
             aria-hidden="true"
@@ -77,10 +77,10 @@ export function MpwhOverlayView({
             />
           </div>
 
-          <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2">
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-1.5">
             {/* Always-Rendered Fixed-Height Status / Winner Strip */}
             <div
-              className={`h-10 shrink-0 rounded-xl border px-3.5 flex items-center justify-between gap-2 ${
+              className={`h-9 shrink-0 rounded-xl border px-3.5 flex items-center justify-between gap-2 ${
                 isWon
                   ? 'border-[#F6C915]/60 bg-[#F6C915]/15'
                   : isGaveUp
@@ -139,7 +139,7 @@ export function MpwhOverlayView({
                     Word Hunt Extreme · Waiting for Host
                   </span>
                   <span className="font-mono text-[11px] text-[#D4C0EC] shrink-0">
-                    620 × 900
+                    715 × 760
                   </span>
                 </>
               )}
