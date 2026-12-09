@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Check, HelpCircle, Lock, Sparkles, X } from 'lucide-react';
+import { Award, Check, Clock, HelpCircle, Lock, Minus, Plus, Sparkles, X } from 'lucide-react';
 import type {
   BoardTileState,
   FinalGuessSlot,
@@ -13,6 +13,10 @@ interface QuestionBoardProps {
   phase: GamePhase;
   roundLabel: string;
   passNumber: number;
+  timeLeft?: number;
+  maxTimer?: number;
+  guessTimer?: number;
+  onAdjustGuessTimer?: (nextSeconds: number) => void;
   boardTiles: BoardTileState[];
   selectedClueId: string | null;
   onSelectClue: (clueId: string) => void;
@@ -32,6 +36,10 @@ export const QuestionBoard: React.FC<QuestionBoardProps> = ({
   phase,
   roundLabel,
   passNumber,
+  timeLeft,
+  maxTimer = 30,
+  guessTimer = 30,
+  onAdjustGuessTimer,
   boardTiles,
   selectedClueId,
   onSelectClue,
@@ -58,6 +66,12 @@ export const QuestionBoard: React.FC<QuestionBoardProps> = ({
   const isOpenKind = question.kind === 'OPEN';
   const pointlessAnswers = question.answers.filter((a) => a.score === 0);
   const canSelectClue = phase === 'GUESSING' && isBoardKind;
+  const showDisplayTimer = typeof timeLeft === 'number';
+  const effectiveTimeLeft = timeLeft ?? 0;
+  const isCountingDown = phase === 'GUESSING' || phase === 'FINAL_GUESSING';
+  const isUrgent = isCountingDown && effectiveTimeLeft <= 5 && effectiveTimeLeft > 0;
+  const timerPct =
+    maxTimer > 0 ? Math.max(0, Math.min(100, (effectiveTimeLeft / maxTimer) * 100)) : 0;
 
   return (
     <div className="pl-gold-bezel rounded-2xl p-[3px] shadow-2xl">
@@ -73,7 +87,7 @@ export const QuestionBoard: React.FC<QuestionBoardProps> = ({
         {/* Top Chase Bulbs */}
         <div
           aria-hidden="true"
-          className="flex items-center justify-between px-2 pb-2.5 mb-2 border-b border-[#F6C915]/20"
+          className="flex items-center justify-between px-2 pb-2.5 mb-2.5 border-b border-[#F6C915]/20"
         >
           {bulbIndices.map((idx) => (
             <span
@@ -85,26 +99,105 @@ export const QuestionBoard: React.FC<QuestionBoardProps> = ({
           ))}
         </div>
 
-        {/* Category & Question Header */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1 rounded-md bg-[#F6C915]/15 border border-[#F6C915]/50 text-[#FFE47A] text-[11px] font-extrabold uppercase tracking-wider">
-              {roundLabel}
-            </span>
-            {!isFinalKind && (
-              <span className="px-2.5 py-1 rounded-md bg-[#3B1061]/80 border border-purple-300/25 text-[#E9D5FF] text-[11px] font-bold uppercase tracking-wider">
-                {question.kind === 'HEAD_TO_HEAD'
-                  ? `Board ${Math.min(passNumber, 3)} / 3`
-                  : '1 Guess Per Round'}
+        {/* Category & Question Header + Top-Right Display Timer */}
+        <div className="relative z-10 flex items-start justify-between gap-3 mb-3">
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-md bg-[#F6C915]/15 border border-[#F6C915]/50 text-[#FFE47A] text-[11px] font-extrabold uppercase tracking-wider">
+                {roundLabel}
               </span>
-            )}
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#C8B2DE]">
-              {question.category}
-            </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!isFinalKind && (
+                <span className="px-2.5 py-1 rounded-md bg-[#3B1061]/80 border border-purple-300/25 text-[#E9D5FF] text-[11px] font-bold uppercase tracking-wider">
+                  {question.kind === 'HEAD_TO_HEAD'
+                    ? `Board ${Math.min(passNumber, 3)} / 3`
+                    : '1 Guess Per Round'}
+                </span>
+              )}
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#C8B2DE]">
+                {question.category}
+              </span>
+            </div>
+
+            <div className="text-[11px] font-pl-mono font-bold text-[#FFE47A]/90">
+              {pointlessAnswers.length} Pointless answer{pointlessAnswers.length === 1 ? '' : 's'}{' '}
+              hidden
+            </div>
           </div>
-          <div className="text-[11px] font-pl-mono font-bold text-[#FFE47A]/90">
-            {pointlessAnswers.length} Pointless answer{pointlessAnswers.length === 1 ? '' : 's'} hidden
-          </div>
+
+          {/* Display Timer Box (Top-Right Corner) */}
+          {showDisplayTimer && (
+            <div
+              className={`w-[98px] sm:w-[112px] shrink-0 rounded-xl border-2 px-2 py-2 flex flex-col items-center justify-between gap-1.5 shadow-lg transition-colors ${
+                isUrgent
+                  ? 'bg-red-950/90 border-red-400 text-red-100 animate-pulse shadow-[0_0_24px_rgba(239,68,68,0.45)]'
+                  : isCountingDown
+                    ? 'bg-[#140322]/95 border-[#F6C915]/75 text-[#FFE47A] shadow-[0_0_20px_rgba(246,201,21,0.2)]'
+                    : 'bg-[#140322]/85 border-[#F6C915]/35 text-[#D5BEEB]'
+              }`}
+            >
+              <div className="flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-widest opacity-90">
+                <Clock className="w-3 h-3 text-[#F6C915]" />
+                <span>{isFinalKind ? 'Final' : 'Timer'}</span>
+              </div>
+
+              <div
+                className={`font-pl-mono text-2xl sm:text-3xl font-extrabold leading-none tabular-nums ${
+                  isUrgent
+                    ? 'text-red-200'
+                    : isCountingDown
+                      ? 'text-[#F6C915]'
+                      : 'text-white/90'
+                }`}
+              >
+                {String(effectiveTimeLeft).padStart(2, '0')}
+                <span className="text-xs font-bold ml-0.5 opacity-80">s</span>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-black/55 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-700 ease-linear ${
+                    isUrgent
+                      ? 'bg-red-400'
+                      : isCountingDown
+                        ? 'bg-gradient-to-r from-[#D4A437] via-[#F6C915] to-[#FFE47A]'
+                        : 'bg-[#6A458C]'
+                  }`}
+                  style={{ width: isCountingDown ? `${timerPct}%` : '0%' }}
+                />
+              </div>
+
+              {!isFinalKind && onAdjustGuessTimer && (
+                <div className="w-full flex items-center justify-between gap-1 pt-0.5 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => onAdjustGuessTimer(guessTimer - 5)}
+                    disabled={guessTimer <= 30}
+                    aria-label="Decrease answer timer by 5 seconds"
+                    title="Decrease timer (-5s, min 30s)"
+                    className="w-6 h-5 rounded bg-[#2B0944] hover:bg-[#3B1061] disabled:opacity-35 border border-[#F6C915]/35 text-[#FFE47A] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="font-pl-mono text-[10px] font-bold text-[#D5BEEB] tabular-nums">
+                    {guessTimer}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onAdjustGuessTimer(guessTimer + 5)}
+                    disabled={guessTimer >= 120}
+                    aria-label="Increase answer timer by 5 seconds"
+                    title="Increase timer (+5s)"
+                    className="w-6 h-5 rounded bg-[#2B0944] hover:bg-[#3B1061] disabled:opacity-35 border border-[#F6C915]/35 text-[#FFE47A] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Main Prompt */}

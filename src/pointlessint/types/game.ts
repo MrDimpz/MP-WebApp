@@ -4,6 +4,7 @@ export type RoundKind = 'OPEN' | 'BOARD' | 'HEAD_TO_HEAD' | 'FINAL';
 
 export type GamePhase =
   | 'SETUP'
+  | 'INTRO_SYNOPSIS'
   | 'GUESSING'
   | 'REVEALING'
   | 'PASS_SUMMARY'
@@ -220,6 +221,7 @@ export interface PointlessOverlaySnapshot {
   columnOverlay: ColumnOverlayState | null;
   redXVisible: boolean;
   redXLabel: string;
+  synopsisSecondsLeft?: number | null;
   hofTop3: Array<{
     key: string;
     name: string;

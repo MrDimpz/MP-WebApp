@@ -1,7 +1,53 @@
-import { useState } from 'react';
-import { Database, KeyRound, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Database,
+  ExternalLink,
+  KeyRound,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { CakePingStorageInfo, DiscordBotInfo } from '../types/api';
+
+const DISCORD_INVITE_PERMISSIONS = '274878123008';
+const DISCORD_CLIENT_ID_RE = /^\d{15,22}$/;
+
+function buildClientInviteUrl(clientId: string): string {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    permissions: DISCORD_INVITE_PERMISSIONS,
+    scope: 'bot applications.commands',
+  });
+  return `https://discord.com/oauth2/authorize?${params.toString()}`;
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall back to execCommand below
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 interface SessionSetupViewProps {
   discordBot: DiscordBotInfo | null;
@@ -18,6 +64,35 @@ export function SessionSetupView({
   const [refreshing, setRefreshing] = useState(false);
   const [reconnectingDb, setReconnectingDb] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [manualClientId, setManualClientId] = useState('');
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+
+  const effectiveInviteUrl = useMemo(() => {
+    if (discordBot?.inviteUrl) return discordBot.inviteUrl;
+    const trimmed = manualClientId.trim();
+    if (DISCORD_CLIENT_ID_RE.test(trimmed)) {
+      return buildClientInviteUrl(trimmed);
+    }
+    return null;
+  }, [discordBot?.inviteUrl, manualClientId]);
+
+  const handleCopyInviteLink = async () => {
+    setInviteError(null);
+    if (!effectiveInviteUrl) {
+      setInviteError(
+        'Enter your Discord Application Client ID (17–20 digits) or set DISCORD_CLIENT_ID in Hostinger first.'
+      );
+      return;
+    }
+    const ok = await copyTextToClipboard(effectiveInviteUrl);
+    if (ok) {
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2500);
+    } else {
+      setInviteError('Clipboard permission was blocked — please copy the link from the box below.');
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -182,11 +257,49 @@ export function SessionSetupView({
       </section>
 
       <section className="lg:col-span-12 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <KeyRound className="w-5 h-5 text-indigo-600" />
-          <h2 className="font-display text-lg font-semibold text-slate-900">
-            Live Discord Bot Deployment
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="w-5 h-5 text-indigo-600" />
+            <h2 className="font-display text-lg font-semibold text-slate-900">
+              Live Discord Bot Deployment
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink()}
+              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                inviteCopied
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+              }`}
+            >
+              {inviteCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Invite Link Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Discord Invite Link</span>
+                </>
+              )}
+            </button>
+
+            {effectiveInviteUrl && (
+              <a
+                href={effectiveInviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Invite</span>
+              </a>
+            )}
+          </div>
         </div>
 
         <p className="text-sm text-slate-600 leading-relaxed">
@@ -197,8 +310,8 @@ export function SessionSetupView({
           in Hostinger environment variables.
         </p>
 
-        <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-500">Discord Bot Token</span>
             <span className="font-mono font-medium text-slate-800">
               {discordBot?.configured
@@ -208,14 +321,74 @@ export function SessionSetupView({
                 : 'Not configured (Console & Scheduler simulation active)'}
             </span>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <span className="text-slate-500">Message Content Intent (/birthday scan)</span>
+            <span
+              className={`font-mono font-medium ${
+                discordBot?.connected && discordBot.messageContentIntent
+                  ? 'text-emerald-700'
+                  : 'text-slate-700'
+              }`}
+            >
+              {discordBot?.connected
+                ? discordBot.messageContentIntent
+                  ? 'Enabled (Automatic channel scanning ready)'
+                  : 'Disabled (Enable in Discord Developer Portal → Bot for /birthday scan)'
+                : 'Required only for /birthday scan'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <span className="text-slate-500">Discord Application Client ID</span>
+            {discordBot?.clientId ? (
+              <span className="font-mono font-medium text-slate-800">{discordBot.clientId}</span>
+            ) : (
+              <input
+                type="text"
+                inputMode="numeric"
+                value={manualClientId}
+                onChange={(e) => {
+                  setManualClientId(e.target.value.replace(/[^\d]/g, ''));
+                  setInviteError(null);
+                }}
+                placeholder="Paste Application ID (e.g. 123456789012345678)"
+                className="w-full sm:w-80 px-3 py-1.5 rounded-md border border-slate-300 bg-white font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+              />
+            )}
+          </div>
+
+          {effectiveInviteUrl && (
+            <div className="pt-2 border-t border-slate-200 space-y-1">
+              <div className="text-[11px] font-medium text-slate-500">
+                Bot Invite URL (bot + applications.commands · Send Messages, Embed Links, Read
+                History, Threads, Mentions)
+              </div>
+              <div className="p-2.5 rounded-md bg-white border border-slate-200 font-mono text-[11px] text-slate-700 break-all select-all">
+                {effectiveInviteUrl}
+              </div>
+            </div>
+          )}
+
+          {inviteError && (
+            <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              {inviteError}
+            </div>
+          )}
         </div>
 
         <ol className="list-decimal list-inside space-y-2 text-sm text-slate-600 pt-2">
-          <li>Create an application in the Discord Developer Portal and generate a Bot Token.</li>
           <li>
-            Invite the bot with scopes <span className="font-mono text-xs text-slate-800">bot</span>{' '}
-            and <span className="font-mono text-xs text-slate-800">applications.commands</span>{' '}
-            plus Send Messages &amp; Embed Links permissions.
+            Create an application in the Discord Developer Portal, generate a Bot Token, and
+            (optional, for <span className="font-mono text-xs text-slate-800">/birthday scan</span>)
+            toggle on <strong className="text-slate-800">Message Content Intent</strong> under{' '}
+            <strong className="text-slate-800">Bot → Privileged Gateway Intents</strong>.
+          </li>
+          <li>
+            Click <strong className="text-slate-800">Copy Discord Invite Link</strong> above to
+            invite the bot with <span className="font-mono text-xs text-slate-800">bot</span> and{' '}
+            <span className="font-mono text-xs text-slate-800">applications.commands</span> scopes
+            plus Send Messages, Embed Links, Read Message History, Threads, and Mention permissions.
           </li>
           <li>
             Add <span className="font-mono text-xs text-slate-800">DISCORD_BOT_TOKEN</span> and{' '}

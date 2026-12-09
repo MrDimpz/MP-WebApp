@@ -297,15 +297,65 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl bg-[#160426] border border-[#F6C915]/20 px-3.5 py-2.5">
-              <span className="text-xs font-semibold text-[#D5BEEB]">Round Timer (sec)</span>
-              <div className="flex gap-1">
-                {[15, 25, 35, 45].map((sec) => (
+            <div className="rounded-xl bg-[#160426] border border-[#F6C915]/20 px-3.5 py-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#D5BEEB]">
+                  Answer Timer (starts at 30s)
+                </span>
+                <span className="font-pl-mono text-xs font-extrabold text-[#F6C915] tabular-nums">
+                  {Math.max(30, config.guessTimer)}s
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={config.guessTimer <= 30}
+                  onClick={() =>
+                    onChangeConfig({
+                      ...config,
+                      guessTimer: Math.max(30, config.guessTimer - 5),
+                    })
+                  }
+                  className="px-2 py-1 rounded bg-[#2B0944] hover:bg-[#3B1061] disabled:opacity-35 text-[#FFE47A] font-pl-mono text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+                >
+                  −5s
+                </button>
+                <input
+                  type="range"
+                  min={30}
+                  max={120}
+                  step={5}
+                  value={Math.max(30, config.guessTimer)}
+                  onChange={(e) =>
+                    onChangeConfig({
+                      ...config,
+                      guessTimer: Math.max(30, Number(e.target.value)),
+                    })
+                  }
+                  aria-label="Answer timer seconds"
+                  className="flex-1 accent-[#F6C915] cursor-pointer"
+                />
+                <button
+                  type="button"
+                  disabled={config.guessTimer >= 120}
+                  onClick={() =>
+                    onChangeConfig({
+                      ...config,
+                      guessTimer: Math.min(120, Math.max(30, config.guessTimer) + 5),
+                    })
+                  }
+                  className="px-2 py-1 rounded bg-[#2B0944] hover:bg-[#3B1061] disabled:opacity-35 text-[#FFE47A] font-pl-mono text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+                >
+                  +5s
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {[30, 45, 60, 90].map((sec) => (
                   <button
                     key={sec}
                     type="button"
                     onClick={() => onChangeConfig({ ...config, guessTimer: sec })}
-                    className={`px-2 py-1 rounded text-xs font-pl-mono font-bold cursor-pointer ${
+                    className={`py-1 rounded text-xs font-pl-mono font-bold cursor-pointer ${
                       config.guessTimer === sec
                         ? 'bg-[#F6C915] text-[#220636]'
                         : 'bg-[#2B0944] text-[#D5BEEB]'

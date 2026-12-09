@@ -30,6 +30,7 @@ import type {
   BirthdayEntry,
   BirthdaySubmission,
   CakePingStorageInfo,
+  ChannelScanPreviewResponse,
   CollationPreview,
   DiscordBotInfo,
   GuildConfig,
@@ -336,6 +337,43 @@ function DashboardShell() {
     showToast(
       'success',
       `Imported ${res.result.inserted} new and updated ${res.result.updated} member(s).`
+    );
+    return res;
+  };
+
+  const handlePreviewChannelScan = async (params: {
+    channelId?: string;
+    limit: number;
+    defaultTimezoneOffset: number;
+  }) => {
+    if (!activeGuild) throw new Error('No active server selected.');
+    const res = await apiFetch<{ scan: ChannelScanPreviewResponse }>(
+      `/api/cakeping/guilds/${activeGuild.id}/channel-scan/preview`,
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }
+    );
+    return res.scan;
+  };
+
+  const handleCommitChannelScan = async (
+    scanToken: string,
+    conflictStrategy: 'skip' | 'overwrite'
+  ) => {
+    if (!activeGuild) throw new Error('No active server selected.');
+    const res = await apiFetch<{
+      result: { inserted: number; updated: number; skipped: number };
+      channelName: string;
+      totalScannedRows: number;
+    }>(`/api/cakeping/guilds/${activeGuild.id}/channel-scan/commit`, {
+      method: 'POST',
+      body: JSON.stringify({ scanToken, conflictStrategy }),
+    });
+    await loadGuildBirthdays(activeGuild.id);
+    showToast(
+      'success',
+      `Scanned & imported ${res.result.inserted} new and updated ${res.result.updated} member(s) from ${res.channelName}.`
     );
     return res;
   };
@@ -717,10 +755,14 @@ function DashboardShell() {
 
               {activeNav === 'collate' && (
                 <CollateView
+                  key={activeGuild.id}
                   guild={activeGuild}
                   timezones={timezones}
+                  discordBot={discordBot}
                   onPreview={handlePreviewCollate}
                   onCommit={handleCommitCollate}
+                  onPreviewChannelScan={handlePreviewChannelScan}
+                  onCommitChannelScan={handleCommitChannelScan}
                 />
               )}
 

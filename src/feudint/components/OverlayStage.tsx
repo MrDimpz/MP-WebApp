@@ -8,6 +8,7 @@ import { LeaderboardPopupModal } from './LeaderboardPopupModal';
 import { FinalWinnerPopup } from './FinalWinnerPopup';
 import { FinalScoreboardModal } from './FinalScoreboardModal';
 import { FinalTransitionModal } from './FinalTransitionModal';
+import { RoundReminderPopup } from './RoundReminderPopup';
 
 interface OverlayStageProps {
   snapshot: FeudOverlaySnapshot;
@@ -276,6 +277,13 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
         {/* Dramatic Red X Overlay */}
         <RedXOverlay count={snapshot.redXOverlay} contained />
+
+        {/* 3-Second Pre-Round Reminder Popup */}
+        <RoundReminderPopup
+          secondsLeft={snapshot.roundReminderCountdown ?? null}
+          roundNumber={snapshot.roundNumber}
+          contained
+        />
 
         {/* Synced Top 10 Finale Qualification Roster */}
         {snapshot.phase === 'FINAL_TRANSITION' && !snapshot.leaderboardPopupPage && (

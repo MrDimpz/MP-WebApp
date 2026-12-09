@@ -1320,7 +1320,8 @@ export async function bulkCollateBirthdays(
   ownerUid: string,
   guildConfigId: number,
   rows: CollatedRow[],
-  strategy: 'overwrite' | 'skip' = 'overwrite'
+  strategy: 'overwrite' | 'skip' = 'overwrite',
+  source = 'bulk_import'
 ): Promise<{ inserted: number; updated: number; skipped: number }> {
   const existing = await listBirthdaysForGuild(guildConfigId);
   const existingSet = new Set(existing.map((b) => b.normalizedUsername));
@@ -1347,7 +1348,7 @@ export async function bulkCollateBirthdays(
       birthYear: row.birthYear ?? null,
       timezoneOffset: row.timezoneOffset,
       notes: row.notes ?? null,
-      source: 'bulk_import',
+      source,
     });
     if (alreadyExists) {
       updated += 1;

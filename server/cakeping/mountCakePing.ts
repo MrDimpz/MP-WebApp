@@ -35,11 +35,13 @@ import {
 } from './birthdayEngine.ts';
 import { cacheService } from './cache.ts';
 import {
+  commitPendingChannelScan,
   executeSlashCommand,
   getDiscordBotStatus,
   parseSlashCommandInput,
   postBirthdayPanelToChannel,
   processDiscordModalSubmission,
+  scanDiscordChannelForBirthdays,
   SLASH_COMMAND_SPECS,
   startDiscordBotIfConfigured,
   stopDiscordBot,
@@ -95,6 +97,21 @@ const birthdayInputSchema = z
 const collateRequestSchema = z.object({
   rawText: z.string().min(1).max(200000),
   defaultTimezoneOffset: z.number().int().min(-720).max(840).optional(),
+  conflictStrategy: z.enum(['skip', 'overwrite']).optional(),
+});
+
+const channelScanPreviewSchema = z.object({
+  channelId: z
+    .string()
+    .trim()
+    .regex(/^(\d{15,22})?$/, 'Discord Channel ID must be 15–22 digits.')
+    .optional(),
+  limit: z.number().int().min(10).max(500).optional(),
+  defaultTimezoneOffset: z.number().int().min(-720).max(840).optional(),
+});
+
+const channelScanCommitSchema = z.object({
+  scanToken: z.string().trim().regex(/^[a-f0-9]{16,64}$/, 'Invalid scan preview token.'),
   conflictStrategy: z.enum(['skip', 'overwrite']).optional(),
 });
 
@@ -656,6 +673,91 @@ export function mountCakePing(app: express.Express) {
       } catch (error) {
         res.status(500).json({
           error: error instanceof Error ? error.message : 'Unable to commit collated entries.',
+        });
+      }
+    }
+  );
+
+  // Automatic Discord Channel Scan Preview (Option A)
+  router.post(
+    '/guilds/:guildConfigId/channel-scan/preview',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      const guildConfigId = parsePositiveInt(String(req.params.guildConfigId));
+      if (!guildConfigId) {
+        res.status(400).json({ error: 'Invalid server identifier.' });
+        return;
+      }
+      const parsed = channelScanPreviewSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid channel scan parameters.',
+        });
+        return;
+      }
+      try {
+        const guild = await getGuildForOwner(req.user!.uid, guildConfigId);
+        if (!guild) {
+          res.status(404).json({ error: 'Server configuration not found.' });
+          return;
+        }
+        const scan = await scanDiscordChannelForBirthdays(guild, {
+          channelId: parsed.data.channelId || guild.notificationChannelId,
+          limit: parsed.data.limit ?? 200,
+          defaultTimezoneOffset: parsed.data.defaultTimezoneOffset ?? guild.defaultTimezoneOffset,
+          ownerKey: `web:${req.user!.uid}`,
+        });
+        res.json({ scan });
+      } catch (error) {
+        res.status(500).json({
+          error: error instanceof Error ? error.message : 'Unable to scan Discord channel.',
+        });
+      }
+    }
+  );
+
+  // Automatic Discord Channel Scan Commit (Option A)
+  router.post(
+    '/guilds/:guildConfigId/channel-scan/commit',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      const guildConfigId = parsePositiveInt(String(req.params.guildConfigId));
+      if (!guildConfigId) {
+        res.status(400).json({ error: 'Invalid server identifier.' });
+        return;
+      }
+      const parsed = channelScanCommitSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Valid scan preview token is required.',
+        });
+        return;
+      }
+      try {
+        const guild = await getGuildForOwner(req.user!.uid, guildConfigId);
+        if (!guild) {
+          res.status(404).json({ error: 'Server configuration not found.' });
+          return;
+        }
+        const committed = await commitPendingChannelScan({
+          scanToken: parsed.data.scanToken,
+          ownerKey: `web:${req.user!.uid}`,
+          guildConfigId: guild.id,
+          ownerUid: req.user!.uid,
+          conflictStrategy: parsed.data.conflictStrategy ?? 'overwrite',
+        });
+        if (!committed.ok) {
+          res.status(400).json({ error: committed.error });
+          return;
+        }
+        res.json({
+          result: committed.result,
+          channelName: committed.channelName,
+          totalScannedRows: committed.totalScannedRows,
+        });
+      } catch (error) {
+        res.status(500).json({
+          error: error instanceof Error ? error.message : 'Unable to commit scanned birthdays.',
         });
       }
     }

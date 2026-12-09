@@ -49,6 +49,7 @@ import { HostDrawer } from './components/HostDrawer';
 import {
   EliminationModal,
   GameOverModal,
+  GameSynopsisModal,
   RedXOverlay,
 } from './components/BroadcastModals';
 import { OverlayStage } from './components/OverlayStage';
@@ -306,6 +307,7 @@ export default function PointlessInteractiveApp() {
   const [redXVisible, setRedXVisible] = useState(false);
   const [redXLabel, setRedXLabel] = useState('INCORRECT · 100 POINTS');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [synopsisSecondsLeft, setSynopsisSecondsLeft] = useState<number | null>(null);
 
   // Elimination & Head-to-Head
   const [lastEliminated, setLastEliminated] = useState<Contestant[]>([]);
@@ -1409,16 +1411,33 @@ export default function PointlessInteractiveApp() {
       contestantsRef.current = initialContestants;
       setContestants(initialContestants);
       setUsedQuestionIds([]);
+      setRoundNumber(1);
+      setPassNumber(1);
+      setCurrentQuestion(null);
+      setBoardTiles([]);
+      setClaimedOpenAnswers([]);
+      setClaimedAnswerIds([]);
+      setSelectedClueId(null);
+      setTimeLeft(config.guessTimer);
+      setMaxTimer(config.guessTimer);
       setJackpot(config.startingJackpot);
       setFinalistId(null);
       setJackpotWon(false);
       setLastEliminated([]);
+      setH2hWinnerNote(null);
       setColumnOverlay(null);
-
-      startRound(1, 1, 'OPEN', [], false);
+      setStatusBanner('Get ready — Round 1 begins right after the synopsis!');
+      phaseRef.current = 'INTRO_SYNOPSIS';
+      setPhase('INTRO_SYNOPSIS');
     },
-    [config, startRound]
+    [config]
   );
+
+  const handleConfirmStartFromSynopsis = useCallback(() => {
+    if (phaseRef.current !== 'INTRO_SYNOPSIS') return;
+    setSynopsisSecondsLeft(null);
+    startRound(1, 1, 'OPEN', [], false);
+  }, [startRound]);
 
   // =========================================================================
   // Incoming TikTok Chat Message Processor (Unlimited Chat Participation!)
@@ -1793,6 +1812,31 @@ export default function PointlessInteractiveApp() {
     }
   }, [currentQuestion, finalist?.isBot, phase, runFinalRevealSequence]);
 
+  // Pre-Game Synopsis Auto-Start Countdown when Auto-Play is active
+  useEffect(() => {
+    if (phase !== 'INTRO_SYNOPSIS') {
+      setSynopsisSecondsLeft(null);
+      return;
+    }
+    if (!autoPlay) {
+      setSynopsisSecondsLeft(null);
+      return;
+    }
+    let remaining = 10;
+    setSynopsisSecondsLeft(remaining);
+    const intervalId = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(intervalId);
+        setSynopsisSecondsLeft(null);
+        handleConfirmStartFromSynopsis();
+      } else {
+        setSynopsisSecondsLeft(remaining);
+      }
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [autoPlay, handleConfirmStartFromSynopsis, phase]);
+
   // Auto-Play Progression Between Phases
   useEffect(() => {
     if (!autoPlay) return;
@@ -1832,6 +1876,41 @@ export default function PointlessInteractiveApp() {
       setSelectedClueId(null);
     },
     [registerContestantGuess, selectedClueId]
+  );
+
+  const handleAdjustGuessTimer = useCallback((nextSeconds: number) => {
+    const clamped = Math.max(30, Math.min(120, Math.round(nextSeconds)));
+    const prevTimer = configRef.current.guessTimer;
+    const delta = clamped - prevTimer;
+    if (delta === 0) return;
+
+    setConfig((prev) => ({ ...prev, guessTimer: clamped }));
+    if (phaseRef.current === 'GUESSING') {
+      setMaxTimer(clamped);
+      setTimeLeft((prev) => Math.max(5, Math.min(clamped, prev + delta)));
+    } else if (phaseRef.current === 'INTRO_SYNOPSIS') {
+      setMaxTimer(clamped);
+      setTimeLeft(clamped);
+    }
+  }, []);
+
+  const handleHostDrawerChangeConfig = useCallback(
+    (next: GameConfig) => {
+      const clampedTimer = Math.max(30, Math.min(120, Math.round(next.guessTimer)));
+      const prevTimer = configRef.current.guessTimer;
+      const delta = clampedTimer - prevTimer;
+      setConfig({ ...next, guessTimer: clampedTimer });
+      if (delta !== 0) {
+        if (phaseRef.current === 'GUESSING') {
+          setMaxTimer(clampedTimer);
+          setTimeLeft((prev) => Math.max(5, Math.min(clampedTimer, prev + delta)));
+        } else if (phaseRef.current === 'INTRO_SYNOPSIS') {
+          setMaxTimer(clampedTimer);
+          setTimeLeft(clampedTimer);
+        }
+      }
+    },
+    []
   );
 
   const handleHostRevealTile = useCallback((answerId: string) => {
@@ -1934,6 +2013,7 @@ export default function PointlessInteractiveApp() {
       columnOverlay,
       redXVisible,
       redXLabel,
+      synopsisSecondsLeft,
       hofTop3: persistentHof.slice(0, 3),
     }),
     [
@@ -1962,6 +2042,7 @@ export default function PointlessInteractiveApp() {
       redXVisible,
       roundLabel,
       roundNumber,
+      synopsisSecondsLeft,
       timeLeft,
     ]
   );
@@ -2296,6 +2377,10 @@ export default function PointlessInteractiveApp() {
               phase={phase}
               roundLabel={roundLabel}
               passNumber={passNumber}
+              timeLeft={timeLeft}
+              maxTimer={maxTimer}
+              guessTimer={config.guessTimer}
+              onAdjustGuessTimer={handleAdjustGuessTimer}
               boardTiles={boardTiles}
               selectedClueId={selectedClueId}
               onSelectClue={(id) =>
@@ -2342,6 +2427,14 @@ export default function PointlessInteractiveApp() {
       {/* Dramatic Red X Strike Overlay */}
       <RedXOverlay visible={redXVisible} label={redXLabel} />
 
+      {/* Pre-Game Synopsis Popup (Shown Before Every New Game Starts) */}
+      {phase === 'INTRO_SYNOPSIS' && (
+        <GameSynopsisModal
+          secondsLeft={synopsisSecondsLeft}
+          onStartGame={handleConfirmStartFromSynopsis}
+        />
+      )}
+
       {/* End-of-Round Elimination Modal (Shows ALL Eliminated Players) */}
       {phase === 'ELIMINATION' && (
         <EliminationModal
@@ -2374,7 +2467,7 @@ export default function PointlessInteractiveApp() {
         open={hostDrawerOpen}
         onClose={() => setHostDrawerOpen(false)}
         config={config}
-        onChangeConfig={setConfig}
+        onChangeConfig={handleHostDrawerChangeConfig}
         onForceRevealNow={() => {
           if (phase === 'GUESSING') {
             runPassRevealSequence();

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -6,6 +7,7 @@ import {
   EmbedBuilder,
   GatewayIntentBits,
   ModalBuilder,
+  PermissionFlagsBits,
   REST,
   Routes,
   SlashCommandBuilder,
@@ -26,12 +28,18 @@ import {
   upsertBirthday,
 } from './repository.ts';
 import {
+  buildCollationSummary,
+  cleanUsername,
   computeBirthdaySchedule,
+  extractBirthdayFromMessage,
   formatBirthdayDisplay,
   formatTimezoneOffset,
+  normalizeUsername,
   parseBirthdayBatch,
   parseFlexibleDate,
   parseTimezoneOffset,
+  type CollatedRow,
+  type CollationPreview,
 } from './birthdayEngine.ts';
 import { runNotificationSweepForGuild } from './scheduler.ts';
 import { logger } from './logger.ts';
@@ -110,6 +118,17 @@ export const SLASH_COMMAND_SPECS: SlashCommandSpec[] = [
   },
   {
     command: '/birthday',
+    subcommand: 'scan',
+    syntax: '/birthday scan [channel:<#birthdays>] [limit:<10-500>]',
+    description: 'Scan a Discord channel history, extract dates & time zones from casual replies with real User IDs, and preview before importing.',
+    example: '/birthday scan limit:250',
+    options: [
+      { name: 'channel', required: false, description: 'Channel to scan (defaults to current or configured birthday channel)' },
+      { name: 'limit', required: false, description: 'Number of recent messages to scan (10–500, default 200)' },
+    ],
+  },
+  {
+    command: '/birthday',
     subcommand: 'check',
     syntax: '/birthday check',
     description: 'Run an immediate timezone-aware check for day-of and upcoming birthday alerts.',
@@ -129,6 +148,8 @@ export const SLASH_COMMAND_SPECS: SlashCommandSpec[] = [
 export const DISCORD_BUTTON_OPEN_MODAL = 'cakeping:open_birthday_modal';
 export const DISCORD_BUTTON_REMOVE_SELF = 'cakeping:remove_my_birthday';
 export const DISCORD_MODAL_SUBMIT_ID = 'cakeping:birthday_modal_submit';
+const DISCORD_SCAN_COMMIT_PREFIX = 'cakeping:scan_commit:';
+const DISCORD_SCAN_CANCEL_PREFIX = 'cakeping:scan_cancel:';
 
 export interface ParsedSlashInvocation {
   subcommand: string;
@@ -460,6 +481,44 @@ export async function executeSlashCommand(
         };
       }
 
+      case 'scan': {
+        const parsedLimit = invocation.args.limit ? parseInt(invocation.args.limit, 10) : 200;
+        const limit = Number.isFinite(parsedLimit) ? Math.max(10, Math.min(500, parsedLimit)) : 200;
+        const rawChannel = invocation.args.channel || invocation.args.channel_id;
+        const channelId =
+          rawChannel && DISCORD_SNOWFLAKE_RE.test(rawChannel.replace(/[<#>]/g, ''))
+            ? rawChannel.replace(/[<#>]/g, '')
+            : guild.notificationChannelId;
+        const scan = await scanDiscordChannelForBirthdays(guild, {
+          channelId,
+          limit,
+          ownerKey: `console:${ownerUid}`,
+        });
+        if (scan.status !== 'ok') {
+          return {
+            ok: false,
+            subcommand: 'scan',
+            title:
+              scan.status === 'missing_intent'
+                ? 'Message Content Intent Required'
+                : scan.status === 'bot_offline'
+                  ? 'Live Discord Bot Not Connected'
+                  : 'Channel Scan Unavailable',
+            reply: scan.message,
+          };
+        }
+        return {
+          ok: true,
+          subcommand: 'scan',
+          title: `Channel Scan Preview (${scan.channelName})`,
+          reply: `${scan.message} Open Collate & Import → Scan Discord Channel to review and commit, or run /birthday scan directly in Discord.`,
+          fields: scan.preview.validRows.slice(0, 15).map((r) => ({
+            name: `@${r.username}${r.discordUserId ? ` (${r.discordUserId})` : ''}`,
+            value: `${formatBirthdayDisplay(r.birthMonth, r.birthDay, r.birthYear)} · ${r.timezoneLabel}`,
+          })),
+        };
+      }
+
       case 'check': {
         const sweep = await runNotificationSweepForGuild(guild, { force: true });
         return {
@@ -504,7 +563,7 @@ export async function executeSlashCommand(
           ok: true,
           subcommand: 'help',
           title: 'CakePing Slash Commands',
-          reply: 'Available subcommands: set, upcoming, list, remove, channel, import, check, panel.',
+          reply: 'Available subcommands: set, upcoming, list, remove, channel, import, scan, check, panel.',
           fields: SLASH_COMMAND_SPECS.map((s) => ({
             name: `/birthday ${s.subcommand}`,
             value: s.description,
@@ -587,6 +646,21 @@ function buildDiscordSlashCommandsPayload() {
         )
     )
     .addSubcommand((sub) =>
+      sub
+        .setName('scan')
+        .setDescription('Scan a channel history for casual birthday messages and preview before importing')
+        .addChannelOption((opt) =>
+          opt.setName('channel').setDescription('Channel to scan (defaults to this channel)').setRequired(false)
+        )
+        .addIntegerOption((opt) =>
+          opt
+            .setName('limit')
+            .setDescription('Number of recent messages to scan (10–500, default 200)')
+            .setMinValue(10)
+            .setMaxValue(500)
+        )
+    )
+    .addSubcommand((sub) =>
       sub.setName('check').setDescription('Trigger an immediate timezone-aware birthday notification check')
     )
     .addSubcommand((sub) =>
@@ -601,17 +675,407 @@ function buildDiscordSlashCommandsPayload() {
 let discordClient: Client | null = null;
 let discordBotReady = false;
 let discordBotTag: string | null = null;
+let discordMessageContentEnabled = false;
+
+interface PendingChannelScan {
+  token: string;
+  ownerKey: string;
+  guildConfigId: number;
+  guildId: string;
+  channelId: string;
+  channelName: string;
+  rows: CollatedRow[];
+  expiresAt: number;
+}
+
+const PENDING_SCAN_TTL_MS = 10 * 60 * 1000;
+const pendingChannelScans = new Map<string, PendingChannelScan>();
+
+function prunePendingChannelScans(): void {
+  const now = Date.now();
+  for (const [key, item] of pendingChannelScans.entries()) {
+    if (item.expiresAt <= now) {
+      pendingChannelScans.delete(key);
+    }
+  }
+  if (pendingChannelScans.size > 200) {
+    const oldestKey = pendingChannelScans.keys().next().value;
+    if (oldestKey) pendingChannelScans.delete(oldestKey);
+  }
+}
+
+// View Channels + Send Messages + Embed Links + Read Message History + Mention Everyone + Send Messages in Threads
+const DISCORD_INVITE_PERMISSIONS = '274878123008';
+const DISCORD_SNOWFLAKE_RE = /^\d{15,22}$/;
+
+export function buildDiscordInviteUrl(clientId: string): string {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    permissions: DISCORD_INVITE_PERMISSIONS,
+    scope: 'bot applications.commands',
+  });
+  return `https://discord.com/oauth2/authorize?${params.toString()}`;
+}
 
 export function getDiscordBotStatus(): {
   configured: boolean;
   connected: boolean;
   botTag: string | null;
+  clientId: string | null;
+  inviteUrl: string | null;
+  messageContentIntent: boolean;
 } {
+  const envClientId = process.env.DISCORD_CLIENT_ID?.trim() || '';
+  const runtimeClientId = discordClient?.application?.id || discordClient?.user?.id || '';
+  const candidate = envClientId || runtimeClientId;
+  const clientId = DISCORD_SNOWFLAKE_RE.test(candidate) ? candidate : null;
+
   return {
     configured: Boolean(process.env.DISCORD_BOT_TOKEN?.trim()),
     connected: discordBotReady,
     botTag: discordBotTag,
+    clientId,
+    inviteUrl: clientId ? buildDiscordInviteUrl(clientId) : null,
+    messageContentIntent: discordMessageContentEnabled,
   };
+}
+
+export interface ChannelScanPreviewResult {
+  status: 'ok' | 'bot_offline' | 'missing_intent' | 'error';
+  channelId: string;
+  channelName: string;
+  messagesScanned: number;
+  preview: CollationPreview;
+  scanToken: string | null;
+  message: string;
+}
+
+/**
+ * Scans a Discord channel's message history, extracts casual birthday dates and timezones,
+ * attaches real Discord usernames + User IDs, and stores a short-lived preview token for commit.
+ */
+export async function scanDiscordChannelForBirthdays(
+  guild: GuildConfigRecord,
+  options: {
+    channelId?: string;
+    limit?: number;
+    defaultTimezoneOffset?: number;
+    ownerKey: string;
+  }
+): Promise<ChannelScanPreviewResult> {
+  const targetChannelId = (options.channelId?.trim() || guild.notificationChannelId || '').trim();
+  const limit = Math.max(10, Math.min(500, Math.round(options.limit ?? 200)));
+  const defaultOffset = options.defaultTimezoneOffset ?? guild.defaultTimezoneOffset;
+  const defaultTzLabel = formatTimezoneOffset(defaultOffset);
+  const emptyPreview = buildCollationSummary([], [], 0, 'discord_scan', 0);
+
+  if (!DISCORD_SNOWFLAKE_RE.test(targetChannelId)) {
+    return {
+      status: 'error',
+      channelId: targetChannelId,
+      channelName: guild.notificationChannelName,
+      messagesScanned: 0,
+      preview: emptyPreview,
+      scanToken: null,
+      message: 'Please provide a valid Discord channel ID (15–22 digits).',
+    };
+  }
+
+  if (!discordClient || !discordBotReady) {
+    return {
+      status: 'bot_offline',
+      channelId: targetChannelId,
+      channelName: guild.notificationChannelName,
+      messagesScanned: 0,
+      preview: emptyPreview,
+      scanToken: null,
+      message:
+        'Live Discord bot is not connected yet. Configure DISCORD_BOT_TOKEN on your server (or use Smart Copy-Paste below without any bot permissions).',
+    };
+  }
+
+  try {
+    const channel = await discordClient.channels.fetch(targetChannelId);
+    if (!channel || !channel.isTextBased() || !('messages' in channel)) {
+      return {
+        status: 'error',
+        channelId: targetChannelId,
+        channelName: guild.notificationChannelName,
+        messagesScanned: 0,
+        preview: emptyPreview,
+        scanToken: null,
+        message: 'That Discord channel could not be found or is not a text channel.',
+      };
+    }
+
+    // Security check: ensure channel belongs to this registered Discord server
+    if (!('guildId' in channel) || channel.guildId !== guild.guildId) {
+      return {
+        status: 'error',
+        channelId: targetChannelId,
+        channelName: guild.notificationChannelName,
+        messagesScanned: 0,
+        preview: emptyPreview,
+        scanToken: null,
+        message: `Channel ${targetChannelId} does not belong to server ${guild.guildName} (${guild.guildId}).`,
+      };
+    }
+
+    const channelName =
+      'name' in channel && typeof channel.name === 'string' && channel.name
+        ? `#${channel.name}`
+        : guild.notificationChannelName;
+
+    // Fetch messages in pages of up to 100
+    const fetchedMessages: Array<{
+      id: string;
+      content: string;
+      authorId: string;
+      authorUsername: string;
+      isBot: boolean;
+      isSystem: boolean;
+    }> = [];
+
+    let beforeId: string | undefined;
+    while (fetchedMessages.length < limit) {
+      const remaining = Math.min(100, limit - fetchedMessages.length);
+      const batch = await channel.messages.fetch({
+        limit: remaining,
+        ...(beforeId ? { before: beforeId } : {}),
+      });
+      if (batch.size === 0) break;
+
+      for (const msg of batch.values()) {
+        fetchedMessages.push({
+          id: msg.id,
+          content: msg.content ?? '',
+          authorId: msg.author.id,
+          authorUsername: msg.author.username,
+          isBot: Boolean(msg.author.bot),
+          isSystem: Boolean(msg.system),
+        });
+      }
+
+      beforeId = batch.last()?.id;
+      if (batch.size < remaining) break;
+    }
+
+    const humanMessages = fetchedMessages.filter((m) => !m.isBot && !m.isSystem);
+    const nonEmptyHumanMessages = humanMessages.filter((m) => m.content.trim().length > 0);
+
+    // Detect missing Message Content Intent (Discord strips message.content to empty strings)
+    if (humanMessages.length > 0 && nonEmptyHumanMessages.length === 0) {
+      return {
+        status: 'missing_intent',
+        channelId: targetChannelId,
+        channelName,
+        messagesScanned: fetchedMessages.length,
+        preview: emptyPreview,
+        scanToken: null,
+        message:
+          'Discord returned blank message text because Message Content Intent is turned off. Enable "Message Content Intent" under Bot → Privileged Gateway Intents in the Discord Developer Portal, then restart the server.',
+      };
+    }
+
+    const existingEntries = await listBirthdaysForGuild(guild.id);
+    const existingByNormalized = new Set(existingEntries.map((b) => b.normalizedUsername));
+    const existingByDiscordId = new Set(
+      existingEntries.map((b) => b.discordUserId).filter((id): id is string => Boolean(id))
+    );
+
+    const validRows: CollatedRow[] = [];
+    const seenAuthorIds = new Set<string>();
+    const seenNormalized = new Set<string>();
+    let ignoredChatterCount = 0;
+
+    // Messages are fetched newest-first so the most recent birthday reply per member wins
+    for (let i = 0; i < fetchedMessages.length; i++) {
+      const msg = fetchedMessages[i];
+      if (msg.isBot || msg.isSystem || !msg.content.trim()) {
+        ignoredChatterCount += 1;
+        continue;
+      }
+
+      const extracted = extractBirthdayFromMessage(msg.content);
+      if (!extracted) {
+        ignoredChatterCount += 1;
+        continue;
+      }
+
+      const cleanedName = cleanUsername(msg.authorUsername);
+      const normalized = normalizeUsername(cleanedName);
+      if (!cleanedName || cleanedName.length > 64) {
+        ignoredChatterCount += 1;
+        continue;
+      }
+
+      if (seenAuthorIds.has(msg.authorId) || seenNormalized.has(normalized)) {
+        // Already captured a newer birthday message from this same Discord member
+        continue;
+      }
+      seenAuthorIds.add(msg.authorId);
+      seenNormalized.add(normalized);
+
+      const alreadyExists =
+        existingByDiscordId.has(msg.authorId) || existingByNormalized.has(normalized);
+
+      validRows.push({
+        lineNumber: i + 1,
+        raw: msg.content.replace(/\s+/g, ' ').trim().slice(0, 140),
+        username: cleanedName,
+        normalizedUsername: normalized,
+        discordUserId: msg.authorId,
+        birthMonth: extracted.date.month,
+        birthDay: extracted.date.day,
+        birthYear: extracted.date.year,
+        timezoneOffset: extracted.timezone?.offsetMinutes ?? defaultOffset,
+        timezoneLabel: extracted.timezone?.label ?? defaultTzLabel,
+        notes: null,
+        status: alreadyExists ? 'existing_conflict' : 'new',
+      });
+    }
+
+    const preview = buildCollationSummary(
+      validRows,
+      [],
+      fetchedMessages.length,
+      'discord_scan',
+      ignoredChatterCount
+    );
+
+    prunePendingChannelScans();
+    let scanToken: string | null = null;
+    if (validRows.length > 0) {
+      scanToken = crypto.randomBytes(12).toString('hex');
+      pendingChannelScans.set(scanToken, {
+        token: scanToken,
+        ownerKey: options.ownerKey,
+        guildConfigId: guild.id,
+        guildId: guild.guildId,
+        channelId: targetChannelId,
+        channelName,
+        rows: validRows,
+        expiresAt: Date.now() + PENDING_SCAN_TTL_MS,
+      });
+    }
+
+    await logger.info(
+      'discord_bot',
+      'channel_scan_preview',
+      `Scanned ${fetchedMessages.length} message(s) in ${channelName}; matched ${validRows.length} birthday(s)`,
+      {
+        ownerUid: guild.ownerUid,
+        metadata: { guildConfigId: guild.id, channelId: targetChannelId, matched: validRows.length },
+      }
+    );
+
+    return {
+      status: 'ok',
+      channelId: targetChannelId,
+      channelName,
+      messagesScanned: fetchedMessages.length,
+      preview,
+      scanToken,
+      message:
+        validRows.length > 0
+          ? `Scanned ${fetchedMessages.length} message(s) in ${channelName} and found ${validRows.length} birthday(s) with real Discord User IDs.`
+          : `Scanned ${fetchedMessages.length} message(s) in ${channelName}, but no birthday dates were detected.`,
+    };
+  } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : 'Unable to read Discord channel history.';
+    const friendlyMsg = /Missing Access|Missing Permissions/i.test(rawMsg)
+      ? 'The bot does not have View Channel and Read Message History permissions in that channel.'
+      : rawMsg;
+    await logger.error('discord_bot', 'channel_scan_failed', friendlyMsg, {
+      ownerUid: guild.ownerUid,
+      metadata: { guildConfigId: guild.id, channelId: targetChannelId },
+    });
+    return {
+      status: 'error',
+      channelId: targetChannelId,
+      channelName: guild.notificationChannelName,
+      messagesScanned: 0,
+      preview: emptyPreview,
+      scanToken: null,
+      message: friendlyMsg,
+    };
+  }
+}
+
+export async function commitPendingChannelScan(params: {
+  scanToken: string;
+  ownerKey: string;
+  guildConfigId: number;
+  ownerUid: string;
+  conflictStrategy: 'overwrite' | 'skip';
+}): Promise<
+  | {
+      ok: true;
+      result: { inserted: number; updated: number; skipped: number };
+      channelName: string;
+      totalScannedRows: number;
+    }
+  | { ok: false; error: string }
+> {
+  prunePendingChannelScans();
+  const pending = pendingChannelScans.get(params.scanToken);
+  if (!pending) {
+    return {
+      ok: false,
+      error: 'This scan preview has expired or was already imported. Please run a fresh channel scan.',
+    };
+  }
+  if (pending.ownerKey !== params.ownerKey || pending.guildConfigId !== params.guildConfigId) {
+    return {
+      ok: false,
+      error: 'You are not authorized to commit this channel scan preview.',
+    };
+  }
+
+  pendingChannelScans.delete(params.scanToken);
+
+  const result = await bulkCollateBirthdays(
+    params.ownerUid,
+    pending.guildConfigId,
+    pending.rows,
+    params.conflictStrategy,
+    'discord_scan'
+  );
+
+  await logger.info(
+    'discord_bot',
+    'channel_scan_committed',
+    `Imported ${result.inserted} new and updated ${result.updated} birthday(s) from ${pending.channelName}`,
+    {
+      ownerUid: params.ownerUid,
+      metadata: {
+        guildConfigId: pending.guildConfigId,
+        channelId: pending.channelId,
+        strategy: params.conflictStrategy,
+      },
+    }
+  );
+
+  return {
+    ok: true,
+    result,
+    channelName: pending.channelName,
+    totalScannedRows: pending.rows.length,
+  };
+}
+
+export function cancelPendingChannelScan(params: {
+  scanToken: string;
+  ownerKey: string;
+  guildConfigId: number;
+}): boolean {
+  const pending = pendingChannelScans.get(params.scanToken);
+  if (!pending) return false;
+  if (pending.ownerKey !== params.ownerKey || pending.guildConfigId !== params.guildConfigId) {
+    return false;
+  }
+  pendingChannelScans.delete(params.scanToken);
+  return true;
 }
 
 export async function sendDiscordChannelMessage(params: {
@@ -898,6 +1362,53 @@ async function handleLiveButtonInteraction(interaction: ButtonInteraction): Prom
         : 'No scheduled birthday was found under your Discord username.',
       ephemeral: true,
     });
+    return;
+  }
+
+  if (interaction.customId.startsWith(DISCORD_SCAN_COMMIT_PREFIX)) {
+    const payload = interaction.customId.slice(DISCORD_SCAN_COMMIT_PREFIX.length);
+    const [scanToken, rawStrategy] = payload.split(':');
+    const conflictStrategy: 'overwrite' | 'skip' = rawStrategy === 'skip' ? 'skip' : 'overwrite';
+    const committed = await commitPendingChannelScan({
+      scanToken: scanToken || '',
+      ownerKey: `discord:${interaction.user.id}`,
+      guildConfigId: guildConfig.id,
+      ownerUid: guildConfig.ownerUid,
+      conflictStrategy,
+    });
+    if (!committed.ok) {
+      await interaction.reply({ content: committed.error, ephemeral: true });
+      return;
+    }
+    const embed = new EmbedBuilder()
+      .setTitle('Channel Scan Imported')
+      .setDescription(
+        `Saved birthdays from **${committed.channelName}**: **${committed.result.inserted}** new added, **${committed.result.updated}** updated, **${committed.result.skipped}** skipped.`
+      )
+      .setColor(0x16a34a);
+    await interaction.update({ embeds: [embed], components: [] });
+    return;
+  }
+
+  if (interaction.customId.startsWith(DISCORD_SCAN_CANCEL_PREFIX)) {
+    const scanToken = interaction.customId.slice(DISCORD_SCAN_CANCEL_PREFIX.length);
+    const cancelled = cancelPendingChannelScan({
+      scanToken,
+      ownerKey: `discord:${interaction.user.id}`,
+      guildConfigId: guildConfig.id,
+    });
+    if (!cancelled) {
+      await interaction.reply({
+        content: 'This scan preview has already expired or belongs to another admin.',
+        ephemeral: true,
+      });
+      return;
+    }
+    const embed = new EmbedBuilder()
+      .setTitle('Channel Scan Cancelled')
+      .setDescription('No birthdays were imported.')
+      .setColor(0x64748b);
+    await interaction.update({ embeds: [embed], components: [] });
   }
 }
 
@@ -974,6 +1485,89 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
     return;
   }
 
+  if (subcommand === 'scan') {
+    const canManageServer =
+      interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ||
+      interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+    if (!canManageServer) {
+      await interaction.reply({
+        content: 'Only server admins or moderators with Manage Server permission can run `/birthday scan`.',
+        ephemeral: true,
+      });
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    const targetChannel = interaction.options.getChannel('channel');
+    const targetChannelId = targetChannel?.id || interaction.channelId;
+    const limit = interaction.options.getInteger('limit') ?? 200;
+
+    const scan = await scanDiscordChannelForBirthdays(guildConfig, {
+      channelId: targetChannelId,
+      limit,
+      ownerKey: `discord:${interaction.user.id}`,
+    });
+
+    if (scan.status !== 'ok') {
+      const errorEmbed = new EmbedBuilder()
+        .setTitle(
+          scan.status === 'missing_intent'
+            ? 'Message Content Intent Required'
+            : 'Unable to Scan Channel'
+        )
+        .setDescription(scan.message)
+        .setColor(scan.status === 'missing_intent' ? 0xd97706 : 0xdc2626);
+      await interaction.editReply({ embeds: [errorEmbed] });
+      return;
+    }
+
+    if (scan.preview.validRows.length === 0 || !scan.scanToken) {
+      const emptyEmbed = new EmbedBuilder()
+        .setTitle(`No Birthdays Found in ${scan.channelName}`)
+        .setDescription(scan.message)
+        .setColor(0x64748b);
+      await interaction.editReply({ embeds: [emptyEmbed] });
+      return;
+    }
+
+    const previewLines = scan.preview.validRows.slice(0, 15).map((row) => {
+      const dateLabel = formatBirthdayDisplay(row.birthMonth, row.birthDay, row.birthYear);
+      const tag = row.discordUserId ? `<@${row.discordUserId}>` : `@${row.username}`;
+      const badge = row.status === 'existing_conflict' ? 'Update' : 'New';
+      return `• ${tag} — **${dateLabel}** (${row.timezoneLabel}) · *${badge}*`;
+    });
+    if (scan.preview.validRows.length > 15) {
+      previewLines.push(`…and **${scan.preview.validRows.length - 15}** more matched member(s).`);
+    }
+
+    const previewEmbed = new EmbedBuilder()
+      .setTitle(`Birthday Scan Preview · ${scan.channelName}`)
+      .setDescription(
+        `Scanned **${scan.messagesScanned}** messages and matched **${scan.preview.validRows.length}** member(s) (**${scan.preview.summary.newCount}** new, **${scan.preview.summary.existingConflictCount}** existing).\n\n${previewLines.join('\n')}`
+      )
+      .setColor(0x4f46e5)
+      .setFooter({ text: 'Preview expires in 10 minutes · Real Discord User IDs attached for @mentions' });
+
+    const actionRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`${DISCORD_SCAN_COMMIT_PREFIX}${scan.scanToken}:overwrite`)
+        .setLabel(`Import All (${scan.preview.validRows.length})`)
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`${DISCORD_SCAN_COMMIT_PREFIX}${scan.scanToken}:skip`)
+        .setLabel(`Import New Only (${scan.preview.summary.newCount})`)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(scan.preview.summary.newCount === 0),
+      new ButtonBuilder()
+        .setCustomId(`${DISCORD_SCAN_CANCEL_PREFIX}${scan.scanToken}`)
+        .setLabel('Cancel')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await interaction.editReply({ embeds: [previewEmbed], components: [actionRow] });
+    return;
+  }
+
   const args: Record<string, string> = {};
 
   if (subcommand === 'set') {
@@ -1019,6 +1613,51 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
   await interaction.reply({ embeds: [embed] });
 }
 
+function attachDiscordClientHandlers(client: Client, hasMessageContentIntent: boolean): void {
+  client.once('ready', async (readyClient) => {
+    discordBotReady = true;
+    discordBotTag = readyClient.user.tag;
+    discordMessageContentEnabled = hasMessageContentIntent;
+    await logger.info(
+      'discord_bot',
+      'bot_ready',
+      `Connected to Discord as ${readyClient.user.tag}${
+        hasMessageContentIntent ? ' (Message Content Intent active)' : ' (without Message Content Intent)'
+      }`
+    );
+  });
+
+  client.on('interactionCreate', async (interaction) => {
+    try {
+      if (interaction.isChatInputCommand()) {
+        await handleLiveDiscordInteraction(interaction);
+      } else if (interaction.isButton()) {
+        await handleLiveButtonInteraction(interaction);
+      } else if (interaction.isModalSubmit()) {
+        await handleLiveModalSubmit(interaction);
+      }
+    } catch (err) {
+      await logger.error('discord_bot', 'interaction_failed', 'Failed to handle Discord interaction', {
+        metadata: { error: err },
+      });
+      if (
+        (interaction.isChatInputCommand() || interaction.isButton() || interaction.isModalSubmit()) &&
+        !interaction.replied &&
+        !interaction.deferred
+      ) {
+        await interaction.reply({
+          content: 'An internal error occurred while processing this interaction.',
+          ephemeral: true,
+        });
+      }
+    }
+  });
+
+  client.on('error', async (err) => {
+    await logger.error('discord_bot', 'client_error', err.message);
+  });
+}
+
 export async function startDiscordBotIfConfigured(): Promise<void> {
   const token = process.env.DISCORD_BOT_TOKEN?.trim();
   const clientId = process.env.DISCORD_CLIENT_ID?.trim();
@@ -1035,50 +1674,42 @@ export async function startDiscordBotIfConfigured(): Promise<void> {
       await logger.info('discord_bot', 'slash_commands_registered', 'Registered /birthday slash commands globally');
     }
 
-    const client = new Client({
-      intents: [GatewayIntentBits.Guilds],
+    const fullClient = new Client({
+      intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+      ],
     });
+    attachDiscordClientHandlers(fullClient, true);
+    discordClient = fullClient;
 
-    client.once('ready', async (readyClient) => {
-      discordBotReady = true;
-      discordBotTag = readyClient.user.tag;
-      await logger.info('discord_bot', 'bot_ready', `Connected to Discord as ${readyClient.user.tag}`);
-    });
+    try {
+      await fullClient.login(token);
+    } catch (loginErr) {
+      const errMsg = loginErr instanceof Error ? loginErr.message : String(loginErr);
+      if (/disallowed intents/i.test(errMsg)) {
+        fullClient.destroy();
+        discordMessageContentEnabled = false;
+        await logger.warn(
+          'discord_bot',
+          'message_content_intent_disabled',
+          'Message Content Intent is not enabled in Discord Developer Portal; falling back to base intents (enable it to use /birthday scan).'
+        );
 
-    client.on('interactionCreate', async (interaction) => {
-      try {
-        if (interaction.isChatInputCommand()) {
-          await handleLiveDiscordInteraction(interaction);
-        } else if (interaction.isButton()) {
-          await handleLiveButtonInteraction(interaction);
-        } else if (interaction.isModalSubmit()) {
-          await handleLiveModalSubmit(interaction);
-        }
-      } catch (err) {
-        await logger.error('discord_bot', 'interaction_failed', 'Failed to handle Discord interaction', {
-          metadata: { error: err },
+        const fallbackClient = new Client({
+          intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
         });
-        if (
-          (interaction.isChatInputCommand() || interaction.isButton() || interaction.isModalSubmit()) &&
-          !interaction.replied &&
-          !interaction.deferred
-        ) {
-          await interaction.reply({
-            content: 'An internal error occurred while processing this interaction.',
-            ephemeral: true,
-          });
-        }
+        attachDiscordClientHandlers(fallbackClient, false);
+        discordClient = fallbackClient;
+        await fallbackClient.login(token);
+      } else {
+        throw loginErr;
       }
-    });
-
-    client.on('error', async (err) => {
-      await logger.error('discord_bot', 'client_error', err.message);
-    });
-
-    discordClient = client;
-    await client.login(token);
+    }
   } catch (error) {
     discordBotReady = false;
+    discordMessageContentEnabled = false;
     await logger.error('discord_bot', 'bot_startup_failed', 'Failed to start Discord bot client', {
       metadata: { error },
     });
@@ -1091,6 +1722,7 @@ export async function stopDiscordBot(): Promise<void> {
     discordClient = null;
     discordBotReady = false;
     discordBotTag = null;
+    discordMessageContentEnabled = false;
   }
 }
 

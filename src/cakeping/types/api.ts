@@ -102,6 +102,7 @@ export interface InvalidCollatedRow {
 export interface CollationPreview {
   validRows: CollatedRow[];
   invalidRows: InvalidCollatedRow[];
+  detectedFormat?: 'discord_chat' | 'structured' | 'json' | 'discord_scan';
   summary: {
     totalLines: number;
     validCount: number;
@@ -109,7 +110,18 @@ export interface CollationPreview {
     existingConflictCount: number;
     duplicateInBatchCount: number;
     invalidCount: number;
+    ignoredChatterCount?: number;
   };
+}
+
+export interface ChannelScanPreviewResponse {
+  status: 'ok' | 'bot_offline' | 'missing_intent' | 'error';
+  channelId: string;
+  channelName: string;
+  messagesScanned: number;
+  preview: CollationPreview;
+  scanToken: string | null;
+  message: string;
 }
 
 export interface NotificationDelivery {
@@ -177,6 +189,9 @@ export interface DiscordBotInfo {
   configured: boolean;
   connected: boolean;
   botTag: string | null;
+  clientId?: string | null;
+  inviteUrl?: string | null;
+  messageContentIntent?: boolean;
 }
 
 export interface CakePingStorageInfo {

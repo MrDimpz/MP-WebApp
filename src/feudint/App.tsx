@@ -56,6 +56,7 @@ import { FinalScoreboardModal } from './components/FinalScoreboardModal';
 import { HostDrawer } from './components/HostDrawer';
 import { LeaderboardPopupModal } from './components/LeaderboardPopupModal';
 import { OverlayStage } from './components/OverlayStage';
+import { RoundReminderPopup } from './components/RoundReminderPopup';
 import { useOverlayConfig, useOverlaySync } from '@/lib/live-overlay';
 import {
   attachResilientChatListeners,
@@ -167,6 +168,7 @@ export default function FeudInteractiveApp() {
   const [tryNumber, setTryNumber] = useState<1 | 2 | 3>(1);
   const [strikesCount, setStrikesCount] = useState<number>(0);
   const [redXOverlay, setRedXOverlay] = useState<1 | 2 | 3 | null>(null);
+  const [roundReminderCountdown, setRoundReminderCountdown] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(DEFAULT_CONFIG.guessTimer);
   const [currentQuestion, setCurrentQuestion] = useState<SurveyQuestion | null>(null);
   const [tiles, setTiles] = useState<TileState[]>([]);
@@ -809,6 +811,7 @@ export default function FeudInteractiveApp() {
       setTiles(initialTiles);
       setStrikesCount(0);
       setRedXOverlay(null);
+      setRoundReminderCountdown(null);
       setSubmissions([]);
       submissionsRef.current = [];
       setFinalistsRoundScore(0);
@@ -1157,6 +1160,7 @@ export default function FeudInteractiveApp() {
   const beginMainTry = useCallback(
     (tryNum: 1 | 2 | 3, question: SurveyQuestion, currentTiles: TileState[]) => {
       clearAllTimers();
+      setRoundReminderCountdown(null);
       submittedThisTryRef.current = new Set();
       setHumanLastGuess(null);
       setTryNumber(tryNum);
@@ -1194,6 +1198,9 @@ export default function FeudInteractiveApp() {
       setTiles(initialTiles);
       setRoundNumber(nextRoundNumber);
       roundNumberRef.current = nextRoundNumber;
+      setTryNumber(1);
+      tryNumberRef.current = 1;
+      setTimeLeft(configRef.current.guessTimer);
       setStrikesCount(0);
       setRedXOverlay(null);
       setSubmissions([]);
@@ -1210,8 +1217,32 @@ export default function FeudInteractiveApp() {
       playersRef.current = clearedDeltas;
       setPlayers(clearedDeltas);
 
-      soundEngine.playRoundStart();
-      beginMainTry(1, question, initialTiles);
+      // 3-second pre-round reminder before the round timer starts
+      setPhase('MAIN_ROUND_REMINDER');
+      phaseRef.current = 'MAIN_ROUND_REMINDER';
+      setRoundBannerNote(
+        'Reminder: Your first guess is taken — only one guess is allowed per strike!'
+      );
+
+      let remaining = 3;
+      setRoundReminderCountdown(remaining);
+      soundEngine.playTick(false);
+
+      countdownIntervalRef.current = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          if (countdownIntervalRef.current !== null) {
+            window.clearInterval(countdownIntervalRef.current);
+            countdownIntervalRef.current = null;
+          }
+          setRoundReminderCountdown(null);
+          soundEngine.playRoundStart();
+          beginMainTry(1, question, initialTiles);
+        } else {
+          setRoundReminderCountdown(remaining);
+          soundEngine.playTick(false);
+        }
+      }, 1000);
     },
     [beginMainTry, clearAllTimers, clearTileAvatarTimers]
   );
@@ -1765,6 +1796,7 @@ export default function FeudInteractiveApp() {
       tryNumber,
       strikesCount,
       redXOverlay,
+      roundReminderCountdown,
       timeLeft,
       maxTimer,
       threshold: config.threshold,
@@ -1812,6 +1844,7 @@ export default function FeudInteractiveApp() {
     tryNumber,
     strikesCount,
     redXOverlay,
+    roundReminderCountdown,
     timeLeft,
     maxTimer,
     currentQuestion,
@@ -2067,6 +2100,7 @@ export default function FeudInteractiveApp() {
             onClick={() => {
               clearAllTimers();
               clearTileAvatarTimers();
+              setRoundReminderCountdown(null);
               setRoundEndCountdown(null);
               setWinnerCelebration(null);
               setPhase('SETUP');
@@ -2331,6 +2365,12 @@ export default function FeudInteractiveApp() {
 
       {/* Full-Screen Dramatic Red X Strike Overlay */}
       <RedXOverlay count={redXOverlay} />
+
+      {/* 3-Second Pre-Round Reminder Popup */}
+      <RoundReminderPopup
+        secondsLeft={roundReminderCountdown}
+        roundNumber={roundNumber}
+      />
 
       {/* Top 10 Final Transition Modal */}
       {phase === 'FINAL_TRANSITION' && (

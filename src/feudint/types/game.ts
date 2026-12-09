@@ -2,6 +2,7 @@ export type GameMode = 'tiktok' | 'simulated' | 'host';
 
 export type GamePhase =
   | 'SETUP'
+  | 'MAIN_ROUND_REMINDER'
   | 'MAIN_GUESSING'
   | 'MAIN_REVEALING'
   | 'MAIN_ROUND_END'
@@ -124,6 +125,7 @@ export interface FeudOverlaySnapshot {
   tryNumber: 1 | 2 | 3;
   strikesCount: number;
   redXOverlay: 1 | 2 | 3 | null;
+  roundReminderCountdown?: number | null;
   timeLeft: number;
   maxTimer: number;
   threshold: number;

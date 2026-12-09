@@ -3,7 +3,7 @@ import { Award, Check, CheckCircle2, Clock, Crown, Lock, Skull, Sparkles, Trophy
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { PointlessOverlaySnapshot } from '../types/game';
 import { PointlessTower } from './PointlessTower';
-import { RedXOverlay } from './BroadcastModals';
+import { GameSynopsisModal, RedXOverlay } from './BroadcastModals';
 
 interface OverlayStageProps {
   snapshot: PointlessOverlaySnapshot;
@@ -483,6 +483,15 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           label={snapshot.redXLabel || '100 POINTS'}
           contained
         />
+
+        {/* Contained Pre-Game Synopsis Popup */}
+        {snapshot.phase === 'INTRO_SYNOPSIS' && (
+          <GameSynopsisModal
+            secondsLeft={snapshot.synopsisSecondsLeft ?? null}
+            contained
+            readOnly
+          />
+        )}
 
         {/* Contained All-Eliminations Overlay Card */}
         {snapshot.phase === 'ELIMINATION' &&

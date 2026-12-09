@@ -264,8 +264,8 @@ export function parseFlexibleDate(raw: string): ParsedDateResult | null {
     return null;
   }
 
-  // 5. "DD Month YYYY" or "DD Month" (e.g., "28 Nov 1995", "4 July")
-  match = value.match(/^(\d{1,2})\s+([A-Za-z]+)\.?(?:,?\s*(\d{4}))?$/);
+  // 5. "DD [of] Month YYYY" or "DD [of] Month" (e.g., "28 Nov 1995", "4th of July")
+  match = value.match(/^(\d{1,2})\s+(?:of\s+)?([A-Za-z]+)\.?(?:,?\s*(\d{4}))?$/i);
   if (match) {
     const day = parseInt(match[1], 10);
     const month = MONTH_NAMES[match[2].toLowerCase()];
@@ -274,6 +274,138 @@ export function parseFlexibleDate(raw: string): ParsedDateResult | null {
       return { month, day, year };
     }
     return null;
+  }
+
+  return null;
+}
+
+const MONTH_WORD_PATTERN =
+  'january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec';
+
+const UNAMBIGUOUS_TZ_ABBR_RE =
+  /\b(PST|PDT|EDT|CST|CDT|MST|MDT|BST|CET|CEST|EET|EEST|MSK|GST|PKT|IST|ICT|SGT|HKT|AWST|JST|KST|ACST|AEST|AEDT|NZST|NZDT|HST|AKST|AKDT|BRT|UTC|GMT)\b/i;
+
+const CASE_SENSITIVE_TZ_ABBR_RE = /\b(EST|AST|ART|WET)\b/;
+const CONTEXTUAL_AMBIGUOUS_TZ_RE = /(?:[(,]\s*|\b(?:in|tz|timezone)\s+)(est|ast|art|wet)(?:\s*\)|\b)/i;
+
+/**
+ * Extracts a timezone offset from casual plain-text chat messages like
+ * "my bday is oct 12, PST" or "July 4th (UTC-5)".
+ */
+export function extractTimezoneFromFreeText(
+  text: string
+): { offsetMinutes: number; label: string } | null {
+  const utcOffsetMatch = text.match(/\b(?:UTC|GMT)\s*([+-])\s*(\d{1,2})(?::(\d{2}))?\b/i);
+  if (utcOffsetMatch) {
+    const parsed = parseTimezoneOffset(utcOffsetMatch[0]);
+    if (parsed) return parsed;
+  }
+
+  const unambiguousMatch = text.match(UNAMBIGUOUS_TZ_ABBR_RE);
+  if (unambiguousMatch) {
+    const parsed = parseTimezoneOffset(unambiguousMatch[1]);
+    if (parsed) return parsed;
+  }
+
+  const caseSensitiveMatch = text.match(CASE_SENSITIVE_TZ_ABBR_RE);
+  if (caseSensitiveMatch) {
+    const parsed = parseTimezoneOffset(caseSensitiveMatch[1]);
+    if (parsed) return parsed;
+  }
+
+  const contextualMatch = text.match(CONTEXTUAL_AMBIGUOUS_TZ_RE);
+  if (contextualMatch) {
+    const parsed = parseTimezoneOffset(contextualMatch[1]);
+    if (parsed) return parsed;
+  }
+
+  return null;
+}
+
+export interface ExtractedMessageBirthday {
+  date: ParsedDateResult;
+  timezone: { offsetMinutes: number; label: string } | null;
+}
+
+/**
+ * Extracts a birthday date and optional timezone from casual plain-text Discord messages
+ * such as "hey everyone! my bday is oct 12, PST" or "born on 4th of July 1998 (UTC-5)".
+ */
+export function extractBirthdayFromMessage(text: string): ExtractedMessageBirthday | null {
+  if (!text || !text.trim()) return null;
+
+  // Strip Discord formatting noise (custom emojis, mentions, timestamps, URLs, clock times)
+  const sanitized = text
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/<a?:[a-zA-Z0-9_]+:\d+>/g, ' ')
+    .replace(/<t:\d+(?::[tTdDfFR])?>/g, ' ')
+    .replace(/<[@#&!]?\d+>/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)\b/gi, ' ')
+    .replace(/\b\d{1,2}:\d{2}\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!sanitized) return null;
+
+  const timezone = extractTimezoneFromFreeText(sanitized);
+
+  // 1. ISO date YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = sanitized.match(/\b((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+  if (isoMatch) {
+    const year = parseInt(isoMatch[1], 10);
+    const month = parseInt(isoMatch[2], 10);
+    const day = parseInt(isoMatch[3], 10);
+    if (isValidBirthdayDate(month, day, year)) {
+      return { date: { month, day, year }, timezone };
+    }
+  }
+
+  // 2. Month DD[, YYYY] e.g. "oct 12", "October 12th, 1998", "Mar. 3rd 2001"
+  const monthDayRe = new RegExp(
+    `\\b(${MONTH_WORD_PATTERN})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:(?:\\s*,\\s*|\\s+)((?:19|20)\\d{2}))?\\b`,
+    'i'
+  );
+  const monthDayMatch = sanitized.match(monthDayRe);
+  if (monthDayMatch) {
+    const month = MONTH_NAMES[monthDayMatch[1].toLowerCase()];
+    const day = parseInt(monthDayMatch[2], 10);
+    const year = monthDayMatch[3] ? parseInt(monthDayMatch[3], 10) : null;
+    if (month && isValidBirthdayDate(month, day, year)) {
+      return { date: { month, day, year }, timezone };
+    }
+  }
+
+  // 3. DD [of] Month [YYYY] e.g. "12th of Oct", "4 July 1996", "28th November"
+  const dayMonthRe = new RegExp(
+    `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_WORD_PATTERN})\\.?(?:(?:\\s*,\\s*|\\s+)((?:19|20)\\d{2}))?\\b`,
+    'i'
+  );
+  const dayMonthMatch = sanitized.match(dayMonthRe);
+  if (dayMonthMatch) {
+    const day = parseInt(dayMonthMatch[1], 10);
+    const month = MONTH_NAMES[dayMonthMatch[2].toLowerCase()];
+    const year = dayMonthMatch[3] ? parseInt(dayMonthMatch[3], 10) : null;
+    if (month && isValidBirthdayDate(month, day, year)) {
+      return { date: { month, day, year }, timezone };
+    }
+  }
+
+  // 4. Numeric MM/DD/YYYY or DD/MM/YYYY
+  const numericYearMatch = sanitized.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.]((?:19|20)\d{2})\b/);
+  if (numericYearMatch) {
+    const parsed = parseFlexibleDate(numericYearMatch[0]);
+    if (parsed) {
+      return { date: parsed, timezone };
+    }
+  }
+
+  // 5. Numeric MM/DD or DD/MM (slash or hyphen; avoid decimals like 3.5)
+  const numericShortMatch = sanitized.match(/(?<![\d:])(\d{1,2})([/-])(\d{1,2})(?![\d/-])/);
+  if (numericShortMatch) {
+    const parsed = parseFlexibleDate(`${numericShortMatch[1]}${numericShortMatch[2]}${numericShortMatch[3]}`);
+    if (parsed) {
+      return { date: parsed, timezone };
+    }
   }
 
   return null;
@@ -308,6 +440,7 @@ export interface InvalidCollatedRow {
 export interface CollationPreview {
   validRows: CollatedRow[];
   invalidRows: InvalidCollatedRow[];
+  detectedFormat?: 'discord_chat' | 'structured' | 'json' | 'discord_scan';
   summary: {
     totalLines: number;
     validCount: number;
@@ -315,12 +448,268 @@ export interface CollationPreview {
     existingConflictCount: number;
     duplicateInBatchCount: number;
     invalidCount: number;
+    ignoredChatterCount?: number;
   };
+}
+
+// Discord timestamp patterns produced by desktop, web, and mobile copy-paste
+const DISCORD_TIMESTAMP_CORE =
+  '(?:(?:Today|Yesterday)\\s+at\\s+\\d{1,2}:\\d{2}(?:\\s*[AP]M)?|(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2})(?:,?\\s+\\d{1,2}:\\d{2}(?:\\s*[AP]M)?)?|\\d{1,2}:\\d{2}\\s*[AP]M)';
+
+const DISCORD_SINGLE_LINE_HEADER_RE = new RegExp(
+  `^(.+?)\\s*(?:[—–-]\\s*|\\s+)(${DISCORD_TIMESTAMP_CORE})\\s*$`,
+  'i'
+);
+
+const DISCORD_STANDALONE_TIMESTAMP_RE = new RegExp(
+  `^[—–-]?\\s*(${DISCORD_TIMESTAMP_CORE})\\s*$`,
+  'i'
+);
+
+const DISCORD_BRACKET_LOG_RE = new RegExp(
+  `^\\[(${DISCORD_TIMESTAMP_CORE})\\]\\s+([^:]{1,64}):\\s*(.*)$`,
+  'i'
+);
+
+const DISCORD_DATE_DIVIDER_RE = new RegExp(
+  `^(?:${MONTH_WORD_PATTERN})\\s+\\d{1,2},\\s+\\d{4}$`,
+  'i'
+);
+
+const DISCORD_BOT_BADGE_RE = /^(?:APP|BOT|SYSTEM|WEBHOOK|SERVER)$/i;
+const DISCORD_NOISE_LINE_RE =
+  /^(?:NEW|—|–|-|\(edited\)|edited|forwarded|image|video|attachment|click to see attachment|pinned a message\.?|started a thread\.?|\d{1,3})$/i;
+
+function sanitizeDiscordAuthorName(raw: string): { username: string; isBot: boolean } {
+  let name = raw.replace(/\u00A0/g, ' ').trim();
+  let isBot = false;
+  if (/\s+(?:APP|BOT)$/i.test(name)) {
+    isBot = true;
+    name = name.replace(/\s+(?:APP|BOT)$/i, '').trim();
+  }
+  name = cleanUsername(name);
+  return { username: name, isBot };
+}
+
+interface DiscordChatBlock {
+  author: string;
+  isBot: boolean;
+  startLine: number;
+  messages: string[];
+}
+
+function tryParseDiscordChatTranscript(
+  lines: string[],
+  defaultOffset: number,
+  defaultTzLabel: string,
+  existing: Set<string>
+): CollationPreview | null {
+  // Detect whether input looks like a copy-pasted Discord chat log
+  let headerSignalCount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].replace(/\u00A0/g, ' ').trim();
+    if (!trimmed) continue;
+    if (
+      DISCORD_SINGLE_LINE_HEADER_RE.test(trimmed) ||
+      DISCORD_BRACKET_LOG_RE.test(trimmed) ||
+      (DISCORD_STANDALONE_TIMESTAMP_RE.test(trimmed) && i > 0)
+    ) {
+      headerSignalCount += 1;
+    }
+  }
+
+  if (headerSignalCount === 0) {
+    return null;
+  }
+
+  const blocks: DiscordChatBlock[] = [];
+  let current: DiscordChatBlock | null = null;
+
+  const pushCurrent = () => {
+    if (current && current.author) {
+      blocks.push(current);
+    }
+    current = null;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i].replace(/\u00A0/g, ' ');
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Date divider line e.g. "October 12, 2024"
+    if (DISCORD_DATE_DIVIDER_RE.test(trimmed)) {
+      pushCurrent();
+      continue;
+    }
+
+    // Pattern C: [10/12/2024 3:42 PM] username: message
+    const bracketMatch = trimmed.match(DISCORD_BRACKET_LOG_RE);
+    if (bracketMatch) {
+      pushCurrent();
+      const { username, isBot } = sanitizeDiscordAuthorName(bracketMatch[2]);
+      current = {
+        author: username,
+        isBot,
+        startLine: i + 1,
+        messages: bracketMatch[3]?.trim() ? [bracketMatch[3].trim()] : [],
+      };
+      continue;
+    }
+
+    // Pattern A: "Username — Today at 3:42 PM" or "Username — 10/12/2024 3:42 PM"
+    const singleHeaderMatch = trimmed.match(DISCORD_SINGLE_LINE_HEADER_RE);
+    if (singleHeaderMatch && !DISCORD_STANDALONE_TIMESTAMP_RE.test(trimmed)) {
+      const candidateAuthor = singleHeaderMatch[1].trim();
+      if (candidateAuthor.length > 0 && candidateAuthor.length <= 64) {
+        pushCurrent();
+        const { username, isBot } = sanitizeDiscordAuthorName(candidateAuthor);
+        current = {
+          author: username,
+          isBot,
+          startLine: i + 1,
+          messages: [],
+        };
+        continue;
+      }
+    }
+
+    // Pattern B: Multi-line Discord header:
+    //   Username
+    //   [APP|BOT]
+    //   — Today at 3:42 PM
+    const nextTrimmed = lines[i + 1]?.replace(/\u00A0/g, ' ').trim() ?? '';
+    const nextNextTrimmed = lines[i + 2]?.replace(/\u00A0/g, ' ').trim() ?? '';
+    if (
+      !DISCORD_NOISE_LINE_RE.test(trimmed) &&
+      !DISCORD_BOT_BADGE_RE.test(trimmed) &&
+      trimmed.length <= 64
+    ) {
+      if (DISCORD_STANDALONE_TIMESTAMP_RE.test(nextTrimmed)) {
+        pushCurrent();
+        const { username, isBot } = sanitizeDiscordAuthorName(trimmed);
+        current = {
+          author: username,
+          isBot,
+          startLine: i + 1,
+          messages: [],
+        };
+        i += 1; // skip timestamp line
+        continue;
+      }
+      if (
+        DISCORD_BOT_BADGE_RE.test(nextTrimmed) &&
+        DISCORD_STANDALONE_TIMESTAMP_RE.test(nextNextTrimmed)
+      ) {
+        pushCurrent();
+        const { username } = sanitizeDiscordAuthorName(trimmed);
+        current = {
+          author: username,
+          isBot: true,
+          startLine: i + 1,
+          messages: [],
+        };
+        i += 2; // skip badge + timestamp line
+        continue;
+      }
+    }
+
+    // Skip standalone timestamps, bot badges, and Discord UI noise
+    if (
+      DISCORD_STANDALONE_TIMESTAMP_RE.test(trimmed) ||
+      DISCORD_BOT_BADGE_RE.test(trimmed) ||
+      DISCORD_NOISE_LINE_RE.test(trimmed)
+    ) {
+      continue;
+    }
+
+    // Append message content to current author
+    if (current) {
+      const cleanedMsg = trimmed.replace(/\s*\(edited\)\s*$/i, '').trim();
+      if (cleanedMsg) {
+        current.messages.push(cleanedMsg);
+      }
+    }
+  }
+  pushCurrent();
+
+  if (blocks.length === 0) {
+    return null;
+  }
+
+  const validRows: CollatedRow[] = [];
+  const invalidRows: InvalidCollatedRow[] = [];
+  const seenInBatch = new Set<string>();
+  let ignoredChatterCount = 0;
+
+  for (const block of blocks) {
+    if (block.isBot || !block.author || block.author.length > 64) {
+      ignoredChatterCount += 1;
+      continue;
+    }
+
+    let extracted: ExtractedMessageBirthday | null = null;
+    let matchedText = '';
+
+    for (const msg of block.messages) {
+      const candidate = extractBirthdayFromMessage(msg);
+      if (candidate) {
+        extracted = candidate;
+        matchedText = msg;
+        break;
+      }
+    }
+
+    if (!extracted && block.messages.length > 1) {
+      const combined = block.messages.join(' ');
+      const candidate = extractBirthdayFromMessage(combined);
+      if (candidate) {
+        extracted = candidate;
+        matchedText = combined;
+      }
+    }
+
+    if (!extracted) {
+      ignoredChatterCount += 1;
+      continue;
+    }
+
+    const normalized = normalizeUsername(block.author);
+    const status: CollatedRow['status'] = seenInBatch.has(normalized)
+      ? 'duplicate_in_batch'
+      : existing.has(normalized)
+        ? 'existing_conflict'
+        : 'new';
+    seenInBatch.add(normalized);
+
+    validRows.push({
+      lineNumber: block.startLine,
+      raw: matchedText.slice(0, 140),
+      username: block.author,
+      normalizedUsername: normalized,
+      discordUserId: null,
+      birthMonth: extracted.date.month,
+      birthDay: extracted.date.day,
+      birthYear: extracted.date.year,
+      timezoneOffset: extracted.timezone?.offsetMinutes ?? defaultOffset,
+      timezoneLabel: extracted.timezone?.label ?? defaultTzLabel,
+      notes: null,
+      status,
+    });
+  }
+
+  return buildCollationSummary(
+    validRows,
+    invalidRows,
+    blocks.length,
+    'discord_chat',
+    ignoredChatterCount
+  );
 }
 
 /**
  * Collates existing usernames and birthday dates from CSV, TSV, JSON arrays,
- * or freeform Discord channel logs into normalized, validated entries.
+ * raw Discord channel copy-pastes, or freeform lists into normalized, validated entries.
  */
 export function parseBirthdayBatch(
   rawText: string,
@@ -342,6 +731,7 @@ export function parseBirthdayBatch(
     return {
       validRows: [],
       invalidRows: [],
+      detectedFormat: 'structured',
       summary: {
         totalLines: 0,
         validCount: 0,
@@ -349,6 +739,7 @@ export function parseBirthdayBatch(
         existingConflictCount: 0,
         duplicateInBatchCount: 0,
         invalidCount: 0,
+        ignoredChatterCount: 0,
       },
     };
   }
@@ -376,7 +767,7 @@ export function parseBirthdayBatch(
             invalidRows.push({ lineNumber, raw: rawLine, reason: 'Missing username field.' });
             return;
           }
-          const parsedDate = parseFlexibleDate(rawDate);
+          const parsedDate = parseFlexibleDate(rawDate) ?? extractBirthdayFromMessage(rawDate)?.date ?? null;
           if (!parsedDate) {
             invalidRows.push({ lineNumber, raw: rawLine, reason: `Unrecognized date "${rawDate}".` });
             return;
@@ -409,14 +800,21 @@ export function parseBirthdayBatch(
           });
         });
 
-        return buildCollationSummary(validRows, invalidRows, parsedJson.length);
+        return buildCollationSummary(validRows, invalidRows, parsedJson.length, 'json', 0);
       }
     } catch {
-      // Fall through to line-by-line parser
+      // Fall through to Discord chat / line-by-line parser
     }
   }
 
   const lines = trimmedInput.split(/\r?\n/);
+
+  // Option B: Smart Discord copy-paste detection (multi-line & timestamped Discord chat)
+  const discordPreview = tryParseDiscordChatTranscript(lines, defaultOffset, defaultTzLabel, existing);
+  if (discordPreview) {
+    return discordPreview;
+  }
+
   let processedLines = 0;
 
   for (let i = 0; i < lines.length; i++) {
@@ -516,7 +914,7 @@ export function parseBirthdayBatch(
 
     const rawUsername = parts[0];
     let rawDatePart = parts[1];
-    let rawTzPart = parts[2] ?? '';
+    const rawTzPart = parts[2] ?? '';
     let rawNotesPart = parts[3] ?? '';
 
     // Check if date part has a trailing timezone token e.g. "1998-04-15 UTC-5"
@@ -549,7 +947,19 @@ export function parseBirthdayBatch(
       continue;
     }
 
-    const parsedDate = parseFlexibleDate(rawDatePart);
+    let parsedDate = parseFlexibleDate(rawDatePart);
+    let parsedTz = extractedTz ?? (rawTzPart ? parseTimezoneOffset(rawTzPart) : null);
+
+    // Fallback: extract birthday date & timezone from casual freeform wording on the right side
+    if (!parsedDate) {
+      const freeformRight = parts.slice(1).join(', ');
+      const freeExtracted = extractBirthdayFromMessage(freeformRight);
+      if (freeExtracted) {
+        parsedDate = freeExtracted.date;
+        parsedTz = parsedTz ?? freeExtracted.timezone;
+      }
+    }
+
     if (!parsedDate) {
       invalidRows.push({
         lineNumber,
@@ -559,9 +969,8 @@ export function parseBirthdayBatch(
       continue;
     }
 
-    const parsedTz = extractedTz ?? (rawTzPart ? parseTimezoneOffset(rawTzPart) : null);
-    if (rawTzPart && !parsedTz) {
-      // Treat non-timezone 3rd column as notes
+    if (rawTzPart && !parseTimezoneOffset(rawTzPart) && parseFlexibleDate(rawDatePart)) {
+      // Treat non-timezone 3rd column as notes (only when structured date matched directly)
       rawNotesPart = rawNotesPart ? `${rawTzPart} · ${rawNotesPart}` : rawTzPart;
     }
 
@@ -588,13 +997,15 @@ export function parseBirthdayBatch(
     });
   }
 
-  return buildCollationSummary(validRows, invalidRows, processedLines);
+  return buildCollationSummary(validRows, invalidRows, processedLines, 'structured', 0);
 }
 
-function buildCollationSummary(
+export function buildCollationSummary(
   validRows: CollatedRow[],
   invalidRows: InvalidCollatedRow[],
-  totalLines: number
+  totalLines: number,
+  detectedFormat: CollationPreview['detectedFormat'] = 'structured',
+  ignoredChatterCount = 0
 ): CollationPreview {
   const newCount = validRows.filter((r) => r.status === 'new').length;
   const existingConflictCount = validRows.filter((r) => r.status === 'existing_conflict').length;
@@ -602,6 +1013,7 @@ function buildCollationSummary(
   return {
     validRows,
     invalidRows,
+    detectedFormat,
     summary: {
       totalLines,
       validCount: validRows.length,
@@ -609,6 +1021,7 @@ function buildCollationSummary(
       existingConflictCount,
       duplicateInBatchCount,
       invalidCount: invalidRows.length,
+      ignoredChatterCount,
     },
   };
 }

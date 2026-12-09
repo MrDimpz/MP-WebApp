@@ -55,6 +55,85 @@ export const RedXOverlay: React.FC<{
   );
 };
 
+/* ── Pre-Game Synopsis Popup ──────────────────────────────────────────────── */
+
+export const POINTLESS_SYNOPSIS_TEXT =
+  'Everyone competes to submit the most obscure correct answer to trivia questions previously put to 100 people. The fewer people in the survey who said your answer, the lower your score—wrong answers hit you with 100 points, and the highest-scoring players are knocked out each round. Survive to the final, and you win the game by finding just one "pointless" answer that none of the 100 people thought of.';
+
+export const GameSynopsisModal: React.FC<{
+  secondsLeft?: number | null;
+  onStartGame?: () => void;
+  contained?: boolean;
+  readOnly?: boolean;
+}> = ({ secondsLeft = null, onStartGame, contained = false, readOnly = false }) => {
+  return (
+    <div
+      className={`${
+        contained ? 'absolute' : 'fixed'
+      } inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0115]/85 backdrop-blur-sm`}
+    >
+      <div
+        className={`pl-pop-in w-full ${
+          contained ? 'max-w-lg' : 'max-w-xl'
+        } rounded-2xl bg-gradient-to-b from-[#2B0944] to-[#12031E] border-2 border-[#F6C915]/75 shadow-[0_24px_70px_rgba(0,0,0,0.75)] overflow-hidden text-white`}
+      >
+        <div className="bg-gradient-to-r from-[#3B1061]/90 via-[#2B0944]/95 to-[#1E0635]/95 border-b border-[#F6C915]/35 px-6 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F6C915]/20 border border-[#F6C915]/60 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 text-[#F6C915]" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-[#FFE47A]">
+                How to Play
+              </div>
+              <h3 className="font-pl-display text-2xl font-bold uppercase tracking-wide truncate">
+                Pointless <span className="text-[#F6C915]">Live</span>
+              </h3>
+            </div>
+          </div>
+
+          {secondsLeft !== null && (
+            <span className="px-3 py-1 rounded-lg bg-[#F6C915] text-[#220636] font-pl-mono text-sm font-extrabold tabular-nums shrink-0">
+              {secondsLeft}s
+            </span>
+          )}
+        </div>
+
+        <div className={contained ? 'p-5 space-y-4' : 'p-6 space-y-5'}>
+          <p
+            className={`${
+              contained ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
+            } text-[#F4ECFF] leading-relaxed font-medium`}
+          >
+            {POINTLESS_SYNOPSIS_TEXT}
+          </p>
+
+          {!readOnly && onStartGame ? (
+            <button
+              type="button"
+              onClick={onStartGame}
+              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#F6C915] via-[#FFE47A] to-[#D4A437] hover:brightness-105 text-[#220636] font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+            >
+              <span>
+                {secondsLeft !== null
+                  ? `Start Round 1 (${secondsLeft}s)`
+                  : 'Start Round 1'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <div className="rounded-xl bg-[#1A052C]/85 border border-[#F6C915]/30 px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-[#FFE47A]">
+              {secondsLeft !== null
+                ? `Round 1 starting in ${secondsLeft}s…`
+                : 'Get ready — Round 1 starting shortly!'}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /* ── Elimination Modal ────────────────────────────────────────────────────── */
 
 export const EliminationModal: React.FC<{
