@@ -32,6 +32,7 @@ import type {
   CakePingStorageInfo,
   ChannelScanPreviewResponse,
   CollationPreview,
+  DetectedDiscordGuild,
   DiscordBotInfo,
   GuildConfig,
   GuildScheduleMetrics,
@@ -139,7 +140,9 @@ function DashboardShell() {
         setStorage(metaRes.storage);
         setGuilds(guildsRes.guilds);
         if (guildsRes.guilds.length > 0) {
-          setSelectedGuildId((prev) => prev ?? guildsRes.guilds[0].id);
+          const preferred =
+            guildsRes.guilds.find((g) => g.guildId !== '120488291047281920') ?? guildsRes.guilds[0];
+          setSelectedGuildId((prev) => prev ?? preferred.id);
         }
       } catch (err) {
         if (!cancelled) {
@@ -407,6 +410,11 @@ function DashboardShell() {
     showToast('success', `Connected server ${res.guild.guildName}.`);
     return res.guild;
   };
+
+  const handleFetchDetectedGuilds = useCallback(async () => {
+    const res = await apiFetch<{ guilds: DetectedDiscordGuild[] }>('/api/cakeping/discord/guilds');
+    return res.guilds;
+  }, [apiFetch]);
 
   const handleRunSweep = async (force: boolean) => {
     if (!activeGuild) throw new Error('No active server selected.');
@@ -830,6 +838,8 @@ function DashboardShell() {
       <AddServerModal
         open={addServerModalOpen}
         timezones={timezones}
+        discordBot={discordBot}
+        onFetchDetectedGuilds={handleFetchDetectedGuilds}
         onClose={() => setAddServerModalOpen(false)}
         onCreate={handleCreateGuild}
       />

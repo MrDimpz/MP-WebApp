@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifyFirebaseIdTokenString } from '../firebase-token.ts';
 import {
   bulkCollateBirthdays,
+  claimAutoConnectedGuildsForOwner,
   createBirthdaySubmission,
   createGuildConfig,
   deleteBirthdayById,
@@ -38,6 +39,7 @@ import {
   commitPendingChannelScan,
   executeSlashCommand,
   getDiscordBotStatus,
+  listBotDiscordGuilds,
   parseSlashCommandInput,
   postBirthdayPanelToChannel,
   processDiscordModalSubmission,
@@ -45,6 +47,7 @@ import {
   SLASH_COMMAND_SPECS,
   startDiscordBotIfConfigured,
   stopDiscordBot,
+  syncConnectedBotGuilds,
 } from './discordBot.ts';
 import { issueJwtSession, revokeJwtSession } from './jwtSession.ts';
 import { logger } from './logger.ts';
@@ -302,9 +305,32 @@ export function mountCakePing(app: express.Express) {
     res.json({ storage });
   });
 
-  // List Discord servers owned by the signed-in admin
+  // List live Discord servers & text channels the bot is currently in
+  router.get('/discord/guilds', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const [detected, configured] = await Promise.all([
+        listBotDiscordGuilds(),
+        listGuildsForOwner(req.user!.uid),
+      ]);
+      const configuredIds = new Set(configured.map((g) => g.guildId));
+      res.json({
+        guilds: detected.map((g) => ({
+          ...g,
+          alreadyConnected: configuredIds.has(g.id),
+        })),
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'Unable to detect Discord servers.',
+      });
+    }
+  });
+
+  // List Discord servers owned by the signed-in admin (auto-claiming & syncing live bot guilds)
   router.get('/guilds', requireAuth, async (req: AuthRequest, res: Response) => {
     try {
+      await claimAutoConnectedGuildsForOwner(req.user!.uid);
+      await syncConnectedBotGuilds(req.user!.uid);
       const guilds = await ensureStarterGuildForOwner(req.user!.uid);
       res.json({ guilds });
     } catch (error) {

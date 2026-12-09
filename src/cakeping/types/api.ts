@@ -194,6 +194,13 @@ export interface DiscordBotInfo {
   messageContentIntent?: boolean;
 }
 
+export interface DetectedDiscordGuild {
+  id: string;
+  name: string;
+  alreadyConnected: boolean;
+  channels: Array<{ id: string; name: string }>;
+}
+
 export interface CakePingStorageInfo {
   backend: 'hostinger_mysql' | 'local_fallback';
   configured: boolean;

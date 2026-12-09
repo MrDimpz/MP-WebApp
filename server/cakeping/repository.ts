@@ -678,6 +678,124 @@ export async function getOrCreateUser(
 
 // ---------- Guilds ----------
 
+export const AUTO_BOT_OWNER_UID = 'cakeping_auto_bot';
+
+export async function getPrimaryAdminUid(): Promise<string> {
+  const pool = await getReadyMysqlPool();
+  if (pool) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT uid FROM cakeping_users ORDER BY created_at ASC LIMIT 1`
+    );
+    if (rows[0]?.uid) {
+      return String(rows[0].uid);
+    }
+    return AUTO_BOT_OWNER_UID;
+  }
+  const store = loadFileStore();
+  if (store.users.length > 0) {
+    const earliest = [...store.users].sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (earliest?.uid) return earliest.uid;
+  }
+  return AUTO_BOT_OWNER_UID;
+}
+
+export async function claimAutoConnectedGuildsForOwner(ownerUid: string): Promise<number> {
+  if (!ownerUid || ownerUid === AUTO_BOT_OWNER_UID) return 0;
+  const now = Date.now();
+  const pool = await getReadyMysqlPool();
+  if (pool) {
+    const [autoRows] = await pool.query<RowDataPacket[]>(
+      `SELECT id, guild_id FROM cakeping_guild_configs WHERE owner_uid = ?`,
+      [AUTO_BOT_OWNER_UID]
+    );
+    if (autoRows.length === 0) return 0;
+    const [ownedRows] = await pool.query<RowDataPacket[]>(
+      `SELECT guild_id FROM cakeping_guild_configs WHERE owner_uid = ?`,
+      [ownerUid]
+    );
+    const ownedIds = new Set(ownedRows.map((r) => String(r.guild_id)));
+    let claimed = 0;
+    for (const row of autoRows) {
+      const gid = String(row.guild_id);
+      if (ownedIds.has(gid)) continue;
+      await pool.execute(
+        `UPDATE cakeping_guild_configs SET owner_uid = ?, updated_at = ? WHERE id = ?`,
+        [ownerUid, now, Number(row.id)]
+      );
+      claimed += 1;
+    }
+    if (claimed > 0) {
+      await invalidateGuildCaches(AUTO_BOT_OWNER_UID);
+      await invalidateGuildCaches(ownerUid);
+    }
+    return claimed;
+  }
+
+  const store = loadFileStore();
+  const ownedIds = new Set(
+    store.guilds.filter((g) => g.ownerUid === ownerUid).map((g) => g.guildId)
+  );
+  let claimed = 0;
+  for (const g of store.guilds) {
+    if (g.ownerUid === AUTO_BOT_OWNER_UID && !ownedIds.has(g.guildId)) {
+      g.ownerUid = ownerUid;
+      g.updatedAt = now;
+      ownedIds.add(g.guildId);
+      claimed += 1;
+    }
+  }
+  if (claimed > 0) {
+    persistFileStore();
+    await invalidateGuildCaches(AUTO_BOT_OWNER_UID);
+    await invalidateGuildCaches(ownerUid);
+  }
+  return claimed;
+}
+
+export async function ensureGuildRegistered(input: {
+  guildId: string;
+  guildName: string;
+  notificationChannelId: string;
+  notificationChannelName: string;
+  ownerUid?: string;
+}): Promise<{ guild: GuildConfigRecord; created: boolean }> {
+  const existing = await findGuildByDiscordId(input.guildId.trim());
+  if (existing) {
+    if (
+      existing.ownerUid === AUTO_BOT_OWNER_UID &&
+      input.ownerUid &&
+      input.ownerUid !== AUTO_BOT_OWNER_UID
+    ) {
+      await claimAutoConnectedGuildsForOwner(input.ownerUid);
+      const refreshed = await findGuildByDiscordId(input.guildId.trim());
+      return { guild: refreshed ?? existing, created: false };
+    }
+    return { guild: existing, created: false };
+  }
+
+  const resolvedOwnerUid = input.ownerUid || (await getPrimaryAdminUid());
+  try {
+    const created = await createGuildConfig({
+      ownerUid: resolvedOwnerUid,
+      guildId: input.guildId.trim(),
+      guildName: input.guildName.trim().slice(0, 80) || 'Discord Server',
+      notificationChannelId: input.notificationChannelId.trim(),
+      notificationChannelName: input.notificationChannelName.trim().slice(0, 64) || '#birthdays',
+      upcomingDaysBefore: 3,
+      dayOfHour: 9,
+      defaultTimezoneOffset: 0,
+    });
+    return { guild: created, created: true };
+  } catch {
+    // Handle concurrent auto-registration race cleanly
+    const concurrent = await findGuildByDiscordId(input.guildId.trim());
+    if (concurrent) {
+      return { guild: concurrent, created: false };
+    }
+    throw new Error(`Unable to auto-register Discord server ${input.guildId}.`);
+  }
+}
+
 export async function listGuildsForOwner(ownerUid: string): Promise<GuildConfigRecord[]> {
   return cacheService.getOrSet(`cakeping:guilds:${ownerUid}`, 60, async () => {
     const pool = await getReadyMysqlPool();

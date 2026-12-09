@@ -3,6 +3,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   Client,
   EmbedBuilder,
   GatewayIntentBits,
@@ -15,6 +16,7 @@ import {
   TextInputStyle,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
+  type Guild,
   type ModalSubmitInteraction,
   type TextBasedChannel,
 } from 'discord.js';
@@ -22,6 +24,7 @@ import type { GuildConfigRecord } from './types.ts';
 import {
   bulkCollateBirthdays,
   deleteBirthdayByUsername,
+  ensureGuildRegistered,
   findGuildByDiscordId,
   listBirthdaysForGuild,
   updateGuildConfig,
@@ -1002,6 +1005,198 @@ export async function scanDiscordChannelForBirthdays(
   }
 }
 
+export interface DetectedDiscordGuild {
+  id: string;
+  name: string;
+  channels: Array<{ id: string; name: string }>;
+}
+
+/**
+ * Lists Discord servers and text channels that the live bot is currently a member of,
+ * so admins can connect a server in one click without copying snowflake IDs manually.
+ */
+export async function listBotDiscordGuilds(): Promise<DetectedDiscordGuild[]> {
+  if (!discordClient || !discordBotReady) {
+    return [];
+  }
+
+  const guilds = Array.from(discordClient.guilds.cache.values()).slice(0, 50);
+  const results: DetectedDiscordGuild[] = [];
+
+  for (const guild of guilds) {
+    try {
+      const fetchedChannels = await guild.channels.fetch();
+      const textChannels: Array<{ id: string; name: string }> = [];
+
+      for (const ch of fetchedChannels.values()) {
+        if (!ch) continue;
+        if (ch.type === ChannelType.GuildText || ch.type === ChannelType.GuildAnnouncement) {
+          textChannels.push({
+            id: ch.id,
+            name: ch.name.startsWith('#') ? ch.name : `#${ch.name}`,
+          });
+        }
+      }
+
+      // Sort birthday-related channels first, then alphabetically
+      textChannels.sort((a, b) => {
+        const aBday = /b(irth)?day/i.test(a.name) ? 0 : 1;
+        const bBday = /b(irth)?day/i.test(b.name) ? 0 : 1;
+        if (aBday !== bBday) return aBday - bBday;
+        return a.name.localeCompare(b.name);
+      });
+
+      results.push({
+        id: guild.id,
+        name: guild.name,
+        channels: textChannels.slice(0, 100),
+      });
+    } catch {
+      results.push({
+        id: guild.id,
+        name: guild.name,
+        channels: [],
+      });
+    }
+  }
+
+  results.sort((a, b) => a.name.localeCompare(b.name));
+  return results;
+}
+
+async function pickDefaultNotificationChannel(
+  guild: Guild,
+  preferredChannelId?: string | null
+): Promise<{ id: string; name: string }> {
+  try {
+    const fetchedChannels = await guild.channels.fetch();
+    const textChannels: Array<{ id: string; name: string }> = [];
+
+    for (const ch of fetchedChannels.values()) {
+      if (!ch) continue;
+      if (ch.type === ChannelType.GuildText || ch.type === ChannelType.GuildAnnouncement) {
+        textChannels.push({
+          id: ch.id,
+          name: ch.name.startsWith('#') ? ch.name : `#${ch.name}`,
+        });
+      }
+    }
+
+    if (preferredChannelId) {
+      const preferred = textChannels.find((c) => c.id === preferredChannelId);
+      if (preferred) return preferred;
+    }
+
+    const birthdayChannel = textChannels.find((c) => /b(irth)?day/i.test(c.name));
+    if (birthdayChannel) return birthdayChannel;
+
+    if (guild.systemChannelId) {
+      const sys = textChannels.find((c) => c.id === guild.systemChannelId);
+      if (sys) return sys;
+    }
+
+    if (textChannels.length > 0) {
+      return textChannels[0];
+    }
+  } catch {
+    // Fall back to systemChannel or preferredChannelId below
+  }
+
+  return {
+    id: preferredChannelId || guild.systemChannelId || guild.id,
+    name: guild.systemChannel?.name ? `#${guild.systemChannel.name}` : '#birthdays',
+  };
+}
+
+/**
+ * Automatically connects a Discord server to CakePing so admins never have to enter IDs manually.
+ */
+export async function autoConnectDiscordGuild(
+  guild: Guild,
+  options: { preferredChannelId?: string | null; ownerUid?: string } = {}
+): Promise<GuildConfigRecord | null> {
+  try {
+    const existing = await findGuildByDiscordId(guild.id);
+    if (existing) {
+      if (options.ownerUid) {
+        const res = await ensureGuildRegistered({
+          guildId: guild.id,
+          guildName: guild.name,
+          notificationChannelId: existing.notificationChannelId,
+          notificationChannelName: existing.notificationChannelName,
+          ownerUid: options.ownerUid,
+        });
+        return res.guild;
+      }
+      return existing;
+    }
+
+    const defaultChannel = await pickDefaultNotificationChannel(guild, options.preferredChannelId);
+    const { guild: saved, created } = await ensureGuildRegistered({
+      guildId: guild.id,
+      guildName: guild.name,
+      notificationChannelId: defaultChannel.id,
+      notificationChannelName: defaultChannel.name,
+      ownerUid: options.ownerUid,
+    });
+
+    if (created) {
+      await logger.info(
+        'discord_bot',
+        'guild_auto_connected',
+        `Automatically connected Discord server ${saved.guildName} (${saved.guildId}) on ${saved.notificationChannelName}`,
+        {
+          ownerUid: saved.ownerUid,
+          metadata: { guildConfigId: saved.id, guildId: saved.guildId, channelId: saved.notificationChannelId },
+        }
+      );
+    }
+    return saved;
+  } catch (error) {
+    await logger.error(
+      'discord_bot',
+      'guild_auto_connect_failed',
+      `Failed to auto-connect Discord server ${guild.id}`,
+      { metadata: { guildId: guild.id, error } }
+    );
+    return null;
+  }
+}
+
+/**
+ * Syncs all Discord servers the live bot is currently in so none ever require manual setup.
+ */
+export async function syncConnectedBotGuilds(ownerUid?: string): Promise<number> {
+  if (!discordClient || !discordBotReady) return 0;
+  let synced = 0;
+  for (const guild of discordClient.guilds.cache.values()) {
+    const result = await autoConnectDiscordGuild(guild, { ownerUid });
+    if (result) synced += 1;
+  }
+  return synced;
+}
+
+async function resolveOrAutoConnectGuild(
+  guildId: string,
+  guildObj: Guild | null,
+  channelId?: string | null
+): Promise<GuildConfigRecord | null> {
+  const existing = await findGuildByDiscordId(guildId);
+  if (existing) return existing;
+
+  let targetGuild = guildObj;
+  if (!targetGuild && discordClient && discordBotReady) {
+    try {
+      targetGuild = await discordClient.guilds.fetch(guildId);
+    } catch {
+      targetGuild = null;
+    }
+  }
+  if (!targetGuild) return null;
+
+  return autoConnectDiscordGuild(targetGuild, { preferredChannelId: channelId });
+}
+
 export async function commitPendingChannelScan(params: {
   scanToken: string;
   ownerKey: string;
@@ -1302,10 +1497,14 @@ async function handleLiveButtonInteraction(interaction: ButtonInteraction): Prom
     return;
   }
 
-  const guildConfig = await findGuildByDiscordId(interaction.guildId);
+  const guildConfig = await resolveOrAutoConnectGuild(
+    interaction.guildId,
+    interaction.guild,
+    interaction.channelId
+  );
   if (!guildConfig) {
     await interaction.reply({
-      content: `This server (${interaction.guildId}) is not linked in the CakePing dashboard yet.`,
+      content: `Unable to initialize CakePing for this server (${interaction.guildId}). Please try again in a moment.`,
       ephemeral: true,
     });
     return;
@@ -1419,10 +1618,14 @@ async function handleLiveModalSubmit(interaction: ModalSubmitInteraction): Promi
     return;
   }
 
-  const guildConfig = await findGuildByDiscordId(interaction.guildId);
+  const guildConfig = await resolveOrAutoConnectGuild(
+    interaction.guildId,
+    interaction.guild,
+    interaction.channelId
+  );
   if (!guildConfig) {
     await interaction.reply({
-      content: `This server (${interaction.guildId}) is not linked in the CakePing dashboard yet.`,
+      content: `Unable to initialize CakePing for this server (${interaction.guildId}). Please try again in a moment.`,
       ephemeral: true,
     });
     return;
@@ -1455,10 +1658,14 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
     return;
   }
 
-  const guildConfig = await findGuildByDiscordId(interaction.guildId);
+  const guildConfig = await resolveOrAutoConnectGuild(
+    interaction.guildId,
+    interaction.guild,
+    interaction.channelId
+  );
   if (!guildConfig) {
     await interaction.reply({
-      content: `This server (${interaction.guildId}) is not registered in the CakePing dashboard yet.`,
+      content: `Unable to initialize CakePing for this server (${interaction.guildId}). Please try again in a moment.`,
       ephemeral: true,
     });
     return;
@@ -1625,6 +1832,12 @@ function attachDiscordClientHandlers(client: Client, hasMessageContentIntent: bo
         hasMessageContentIntent ? ' (Message Content Intent active)' : ' (without Message Content Intent)'
       }`
     );
+    // Automatically connect every Discord server the bot is already a member of
+    await syncConnectedBotGuilds();
+  });
+
+  client.on('guildCreate', async (guild) => {
+    await autoConnectDiscordGuild(guild);
   });
 
   client.on('interactionCreate', async (interaction) => {
