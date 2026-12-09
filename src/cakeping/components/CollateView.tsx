@@ -69,23 +69,41 @@ const FORMAT_LABELS: Record<NonNullable<CollationPreview['detectedFormat']>, str
   json: 'JSON Array',
 };
 
+const MONTH_OPTIONS = [
+  { value: 1, label: 'January' },
+  { value: 2, label: 'February' },
+  { value: 3, label: 'March' },
+  { value: 4, label: 'April' },
+  { value: 5, label: 'May' },
+  { value: 6, label: 'June' },
+  { value: 7, label: 'July' },
+  { value: 8, label: 'August' },
+  { value: 9, label: 'September' },
+  { value: 10, label: 'October' },
+  { value: 11, label: 'November' },
+  { value: 12, label: 'December' },
+];
+
 interface CollateViewProps {
   guild: GuildConfig;
   timezones: TimezoneOption[];
   discordBot: DiscordBotInfo | null;
   onPreview: (
     rawText: string,
-    defaultTimezoneOffset: number
+    defaultTimezoneOffset: number,
+    defaultMonth: number | null
   ) => Promise<CollationPreview>;
   onCommit: (
     rawText: string,
     defaultTimezoneOffset: number,
-    conflictStrategy: 'skip' | 'overwrite'
+    conflictStrategy: 'skip' | 'overwrite',
+    defaultMonth: number | null
   ) => Promise<{ result: { inserted: number; updated: number; skipped: number }; invalidCount: number }>;
   onPreviewChannelScan: (params: {
     channelId?: string;
     limit: number;
     defaultTimezoneOffset: number;
+    defaultMonth?: number | null;
   }) => Promise<ChannelScanPreviewResponse>;
   onCommitChannelScan: (
     scanToken: string,
@@ -110,7 +128,21 @@ export function CollateView({
 
   // Shared options
   const [defaultTzOffset, setDefaultTzOffset] = useState(guild.defaultTimezoneOffset);
+  const [defaultMonth, setDefaultMonth] = useState<number | null>(null);
   const [conflictStrategy, setConflictStrategy] = useState<'overwrite' | 'skip'>('overwrite');
+
+  const selectedMonthLabel = defaultMonth
+    ? MONTH_OPTIONS.find((m) => m.value === defaultMonth)?.label ?? null
+    : null;
+
+  const handleDefaultMonthChange = (rawVal: string) => {
+    const parsed = rawVal ? Number(rawVal) : null;
+    setDefaultMonth(parsed && parsed >= 1 && parsed <= 12 ? parsed : null);
+    setPreview(null);
+    setScanResult(null);
+    setError(null);
+    setScanError(null);
+  };
 
   // Option B: Smart Copy-Paste state
   const [rawText, setRawText] = useState('');
@@ -153,7 +185,7 @@ export function CollateView({
     setCommitMessage(null);
     setLoading(true);
     try {
-      const result = await onPreview(rawText, defaultTzOffset);
+      const result = await onPreview(rawText, defaultTzOffset, defaultMonth);
       setPreview(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to parse input.');
@@ -167,7 +199,12 @@ export function CollateView({
     setError(null);
     setCommitting(true);
     try {
-      const { result, invalidCount } = await onCommit(rawText, defaultTzOffset, conflictStrategy);
+      const { result, invalidCount } = await onCommit(
+        rawText,
+        defaultTzOffset,
+        conflictStrategy,
+        defaultMonth
+      );
       setCommitMessage(
         `Collation saved: ${result.inserted} new member(s) added, ${result.updated} updated, ${result.skipped} skipped${
           invalidCount > 0 ? `, ${invalidCount} invalid row(s) ignored` : ''
@@ -192,6 +229,7 @@ export function CollateView({
         channelId: cleanedId || undefined,
         limit: scanLimit,
         defaultTimezoneOffset: defaultTzOffset,
+        defaultMonth,
       });
       setScanResult(result);
       if (result.status !== 'ok') {
@@ -343,6 +381,24 @@ export function CollateView({
             <div className="flex flex-wrap items-end gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Assumed Month (per-month channels)
+                </label>
+                <select
+                  value={defaultMonth ?? ''}
+                  onChange={(e) => handleDefaultMonthChange(e.target.value)}
+                  className="px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Auto-detect (Full Year)</option>
+                  {MONTH_OPTIONS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {String(m.value).padStart(2, '0')} — {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Fallback Time Zone (when omitted)
                 </label>
                 <select
@@ -476,7 +532,7 @@ export function CollateView({
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
                 Discord Channel ID to Scan
@@ -495,6 +551,27 @@ export function CollateView({
               />
               <p className="mt-1 text-[11px] text-slate-500">
                 Defaults to {guild.notificationChannelName} ({guild.notificationChannelId}).
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Assumed Month (per-month channels)
+              </label>
+              <select
+                value={defaultMonth ?? ''}
+                onChange={(e) => handleDefaultMonthChange(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">Auto-detect (Full Year)</option>
+                {MONTH_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {String(m.value).padStart(2, '0')} — {m.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Pick a month if this channel only lists day numbers (e.g. &ldquo;14th&rdquo; or &ldquo;7&rdquo;).
               </p>
             </div>
 
@@ -619,6 +696,11 @@ export function CollateView({
               {activePreview.detectedFormat && (
                 <span className="px-2.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-medium text-indigo-700">
                   {FORMAT_LABELS[activePreview.detectedFormat]}
+                </span>
+              )}
+              {selectedMonthLabel && (
+                <span className="px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-800">
+                  Assumed Month: {selectedMonthLabel}
                 </span>
               )}
             </div>

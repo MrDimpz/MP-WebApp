@@ -196,6 +196,7 @@ export interface DiscordBotInfo {
   messageContentIntent?: boolean;
   publicBaseUrl?: string;
   disabledOnTestServer?: boolean;
+  lastError?: string | null;
 }
 
 export interface DetectedDiscordGuild {

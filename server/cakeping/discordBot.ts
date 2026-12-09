@@ -123,12 +123,13 @@ export const SLASH_COMMAND_SPECS: SlashCommandSpec[] = [
   {
     command: '/birthday',
     subcommand: 'scan',
-    syntax: '/birthday scan [channel:<#birthdays>] [limit:<10-500>]',
-    description: 'Scan a Discord channel history, extract dates & time zones from casual replies with real User IDs, and preview before importing.',
-    example: '/birthday scan limit:250',
+    syntax: '/birthday scan [channel:<#birthdays>] [limit:<10-500>] [month:<1-12>]',
+    description: 'Scan a Discord channel history, extract dates & time zones from casual replies with real User IDs, and preview before importing. Set month for per-month channels.',
+    example: '/birthday scan month:October limit:250',
     options: [
       { name: 'channel', required: false, description: 'Channel to scan (defaults to current or configured birthday channel)' },
       { name: 'limit', required: false, description: 'Number of recent messages to scan (10–500, default 200)' },
+      { name: 'month', required: false, description: 'Assumed month (January–December) when scanning a single-month channel' },
     ],
   },
   {
@@ -671,6 +672,26 @@ function buildDiscordSlashCommandsPayload() {
             .setMinValue(10)
             .setMaxValue(500)
         )
+        .addIntegerOption((opt) =>
+          opt
+            .setName('month')
+            .setDescription('Assumed month for per-month channels (when messages only include a day)')
+            .setRequired(false)
+            .addChoices(
+              { name: 'January', value: 1 },
+              { name: 'February', value: 2 },
+              { name: 'March', value: 3 },
+              { name: 'April', value: 4 },
+              { name: 'May', value: 5 },
+              { name: 'June', value: 6 },
+              { name: 'July', value: 7 },
+              { name: 'August', value: 8 },
+              { name: 'September', value: 9 },
+              { name: 'October', value: 10 },
+              { name: 'November', value: 11 },
+              { name: 'December', value: 12 }
+            )
+        )
     )
     .addSubcommand((sub) =>
       sub.setName('check').setDescription('Trigger an immediate timezone-aware birthday notification check')
@@ -688,6 +709,27 @@ let discordClient: Client | null = null;
 let discordBotReady = false;
 let discordBotTag: string | null = null;
 let discordMessageContentEnabled = false;
+let discordLastError: string | null = null;
+
+function getConfiguredDiscordBotToken(): string {
+  return (
+    process.env.DISCORD_BOT_TOKEN?.trim() ||
+    process.env.DISCORD_TOKEN?.trim() ||
+    process.env.BOT_TOKEN?.trim() ||
+    process.env.CAKEPING_DISCORD_BOT_TOKEN?.trim() ||
+    ''
+  );
+}
+
+function getConfiguredDiscordClientId(): string {
+  return (
+    process.env.DISCORD_CLIENT_ID?.trim() ||
+    process.env.DISCORD_APPLICATION_ID?.trim() ||
+    process.env.DISCORD_APP_ID?.trim() ||
+    process.env.CAKEPING_DISCORD_CLIENT_ID?.trim() ||
+    ''
+  );
+}
 
 interface PendingChannelScan {
   token: string;
@@ -792,14 +834,15 @@ export function getDiscordBotStatus(): {
   messageContentIntent: boolean;
   publicBaseUrl: string;
   disabledOnTestServer: boolean;
+  lastError: string | null;
 } {
-  const envClientId = process.env.DISCORD_CLIENT_ID?.trim() || '';
+  const envClientId = getConfiguredDiscordClientId();
   const runtimeClientId = discordClient?.application?.id || discordClient?.user?.id || '';
   const candidate = envClientId || runtimeClientId;
   const clientId = DISCORD_SNOWFLAKE_RE.test(candidate) ? candidate : null;
 
   return {
-    configured: Boolean(process.env.DISCORD_BOT_TOKEN?.trim()),
+    configured: Boolean(getConfiguredDiscordBotToken()),
     connected: discordBotReady,
     botTag: discordBotTag,
     clientId,
@@ -807,6 +850,7 @@ export function getDiscordBotStatus(): {
     messageContentIntent: discordMessageContentEnabled,
     publicBaseUrl: getCakePingLiveBaseUrl(),
     disabledOnTestServer: isAiStudioTestServer(),
+    lastError: discordLastError,
   };
 }
 
@@ -881,18 +925,41 @@ export interface ChannelScanPreviewResult {
  * Scans a Discord channel's message history, extracts casual birthday dates and timezones,
  * attaches real Discord usernames + User IDs, and stores a short-lived preview token for commit.
  */
+const FULL_MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 export async function scanDiscordChannelForBirthdays(
   guild: GuildConfigRecord,
   options: {
     channelId?: string;
     limit?: number;
     defaultTimezoneOffset?: number;
+    defaultMonth?: number | null;
     ownerKey: string;
   }
 ): Promise<ChannelScanPreviewResult> {
   const targetChannelId = (options.channelId?.trim() || guild.notificationChannelId || '').trim();
   const limit = Math.max(10, Math.min(500, Math.round(options.limit ?? 200)));
   const defaultOffset = options.defaultTimezoneOffset ?? guild.defaultTimezoneOffset;
+  const defaultMonth =
+    typeof options.defaultMonth === 'number' &&
+    Number.isInteger(options.defaultMonth) &&
+    options.defaultMonth >= 1 &&
+    options.defaultMonth <= 12
+      ? options.defaultMonth
+      : null;
   const defaultTzLabel = formatTimezoneOffset(defaultOffset);
   const emptyPreview = buildCollationSummary([], [], 0, 'discord_scan', 0);
 
@@ -1025,7 +1092,7 @@ export async function scanDiscordChannelForBirthdays(
         continue;
       }
 
-      const extracted = extractBirthdayFromMessage(msg.content);
+      const extracted = extractBirthdayFromMessage(msg.content, { defaultMonth });
       if (!extracted) {
         ignoredChatterCount += 1;
         continue;
@@ -1099,6 +1166,10 @@ export async function scanDiscordChannelForBirthdays(
       }
     );
 
+    const monthSuffix = defaultMonth
+      ? ` (assuming ${FULL_MONTH_NAMES[defaultMonth - 1]} for day-only replies)`
+      : '';
+
     return {
       status: 'ok',
       channelId: targetChannelId,
@@ -1108,8 +1179,8 @@ export async function scanDiscordChannelForBirthdays(
       scanToken,
       message:
         validRows.length > 0
-          ? `Scanned ${fetchedMessages.length} message(s) in ${channelName} and found ${validRows.length} birthday(s) with real Discord User IDs.`
-          : `Scanned ${fetchedMessages.length} message(s) in ${channelName}, but no birthday dates were detected.`,
+          ? `Scanned ${fetchedMessages.length} message(s) in ${channelName}${monthSuffix} and found ${validRows.length} birthday(s) with real Discord User IDs.`
+          : `Scanned ${fetchedMessages.length} message(s) in ${channelName}${monthSuffix}, but no birthday dates were detected.`,
     };
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message : 'Unable to read Discord channel history.';
@@ -1859,10 +1930,12 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
     const targetChannel = interaction.options.getChannel('channel');
     const targetChannelId = targetChannel?.id || interaction.channelId;
     const limit = interaction.options.getInteger('limit') ?? 200;
+    const defaultMonth = interaction.options.getInteger('month');
 
     const scan = await scanDiscordChannelForBirthdays(guildConfig, {
       channelId: targetChannelId,
       limit,
+      defaultMonth,
       ownerKey: `discord:${interaction.user.id}`,
     });
 
@@ -1990,6 +2063,7 @@ function attachDiscordClientHandlers(client: Client, hasMessageContentIntent: bo
     discordBotReady = true;
     discordBotTag = readyClient.user.tag;
     discordMessageContentEnabled = hasMessageContentIntent;
+    discordLastError = null;
     await logger.info(
       'discord_bot',
       'bot_ready',
@@ -2045,11 +2119,13 @@ export async function startDiscordBotIfConfigured(): Promise<void> {
     );
     return;
   }
-  const token = process.env.DISCORD_BOT_TOKEN?.trim();
-  const clientId = process.env.DISCORD_CLIENT_ID?.trim();
+  const token = getConfiguredDiscordBotToken();
+  const clientId = getConfiguredDiscordClientId();
   if (!token) {
+    discordLastError = null;
     return;
   }
+  discordLastError = null;
 
   try {
     if (clientId) {
@@ -2096,8 +2172,10 @@ export async function startDiscordBotIfConfigured(): Promise<void> {
   } catch (error) {
     discordBotReady = false;
     discordMessageContentEnabled = false;
+    const errMsg = error instanceof Error ? error.message : String(error);
+    discordLastError = errMsg.slice(0, 240);
     await logger.error('discord_bot', 'bot_startup_failed', 'Failed to start Discord bot client', {
-      metadata: { error },
+      metadata: { error: errMsg },
     });
   }
 }

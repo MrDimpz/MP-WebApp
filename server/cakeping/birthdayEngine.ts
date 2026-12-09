@@ -207,7 +207,10 @@ export interface ParsedDateResult {
   year: number | null;
 }
 
-export function parseFlexibleDate(raw: string): ParsedDateResult | null {
+export function parseFlexibleDate(
+  raw: string,
+  defaultMonth?: number | null
+): ParsedDateResult | null {
   const value = raw.trim().replace(/(\d+)(st|nd|rd|th)\b/gi, '$1');
   if (!value) return null;
 
@@ -276,6 +279,24 @@ export function parseFlexibleDate(raw: string): ParsedDateResult | null {
     return null;
   }
 
+  // 6. Day-only (with optional year) when an assumed month is selected for per-month channels
+  // e.g. "14", "14th", "the 14th", "14, 1995", "14 1995"
+  if (
+    typeof defaultMonth === 'number' &&
+    Number.isInteger(defaultMonth) &&
+    defaultMonth >= 1 &&
+    defaultMonth <= 12
+  ) {
+    match = value.match(/^(?:the\s+)?(\d{1,2})(?:,?\s*((?:19|20)\d{2}))?$/i);
+    if (match) {
+      const day = parseInt(match[1], 10);
+      const year = match[2] ? parseInt(match[2], 10) : null;
+      if (isValidBirthdayDate(defaultMonth, day, year)) {
+        return { month: defaultMonth, day, year };
+      }
+    }
+  }
+
   return null;
 }
 
@@ -330,8 +351,13 @@ export interface ExtractedMessageBirthday {
 /**
  * Extracts a birthday date and optional timezone from casual plain-text Discord messages
  * such as "hey everyone! my bday is oct 12, PST" or "born on 4th of July 1998 (UTC-5)".
+ * When `defaultMonth` (1–12) is supplied (for per-month channels like #october), day-only
+ * replies such as "14th", "the 23rd PST", or "7" are also recognized.
  */
-export function extractBirthdayFromMessage(text: string): ExtractedMessageBirthday | null {
+export function extractBirthdayFromMessage(
+  text: string,
+  options: { defaultMonth?: number | null } = {}
+): ExtractedMessageBirthday | null {
   if (!text || !text.trim()) return null;
 
   // Strip Discord formatting noise (custom emojis, mentions, timestamps, URLs, clock times)
@@ -405,6 +431,91 @@ export function extractBirthdayFromMessage(text: string): ExtractedMessageBirthd
     const parsed = parseFlexibleDate(`${numericShortMatch[1]}${numericShortMatch[2]}${numericShortMatch[3]}`);
     if (parsed) {
       return { date: parsed, timezone };
+    }
+  }
+
+  // 6. Assumed month fallback (for per-month channels where members only post a day number)
+  const defaultMonth = options.defaultMonth ?? null;
+  if (
+    typeof defaultMonth === 'number' &&
+    Number.isInteger(defaultMonth) &&
+    defaultMonth >= 1 &&
+    defaultMonth <= 12
+  ) {
+    // Strip UTC/GMT numeric offsets and known TZ abbreviations so e.g. "UTC-5" isn't read as day 5
+    const withoutTz = sanitized
+      .replace(/\b(?:UTC|GMT)\s*[+-]\s*\d{1,2}(?::\d{2})?\b/gi, ' ')
+      .replace(UNAMBIGUOUS_TZ_ABBR_RE, ' ')
+      .replace(CASE_SENSITIVE_TZ_ABBR_RE, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Capture an optional 4-digit birth year if mentioned (e.g. "14th 1998" or "23, 1994")
+    const yearMatch = withoutTz.match(/\b((?:19|20)\d{2})\b/);
+    const candidateYear = yearMatch ? parseInt(yearMatch[1], 10) : null;
+
+    // 6a. Ordinal day (e.g., "14th", "the 23rd", "1st!", "mine is 22nd")
+    // Skip age ordinals like "my 25th birthday" unless preceded by "on the"
+    const ordinalMatches = withoutTz.matchAll(/\b(\d{1,2})(st|nd|rd|th)\b/gi);
+    for (const m of ordinalMatches) {
+      const day = parseInt(m[1], 10);
+      const matchIndex = m.index ?? 0;
+      const afterText = withoutTz.slice(matchIndex + m[0].length);
+      const beforeText = withoutTz.slice(Math.max(0, matchIndex - 12), matchIndex);
+      if (/^\s*(?:birthday|bday|b-day|year)\b/i.test(afterText) && !/\b(?:on|the)\s*$/i.test(beforeText)) {
+        continue;
+      }
+      const year = candidateYear && isValidBirthdayDate(defaultMonth, day, candidateYear) ? candidateYear : null;
+      if (isValidBirthdayDate(defaultMonth, day, year)) {
+        return { date: { month: defaultMonth, day, year }, timezone };
+      }
+    }
+
+    // Remove age phrases like "turning 30", "I'm 25", "25 years old", "25 yo" before checking plain numbers
+    const withoutAges = withoutTz
+      .replace(/\b(?:turning|turn|turned|age|i'?m|im)\s+\d{1,3}\b/gi, ' ')
+      .replace(/\b\d{1,3}\s*(?:years?\s*old|yrs?\s*old|y\/o|yo)\b/gi, ' ')
+      .replace(/\b(?:19|20)\d{2}\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // 6b. Contextual day phrase (e.g. "mine is 14", "on the 7", "bday 22", "day 5", "me: 19")
+    const contextualDayMatch = withoutAges.match(
+      /(?:\b(?:the|day|on|is|bday|birthday|born|mine|me|its|it's)\s*[:=-]?\s*|[:=-]\s*)(\d{1,2})\b(?![.:/]\d)/i
+    );
+    if (contextualDayMatch) {
+      const day = parseInt(contextualDayMatch[1], 10);
+      const year = candidateYear && isValidBirthdayDate(defaultMonth, day, candidateYear) ? candidateYear : null;
+      if (isValidBirthdayDate(defaultMonth, day, year)) {
+        return { date: { month: defaultMonth, day, year }, timezone };
+      }
+    }
+
+    // 6c. Standalone day number in a short reply (e.g., "14", "07!", "23 :)", "14 (EST)")
+    const strippedPunct = withoutAges
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const standaloneMatch = strippedPunct.match(/^(\d{1,2})$/);
+    if (standaloneMatch) {
+      const day = parseInt(standaloneMatch[1], 10);
+      const year = candidateYear && isValidBirthdayDate(defaultMonth, day, candidateYear) ? candidateYear : null;
+      if (isValidBirthdayDate(defaultMonth, day, year)) {
+        return { date: { month: defaultMonth, day, year }, timezone };
+      }
+    }
+
+    // 6d. Short casual reply containing a single valid day number (<= 6 words, e.g. "hey 14", "14 please", "mine 9")
+    const words = strippedPunct ? strippedPunct.split(' ') : [];
+    if (words.length > 0 && words.length <= 6) {
+      const numTokens = words.filter((w) => /^\d{1,2}$/.test(w));
+      if (numTokens.length === 1) {
+        const day = parseInt(numTokens[0], 10);
+        const year = candidateYear && isValidBirthdayDate(defaultMonth, day, candidateYear) ? candidateYear : null;
+        if (isValidBirthdayDate(defaultMonth, day, year)) {
+          return { date: { month: defaultMonth, day, year }, timezone };
+        }
+      }
     }
   }
 
@@ -503,7 +614,8 @@ function tryParseDiscordChatTranscript(
   lines: string[],
   defaultOffset: number,
   defaultTzLabel: string,
-  existing: Set<string>
+  existing: Set<string>,
+  defaultMonth: number | null = null
 ): CollationPreview | null {
   // Detect whether input looks like a copy-pasted Discord chat log
   let headerSignalCount = 0;
@@ -616,10 +728,20 @@ function tryParseDiscordChatTranscript(
     }
 
     // Skip standalone timestamps, bot badges, and Discord UI noise
+    // Note: when an assumed month is selected, preserve bare day numbers (1–31) as message text
+    // for the current author instead of dropping them as Discord reaction counts.
+    const isBareDayForCurrentAuthor =
+      defaultMonth !== null &&
+      current !== null &&
+      current.messages.length === 0 &&
+      /^\d{1,2}$/.test(trimmed) &&
+      isValidBirthdayDate(defaultMonth, parseInt(trimmed, 10), null);
+
     if (
-      DISCORD_STANDALONE_TIMESTAMP_RE.test(trimmed) ||
-      DISCORD_BOT_BADGE_RE.test(trimmed) ||
-      DISCORD_NOISE_LINE_RE.test(trimmed)
+      !isBareDayForCurrentAuthor &&
+      (DISCORD_STANDALONE_TIMESTAMP_RE.test(trimmed) ||
+        DISCORD_BOT_BADGE_RE.test(trimmed) ||
+        DISCORD_NOISE_LINE_RE.test(trimmed))
     ) {
       continue;
     }
@@ -653,7 +775,7 @@ function tryParseDiscordChatTranscript(
     let matchedText = '';
 
     for (const msg of block.messages) {
-      const candidate = extractBirthdayFromMessage(msg);
+      const candidate = extractBirthdayFromMessage(msg, { defaultMonth });
       if (candidate) {
         extracted = candidate;
         matchedText = msg;
@@ -663,7 +785,7 @@ function tryParseDiscordChatTranscript(
 
     if (!extracted && block.messages.length > 1) {
       const combined = block.messages.join(' ');
-      const candidate = extractBirthdayFromMessage(combined);
+      const candidate = extractBirthdayFromMessage(combined, { defaultMonth });
       if (candidate) {
         extracted = candidate;
         matchedText = combined;
@@ -716,10 +838,18 @@ export function parseBirthdayBatch(
   rawText: string,
   options: {
     defaultTimezoneOffset?: number;
+    defaultMonth?: number | null;
     existingNormalizedUsernames?: Set<string>;
   } = {}
 ): CollationPreview {
   const defaultOffset = options.defaultTimezoneOffset ?? 0;
+  const defaultMonth =
+    typeof options.defaultMonth === 'number' &&
+    Number.isInteger(options.defaultMonth) &&
+    options.defaultMonth >= 1 &&
+    options.defaultMonth <= 12
+      ? options.defaultMonth
+      : null;
   const defaultTzLabel = formatTimezoneOffset(defaultOffset);
   const existing = options.existingNormalizedUsernames ?? new Set<string>();
 
@@ -770,7 +900,10 @@ export function parseBirthdayBatch(
             invalidRows.push({ lineNumber, raw: rawLine, reason: 'Missing username field.' });
             return;
           }
-          const parsedDate = parseFlexibleDate(rawDate) ?? extractBirthdayFromMessage(rawDate)?.date ?? null;
+          const parsedDate =
+            parseFlexibleDate(rawDate, defaultMonth) ??
+            extractBirthdayFromMessage(rawDate, { defaultMonth })?.date ??
+            null;
           if (!parsedDate) {
             invalidRows.push({ lineNumber, raw: rawLine, reason: `Unrecognized date "${rawDate}".` });
             return;
@@ -814,7 +947,13 @@ export function parseBirthdayBatch(
   const lines = trimmedInput.split(/\r?\n/);
 
   // Option B: Smart Discord copy-paste detection (multi-line & timestamped Discord chat)
-  const discordPreview = tryParseDiscordChatTranscript(lines, defaultOffset, defaultTzLabel, existing);
+  const discordPreview = tryParseDiscordChatTranscript(
+    lines,
+    defaultOffset,
+    defaultTzLabel,
+    existing,
+    defaultMonth
+  );
   if (discordPreview) {
     return discordPreview;
   }
@@ -893,7 +1032,7 @@ export function parseBirthdayBatch(
         for (const count of [3, 2, 1]) {
           if (tokens.length > count) {
             const candidateDate = tokens.slice(tokens.length - count).join(' ');
-            if (parseFlexibleDate(candidateDate)) {
+            if (parseFlexibleDate(candidateDate, defaultMonth)) {
               parts = [tokens.slice(0, tokens.length - count).join(' '), candidateDate];
               matched = true;
               break;
@@ -951,13 +1090,13 @@ export function parseBirthdayBatch(
       continue;
     }
 
-    let parsedDate = parseFlexibleDate(rawDatePart);
+    let parsedDate = parseFlexibleDate(rawDatePart, defaultMonth);
     let parsedTz = extractedTz ?? (rawTzPart ? parseTimezoneOffset(rawTzPart) : null);
 
     // Fallback: extract birthday date & timezone from casual freeform wording on the right side
     if (!parsedDate) {
       const freeformRight = parts.slice(1).join(', ');
-      const freeExtracted = extractBirthdayFromMessage(freeformRight);
+      const freeExtracted = extractBirthdayFromMessage(freeformRight, { defaultMonth });
       if (freeExtracted) {
         parsedDate = freeExtracted.date;
         parsedTz = parsedTz ?? freeExtracted.timezone;
@@ -973,7 +1112,7 @@ export function parseBirthdayBatch(
       continue;
     }
 
-    if (rawTzPart && !parseTimezoneOffset(rawTzPart) && parseFlexibleDate(rawDatePart)) {
+    if (rawTzPart && !parseTimezoneOffset(rawTzPart) && parseFlexibleDate(rawDatePart, defaultMonth)) {
       // Treat non-timezone 3rd column as notes (only when structured date matched directly)
       rawNotesPart = rawNotesPart ? `${rawTzPart} · ${rawNotesPart}` : rawTzPart;
     }

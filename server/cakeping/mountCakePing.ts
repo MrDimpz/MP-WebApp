@@ -104,6 +104,7 @@ const birthdayInputSchema = z
 const collateRequestSchema = z.object({
   rawText: z.string().min(1).max(200000),
   defaultTimezoneOffset: z.number().int().min(-720).max(840).optional(),
+  defaultMonth: z.number().int().min(1).max(12).optional().nullable(),
   conflictStrategy: z.enum(['skip', 'overwrite']).optional(),
 });
 
@@ -115,6 +116,7 @@ const channelScanPreviewSchema = z.object({
     .optional(),
   limit: z.number().int().min(10).max(500).optional(),
   defaultTimezoneOffset: z.number().int().min(-720).max(840).optional(),
+  defaultMonth: z.number().int().min(1).max(12).optional().nullable(),
 });
 
 const channelScanCommitSchema = z.object({
@@ -642,6 +644,7 @@ export function mountCakePing(app: express.Express) {
         const existing = await listBirthdaysForGuild(guild.id);
         const preview = parseBirthdayBatch(parsed.data.rawText, {
           defaultTimezoneOffset: parsed.data.defaultTimezoneOffset ?? guild.defaultTimezoneOffset,
+          defaultMonth: parsed.data.defaultMonth ?? null,
           existingNormalizedUsernames: new Set(existing.map((b) => b.normalizedUsername)),
         });
         res.json({ preview });
@@ -678,6 +681,7 @@ export function mountCakePing(app: express.Express) {
         const existing = await listBirthdaysForGuild(guild.id);
         const preview = parseBirthdayBatch(parsed.data.rawText, {
           defaultTimezoneOffset: parsed.data.defaultTimezoneOffset ?? guild.defaultTimezoneOffset,
+          defaultMonth: parsed.data.defaultMonth ?? null,
           existingNormalizedUsernames: new Set(existing.map((b) => b.normalizedUsername)),
         });
         if (preview.validRows.length === 0) {
@@ -747,6 +751,7 @@ export function mountCakePing(app: express.Express) {
           channelId: parsed.data.channelId || guild.notificationChannelId,
           limit: parsed.data.limit ?? 200,
           defaultTimezoneOffset: parsed.data.defaultTimezoneOffset ?? guild.defaultTimezoneOffset,
+          defaultMonth: parsed.data.defaultMonth ?? null,
           ownerKey: `web:${req.user!.uid}`,
         });
         res.json({ scan });

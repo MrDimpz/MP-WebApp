@@ -328,16 +328,32 @@ export function SessionSetupView({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
             <span className="text-slate-500">Discord Bot Token</span>
-            <span className="font-mono font-medium text-slate-800">
+            <span
+              className={`font-mono font-medium ${
+                discordBot?.connected
+                  ? 'text-emerald-700'
+                  : discordBot?.lastError
+                    ? 'text-red-700'
+                    : 'text-slate-800'
+              }`}
+            >
               {discordBot?.disabledOnTestServer
                 ? 'Paused on preview server (Live bot runs on missingpiecepuzzles.fun)'
                 : discordBot?.configured
                   ? discordBot.connected
                     ? `Connected (${discordBot.botTag ?? 'Bot'})`
-                    : 'Configured'
+                    : discordBot.lastError
+                      ? 'Configured (Connection failed)'
+                      : 'Configured (Connecting...)'
                   : 'Not configured (Console & Scheduler simulation active)'}
             </span>
           </div>
+
+          {discordBot?.lastError && !discordBot.connected && !discordBot.disabledOnTestServer && (
+            <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-red-900 text-xs">
+              Discord connection error: {discordBot.lastError}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
             <span className="text-slate-500">Message Content Intent (/birthday scan)</span>

@@ -322,13 +322,17 @@ function DashboardShell() {
     }
   };
 
-  const handlePreviewCollate = async (rawText: string, defaultTimezoneOffset: number) => {
+  const handlePreviewCollate = async (
+    rawText: string,
+    defaultTimezoneOffset: number,
+    defaultMonth: number | null
+  ) => {
     if (!activeGuild) throw new Error('No active server selected.');
     const res = await apiFetch<{ preview: CollationPreview }>(
       `/api/cakeping/guilds/${activeGuild.id}/collate/preview`,
       {
         method: 'POST',
-        body: JSON.stringify({ rawText, defaultTimezoneOffset }),
+        body: JSON.stringify({ rawText, defaultTimezoneOffset, defaultMonth }),
       }
     );
     return res.preview;
@@ -337,7 +341,8 @@ function DashboardShell() {
   const handleCommitCollate = async (
     rawText: string,
     defaultTimezoneOffset: number,
-    conflictStrategy: 'skip' | 'overwrite'
+    conflictStrategy: 'skip' | 'overwrite',
+    defaultMonth: number | null
   ) => {
     if (!activeGuild) throw new Error('No active server selected.');
     const res = await apiFetch<{
@@ -345,7 +350,7 @@ function DashboardShell() {
       invalidCount: number;
     }>(`/api/cakeping/guilds/${activeGuild.id}/collate/commit`, {
       method: 'POST',
-      body: JSON.stringify({ rawText, defaultTimezoneOffset, conflictStrategy }),
+      body: JSON.stringify({ rawText, defaultTimezoneOffset, conflictStrategy, defaultMonth }),
     });
     await loadGuildBirthdays(activeGuild.id);
     showToast(
@@ -359,6 +364,7 @@ function DashboardShell() {
     channelId?: string;
     limit: number;
     defaultTimezoneOffset: number;
+    defaultMonth?: number | null;
   }) => {
     if (!activeGuild) throw new Error('No active server selected.');
     const res = await apiFetch<{ scan: ChannelScanPreviewResponse }>(
