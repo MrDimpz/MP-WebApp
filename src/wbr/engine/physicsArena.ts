@@ -216,24 +216,27 @@ export class PhysicsArenaEngine {
   }
 
   public resize(): void {
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    const host = this.canvas.parentElement ?? this.canvas;
+    const rect = host.getBoundingClientRect();
+    const cssW = Math.floor(rect.width);
+    const cssH = Math.floor(rect.height);
+    if (cssW <= 0 || cssH <= 0) return;
     // Lower DPR on overlay dramatically reduces GPU fillrate & OBS browser-source lag
     const nextDpr = this.isOverlay ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-    const nextCanvasW = Math.round(rect.width * nextDpr);
-    const nextCanvasH = Math.round(rect.height * nextDpr);
+    const nextCanvasW = Math.round(cssW * nextDpr);
+    const nextCanvasH = Math.round(cssH * nextDpr);
     if (
       this.dpr === nextDpr &&
-      this.width === rect.width &&
-      this.height === rect.height &&
+      this.width === cssW &&
+      this.height === cssH &&
       this.canvas.width === nextCanvasW &&
       this.canvas.height === nextCanvasH
     ) {
       return;
     }
     this.dpr = nextDpr;
-    this.width = rect.width;
-    this.height = rect.height;
+    this.width = cssW;
+    this.height = cssH;
     this.canvas.width = nextCanvasW;
     this.canvas.height = nextCanvasH;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

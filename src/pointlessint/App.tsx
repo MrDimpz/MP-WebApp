@@ -470,7 +470,7 @@ export default function PointlessInteractiveApp() {
       setPhase('GUESSING');
       setStatusBanner(
         kind === 'HEAD_TO_HEAD'
-          ? `Head-to-Head Board ${nextPassNum} — 1 guess each, lowest score wins the board!`
+          ? `Head-to-Head Board ${Math.min(nextPassNum, 3)} of 3 — 1 guess each, best (lowest) 3-board total reaches the Grand Final!`
           : configRef.current.mode === 'tiktok'
             ? `Round ${nextRoundNum} is OPEN — Everyone in TikTok chat gets 1 guess!`
             : `Round ${nextRoundNum} is OPEN — Lock in your 1 lowest-scoring guess!`
@@ -1164,43 +1164,62 @@ export default function PointlessInteractiveApp() {
     // Revert back to the normal Question + Scoreboard screen!
     setColumnOverlay(null);
 
-    // Head-to-Head Scoring Logic (Best of 3 boards: first to 2 wins)
+    // Multi-Player Head-to-Head Scoring Logic (Strictly 3 boards; best/lowest total points wins)
     if (q.kind === 'HEAD_TO_HEAD') {
       setBoardTiles((prev) =>
         prev.map((t) => (t.revealed ? t : { ...t, revealed: true, missedReveal: true }))
       );
 
-      const twoPlayers = contestantsRef.current.filter((c) => !c.eliminated);
-      if (twoPlayers.length >= 2) {
-        const [p1, p2] = twoPlayers;
-        const s1 = evalMap.get(p1.id)?.score ?? 100;
-        const s2 = evalMap.get(p2.id)?.score ?? 100;
+      const activeH2H = contestantsRef.current.filter((c) => !c.eliminated);
+      if (activeH2H.length >= 2) {
+        const boardScored = activeH2H.map((c) => ({
+          contestant: c,
+          boardScore: evalMap.get(c.id)?.score ?? 100,
+        }));
+        const minBoardScore = Math.min(...boardScored.map((item) => item.boardScore));
+        const boardWinners =
+          minBoardScore < 100
+            ? boardScored.filter((item) => item.boardScore === minBoardScore)
+            : [];
 
-        if (s1 < s2) {
+        if (boardWinners.length > 0) {
+          const winnerIds = new Set(boardWinners.map((w) => w.contestant.id));
           setContestants((prev) => {
             const next = prev.map((c) =>
-              c.id === p1.id ? { ...c, h2hWins: c.h2hWins + 1 } : c
+              winnerIds.has(c.id) ? { ...c, h2hWins: c.h2hWins + 1 } : c
             );
             contestantsRef.current = next;
             return next;
           });
-          setH2hWinnerNote(
-            `${p1.name} wins Board ${passNumberRef.current} (${s1} vs ${s2})!`
+        }
+
+        const boardNum = Math.min(passNumberRef.current, 3);
+        if (boardNum >= 3) {
+          const rankedAfter3 = [...contestantsRef.current.filter((c) => !c.eliminated)].sort(
+            (a, b) =>
+              a.roundScore - b.roundScore ||
+              b.h2hWins - a.h2hWins ||
+              a.totalScore - b.totalScore ||
+              b.pointlessCount - a.pointlessCount
           );
-        } else if (s2 < s1) {
-          setContestants((prev) => {
-            const next = prev.map((c) =>
-              c.id === p2.id ? { ...c, h2hWins: c.h2hWins + 1 } : c
-            );
-            contestantsRef.current = next;
-            return next;
-          });
+          const leader = rankedAfter3[0];
           setH2hWinnerNote(
-            `${p2.name} wins Board ${passNumberRef.current} (${s2} vs ${s1})!`
+            leader
+              ? `Board 3/3 Complete! ${leader.name} leads Head-to-Head with ${leader.roundScore} pts and goes through to the Grand Final!`
+              : 'All 3 Head-to-Head boards complete!'
+          );
+        } else if (boardWinners.length === 1) {
+          setH2hWinnerNote(
+            `${boardWinners[0].contestant.name} wins Board ${boardNum}/3 with ${minBoardScore} pts!`
+          );
+        } else if (boardWinners.length > 1) {
+          const names = boardWinners.map((w) => w.contestant.name).join(' & ');
+          setH2hWinnerNote(
+            `Board ${boardNum}/3 tie: ${names} (${minBoardScore} pts each)!`
           );
         } else {
           setH2hWinnerNote(
-            `Board ${passNumberRef.current} is tied (${s1}–${s2})! Sudden-death board next.`
+            `Board ${boardNum}/3 complete — no correct answers on this board.`
           );
         }
       }
@@ -1240,7 +1259,7 @@ export default function PointlessInteractiveApp() {
         (a, b) => a.roundScore - b.roundScore || a.totalScore - b.totalScore
       );
       const winner = sortedLowestFirst[0];
-      const others = sortedLowestFirst.slice(1);
+      const others = sortedLowestFirst.slice(1).reverse();
       setContestants((prev) => {
         const next = prev.map((c) =>
           c.id !== winner.id && !c.eliminated
@@ -1256,8 +1275,8 @@ export default function PointlessInteractiveApp() {
     }
 
     // Full 4-Round Show with unlimited chat players:
-    // - After Round 1 (Open): trim highest scorers (keep Top 4..8 for Round 2, or n-1 if <=4)
-    // - After Round 2 (Open, matching Round 1): advance the Top 2 lowest scorers to Round 3 Head-to-Head
+    // - After Round 1 (Open): trim highest scorers (keep ~65%, up to 10 players)
+    // - After Round 2 (Open, matching Round 1): advance multiple top players (up to 6) into 3-Board Head-to-Head!
     const sortedLowestFirst = [...active].sort(
       (a, b) => a.roundScore - b.roundScore || a.totalScore - b.totalScore
     );
@@ -1266,8 +1285,10 @@ export default function PointlessInteractiveApp() {
       roundNumber === 1
         ? active.length <= 4
           ? Math.max(2, active.length - 1)
-          : Math.min(8, Math.max(4, Math.ceil(active.length * 0.6)))
-        : 2;
+          : Math.min(10, Math.max(4, Math.ceil(active.length * 0.65)))
+        : active.length <= 3
+          ? Math.max(2, active.length - 1)
+          : Math.min(6, Math.max(3, Math.ceil(active.length * 0.6)));
 
     const survivorsIds = new Set(
       sortedLowestFirst.slice(0, targetSurvivorCount).map((c) => c.id)
@@ -1277,7 +1298,11 @@ export default function PointlessInteractiveApp() {
       .reverse(); // highest score first for spotlight
 
     if (eliminatedList.length === 0) {
-      startRound(2, 1, 'OPEN', usedQuestionIds, false);
+      if (roundNumber >= 2) {
+        startRound(3, 1, 'HEAD_TO_HEAD', usedQuestionIds, false);
+      } else {
+        startRound(2, 1, 'OPEN', usedQuestionIds, false);
+      }
       return;
     }
 
@@ -1302,8 +1327,8 @@ export default function PointlessInteractiveApp() {
       }
       return;
     }
-    if (survivors.length === 2 || roundNumber >= 2) {
-      // Ensure top 2 compete in Head-to-Head
+    if (roundNumber >= 2) {
+      // Multi-player Head-to-Head across 3 boards
       startRound(3, 1, 'HEAD_TO_HEAD', usedQuestionIds, false);
       return;
     }
@@ -1313,8 +1338,23 @@ export default function PointlessInteractiveApp() {
 
   const handleContinueAfterH2H = useCallback(() => {
     const active = contestantsRef.current.filter((c) => !c.eliminated);
-    const champ = active.find((c) => c.h2hWins >= 2);
-    if (champ) {
+    if (active.length <= 1) {
+      if (active[0]) startFinalRound(active[0].id, usedQuestionIds);
+      return;
+    }
+
+    // Strictly 3 Head-to-Head boards: after Board 3, best points (lowest 3-board score) player goes to Grand Final
+    if (passNumber >= 3) {
+      const ranked = [...active].sort(
+        (a, b) =>
+          a.roundScore - b.roundScore ||
+          b.h2hWins - a.h2hWins ||
+          a.totalScore - b.totalScore ||
+          b.pointlessCount - a.pointlessCount
+      );
+      const champ = ranked[0];
+      const eliminatedH2H = ranked.slice(1).reverse();
+
       setContestants((prev) => {
         const next = prev.map((c) =>
           c.id !== champ.id && !c.eliminated
@@ -1324,9 +1364,11 @@ export default function PointlessInteractiveApp() {
         contestantsRef.current = next;
         return next;
       });
-      startFinalRound(champ.id, usedQuestionIds);
+      setLastEliminated(eliminatedH2H);
+      setPhase('ELIMINATION');
       return;
     }
+
     startRound(3, passNumber + 1, 'HEAD_TO_HEAD', usedQuestionIds, false);
   }, [passNumber, startFinalRound, startRound, usedQuestionIds]);
 
@@ -1871,11 +1913,21 @@ export default function PointlessInteractiveApp() {
         avatarUrl: c.avatarUrl,
         avatarColor: c.avatarColor,
         eliminated: c.eliminated,
+        eliminatedRound: c.eliminatedRound,
         roundScore: c.roundScore,
         totalScore: c.totalScore,
         h2hWins: c.h2hWins,
         hasSubmitted: c.hasSubmitted,
         pointlessCount: c.pointlessCount,
+      })),
+      lastEliminated: lastEliminated.map((c) => ({
+        id: c.id,
+        name: c.name,
+        username: c.username,
+        avatarUrl: c.avatarUrl,
+        avatarColor: c.avatarColor,
+        roundScore: c.roundScore,
+        totalScore: c.totalScore,
       })),
       finalistName: finalist?.name ?? null,
       finalSlots,
@@ -1900,6 +1952,7 @@ export default function PointlessInteractiveApp() {
       isLiveConnected,
       jackpot,
       jackpotWon,
+      lastEliminated,
       liveHandle,
       maxTimer,
       passNumber,
@@ -2222,9 +2275,9 @@ export default function PointlessInteractiveApp() {
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-[#F6C915] to-[#FFE47A] text-[#220636] text-xs font-extrabold uppercase tracking-wider cursor-pointer"
               >
                 <span>
-                  {survivors.some((s) => s.h2hWins >= 2)
-                    ? 'Enter Grand Final'
-                    : 'Next Head-to-Head Board'}
+                  {passNumber >= 3
+                    ? 'Reveal Finalist & Eliminations'
+                    : `Next Head-to-Head Board (${passNumber + 1}/3)`}
                 </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -2289,10 +2342,10 @@ export default function PointlessInteractiveApp() {
       {/* Dramatic Red X Strike Overlay */}
       <RedXOverlay visible={redXVisible} label={redXLabel} />
 
-      {/* End-of-Round Elimination Modal */}
+      {/* End-of-Round Elimination Modal (Shows ALL Eliminated Players) */}
       {phase === 'ELIMINATION' && (
         <EliminationModal
-          eliminated={lastEliminated[0] ?? null}
+          eliminated={lastEliminated}
           roundNumber={roundNumber}
           survivors={survivors}
           onContinue={handleContinueAfterElimination}

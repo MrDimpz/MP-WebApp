@@ -1869,7 +1869,7 @@ export default function App() {
   return (
     <main
       className={`w-full ${
-        isOverlay ? 'h-dvh' : 'flex-1 min-h-0 sm:h-[calc(100dvh-46px)]'
+        isOverlay ? 'h-dvh' : 'h-[calc(100dvh-46px)] max-h-[calc(100dvh-46px)]'
       } flex flex-col overflow-hidden relative select-none transition-colors ${
         isTransparentOverlay
           ? 'bg-transparent'
@@ -2031,7 +2031,7 @@ export default function App() {
         }`}
       >
         <div
-          className={`relative h-full w-full ${
+          className={`relative h-full max-h-full min-h-0 min-w-0 w-full ${
             isOverlay
               ? 'sm:w-auto sm:aspect-[715/760] max-w-full'
               : 'sm:w-auto sm:aspect-[9/16] max-w-full'

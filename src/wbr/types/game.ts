@@ -9,7 +9,7 @@ export type GamePhase =
 
 export type GameMode = 'BATTLE' | 'RACE';
 
-export type PromptTier = 1 | 2 | 3;
+export type PromptTier = 1 | 2 | 3 | 4;
 
 export type PromptRuleType =
   | 'CONTAINS'
@@ -20,12 +20,16 @@ export type PromptRuleType =
   | 'LENGTH_RANGE'
   | 'EVEN_LENGTH'
   | 'ODD_LENGTH'
+  | 'LENGTH_MULTIPLE'
   | 'MIN_LENGTH'
   | 'MAX_LENGTH'
   | 'MIN_LENGTH_STARTS'
+  | 'MIN_LENGTH_VOWELS'
+  | 'MIN_LENGTH_CONSONANTS'
   | 'EXACT_LENGTH_STARTS'
   | 'EXACT_LENGTH_ENDS'
   | 'EXACT_LENGTH_VOWELS'
+  | 'EXACT_LENGTH_CONSONANTS'
   | 'EXACT_LENGTH_MIN_VOWELS'
   | 'EXACT_LENGTH_DOUBLE'
   | 'EXACT_LENGTH_NO_LETTER'
@@ -59,6 +63,7 @@ export type PromptRuleType =
   | 'STARTS_AND_ENDS_VOWEL'
   | 'MORE_VOWELS_THAN_CONSONANTS'
   | 'EQUAL_VOWELS_CONSONANTS'
+  | 'CONSONANTS_MINUS_VOWELS_MIN'
   | 'STARTS_TWO_CONSONANTS'
   | 'ENDS_TWO_CONSONANTS'
   | 'STARTS_AND_ENDS_CONSONANT'
@@ -68,7 +73,10 @@ export type PromptRuleType =
   | 'MIN_CONSONANTS'
   | 'EXACT_CONSONANTS'
   | 'UNIQUE_LETTERS'
+  | 'EXACT_DISTINCT_LETTERS'
+  | 'MIN_DISTINCT_LETTERS'
   | 'REPEATED_LETTER_MIN'
+  | 'EXACT_REPEATED_LETTERS'
   | 'REPEATED_SPECIFIC_LETTER'
   | 'SECOND_LETTER'
   | 'THIRD_LETTER'
@@ -78,7 +86,8 @@ export type PromptRuleType =
   | 'FIRST_HALF_ALPHABET'
   | 'SECOND_HALF_ALPHABET'
   | 'TOP_KEYBOARD_ROW'
-  | 'SCRABBLE_SCORE_MIN';
+  | 'SCRABBLE_SCORE_MIN'
+  | 'SCRABBLE_SCORE_RANGE';
 
 export type PromptCategoryGroup =
   | 'SUBSTRING'

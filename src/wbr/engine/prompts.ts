@@ -10,7 +10,7 @@ export const DEFAULT_CUSTOM_RULES: CustomGameRules = {
   raceElimPercent: 30,
   lobbyDurationSec: 50,
   baseWaveDurationSec: 40,
-  waveDecaySec: 1.5,
+  waveDecaySec: 2.5,
   minWaveDurationSec: 10,
   maxPlayers: 100,
   allowWave1LateJoin: true,
@@ -2801,6 +2801,605 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     param: 'S',
     count: 3,
   },
+
+  // ===================== EXTRA NUMBER RULES (Tiers 1–3) =====================
+  {
+    id: 't1_num_exact_4_len',
+    tier: 1,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 4 LETTERS',
+    sublabel: 'Must be a 4-letter word',
+    highlightToken: '4 LETTERS',
+    exactLength: 4,
+  },
+  {
+    id: 't1_num_exact_5_len',
+    tier: 1,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 5 LETTERS',
+    sublabel: 'Must be a 5-letter word',
+    highlightToken: '5 LETTERS',
+    exactLength: 5,
+  },
+  {
+    id: 't1_num_exact_2_vowels',
+    tier: 1,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 2 VOWELS',
+    sublabel: '4+ letters with exactly 2 vowels (A,E,I,O,U)',
+    highlightToken: '2 VOWELS',
+    count: 2,
+    minLength: 4,
+  },
+  {
+    id: 't1_num_exact_3_consonants',
+    tier: 1,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 3 CONSONANTS',
+    sublabel: '4+ letters with exactly 3 consonants',
+    highlightToken: '3 CONSONANTS',
+    count: 3,
+    minLength: 4,
+  },
+  {
+    id: 't1_num_scrabble_8',
+    tier: 1,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '8+ SCRABBLE POINTS',
+    sublabel: 'Letter values must add up to at least 8',
+    highlightToken: '8+ PTS',
+    count: 8,
+  },
+  {
+    id: 't1_num_distinct_4',
+    tier: 1,
+    type: 'EXACT_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: 'EXACTLY 4 UNIQUE LETTERS',
+    sublabel: 'Uses 4 different letters (repeats allowed)',
+    highlightToken: '4 UNIQUE',
+    count: 4,
+    minLength: 4,
+  },
+  {
+    id: 't1_num_mult_3',
+    tier: 1,
+    type: 'LENGTH_MULTIPLE',
+    categoryGroup: 'LENGTH',
+    label: 'MULTIPLE OF 3 LETTERS',
+    sublabel: 'Word length must be 3, 6, 9, or 12 letters',
+    highlightToken: '3 · 6 · 9 · 12',
+    count: 3,
+    minLength: 3,
+  },
+  {
+    id: 't2_num_exact_6_len',
+    tier: 2,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 6 LETTERS',
+    sublabel: 'Must be a 6-letter word',
+    highlightToken: '6 LETTERS',
+    exactLength: 6,
+  },
+  {
+    id: 't2_num_exact_7_len',
+    tier: 2,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 7 LETTERS',
+    sublabel: 'Must be a 7-letter word',
+    highlightToken: '7 LETTERS',
+    exactLength: 7,
+  },
+  {
+    id: 't2_num_exact_3_vowels',
+    tier: 2,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 3 VOWELS',
+    sublabel: '5+ letters with exactly 3 vowels',
+    highlightToken: '3 VOWELS',
+    count: 3,
+    minLength: 5,
+  },
+  {
+    id: 't2_num_exact_4_consonants',
+    tier: 2,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 4 CONSONANTS',
+    sublabel: '5+ letters with exactly 4 consonants',
+    highlightToken: '4 CONSONANTS',
+    count: 4,
+    minLength: 5,
+  },
+  {
+    id: 't2_num_min_5_consonants',
+    tier: 2,
+    type: 'MIN_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: '5+ CONSONANTS',
+    sublabel: 'Must contain at least 5 consonants',
+    highlightToken: '5+ CONS',
+    count: 5,
+  },
+  {
+    id: 't2_num_distinct_5',
+    tier: 2,
+    type: 'EXACT_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: 'EXACTLY 5 UNIQUE LETTERS',
+    sublabel: 'Uses 5 different letters (repeats allowed)',
+    highlightToken: '5 UNIQUE',
+    count: 5,
+    minLength: 5,
+  },
+  {
+    id: 't2_num_min_6_distinct',
+    tier: 2,
+    type: 'MIN_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: '6+ UNIQUE LETTERS',
+    sublabel: 'At least 6 different letters in the word',
+    highlightToken: '6+ UNIQUE',
+    count: 6,
+  },
+  {
+    id: 't2_num_mult_4',
+    tier: 2,
+    type: 'LENGTH_MULTIPLE',
+    categoryGroup: 'LENGTH',
+    label: 'MULTIPLE OF 4 LETTERS',
+    sublabel: 'Word length must be 4, 8, or 12 letters',
+    highlightToken: '4 · 8 · 12',
+    count: 4,
+    minLength: 4,
+  },
+  {
+    id: 't2_num_scrabble_11',
+    tier: 2,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '11+ SCRABBLE POINTS',
+    sublabel: 'Letter values must add up to at least 11',
+    highlightToken: '11+ PTS',
+    count: 11,
+  },
+  {
+    id: 't2_num_6l_4c',
+    tier: 2,
+    type: 'EXACT_LENGTH_CONSONANTS',
+    categoryGroup: 'COMPOUND',
+    label: '6 LETTERS · 4 CONSONANTS',
+    sublabel: 'Exactly 6 letters and exactly 4 consonants',
+    highlightToken: '6L · 4C',
+    exactLength: 6,
+    count: 4,
+  },
+  {
+    id: 't2_num_cons_plus_2',
+    tier: 2,
+    type: 'CONSONANTS_MINUS_VOWELS_MIN',
+    categoryGroup: 'CONSONANTS',
+    label: '2+ MORE CONSONANTS THAN VOWELS',
+    sublabel: '5+ letters · consonants beat vowels by 2+',
+    highlightToken: 'C - V >= 2',
+    count: 2,
+    minLength: 5,
+  },
+  {
+    id: 't3_num_exact_8_len',
+    tier: 3,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 8 LETTERS',
+    sublabel: 'Must be an 8-letter word',
+    highlightToken: '8 LETTERS',
+    exactLength: 8,
+  },
+  {
+    id: 't3_num_min_8_len',
+    tier: 3,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '8+ LETTERS LONG',
+    sublabel: 'Must be at least 8 letters long',
+    highlightToken: '8+ LETTERS',
+    minLength: 8,
+  },
+  {
+    id: 't3_num_exact_5_consonants',
+    tier: 3,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 5 CONSONANTS',
+    sublabel: '6+ letters with exactly 5 consonants',
+    highlightToken: '5 CONSONANTS',
+    count: 5,
+    minLength: 6,
+  },
+  {
+    id: 't3_num_exact_4_vowels',
+    tier: 3,
+    type: 'EXACT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'EXACTLY 4 VOWELS',
+    sublabel: '6+ letters with exactly 4 vowels',
+    highlightToken: '4 VOWELS',
+    count: 4,
+    minLength: 6,
+  },
+  {
+    id: 't3_num_7l_5c',
+    tier: 3,
+    type: 'EXACT_LENGTH_CONSONANTS',
+    categoryGroup: 'COMPOUND',
+    label: '7 LETTERS · 5 CONSONANTS',
+    sublabel: 'Exactly 7 letters and exactly 5 consonants',
+    highlightToken: '7L · 5C',
+    exactLength: 7,
+    count: 5,
+  },
+  {
+    id: 't3_num_7l_3v',
+    tier: 3,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '7 LETTERS · 3 VOWELS',
+    sublabel: 'Exactly 7 letters and exactly 3 vowels',
+    highlightToken: '7L · 3V',
+    exactLength: 7,
+    count: 3,
+  },
+  {
+    id: 't3_num_distinct_6',
+    tier: 3,
+    type: 'EXACT_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: 'EXACTLY 6 UNIQUE LETTERS',
+    sublabel: 'Uses 6 different letters (repeats allowed)',
+    highlightToken: '6 UNIQUE',
+    count: 6,
+    minLength: 6,
+  },
+  {
+    id: 't3_num_min_7_distinct',
+    tier: 3,
+    type: 'MIN_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: '7+ UNIQUE LETTERS',
+    sublabel: 'At least 7 different letters in the word',
+    highlightToken: '7+ UNIQUE',
+    count: 7,
+  },
+  {
+    id: 't3_num_scrabble_13',
+    tier: 3,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '13+ SCRABBLE POINTS',
+    sublabel: 'Letter values must add up to at least 13',
+    highlightToken: '13+ PTS',
+    count: 13,
+  },
+  {
+    id: 't3_num_scrabble_range_10_14',
+    tier: 3,
+    type: 'SCRABBLE_SCORE_RANGE',
+    categoryGroup: 'SPECIAL',
+    label: '10–14 SCRABBLE POINTS',
+    sublabel: 'Total Scrabble letter score between 10 and 14',
+    highlightToken: '10–14 PTS',
+    minLength: 10,
+    maxLength: 14,
+  },
+  {
+    id: 't3_num_2_repeated_letters',
+    tier: 3,
+    type: 'EXACT_REPEATED_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: '2+ DIFFERENT REPEATED LETTERS',
+    sublabel: 'At least 2 separate letters appear twice or more',
+    highlightToken: '2+ REPEATS',
+    count: 2,
+    minLength: 6,
+  },
+  {
+    id: 't3_num_cons_plus_3',
+    tier: 3,
+    type: 'CONSONANTS_MINUS_VOWELS_MIN',
+    categoryGroup: 'CONSONANTS',
+    label: '3+ MORE CONSONANTS THAN VOWELS',
+    sublabel: '6+ letters · consonants beat vowels by 3+',
+    highlightToken: 'C - V >= 3',
+    count: 3,
+    minLength: 6,
+  },
+
+  // ===================== TIER 4 (Waves 6+: EXTREME / OVERDRIVE) =====================
+  {
+    id: 't4_num_exact_9_len',
+    tier: 4,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 9 LETTERS',
+    sublabel: 'Must be an exact 9-letter word',
+    highlightToken: '9 LETTERS',
+    exactLength: 9,
+  },
+  {
+    id: 't4_num_exact_10_len',
+    tier: 4,
+    type: 'EXACT_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: 'EXACTLY 10 LETTERS',
+    sublabel: 'Must be an exact 10-letter word',
+    highlightToken: '10 LETTERS',
+    exactLength: 10,
+  },
+  {
+    id: 't4_num_min_9_len',
+    tier: 4,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '9+ LETTERS LONG',
+    sublabel: 'Must be 9 or more letters long',
+    highlightToken: '9+ LETTERS',
+    minLength: 9,
+  },
+  {
+    id: 't4_num_min_10_len',
+    tier: 4,
+    type: 'MIN_LENGTH',
+    categoryGroup: 'LENGTH',
+    label: '10+ LETTERS LONG',
+    sublabel: 'Must be 10 or more letters long',
+    highlightToken: '10+ LETTERS',
+    minLength: 10,
+  },
+  {
+    id: 't4_num_8l_5c',
+    tier: 4,
+    type: 'EXACT_LENGTH_CONSONANTS',
+    categoryGroup: 'COMPOUND',
+    label: '8 LETTERS · 5 CONSONANTS',
+    sublabel: 'Exactly 8 letters and exactly 5 consonants',
+    highlightToken: '8L · 5C',
+    exactLength: 8,
+    count: 5,
+  },
+  {
+    id: 't4_num_8l_3v',
+    tier: 4,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '8 LETTERS · 3 VOWELS',
+    sublabel: 'Exactly 8 letters and exactly 3 vowels',
+    highlightToken: '8L · 3V',
+    exactLength: 8,
+    count: 3,
+  },
+  {
+    id: 't4_num_8l_4v',
+    tier: 4,
+    type: 'EXACT_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '8 LETTERS · 4 VOWELS',
+    sublabel: 'Exactly 8 letters and exactly 4 vowels',
+    highlightToken: '8L · 4V',
+    exactLength: 8,
+    count: 4,
+  },
+  {
+    id: 't4_num_9l_4v',
+    tier: 4,
+    type: 'MIN_LENGTH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: '9+ LETTERS · 4+ VOWELS',
+    sublabel: 'At least 9 letters and at least 4 vowels',
+    highlightToken: '9+L · 4+V',
+    minLength: 9,
+    count: 4,
+  },
+  {
+    id: 't4_num_8l_6c',
+    tier: 4,
+    type: 'MIN_LENGTH_CONSONANTS',
+    categoryGroup: 'COMPOUND',
+    label: '8+ LETTERS · 6+ CONSONANTS',
+    sublabel: 'At least 8 letters and at least 6 consonants',
+    highlightToken: '8+L · 6+C',
+    minLength: 8,
+    count: 6,
+  },
+  {
+    id: 't4_num_exact_6_consonants',
+    tier: 4,
+    type: 'EXACT_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: 'EXACTLY 6 CONSONANTS',
+    sublabel: '7+ letters with exactly 6 consonants',
+    highlightToken: '6 CONSONANTS',
+    count: 6,
+    minLength: 7,
+  },
+  {
+    id: 't4_num_min_7_consonants',
+    tier: 4,
+    type: 'MIN_CONSONANTS',
+    categoryGroup: 'CONSONANTS',
+    label: '7+ CONSONANTS',
+    sublabel: 'Must contain at least 7 consonants',
+    highlightToken: '7+ CONS',
+    count: 7,
+  },
+  {
+    id: 't4_num_min_4_vowels',
+    tier: 4,
+    type: 'MIN_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: '4+ VOWELS · 8+ LETTERS',
+    sublabel: 'At least 8 letters with 4 or more vowels',
+    highlightToken: '4+ VOWELS',
+    count: 4,
+    minLength: 8,
+  },
+  {
+    id: 't4_num_min_8_distinct',
+    tier: 4,
+    type: 'MIN_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: '8+ UNIQUE LETTERS',
+    sublabel: 'At least 8 different letters in one word',
+    highlightToken: '8+ UNIQUE',
+    count: 8,
+  },
+  {
+    id: 't4_num_exact_7_distinct',
+    tier: 4,
+    type: 'EXACT_DISTINCT_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: 'EXACTLY 7 UNIQUE LETTERS',
+    sublabel: 'Uses 7 different letters (repeats allowed)',
+    highlightToken: '7 UNIQUE',
+    count: 7,
+    minLength: 7,
+  },
+  {
+    id: 't4_num_unique_8',
+    tier: 4,
+    type: 'UNIQUE_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: '8+ LETTERS · ZERO REPEATS',
+    sublabel: '8+ letters where every letter is unique',
+    highlightToken: '8+ ISOGRAM',
+    minLength: 8,
+  },
+  {
+    id: 't4_num_scrabble_15',
+    tier: 4,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '15+ SCRABBLE POINTS',
+    sublabel: 'High-value word scoring 15+ Scrabble points',
+    highlightToken: '15+ PTS',
+    count: 15,
+  },
+  {
+    id: 't4_num_scrabble_17',
+    tier: 4,
+    type: 'SCRABBLE_SCORE_MIN',
+    categoryGroup: 'SPECIAL',
+    label: '17+ SCRABBLE POINTS',
+    sublabel: 'Monster word scoring 17+ Scrabble points',
+    highlightToken: '17+ PTS',
+    count: 17,
+  },
+  {
+    id: 't4_num_triple_letter',
+    tier: 4,
+    type: 'REPEATED_LETTER_MIN',
+    categoryGroup: 'STRUCTURE',
+    label: '1 LETTER USED 3+ TIMES',
+    sublabel: '6+ letters · one letter appears at least 3 times',
+    highlightToken: '3× LETTER',
+    count: 3,
+    minLength: 6,
+  },
+  {
+    id: 't4_num_2_repeated_7l',
+    tier: 4,
+    type: 'EXACT_REPEATED_LETTERS',
+    categoryGroup: 'STRUCTURE',
+    label: '7+ LETTERS · 2+ REPEATED LETTERS',
+    sublabel: 'At least 2 different letters appear 2+ times',
+    highlightToken: '7+L · 2× REP',
+    count: 2,
+    minLength: 7,
+  },
+  {
+    id: 't4_num_cons_plus_4',
+    tier: 4,
+    type: 'CONSONANTS_MINUS_VOWELS_MIN',
+    categoryGroup: 'CONSONANTS',
+    label: '4+ MORE CONSONANTS THAN VOWELS',
+    sublabel: '7+ letters · consonants beat vowels by 4+',
+    highlightToken: 'C - V >= 4',
+    count: 4,
+    minLength: 7,
+  },
+  {
+    id: 't4_num_mult_3_min_9',
+    tier: 4,
+    type: 'LENGTH_MULTIPLE',
+    categoryGroup: 'LENGTH',
+    label: '9 OR 12 LETTERS (MULTIPLE OF 3)',
+    sublabel: 'Must be 9 or 12 letters long',
+    highlightToken: '9 · 12',
+    count: 3,
+    minLength: 9,
+  },
+  {
+    id: 't4_num_7l_no_e',
+    tier: 4,
+    type: 'EXACT_LENGTH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: '7 LETTERS · NO LETTER "E"',
+    sublabel: 'Exactly 7 letters with zero E',
+    highlightToken: '7L · NO E',
+    exactLength: 7,
+    param: 'E',
+  },
+  {
+    id: 't4_num_8l_no_e',
+    tier: 4,
+    type: 'MIN_LENGTH_NO_LETTER',
+    categoryGroup: 'COMPOUND',
+    label: '8+ LETTERS · NO LETTER "E"',
+    sublabel: 'At least 8 letters with zero E',
+    highlightToken: '8+L · NO E',
+    minLength: 8,
+    param: 'E',
+  },
+  {
+    id: 't4_num_8l_double',
+    tier: 4,
+    type: 'EXACT_LENGTH_DOUBLE',
+    categoryGroup: 'COMPOUND',
+    label: '8 LETTERS · DOUBLE LETTER',
+    sublabel: 'Exactly 8 letters containing a double letter',
+    highlightToken: '8L · AA',
+    exactLength: 8,
+  },
+  {
+    id: 't4_num_no_e_no_a_6l',
+    tier: 4,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: '6+ LETTERS · NO "E" OR "A"',
+    sublabel: '6+ letters with zero E and zero A',
+    highlightToken: '6+L · NO E/A',
+    param: 'E',
+    param2: 'A',
+    minLength: 6,
+  },
+  {
+    id: 't4_num_distinct_4_vowels',
+    tier: 4,
+    type: 'DISTINCT_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: '4+ DIFFERENT VOWELS',
+    sublabel: '7+ letters using 4 different vowels (A,E,I,O,U)',
+    highlightToken: '4 DIFF VOWELS',
+    count: 4,
+    minLength: 7,
+  },
 ];
 
 const VOWEL_SET = new Set(['A', 'E', 'I', 'O', 'U']);
@@ -2897,6 +3496,19 @@ function countSpecificLetter(word: string, target: string): number {
   return count;
 }
 
+function countRepeatedDistinctLetters(word: string): number {
+  const counts: Record<string, number> = {};
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    counts[ch] = (counts[ch] ?? 0) + 1;
+  }
+  let repeated = 0;
+  for (const key in counts) {
+    if (counts[key] >= 2) repeated++;
+  }
+  return repeated;
+}
+
 function hasAlphabeticalPair(word: string): boolean {
   for (let i = 0; i < word.length - 1; i++) {
     if (word.charCodeAt(i + 1) - word.charCodeAt(i) === 1) return true;
@@ -2965,6 +3577,14 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
     case 'ODD_LENGTH':
       return clean.length >= (rule.minLength ?? 5) && clean.length % 2 === 1;
 
+    case 'LENGTH_MULTIPLE':
+      return (
+        rule.count !== undefined &&
+        rule.count > 0 &&
+        clean.length >= (rule.minLength ?? rule.count) &&
+        clean.length % rule.count === 0
+      );
+
     case 'MIN_LENGTH':
       return rule.minLength !== undefined && clean.length >= rule.minLength;
 
@@ -2977,6 +3597,22 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         rule.minLength !== undefined &&
         clean.length >= rule.minLength &&
         clean.startsWith(rule.param)
+      );
+
+    case 'MIN_LENGTH_VOWELS':
+      return (
+        rule.minLength !== undefined &&
+        rule.count !== undefined &&
+        clean.length >= rule.minLength &&
+        countVowels(clean) >= rule.count
+      );
+
+    case 'MIN_LENGTH_CONSONANTS':
+      return (
+        rule.minLength !== undefined &&
+        rule.count !== undefined &&
+        clean.length >= rule.minLength &&
+        countConsonants(clean) >= rule.count
       );
 
     case 'EXACT_LENGTH_STARTS':
@@ -3001,6 +3637,14 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         rule.count !== undefined &&
         clean.length === rule.exactLength &&
         countVowels(clean) === rule.count
+      );
+
+    case 'EXACT_LENGTH_CONSONANTS':
+      return (
+        rule.exactLength !== undefined &&
+        rule.count !== undefined &&
+        clean.length === rule.exactLength &&
+        countConsonants(clean) === rule.count
       );
 
     case 'EXACT_LENGTH_MIN_VOWELS':
@@ -3217,6 +3861,13 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         countVowels(clean) === countConsonants(clean)
       );
 
+    case 'CONSONANTS_MINUS_VOWELS_MIN':
+      return (
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 5) &&
+        countConsonants(clean) - countVowels(clean) >= rule.count
+      );
+
     case 'STARTS_TWO_CONSONANTS':
       return (
         clean.length >= (rule.minLength ?? 4) &&
@@ -3272,11 +3923,31 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         new Set(clean.split('')).size === clean.length
       );
 
+    case 'EXACT_DISTINCT_LETTERS':
+      return (
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? rule.count) &&
+        new Set(clean.split('')).size === rule.count
+      );
+
+    case 'MIN_DISTINCT_LETTERS':
+      return (
+        rule.count !== undefined &&
+        new Set(clean.split('')).size >= rule.count
+      );
+
     case 'REPEATED_LETTER_MIN':
       return (
         rule.count !== undefined &&
         clean.length >= (rule.minLength ?? 4) &&
         maxLetterFrequency(clean) >= rule.count
+      );
+
+    case 'EXACT_REPEATED_LETTERS':
+      return (
+        rule.count !== undefined &&
+        clean.length >= (rule.minLength ?? 5) &&
+        countRepeatedDistinctLetters(clean) >= rule.count
       );
 
     case 'REPEATED_SPECIFIC_LETTER':
@@ -3333,6 +4004,12 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
 
     case 'SCRABBLE_SCORE_MIN':
       return rule.count !== undefined && getScrabbleScore(clean) >= rule.count;
+
+    case 'SCRABBLE_SCORE_RANGE': {
+      if (rule.minLength === undefined || rule.maxLength === undefined) return false;
+      const pts = getScrabbleScore(clean);
+      return pts >= rule.minLength && pts <= rule.maxLength;
+    }
 
     default:
       return false;
@@ -3422,14 +4099,57 @@ function isRuleCompatible(rule: PromptRule, customRules: CustomGameRules): boole
   return matches.length >= 12;
 }
 
+const NUMBER_RULE_TYPES = new Set<PromptRule['type']>([
+  'EXACT_LENGTH',
+  'LENGTH_RANGE',
+  'EVEN_LENGTH',
+  'ODD_LENGTH',
+  'LENGTH_MULTIPLE',
+  'MIN_LENGTH',
+  'MAX_LENGTH',
+  'MIN_LENGTH_STARTS',
+  'MIN_LENGTH_VOWELS',
+  'MIN_LENGTH_CONSONANTS',
+  'EXACT_LENGTH_STARTS',
+  'EXACT_LENGTH_ENDS',
+  'EXACT_LENGTH_VOWELS',
+  'EXACT_LENGTH_CONSONANTS',
+  'EXACT_LENGTH_MIN_VOWELS',
+  'EXACT_LENGTH_DOUBLE',
+  'EXACT_LENGTH_NO_LETTER',
+  'EXACT_LENGTH_CONTAINS',
+  'MIN_VOWELS',
+  'EXACT_VOWELS',
+  'DISTINCT_VOWELS',
+  'MIN_CONSONANTS',
+  'EXACT_CONSONANTS',
+  'CONSONANTS_MINUS_VOWELS_MIN',
+  'EXACT_DISTINCT_LETTERS',
+  'MIN_DISTINCT_LETTERS',
+  'REPEATED_LETTER_MIN',
+  'EXACT_REPEATED_LETTERS',
+  'SCRABBLE_SCORE_MIN',
+  'SCRABBLE_SCORE_RANGE',
+  'CONTAINS_WITH_VOWELS',
+  'TWO_DOUBLE_LETTERS',
+]);
+
+function isNumberRule(rule: PromptRule): boolean {
+  return NUMBER_RULE_TYPES.has(rule.type);
+}
+
 export function getTierForWave(wave: number): PromptTier {
-  if (wave <= 2) return 1;
-  if (wave <= 4) return 2;
-  return 3;
+  if (wave <= 1) return 1;
+  if (wave <= 3) return 2;
+  if (wave <= 5) return 3;
+  return 4;
 }
 
 export function getWaveDurationSec(wave: number, rules: CustomGameRules): number {
-  const raw = rules.baseWaveDurationSec - (wave - 1) * rules.waveDecaySec;
+  // Progressive difficulty: steady timer drop early, then extra squeeze from Wave 4 onward
+  const baseDecay = (wave - 1) * rules.waveDecaySec;
+  const lateWaveAcceleration = wave > 3 ? (wave - 3) * 1.25 : 0;
+  const raw = rules.baseWaveDurationSec - baseDecay - lateWaveAcceleration;
   return Math.max(rules.minWaveDurationSec, Math.round(raw * 10) / 10);
 }
 
@@ -3447,7 +4167,30 @@ export function pickNextPromptRule(
     (r) => r.tier === tier && r.id !== previousRuleId && isRuleCompatible(r, customRules)
   );
 
-  // Fallback across all tiers if strict custom rules filtered out current tier
+  // For waves 8+, push into the toughest Tier 4 rules (high length / high points / multi-constraint)
+  if (wave >= 8 && candidates.length > 6) {
+    const overdriveCandidates = candidates.filter(
+      (r) =>
+        (r.exactLength ?? 0) >= 8 ||
+        (r.minLength ?? 0) >= 8 ||
+        (r.count ?? 0) >= 6 ||
+        r.categoryGroup === 'COMPOUND' ||
+        r.type === 'SCRABBLE_SCORE_MIN'
+    );
+    if (overdriveCandidates.length >= 4) {
+      candidates = overdriveCandidates;
+    }
+  }
+
+  // Fallback across nearby/all tiers if strict custom rules filtered out current tier
+  if (candidates.length === 0) {
+    candidates = ALL_PROMPT_RULES.filter(
+      (r) =>
+        r.tier >= Math.max(1, tier - 1) &&
+        r.id !== previousRuleId &&
+        isRuleCompatible(r, customRules)
+    );
+  }
   if (candidates.length === 0) {
     candidates = ALL_PROMPT_RULES.filter(
       (r) => r.id !== previousRuleId && isRuleCompatible(r, customRules)
@@ -3467,6 +4210,14 @@ export function pickNextPromptRule(
         candidates = variedType;
       }
     }
+  }
+
+  // Boost number-based rules (~55% chance when available, rising to 65% in later waves)
+  const numberCandidates = candidates.filter(isNumberRule);
+  const nonNumberCandidates = candidates.filter((r) => !isNumberRule(r));
+  const numberRuleChance = wave >= 4 ? 0.62 : 0.52;
+  if (numberCandidates.length > 0 && nonNumberCandidates.length > 0) {
+    candidates = Math.random() < numberRuleChance ? numberCandidates : nonNumberCandidates;
   }
 
   // Final safety fallback if user banned almost the entire alphabet

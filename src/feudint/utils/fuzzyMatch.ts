@@ -509,6 +509,8 @@ export function validateAnswer(
   const guessStripped = guessKeyTokens.join(' ');
   const guessStemmed = guessKeyTokens.map(stemWord).join(' ');
   const guessCompact = collapseSpaces(normalizedGuess);
+  const guessStrippedCompact = collapseSpaces(guessStripped);
+  const guessStemmedCompact = collapseSpaces(guessStemmed);
 
   // Build weighted guess variants: raw/stripped/stemmed at 1.00, global dictionary expansion at 0.88
   const guessVariantMap = new Map<string, number>();
@@ -557,14 +559,36 @@ export function validateAnswer(
       const candidate = cand.phrase;
       const candWeight = cand.weight;
       const candTokens = extractKeyTokens(candidate);
+      const candStripped = candTokens.join(' ');
       const candStemmed = candTokens.map(stemWord).join(' ');
       const candCompact = collapseSpaces(candidate);
+      const candStrippedCompact = collapseSpaces(candStripped);
+      const candStemmedCompact = collapseSpaces(candStemmed);
 
-      // 0. Compound / space-collapsed match ("icecream" <-> "ice cream", "paper clip" <-> "paperclip")
-      if (guessCompact.length >= 5 && candCompact.length >= 5) {
-        const compactSim = calculateSimilarity(guessCompact, candCompact);
-        if (compactSim >= threshold) {
-          consider(compactSim * candWeight * 0.995, answer, candidate);
+      // 0. Space-insensitive match for multi-word & compound answers
+      //    ("icecream" <-> "ice cream", "inbed" <-> "in bed", "mowlawn" <-> "mowing the lawn", "dart board" <-> "dartboard")
+      const compactGuessForms: Array<[string, number]> = [
+        [guessCompact, 1.0],
+        [guessStrippedCompact, 0.995],
+        [guessStemmedCompact, 0.99],
+      ];
+      const compactCandForms: Array<[string, number]> = [
+        [candCompact, 1.0],
+        [candStrippedCompact, 0.995],
+        [candStemmedCompact, 0.99],
+      ];
+      for (const [gComp, gCompW] of compactGuessForms) {
+        if (gComp.length < 3) continue;
+        for (const [cComp, cCompW] of compactCandForms) {
+          if (cComp.length < 3) continue;
+          if (gComp === cComp) {
+            consider(candWeight * gCompW * cCompW, answer, candidate);
+          } else if (gComp.length >= 4 && cComp.length >= 4) {
+            const compactSim = calculateSimilarity(gComp, cComp);
+            if (compactSim >= threshold) {
+              consider(compactSim * candWeight * gCompW * cCompW * 0.995, answer, candidate);
+            }
+          }
         }
       }
 
@@ -580,6 +604,19 @@ export function validateAnswer(
           consider(directSim, answer, candidate);
         }
 
+        // 1b. Space-collapsed variant match (catches synonym/multi-word expansions typed without spaces)
+        const gVarCompact = collapseSpaces(gVar);
+        if (gVarCompact.length >= 3 && candCompact.length >= 3) {
+          if (gVarCompact === candCompact) {
+            consider(pairWeight * 0.998, answer, candidate);
+          } else if (gVarCompact.length >= 4 && candCompact.length >= 4) {
+            const varCompactSim = calculateSimilarity(gVarCompact, candCompact) * pairWeight * 0.992;
+            if (varCompactSim > bestScore - 0.001) {
+              consider(varCompactSim, answer, candidate);
+            }
+          }
+        }
+
         // 2. Stemmed phrase similarity ("vacuuming" <-> "vacuum", "batteries" <-> "battery", "yelled" <-> "yell")
         const gTokens = extractKeyTokens(gVar);
         const gStemmed = gTokens.map(stemWord).join(' ');
@@ -587,6 +624,18 @@ export function validateAnswer(
           const stemSim = calculateSimilarity(gStemmed, candStemmed) * pairWeight * 0.995;
           if (stemSim > bestScore - 0.001) {
             consider(stemSim, answer, candidate);
+          }
+          const gStemComp = collapseSpaces(gStemmed);
+          if (gStemComp.length >= 3 && candStemmedCompact.length >= 3) {
+            if (gStemComp === candStemmedCompact) {
+              consider(pairWeight * 0.995, answer, candidate);
+            } else if (gStemComp.length >= 4 && candStemmedCompact.length >= 4) {
+              const stemCompSim =
+                calculateSimilarity(gStemComp, candStemmedCompact) * pairWeight * 0.99;
+              if (stemCompSim > bestScore - 0.001) {
+                consider(stemCompSim, answer, candidate);
+              }
+            }
           }
         }
 

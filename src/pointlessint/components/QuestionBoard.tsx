@@ -93,7 +93,9 @@ export const QuestionBoard: React.FC<QuestionBoardProps> = ({
             </span>
             {!isFinalKind && (
               <span className="px-2.5 py-1 rounded-md bg-[#3B1061]/80 border border-purple-300/25 text-[#E9D5FF] text-[11px] font-bold uppercase tracking-wider">
-                {question.kind === 'HEAD_TO_HEAD' ? `Board ${passNumber}` : '1 Guess Per Round'}
+                {question.kind === 'HEAD_TO_HEAD'
+                  ? `Board ${Math.min(passNumber, 3)} / 3`
+                  : '1 Guess Per Round'}
               </span>
             )}
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#C8B2DE]">

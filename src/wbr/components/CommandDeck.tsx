@@ -89,11 +89,15 @@ export function CommandDeck({
     customRules.bannedLetters.length > 0 || customRules.globalCategory !== 'ALL';
 
   const tierLabel =
-    displayedRule?.tier === 3
-      ? 'TIER 3 · SUDDEN DEATH'
-      : displayedRule?.tier === 2
-        ? 'TIER 2 · MEDIUM'
-        : 'TIER 1 · FAST';
+    wave >= 8
+      ? `OVERDRIVE · WAVE ${wave} EXTREME`
+      : displayedRule?.tier === 4
+        ? 'TIER 4 · EXTREME'
+        : displayedRule?.tier === 3
+          ? 'TIER 3 · HARD'
+          : displayedRule?.tier === 2
+            ? 'TIER 2 · MEDIUM'
+            : 'TIER 1 · WARMUP';
 
   const fitRuleContent = useCallback(() => {
     const box = fitBoxRef.current;

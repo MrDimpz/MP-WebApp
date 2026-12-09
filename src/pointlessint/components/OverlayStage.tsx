@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Check, CheckCircle2, Clock, Crown, Lock, Sparkles, Trophy, X } from 'lucide-react';
+import { Award, Check, CheckCircle2, Clock, Crown, Lock, Skull, Sparkles, Trophy, X } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { PointlessOverlaySnapshot } from '../types/game';
 import { PointlessTower } from './PointlessTower';
@@ -28,11 +28,12 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
   const sortedPlayers = [...snapshot.contestants].sort((a, b) => {
     if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+    if (a.roundScore !== b.roundScore) return a.roundScore - b.roundScore;
     if (snapshot.questionKind === 'HEAD_TO_HEAD' && a.h2hWins !== b.h2hWins) {
       return b.h2hWins - a.h2hWins;
     }
-    if (a.roundScore !== b.roundScore) return a.roundScore - b.roundScore;
-    return a.totalScore - b.totalScore;
+    if (a.totalScore !== b.totalScore) return a.totalScore - b.totalScore;
+    return b.pointlessCount - a.pointlessCount;
   });
 
   const activeCount = snapshot.contestants.filter((c) => !c.eliminated).length;
@@ -93,7 +94,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                 {!isFinalKind && snapshot.questionKind
                   ? ` · ${
                       snapshot.questionKind === 'HEAD_TO_HEAD'
-                        ? `Board ${snapshot.passNumber}`
+                        ? `Board ${Math.min(snapshot.passNumber, 3)}/3`
                         : '1 Guess'
                     }`
                   : ''}
@@ -328,8 +329,13 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
               <Trophy className="w-3.5 h-3.5 text-[#F6C915]" />
               <span>Live Scoreboard (Lowest Wins)</span>
             </span>
-            <span className="text-[10px] text-[#C8B2DE] font-pl-mono">
-              {activeCount} ACTIVE PLAYERS
+            <span className="text-[10px] text-[#C8B2DE] font-pl-mono flex items-center gap-2">
+              <span>{activeCount} ACTIVE</span>
+              <span className="text-emerald-300">
+                {snapshot.questionKind === 'HEAD_TO_HEAD' ? 'H2H' : 'RND'}
+              </span>
+              <span>/</span>
+              <span className="text-[#F6C915]">TOT</span>
             </span>
           </div>
 
@@ -359,9 +365,9 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                 return (
                   <div
                     key={p.id}
-                    className={`flex items-center justify-between gap-2 px-2.5 rounded-lg border min-w-0 ${
+                    className={`flex items-center justify-between gap-1.5 px-2 rounded-lg border min-w-0 ${
                       p.eliminated
-                        ? 'bg-[#12031E]/60 border-white/5 opacity-45'
+                        ? 'bg-[#12031E]/60 border-white/5 opacity-50'
                         : idx === 0
                           ? 'bg-[#360E57]/90 border-[#F6C915]/60 shadow-[inset_0_0_12px_rgba(246,201,21,0.12)]'
                           : isTopThree
@@ -369,16 +375,18 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                             : 'bg-[#1D0632]/80 border-white/10'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span
-                        className={`font-black text-xs w-6 shrink-0 tabular-nums ${
-                          idx === 0
-                            ? 'text-[#F6C915]'
-                            : idx === 1
-                              ? 'text-slate-200'
-                              : idx === 2
-                                ? 'text-amber-400'
-                                : 'text-[#B39AC9]'
+                        className={`font-black text-[11px] w-5 shrink-0 tabular-nums ${
+                          p.eliminated
+                            ? 'text-[#7E609C]'
+                            : idx === 0
+                              ? 'text-[#F6C915]'
+                              : idx === 1
+                                ? 'text-slate-200'
+                                : idx === 2
+                                  ? 'text-amber-400'
+                                  : 'text-[#B39AC9]'
                         }`}
                       >
                         #{idx + 1}
@@ -388,7 +396,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                         displayName={p.name}
                         src={p.avatarUrl}
                         alt={p.name}
-                        className="w-5 h-5 border border-[#F6C915]/55"
+                        className="w-5 h-5 border border-[#F6C915]/55 shrink-0"
                         fallbackClassName="text-[9px] font-black text-white"
                         fallbackStyle={{ backgroundColor: p.avatarColor }}
                       />
@@ -399,13 +407,24 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                         <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
                       )}
                     </div>
-                    <span className="font-pl-mono text-xs font-extrabold text-emerald-300 tabular-nums shrink-0">
-                      {p.eliminated
-                        ? 'OUT'
-                        : snapshot.questionKind === 'HEAD_TO_HEAD'
-                          ? `${p.h2hWins}W`
-                          : p.roundScore}
-                    </span>
+
+                    {p.eliminated ? (
+                      <div className="flex items-center gap-1.5 shrink-0 font-pl-mono text-[10px] tabular-nums">
+                        <span className="font-extrabold text-red-300">OUT</span>
+                        <span className="text-[#9E7FBC] pl-1 border-l border-white/15">
+                          T:{p.totalScore}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 shrink-0 font-pl-mono tabular-nums">
+                        <span className="text-xs font-extrabold text-emerald-300">
+                          {p.roundScore}
+                        </span>
+                        <span className="text-[11px] font-extrabold text-[#F6C915] pl-1.5 border-l border-white/15">
+                          {p.totalScore}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -464,6 +483,67 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           label={snapshot.redXLabel || '100 POINTS'}
           contained
         />
+
+        {/* Contained All-Eliminations Overlay Card */}
+        {snapshot.phase === 'ELIMINATION' &&
+          !snapshot.columnOverlay?.active &&
+          (snapshot.lastEliminated?.length ?? 0) > 0 && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#0B0115]/85 backdrop-blur-sm">
+              <div className="pl-pop-in w-full max-w-lg max-h-[90%] rounded-2xl bg-gradient-to-b from-[#2B0944] to-[#12031E] border-2 border-red-400/70 shadow-2xl overflow-hidden flex flex-col text-white">
+                <div className="bg-red-950/60 border-b border-red-500/35 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Skull className="w-5 h-5 text-red-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-widest text-red-300">
+                        {snapshot.roundNumber === 3
+                          ? 'End of Head-to-Head (3 Boards)'
+                          : `End of Round ${snapshot.roundNumber}`}
+                      </div>
+                      <h3 className="font-pl-display text-xl font-bold uppercase tracking-wide truncate">
+                        {snapshot.lastEliminated!.length}{' '}
+                        {snapshot.lastEliminated!.length === 1 ? 'Player' : 'Players'} Eliminated
+                      </h3>
+                    </div>
+                  </div>
+                  <span className="font-pl-mono text-[10px] font-bold uppercase text-red-200/80 shrink-0">
+                    {snapshot.roundNumber === 3 ? 'H2H' : 'RND'} · TOT
+                  </span>
+                </div>
+
+                <div className="p-3.5 grid grid-cols-2 gap-2 overflow-y-auto pl-scroll">
+                  {snapshot.lastEliminated!.map((player) => (
+                    <div
+                      key={player.id}
+                      className="rounded-lg bg-[#140322]/90 border border-red-500/35 px-2.5 py-2 flex items-center justify-between gap-2 min-w-0"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <DecoratedAvatar
+                          handle={player.username || player.name}
+                          displayName={player.name}
+                          src={player.avatarUrl}
+                          alt={player.name}
+                          className="w-6 h-6 border border-red-400/70 shrink-0"
+                          fallbackClassName="text-[9px] font-black text-white"
+                          fallbackStyle={{ backgroundColor: player.avatarColor }}
+                        />
+                        <span className="text-xs font-bold truncate text-white">
+                          {player.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-pl-mono text-xs tabular-nums shrink-0">
+                        <span className="font-extrabold text-red-400">
+                          {player.roundScore}
+                        </span>
+                        <span className="text-[10px] font-bold text-[#C8B2DE] pl-1 border-l border-white/15">
+                          {player.totalScore}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
         {/* Contained Game Over Celebration Banner */}
         {snapshot.phase === 'GAME_OVER' && !snapshot.columnOverlay?.active && (

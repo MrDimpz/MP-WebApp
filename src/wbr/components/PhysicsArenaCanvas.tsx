@@ -300,7 +300,9 @@ export function PhysicsArenaCanvas({
       ref={containerRef}
       className="flex-1 min-h-0 w-full px-1 sm:px-2 py-0 sm:py-0.5 relative overflow-hidden"
     >
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      <div className="relative w-full h-full overflow-hidden">
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
+      </div>
 
       {/* 2-Column Full-Arena Flashed Used Words (Race Mode Only — Normal Mode uses above-player word bubbles) */}
       {gameMode === 'RACE' &&

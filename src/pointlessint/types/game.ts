@@ -199,11 +199,21 @@ export interface PointlessOverlaySnapshot {
     avatarUrl?: string;
     avatarColor: string;
     eliminated: boolean;
+    eliminatedRound?: number;
     roundScore: number;
     totalScore: number;
     h2hWins: number;
     hasSubmitted: boolean;
     pointlessCount: number;
+  }>;
+  lastEliminated?: Array<{
+    id: string;
+    name: string;
+    username?: string;
+    avatarUrl?: string;
+    avatarColor: string;
+    roundScore: number;
+    totalScore: number;
   }>;
   finalistName: string | null;
   finalSlots: FinalGuessSlot[];

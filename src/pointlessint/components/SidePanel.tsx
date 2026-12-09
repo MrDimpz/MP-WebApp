@@ -112,11 +112,12 @@ export const SidePanel: React.FC<SidePanelProps> = ({
 
   const sortedScoreboard = [...contestants].sort((a, b) => {
     if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+    if (a.roundScore !== b.roundScore) return a.roundScore - b.roundScore;
     if (roundKind === 'HEAD_TO_HEAD' && a.h2hWins !== b.h2hWins) {
       return b.h2hWins - a.h2hWins;
     }
-    if (a.roundScore !== b.roundScore) return a.roundScore - b.roundScore;
-    return a.totalScore - b.totalScore;
+    if (a.totalScore !== b.totalScore) return a.totalScore - b.totalScore;
+    return b.pointlessCount - a.pointlessCount;
   });
 
   const activeCount = contestants.filter((c) => !c.eliminated).length;
@@ -295,120 +296,173 @@ export const SidePanel: React.FC<SidePanelProps> = ({
 
       {/* TAB 1: LIVE SCOREBOARD (Unlimited Players, Ranked Lowest Score First) */}
       {tab === 'scoreboard' && (
-        <div className="flex-1 overflow-y-auto pl-scroll p-3 space-y-2">
-          {sortedScoreboard.length === 0 ? (
-            <div className={`py-14 text-center space-y-2 px-4 ${mutedText}`}>
-              <Users className="w-8 h-8 text-[#F6C915] mx-auto opacity-80" />
-              <div className="font-pl-display text-lg font-bold uppercase text-white">
-                Waiting for Chat Players…
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          {sortedScoreboard.length > 0 && (
+            <div
+              className={`shrink-0 px-4 py-1.5 border-b flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider ${
+                darkMode
+                  ? 'border-[#F6C915]/15 bg-[#12031E]/65 text-[#C8B2DE]'
+                  : 'border-[#E6D6F5] bg-[#FAF5FF] text-[#6A458C]'
+              }`}
+            >
+              <span>Player ({activeCount} Active)</span>
+              <div className="flex items-center gap-3 shrink-0 font-pl-mono">
+                <span className="w-14 text-right">
+                  {roundKind === 'HEAD_TO_HEAD' ? 'H2H PTS' : 'ROUND'}
+                </span>
+                <span className="w-14 text-right text-[#F6C915]">TOTAL</span>
               </div>
-              <p className="text-xs">
-                Anyone who types an answer in TikTok LIVE chat automatically joins the
-                scoreboard. Lowest score wins!
-              </p>
             </div>
-          ) : (
-            sortedScoreboard.map((c, idx) => {
-              const isLeader = !c.eliminated && idx === 0;
-              return (
-                <div
-                  key={c.id}
-                  className={`pl-pop-in rounded-xl px-3 py-2.5 border flex items-center justify-between gap-2 transition-all ${
-                    c.eliminated
-                      ? darkMode
-                        ? 'bg-[#12031E]/60 border-white/5 opacity-50'
-                        : 'bg-[#F3E8FD]/60 border-[#E6D6F5] opacity-55'
-                      : isLeader
+          )}
+
+          <div className="flex-1 overflow-y-auto pl-scroll p-3 space-y-2">
+            {sortedScoreboard.length === 0 ? (
+              <div className={`py-14 text-center space-y-2 px-4 ${mutedText}`}>
+                <Users className="w-8 h-8 text-[#F6C915] mx-auto opacity-80" />
+                <div className="font-pl-display text-lg font-bold uppercase text-white">
+                  Waiting for Chat Players…
+                </div>
+                <p className="text-xs">
+                  Anyone who types an answer in TikTok LIVE chat automatically joins the
+                  scoreboard. Lowest score wins!
+                </p>
+              </div>
+            ) : (
+              sortedScoreboard.map((c, idx) => {
+                const isLeader = !c.eliminated && idx === 0;
+                return (
+                  <div
+                    key={c.id}
+                    className={`pl-pop-in rounded-xl px-3 py-2 border flex items-center justify-between gap-2 transition-all ${
+                      c.eliminated
                         ? darkMode
-                          ? 'bg-[#360E57]/90 border-[#F6C915]/65 shadow-[inset_0_0_16px_rgba(246,201,21,0.12)]'
-                          : 'bg-[#FFF9E3] border-[#D4A437]'
-                        : darkMode
-                          ? 'bg-[#22073A]/85 border-[#F6C915]/20'
-                          : 'bg-white border-[#E6D6F5]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-6 text-center font-pl-mono text-xs font-extrabold shrink-0 ${
-                        idx === 0
-                          ? 'text-[#F6C915]'
-                          : idx === 1
-                            ? 'text-slate-200'
-                            : idx === 2
-                              ? 'text-amber-400'
-                              : 'text-[#B89AD4]'
-                      }`}
-                    >
-                      #{idx + 1}
-                    </span>
+                          ? 'bg-[#12031E]/60 border-white/5 opacity-55'
+                          : 'bg-[#F3E8FD]/60 border-[#E6D6F5] opacity-60'
+                        : isLeader
+                          ? darkMode
+                            ? 'bg-[#360E57]/90 border-[#F6C915]/65 shadow-[inset_0_0_16px_rgba(246,201,21,0.12)]'
+                            : 'bg-[#FFF9E3] border-[#D4A437]'
+                          : darkMode
+                            ? 'bg-[#22073A]/85 border-[#F6C915]/20'
+                            : 'bg-white border-[#E6D6F5]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span
+                        className={`w-6 text-center font-pl-mono text-xs font-extrabold shrink-0 ${
+                          c.eliminated
+                            ? 'text-[#7E609C]'
+                            : idx === 0
+                              ? 'text-[#F6C915]'
+                              : idx === 1
+                                ? 'text-slate-200'
+                                : idx === 2
+                                  ? 'text-amber-400'
+                                  : 'text-[#B89AD4]'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
 
-                    <DecoratedAvatar
-                      handle={c.username || c.name}
-                      displayName={c.name}
-                      src={c.avatarUrl}
-                      alt={c.name}
-                      className="w-8 h-8 border border-[#F6C915]/55"
-                      fallbackClassName="text-xs font-extrabold text-white"
-                      fallbackStyle={{ backgroundColor: c.avatarColor }}
-                    />
+                      <DecoratedAvatar
+                        handle={c.username || c.name}
+                        displayName={c.name}
+                        src={c.avatarUrl}
+                        alt={c.name}
+                        className="w-8 h-8 border border-[#F6C915]/55 shrink-0"
+                        fallbackClassName="text-xs font-extrabold text-white"
+                        fallbackStyle={{ backgroundColor: c.avatarColor }}
+                      />
 
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold truncate flex items-center gap-1.5">
-                        <span className="truncate">{c.name}</span>
-                        {isLeader && (
-                          <Crown className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
-                        )}
-                        {!c.eliminated && phase === 'GUESSING' && c.hasSubmitted && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        )}
-                      </div>
-                      <div className={`text-[11px] flex items-center gap-2 ${mutedText}`}>
-                        {c.eliminated ? (
-                          <span>Eliminated R{c.eliminatedRound}</span>
-                        ) : (
-                          <>
-                            <span>Total: {c.totalScore}</span>
-                            {c.pointlessCount > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-[#F6C915] font-bold">
-                                <Sparkles className="w-3 h-3" /> {c.pointlessCount}×0
-                              </span>
-                            )}
-                          </>
-                        )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-bold truncate flex items-center gap-1.5">
+                          <span className="truncate">{c.name}</span>
+                          {isLeader && (
+                            <Crown className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+                          )}
+                          {!c.eliminated && phase === 'GUESSING' && c.hasSubmitted && (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          )}
+                        </div>
+                        <div className={`text-[10.5px] flex items-center gap-2 ${mutedText}`}>
+                          {c.eliminated ? (
+                            <span className="text-red-300 font-semibold">
+                              Eliminated R{c.eliminatedRound ?? '?'}
+                            </span>
+                          ) : (
+                            <>
+                              {roundKind === 'HEAD_TO_HEAD' && c.h2hWins > 0 && (
+                                <span className="text-[#FFE47A] font-bold font-pl-mono">
+                                  {c.h2hWins} Board {c.h2hWins === 1 ? 'Win' : 'Wins'}
+                                </span>
+                              )}
+                              {c.pointlessCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 text-[#F6C915] font-bold">
+                                  <Sparkles className="w-3 h-3" /> {c.pointlessCount}×0
+                                </span>
+                              )}
+                              {roundKind !== 'HEAD_TO_HEAD' && c.pointlessCount === 0 && (
+                                <span>
+                                  {phase === 'GUESSING'
+                                    ? c.hasSubmitted
+                                      ? 'Answer locked'
+                                      : 'Waiting…'
+                                    : `${c.passHistory.length} ${c.passHistory.length === 1 ? 'rd' : 'rds'}`}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="text-right shrink-0">
-                    {roundKind === 'HEAD_TO_HEAD' ? (
-                      <div className="font-pl-mono text-base font-extrabold text-[#F6C915] tabular-nums">
-                        {c.h2hWins}W
-                      </div>
-                    ) : (
-                      <>
-                        <div className="text-[9px] font-bold uppercase text-[#B89AD4]">
-                          Score
-                        </div>
+                    {/* Explicit Round/H2H + Total Score Columns */}
+                    <div className="flex items-center gap-3 shrink-0 font-pl-mono tabular-nums">
+                      <div className="w-14 text-right">
                         <div
-                          className={`font-pl-mono text-xl font-extrabold leading-none tabular-nums ${
+                          className={`text-lg font-extrabold leading-none ${
                             c.eliminated
                               ? 'text-[#7E609C]'
                               : isLeader
                                 ? 'text-emerald-400'
                                 : darkMode
-                                  ? 'text-[#FFE47A]'
+                                  ? 'text-white'
                                   : 'text-[#2B0944]'
                           }`}
                         >
                           {c.roundScore}
                         </div>
-                      </>
-                    )}
+                        <div className="text-[9px] font-bold uppercase text-[#A485C4] mt-0.5">
+                          {roundKind === 'HEAD_TO_HEAD' ? 'H2H' : 'RND'}
+                        </div>
+                      </div>
+
+                      <div
+                        className={`w-14 text-right pl-2.5 border-l ${
+                          darkMode ? 'border-white/10' : 'border-[#E6D6F5]'
+                        }`}
+                      >
+                        <div
+                          className={`text-lg font-extrabold leading-none ${
+                            c.eliminated
+                              ? 'text-[#7E609C]'
+                              : darkMode
+                                ? 'text-[#F6C915]'
+                                : 'text-[#8A5A00]'
+                          }`}
+                        >
+                          {c.totalScore}
+                        </div>
+                        <div className="text-[9px] font-bold uppercase text-[#C8B2DE] mt-0.5">
+                          TOTAL
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 

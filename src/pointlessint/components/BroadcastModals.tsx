@@ -58,66 +58,119 @@ export const RedXOverlay: React.FC<{
 /* ── Elimination Modal ────────────────────────────────────────────────────── */
 
 export const EliminationModal: React.FC<{
-  eliminated: Contestant | null;
+  eliminated: Contestant[];
   roundNumber: number;
   survivors: Contestant[];
   onContinue: () => void;
 }> = ({ eliminated, roundNumber, survivors, onContinue }) => {
-  if (!eliminated) return null;
+  if (!eliminated || eliminated.length === 0) return null;
+
+  const isH2HElimination = roundNumber === 3;
+  const roundColLabel = isH2HElimination ? 'H2H' : 'RND';
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#0B0115]/80 backdrop-blur-sm">
-      <div className="pl-pop-in w-full max-w-lg rounded-2xl bg-gradient-to-b from-[#2B0944] to-[#12031E] border-2 border-[#F6C915]/50 shadow-2xl overflow-hidden text-white">
-        <div className="bg-red-950/55 border-b border-red-500/35 px-6 py-4 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-red-600/25 border border-red-400/50 flex items-center justify-center shrink-0">
-            <Skull className="w-6 h-6 text-red-400" />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-widest text-red-300">
-              End of Round {roundNumber}
+      <div className="pl-pop-in w-full max-w-2xl rounded-2xl bg-gradient-to-b from-[#2B0944] to-[#12031E] border-2 border-[#F6C915]/50 shadow-2xl overflow-hidden text-white flex flex-col max-h-[90vh]">
+        <div className="bg-red-950/55 border-b border-red-500/35 px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-red-600/25 border border-red-400/50 flex items-center justify-center shrink-0">
+              <Skull className="w-6 h-6 text-red-400" />
             </div>
-            <h3 className="font-pl-display text-2xl font-bold uppercase tracking-wide">
-              High Score Eliminated
-            </h3>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-red-300">
+                {isH2HElimination
+                  ? 'End of Head-to-Head (3 Boards)'
+                  : `End of Round ${roundNumber}`}
+              </div>
+              <h3 className="font-pl-display text-2xl font-bold uppercase tracking-wide truncate">
+                {eliminated.length}{' '}
+                {eliminated.length === 1 ? 'Player' : 'Players'} Eliminated
+              </h3>
+            </div>
           </div>
+          <span className="px-2.5 py-1 rounded-lg bg-red-600/30 border border-red-400/50 font-pl-mono text-xs font-extrabold text-red-200 shrink-0 tabular-nums">
+            {eliminated.length} OUT
+          </span>
         </div>
 
-        <div className="p-6 space-y-5">
-          <div className="rounded-xl bg-[#140322]/90 border border-red-500/35 p-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <DecoratedAvatar
-                handle={eliminated.username || eliminated.name}
-                displayName={eliminated.name}
-                src={eliminated.avatarUrl}
-                alt={eliminated.name}
-                className="w-11 h-11 border-2 border-red-400/70"
-                fallbackClassName="text-base font-extrabold text-white"
-                fallbackStyle={{ backgroundColor: eliminated.avatarColor }}
-              />
-              <div className="min-w-0">
-                <div className="font-bold text-lg truncate">{eliminated.name}</div>
-                <div className="text-xs text-[#C8B2DE]">
-                  Leaving the studio with the highest round score
-                </div>
-              </div>
+        <div className="p-5 sm:p-6 space-y-5 overflow-y-auto pl-scroll">
+          <div>
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-red-300 mb-2">
+              <span>Leaving the Studio ({eliminated.length})</span>
+              <span className="font-pl-mono text-[10px] text-red-200/80">
+                {roundColLabel} · TOTAL
+              </span>
             </div>
-            <div className="text-right shrink-0">
-              <div className="text-[10px] font-bold uppercase text-red-300">Score</div>
-              <div className="font-pl-mono text-3xl font-extrabold text-red-400 tabular-nums">
-                {eliminated.roundScore}
-              </div>
+            <div
+              className={`grid gap-2 max-h-[240px] overflow-y-auto pl-scroll pr-1 ${
+                eliminated.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+              }`}
+            >
+              {eliminated.map((player) => (
+                <div
+                  key={player.id}
+                  className="rounded-xl bg-[#140322]/90 border border-red-500/35 px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <DecoratedAvatar
+                      handle={player.username || player.name}
+                      displayName={player.name}
+                      src={player.avatarUrl}
+                      alt={player.name}
+                      className="w-9 h-9 border-2 border-red-400/70 shrink-0"
+                      fallbackClassName="text-sm font-extrabold text-white"
+                      fallbackStyle={{ backgroundColor: player.avatarColor }}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm truncate text-white">
+                        {player.name}
+                      </div>
+                      <div className="text-[11px] text-red-200/75 truncate">
+                        Eliminated · {isH2HElimination ? 'Head-to-Head' : `Round ${roundNumber}`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 text-right">
+                    <div>
+                      <div className="text-[9px] font-bold uppercase text-red-300/80">
+                        {roundColLabel}
+                      </div>
+                      <div className="font-pl-mono text-lg font-extrabold text-red-400 leading-none tabular-nums">
+                        {player.roundScore}
+                      </div>
+                    </div>
+                    <div className="pl-2 border-l border-red-500/25">
+                      <div className="text-[9px] font-bold uppercase text-[#C8B2DE]">
+                        TOT
+                      </div>
+                      <div className="font-pl-mono text-sm font-bold text-[#E9D5FF] leading-none tabular-nums">
+                        {player.totalScore}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#FFE47A] mb-2">
-              Advancing to Next Round ({survivors.length})
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#FFE47A] mb-2">
+              <span>
+                {survivors.length === 1
+                  ? 'Advancing to Grand Final (1)'
+                  : roundNumber === 2
+                    ? `Advancing to Head-to-Head (${survivors.length})`
+                    : `Advancing to Next Round (${survivors.length})`}
+              </span>
+              <span className="font-pl-mono text-[10px] text-[#C8B2DE]">
+                {roundColLabel} · TOTAL
+              </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[185px] overflow-y-auto pl-scroll pr-1">
               {survivors.map((s) => (
                 <div
                   key={s.id}
-                  className="flex items-center justify-between rounded-lg bg-[#22073A]/85 border border-[#F6C915]/25 px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-lg bg-[#22073A]/85 border border-[#F6C915]/25 px-3 py-2"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <DecoratedAvatar
@@ -125,15 +178,20 @@ export const EliminationModal: React.FC<{
                       displayName={s.name}
                       src={s.avatarUrl}
                       alt={s.name}
-                      className="w-6 h-6 border border-[#F6C915]/50"
+                      className="w-6 h-6 border border-[#F6C915]/50 shrink-0"
                       fallbackClassName="text-[10px] font-black text-white"
                       fallbackStyle={{ backgroundColor: s.avatarColor }}
                     />
                     <span className="text-sm font-bold truncate">{s.name}</span>
                   </div>
-                  <span className="font-pl-mono text-sm font-extrabold text-emerald-300 tabular-nums">
-                    {s.roundScore}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0 font-pl-mono tabular-nums">
+                    <span className="text-sm font-extrabold text-emerald-300">
+                      {s.roundScore}
+                    </span>
+                    <span className="text-xs font-semibold text-[#C8B2DE] pl-1.5 border-l border-white/15">
+                      {s.totalScore}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -144,7 +202,13 @@ export const EliminationModal: React.FC<{
             onClick={onContinue}
             className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#F6C915] via-[#FFE47A] to-[#D4A437] hover:brightness-105 text-[#220636] font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
           >
-            <span>Continue to Next Round</span>
+            <span>
+              {survivors.length === 1
+                ? 'Enter Grand Final'
+                : roundNumber === 2
+                  ? 'Start 3-Board Head-to-Head'
+                  : 'Continue to Next Round'}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
