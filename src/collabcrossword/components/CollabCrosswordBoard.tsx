@@ -54,12 +54,14 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 900, height: 640 });
+  const viewportSizeRef = useRef({ width: 900, height: 640 });
   const [scrollPos, setScrollPos] = useState({ left: 0, top: 0 });
   const [isDragging, setIsDragging] = useState(false);
 
   const dragRef = useRef<{
     active: boolean;
     pointerId: number | null;
+    pointerType: string;
     startX: number;
     startY: number;
     startScrollLeft: number;
@@ -68,6 +70,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   }>({
     active: false,
     pointerId: null,
+    pointerType: 'mouse',
     startX: 0,
     startY: 0,
     startScrollLeft: 0,
@@ -107,6 +110,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
       const w = Math.floor(el.clientWidth);
       const h = Math.floor(el.clientHeight);
       if (w > 0 && h > 0) {
+        viewportSizeRef.current = { width: w, height: h };
         setOuterSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
         setViewportSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
       }
@@ -127,13 +131,17 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   }, []);
 
   const prevEffectiveSizeRef = useRef<number>(effectiveCellSize);
+  const lastHandledPanTsRef = useRef<number | null>(null);
+  const selectedCellRef = useRef(selectedCell);
+  selectedCellRef.current = selectedCell;
+  const prevViewportHeightRef = useRef<number>(viewportSize.height);
 
   const centerOnCell = useCallback(
     (row: number, col: number, smooth = true) => {
       const el = containerRef.current;
       if (!el) return;
-      const vw = el.clientWidth || viewportSize.width;
-      const vh = el.clientHeight || viewportSize.height;
+      const vw = el.clientWidth || viewportSizeRef.current.width;
+      const vh = el.clientHeight || viewportSizeRef.current.height;
       const targetLeft = Math.max(0, (col + 0.5) * effectiveCellSize - vw / 2);
       const targetTop = Math.max(0, (row + 0.5) * effectiveCellSize - vh / 2);
       el.scrollTo({
@@ -142,20 +150,23 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
         behavior: smooth ? 'smooth' : 'auto',
       });
     },
-    [effectiveCellSize, viewportSize.width, viewportSize.height]
+    [effectiveCellSize]
   );
 
   // Preserve visual focus when cellSize or streamMode toggles
   useEffect(() => {
     if (prevEffectiveSizeRef.current !== effectiveCellSize) {
       prevEffectiveSizeRef.current = effectiveCellSize;
-      centerOnCell(selectedCell.row, selectedCell.col, false);
+      centerOnCell(selectedCellRef.current.row, selectedCellRef.current.col, false);
     }
-  }, [effectiveCellSize, selectedCell.row, selectedCell.col, centerOnCell]);
+  }, [effectiveCellSize, centerOnCell]);
 
-  // Respond to explicit pan targets (MiniMap, Clue click, Chat clue jump, Center button)
+  // Respond once to each explicit pan target (MiniMap, Clue click, Chat clue jump, Center button)
+  // Never re-run on viewport resize (e.g. mobile soft keyboard opening/closing)
   useEffect(() => {
     if (!panTarget) return;
+    if (lastHandledPanTsRef.current === panTarget.timestamp) return;
+    lastHandledPanTsRef.current = panTarget.timestamp;
     centerOnCell(panTarget.row, panTarget.col, true);
   }, [panTarget, centerOnCell]);
 
@@ -169,18 +180,37 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
     }
     const vw = el.clientWidth;
     const vh = el.clientHeight;
-    const margin = effectiveCellSize * 1.8;
+    if (vw <= 0 || vh <= 0) return;
+    const marginX = Math.min(effectiveCellSize * 1.5, Math.max(6, vw * 0.2));
+    const marginY = Math.min(effectiveCellSize * 1.5, Math.max(6, vh * 0.2));
     const cellX = selectedCell.col * effectiveCellSize;
     const cellY = selectedCell.row * effectiveCellSize;
     if (
-      cellX < el.scrollLeft + margin ||
-      cellX + effectiveCellSize > el.scrollLeft + vw - margin ||
-      cellY < el.scrollTop + margin ||
-      cellY + effectiveCellSize > el.scrollTop + vh - margin
+      cellX < el.scrollLeft + marginX ||
+      cellX + effectiveCellSize > el.scrollLeft + vw - marginX ||
+      cellY < el.scrollTop + marginY ||
+      cellY + effectiveCellSize > el.scrollTop + vh - marginY
     ) {
       centerOnCell(selectedCell.row, selectedCell.col, true);
     }
   }, [selectedCell.row, selectedCell.col, streamMode, effectiveCellSize, centerOnCell]);
+
+  // When mobile keyboard opens and shrinks viewport height, keep the CURRENT selected cell in view
+  useEffect(() => {
+    const prevH = prevViewportHeightRef.current;
+    prevViewportHeightRef.current = viewportSize.height;
+    if (viewportSize.height >= prevH) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const vh = el.clientHeight;
+    if (vh <= 0) return;
+    const { row, col } = selectedCellRef.current;
+    const cellY = row * effectiveCellSize;
+    const pad = Math.min(effectiveCellSize * 0.75, Math.max(4, vh * 0.12));
+    if (cellY < el.scrollTop + pad || cellY + effectiveCellSize > el.scrollTop + vh - pad) {
+      centerOnCell(row, col, false);
+    }
+  }, [viewportSize.height, effectiveCellSize, centerOnCell]);
 
   const handleScroll = useCallback(() => {
     const el = containerRef.current;
@@ -264,12 +294,13 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   }, [lockedClueOwners, puzzle.wordMap]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const el = containerRef.current;
     if (!el) return;
     dragRef.current = {
       active: true,
       pointerId: e.pointerId,
+      pointerType: e.pointerType,
       startX: e.clientX,
       startY: e.clientY,
       startScrollLeft: el.scrollLeft,
@@ -280,14 +311,17 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag.active) return;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) > 6) {
+    const threshold = drag.pointerType === 'mouse' ? 6 : 10;
+    if (!drag.moved && Math.hypot(dx, dy) > threshold) {
       drag.moved = true;
-      setIsDragging(true);
+      if (drag.pointerType === 'mouse') {
+        setIsDragging(true);
+      }
     }
-    if (drag.moved && containerRef.current) {
+    if (drag.pointerType === 'mouse' && drag.moved && containerRef.current) {
       containerRef.current.scrollLeft = drag.startScrollLeft - dx;
       containerRef.current.scrollTop = drag.startScrollTop - dy;
     }

@@ -892,8 +892,18 @@ export default function CollabCrosswordApp() {
         }
       }
 
+      // Clear any previous clue pan target so viewport resize (mobile keyboard) never jumps back
+      setPanTarget(null);
+
       if (window.innerWidth < 1024 && mobileInputRef.current) {
-        mobileInputRef.current.focus({ preventScroll: true });
+        const inputEl = mobileInputRef.current;
+        inputEl.value = ' ';
+        inputEl.focus({ preventScroll: true });
+        try {
+          inputEl.setSelectionRange(1, 1);
+        } catch {
+          // Ignore selection range errors on unsupported mobile browsers
+        }
       }
     },
     [
@@ -1327,15 +1337,31 @@ export default function CollabCrosswordApp() {
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        aria-hidden="true"
+        aria-label="Crossword letter input"
         tabIndex={-1}
-        value=""
-        onChange={(e) => {
-          const val = e.target.value.replace(/[^a-zA-Z]/g, '');
-          if (val) handleLetterInput(val.slice(-1).toUpperCase());
-          e.target.value = '';
+        defaultValue=" "
+        onKeyDown={(e) => {
+          if (e.key === 'Backspace') {
+            e.preventDefault();
+            handleBackspace();
+          }
         }}
-        className="sr-only fixed -top-96 left-0 opacity-0 pointer-events-none"
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (raw === '') {
+            handleBackspace();
+          } else {
+            const val = raw.replace(/[^a-zA-Z]/g, '');
+            if (val) handleLetterInput(val.slice(-1).toUpperCase());
+          }
+          e.target.value = ' ';
+          try {
+            e.target.setSelectionRange(1, 1);
+          } catch {
+            // Ignore selection range errors
+          }
+        }}
+        className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none text-[16px] leading-none caret-transparent border-0 p-0 m-0"
       />
 
       {/* TOP HUD BAR (Full Atlas Mode — hidden in Stream Mode where controls live in Stream Menu) */}
