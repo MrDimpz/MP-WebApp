@@ -38,6 +38,7 @@ export interface BirthdayRecord {
   guildConfigId: number;
   discordUserId: string | null;
   username: string;
+  nickname: string | null;
   normalizedUsername: string;
   birthMonth: number;
   birthDay: number;
@@ -57,6 +58,7 @@ export interface BirthdaySubmissionRecord {
   guildConfigId: number;
   discordUserId: string | null;
   username: string;
+  nickname: string | null;
   normalizedUsername: string;
   birthMonth: number;
   birthDay: number;

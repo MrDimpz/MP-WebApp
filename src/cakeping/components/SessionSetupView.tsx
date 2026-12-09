@@ -51,12 +51,14 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 interface SessionSetupViewProps {
   discordBot: DiscordBotInfo | null;
+  publicBaseUrl: string;
   storage: CakePingStorageInfo | null;
   onReconnectStorage: () => Promise<CakePingStorageInfo>;
 }
 
 export function SessionSetupView({
   discordBot,
+  publicBaseUrl,
   storage,
   onReconnectStorage,
 }: SessionSetupViewProps) {
@@ -312,13 +314,28 @@ export function SessionSetupView({
 
         <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-slate-500">Live Website URL</span>
+            <a
+              href={publicBaseUrl || 'https://missingpiecepuzzles.fun/cakeping'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono font-medium text-indigo-700 hover:text-indigo-800 inline-flex items-center gap-1"
+            >
+              <span>{publicBaseUrl || 'https://missingpiecepuzzles.fun/cakeping'}</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
             <span className="text-slate-500">Discord Bot Token</span>
             <span className="font-mono font-medium text-slate-800">
-              {discordBot?.configured
-                ? discordBot.connected
-                  ? `Connected (${discordBot.botTag ?? 'Bot'})`
-                  : 'Configured'
-                : 'Not configured (Console & Scheduler simulation active)'}
+              {discordBot?.disabledOnTestServer
+                ? 'Paused on preview server (Live bot runs on missingpiecepuzzles.fun)'
+                : discordBot?.configured
+                  ? discordBot.connected
+                    ? `Connected (${discordBot.botTag ?? 'Bot'})`
+                    : 'Configured'
+                  : 'Not configured (Console & Scheduler simulation active)'}
             </span>
           </div>
 

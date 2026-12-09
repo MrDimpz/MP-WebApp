@@ -59,6 +59,7 @@ interface ScheduleViewProps {
   onSaveBirthday: (
     payload: {
       username: string;
+      nickname?: string | null;
       discordUserId?: string | null;
       birthMonth: number;
       birthDay: number;
@@ -93,6 +94,7 @@ export function ScheduleView({
 
   // Modal form state
   const [username, setUsername] = useState('');
+  const [nickname, setNickname] = useState('');
   const [discordUserId, setDiscordUserId] = useState('');
   const [birthMonth, setBirthMonth] = useState(1);
   const [birthDay, setBirthDay] = useState(1);
@@ -105,6 +107,7 @@ export function ScheduleView({
   const openCreateModal = () => {
     setEditingEntry(null);
     setUsername('');
+    setNickname('');
     setDiscordUserId('');
     setBirthMonth(new Date().getMonth() + 1);
     setBirthDay(new Date().getDate());
@@ -118,6 +121,7 @@ export function ScheduleView({
   const openEditModal = (entry: BirthdayEntry) => {
     setEditingEntry(entry);
     setUsername(entry.username);
+    setNickname(entry.nickname ?? '');
     setDiscordUserId(entry.discordUserId ?? '');
     setBirthMonth(entry.birthMonth);
     setBirthDay(entry.birthDay);
@@ -142,6 +146,7 @@ export function ScheduleView({
       await onSaveBirthday(
         {
           username: username.trim(),
+          nickname: nickname.trim() || null,
           discordUserId: discordUserId.trim() || null,
           birthMonth,
           birthDay,
@@ -170,6 +175,7 @@ export function ScheduleView({
       if (!q) return true;
       return (
         entry.username.toLowerCase().includes(q) ||
+        (entry.nickname ?? '').toLowerCase().includes(q) ||
         entry.timezoneLabel.toLowerCase().includes(q) ||
         (entry.notes ?? '').toLowerCase().includes(q)
       );
@@ -186,13 +192,14 @@ export function ScheduleView({
   }, [birthdays, search, windowFilter, sortBy]);
 
   const handleExportCsv = () => {
-    const header = 'username,date,timezone,discord_user_id,notes';
+    const header = 'username,nickname,date,timezone,discord_user_id,notes';
     const rows = filteredBirthdays.map((b) => {
       const mm = String(b.birthMonth).padStart(2, '0');
       const dd = String(b.birthDay).padStart(2, '0');
       const dateStr = b.birthYear ? `${b.birthYear}-${mm}-${dd}` : `${mm}-${dd}`;
+      const escapedNick = (b.nickname ?? '').replace(/"/g, '""');
       const escapedNotes = (b.notes ?? '').replace(/"/g, '""');
-      return `"${b.username}",${dateStr},${b.timezoneLabel},${b.discordUserId ?? ''},"${escapedNotes}"`;
+      return `"${b.username}","${escapedNick}",${dateStr},${b.timezoneLabel},${b.discordUserId ?? ''},"${escapedNotes}"`;
     });
     const csv = [header, ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -269,7 +276,7 @@ export function ScheduleView({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search member, timezone, or note..."
+                placeholder="Search username, nickname, timezone, or note..."
                 className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -370,7 +377,8 @@ export function ScheduleView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-3 px-5">Member</th>
+                  <th className="py-3 px-5">Username</th>
+                  <th className="py-3 px-4">Nickname</th>
                   <th className="py-3 px-4">Birthday</th>
                   <th className="py-3 px-4">Time Zone &amp; Local Time</th>
                   <th className="py-3 px-4 text-right">Countdown</th>
@@ -386,13 +394,15 @@ export function ScheduleView({
                   const sourceLabel =
                     entry.source === 'bulk_import'
                       ? 'Bulk collate'
-                      : entry.source === 'slash_command'
-                        ? 'Slash command'
-                        : entry.source === 'web_form'
-                          ? 'Web form'
-                          : entry.source === 'discord_modal'
-                            ? 'Discord modal'
-                            : 'Dashboard';
+                      : entry.source === 'discord_scan'
+                        ? 'Channel scan'
+                        : entry.source === 'slash_command'
+                          ? 'Slash command'
+                          : entry.source === 'web_form'
+                            ? 'Web form'
+                            : entry.source === 'discord_modal'
+                              ? 'Discord modal'
+                              : 'Dashboard';
 
                   return (
                     <tr
@@ -411,6 +421,14 @@ export function ScheduleView({
                               </span>
                             )}
                           </div>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {entry.nickname ? (
+                          <span className="font-medium text-slate-800">{entry.nickname}</span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
                         )}
                       </td>
 
@@ -521,16 +539,30 @@ export function ScheduleView({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Discord User ID (Optional)
+                    Server Nickname (Optional)
                   </label>
                   <input
                     type="text"
-                    value={discordUserId}
-                    onChange={(e) => setDiscordUserId(e.target.value)}
-                    placeholder="892341098234109821"
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    maxLength={120}
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder="Maya"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Discord User ID (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={discordUserId}
+                  onChange={(e) => setDiscordUserId(e.target.value)}
+                  placeholder="892341098234109821"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
               </div>
 
               <div className="grid grid-cols-3 gap-3">

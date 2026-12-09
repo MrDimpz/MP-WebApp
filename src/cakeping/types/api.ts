@@ -55,6 +55,7 @@ export interface BirthdayEntry {
   guildConfigId: number;
   discordUserId: string | null;
   username: string;
+  nickname: string | null;
   normalizedUsername: string;
   birthMonth: number;
   birthDay: number;
@@ -82,6 +83,7 @@ export interface CollatedRow {
   lineNumber: number;
   raw: string;
   username: string;
+  nickname?: string | null;
   normalizedUsername: string;
   discordUserId?: string | null;
   birthMonth: number;
@@ -192,6 +194,8 @@ export interface DiscordBotInfo {
   clientId?: string | null;
   inviteUrl?: string | null;
   messageContentIntent?: boolean;
+  publicBaseUrl?: string;
+  disabledOnTestServer?: boolean;
 }
 
 export interface DetectedDiscordGuild {
@@ -223,6 +227,7 @@ export interface BirthdaySubmission {
   guildConfigId: number;
   discordUserId: string | null;
   username: string;
+  nickname: string | null;
   normalizedUsername: string;
   birthMonth: number;
   birthDay: number;

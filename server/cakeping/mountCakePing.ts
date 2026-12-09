@@ -38,11 +38,14 @@ import { cacheService } from './cache.ts';
 import {
   commitPendingChannelScan,
   executeSlashCommand,
+  getCakePingLiveBaseUrl,
+  getCakePingSubmitUrl,
   getDiscordBotStatus,
   listBotDiscordGuilds,
   parseSlashCommandInput,
   postBirthdayPanelToChannel,
   processDiscordModalSubmission,
+  resolveDiscordNicknamesForGuild,
   scanDiscordChannelForBirthdays,
   SLASH_COMMAND_SPECS,
   startDiscordBotIfConfigured,
@@ -80,6 +83,7 @@ const updateGuildSchema = createGuildSchema.partial().omit({ guildId: true });
 const birthdayInputSchema = z
   .object({
     username: z.string().trim().min(1).max(64),
+    nickname: z.string().trim().max(120).optional().nullable(),
     discordUserId: z
       .string()
       .trim()
@@ -124,6 +128,7 @@ const slashCommandRequestSchema = z.object({
 
 const discordModalTestSchema = z.object({
   username: z.string().trim().min(1).max(64),
+  nickname: z.string().trim().max(120).optional().nullable(),
   discordUserId: z
     .string()
     .trim()
@@ -286,6 +291,7 @@ export function mountCakePing(app: express.Express) {
       timezones: TIMEZONE_OPTIONS,
       slashCommands: SLASH_COMMAND_SPECS,
       discordBot: getDiscordBotStatus(),
+      publicBaseUrl: getCakePingLiveBaseUrl(),
       cache: cacheService.getStats(),
       storage,
     });
@@ -437,11 +443,19 @@ export function mountCakePing(app: express.Express) {
         listBirthdaysForGuild(guild.id),
         listDeliveriesForGuild(guild.id, 30),
       ]);
+      const liveNicknames = await resolveDiscordNicknamesForGuild(
+        req.user!.uid,
+        guild.id,
+        guild.guildId,
+        entries
+      );
       const now = new Date();
       const enriched = entries.map((entry) => {
         const schedule = computeBirthdaySchedule(entry, guild.upcomingDaysBefore, now);
+        const nickname = liveNicknames.get(entry.id) ?? entry.nickname ?? null;
         return {
           ...entry,
+          nickname,
           schedule,
         };
       });
@@ -499,6 +513,7 @@ export function mountCakePing(app: express.Express) {
       const saved = await upsertBirthday(req.user!.uid, {
         guildConfigId: guild.id,
         username: parsed.data.username,
+        nickname: parsed.data.nickname ?? null,
         discordUserId: parsed.data.discordUserId ?? null,
         birthMonth: parsed.data.birthMonth,
         birthDay: parsed.data.birthDay,
@@ -547,6 +562,7 @@ export function mountCakePing(app: express.Express) {
 
         const updated = await updateBirthdayById(req.user!.uid, guild.id, birthdayId, {
           username: parsed.data.username,
+          nickname: parsed.data.nickname ?? null,
           discordUserId: parsed.data.discordUserId ?? null,
           birthMonth: parsed.data.birthMonth,
           birthDay: parsed.data.birthDay,
@@ -941,6 +957,7 @@ export function mountCakePing(app: express.Express) {
         const queued = await createBirthdaySubmission({
           guildConfigId: guild.id,
           username: parsed.data.username,
+          nickname: parsed.data.nickname ?? null,
           discordUserId: parsed.data.discordUserId || null,
           birthMonth: parsed.data.birthMonth,
           birthDay: parsed.data.birthDay,
@@ -964,6 +981,7 @@ export function mountCakePing(app: express.Express) {
       const saved = await upsertBirthday(guild.ownerUid, {
         guildConfigId: guild.id,
         username: parsed.data.username,
+        nickname: parsed.data.nickname ?? null,
         discordUserId: parsed.data.discordUserId || null,
         birthMonth: parsed.data.birthMonth,
         birthDay: parsed.data.birthDay,
@@ -1040,13 +1058,13 @@ export function mountCakePing(app: express.Express) {
           typeof req.body?.channelId === 'string' && req.body.channelId.trim()
             ? req.body.channelId.trim()
             : undefined;
-        const origin =
-          typeof req.body?.webSubmitUrl === 'string' && /^https?:\/\//i.test(req.body.webSubmitUrl)
-            ? req.body.webSubmitUrl.trim()
+        const liveSubmitUrl =
+          guild.submissionEnabled && guild.submissionSlug
+            ? getCakePingSubmitUrl(guild.submissionSlug)
             : undefined;
         const posted = await postBirthdayPanelToChannel(guild, {
           channelId,
-          webSubmitUrl: origin,
+          webSubmitUrl: liveSubmitUrl,
         });
         res.json({ posted });
       } catch (error) {

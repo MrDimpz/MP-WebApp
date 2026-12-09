@@ -660,7 +660,8 @@ export function CollateView({
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
                     <th className="py-2.5 px-5">#</th>
-                    <th className="py-2.5 px-4">Member</th>
+                    <th className="py-2.5 px-4">Username</th>
+                    <th className="py-2.5 px-4">Nickname</th>
                     <th className="py-2.5 px-4">Parsed Date</th>
                     <th className="py-2.5 px-4">Time Zone</th>
                     <th className="py-2.5 px-4">Action</th>
@@ -684,6 +685,13 @@ export function CollateView({
                           <div className="font-mono text-[11px] text-indigo-600">
                             ID: {row.discordUserId}
                           </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        {row.nickname ? (
+                          <span className="font-medium text-slate-800">{row.nickname}</span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 font-mono text-xs text-slate-800 tabular-nums">

@@ -82,6 +82,7 @@ function DashboardShell() {
   const [timezones, setTimezones] = useState<TimezoneOption[]>([]);
   const [slashSpecs, setSlashSpecs] = useState<SlashCommandSpec[]>([]);
   const [discordBot, setDiscordBot] = useState<DiscordBotInfo | null>(null);
+  const [publicBaseUrl, setPublicBaseUrl] = useState<string>('https://missingpiecepuzzles.fun/cakeping');
   const [storage, setStorage] = useState<CakePingStorageInfo | null>(null);
 
   const [birthdays, setBirthdays] = useState<BirthdayEntry[]>([]);
@@ -128,6 +129,7 @@ function DashboardShell() {
             timezones: TimezoneOption[];
             slashCommands: SlashCommandSpec[];
             discordBot: DiscordBotInfo;
+            publicBaseUrl?: string;
             storage: CakePingStorageInfo;
           }>('/api/cakeping/meta'),
           apiFetch<{ guilds: GuildConfig[] }>('/api/cakeping/guilds'),
@@ -137,6 +139,9 @@ function DashboardShell() {
         setTimezones(metaRes.timezones);
         setSlashSpecs(metaRes.slashCommands);
         setDiscordBot(metaRes.discordBot);
+        if (metaRes.publicBaseUrl) {
+          setPublicBaseUrl(metaRes.publicBaseUrl);
+        }
         setStorage(metaRes.storage);
         setGuilds(guildsRes.guilds);
         if (guildsRes.guilds.length > 0) {
@@ -277,6 +282,7 @@ function DashboardShell() {
   const handleSaveBirthday = async (
     payload: {
       username: string;
+      nickname?: string | null;
       discordUserId?: string | null;
       birthMonth: number;
       birthDay: number;
@@ -483,6 +489,7 @@ function DashboardShell() {
 
   const handleTestDiscordModal = async (payload: {
     username: string;
+    nickname?: string;
     dateInput: string;
     timezoneInput?: string;
     notes?: string;
@@ -779,6 +786,7 @@ function DashboardShell() {
                   key={activeGuild.id}
                   guild={activeGuild}
                   discordBot={discordBot}
+                  publicBaseUrl={publicBaseUrl}
                   submissions={submissions}
                   loadingSubmissions={loadingSubmissions}
                   onUpdateGuild={handleUpdateGuild}
@@ -826,6 +834,7 @@ function DashboardShell() {
               {activeNav === 'session' && (
                 <SessionSetupView
                   discordBot={discordBot}
+                  publicBaseUrl={publicBaseUrl}
                   storage={storage}
                   onReconnectStorage={handleReconnectStorage}
                 />

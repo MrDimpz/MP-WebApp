@@ -420,6 +420,7 @@ export interface CollatedRow {
   lineNumber: number;
   raw: string;
   username: string;
+  nickname?: string | null;
   normalizedUsername: string;
   discordUserId?: string | null;
   birthMonth: number;
@@ -758,6 +759,8 @@ export function parseBirthdayBatch(
           }
           const rec = item as Record<string, unknown>;
           const rawName = String(rec.username ?? rec.name ?? rec.member ?? '').trim();
+          const rawNickname = rec.nickname ?? rec.displayName ?? rec.nick;
+          const nickname = rawNickname ? String(rawNickname).trim().slice(0, 120) || null : null;
           const rawDate = String(rec.date ?? rec.birthday ?? rec.dob ?? '').trim();
           const rawTz = rec.timezone ?? rec.tz ?? rec.timezoneOffset;
           const discordUserId = rec.discordUserId ? String(rec.discordUserId).trim() : null;
@@ -788,6 +791,7 @@ export function parseBirthdayBatch(
             lineNumber,
             raw: rawLine,
             username: cleanedName,
+            nickname,
             normalizedUsername: normalized,
             discordUserId,
             birthMonth: parsedDate.month,
@@ -1121,6 +1125,7 @@ export function renderNotificationTemplate(
   template: string,
   params: {
     username: string;
+    nickname?: string | null;
     discordUserId?: string | null;
     birthMonth: number;
     birthDay: number;
@@ -1131,12 +1136,14 @@ export function renderNotificationTemplate(
   }
 ): string {
   const mention = params.discordUserId ? `<@${params.discordUserId}>` : `@${params.username}`;
+  const displayName = params.nickname?.trim() || params.username;
   const dateLabel = formatBirthdayDisplay(params.birthMonth, params.birthDay, null);
   const ageText = params.turningAge ? `${params.turningAge}` : '';
 
   let rendered = template
     .replace(/\{mention\}/gi, mention)
     .replace(/\{username\}/gi, params.username)
+    .replace(/\{nickname\}/gi, displayName)
     .replace(/\{date\}/gi, dateLabel)
     .replace(/\{days\}/gi, String(params.daysUntil))
     .replace(/\{age\}/gi, ageText);

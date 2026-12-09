@@ -73,6 +73,7 @@ const CAKEPING_MYSQL_SCHEMA = [
     guild_config_id INT NOT NULL,
     discord_user_id VARCHAR(64) NULL,
     username VARCHAR(120) NOT NULL,
+    nickname VARCHAR(120) NULL,
     normalized_username VARCHAR(120) NOT NULL,
     birth_month INT NOT NULL,
     birth_day INT NOT NULL,
@@ -98,6 +99,7 @@ const CAKEPING_MYSQL_SCHEMA = [
     guild_config_id INT NOT NULL,
     discord_user_id VARCHAR(64) NULL,
     username VARCHAR(120) NOT NULL,
+    nickname VARCHAR(120) NULL,
     normalized_username VARCHAR(120) NOT NULL,
     birth_month INT NOT NULL,
     birth_day INT NOT NULL,
@@ -200,6 +202,22 @@ async function getReadyMysqlPool(forceReconnect = false): Promise<Pool | null> {
         for (const sql of CAKEPING_MYSQL_SCHEMA) {
           await pool!.execute(sql);
         }
+        // Safe idempotent column migration for existing Hostinger MySQL tables
+        const ensureNicknameCol = async (
+          table: 'cakeping_birthdays' | 'cakeping_birthday_submissions'
+        ) => {
+          const [cols] = await pool!.query<RowDataPacket[]>(
+            `SHOW COLUMNS FROM ${table} LIKE ?`,
+            ['nickname']
+          );
+          if (cols.length === 0) {
+            await pool!.execute(
+              `ALTER TABLE ${table} ADD COLUMN nickname VARCHAR(120) NULL AFTER username`
+            );
+          }
+        };
+        await ensureNicknameCol('cakeping_birthdays');
+        await ensureNicknameCol('cakeping_birthday_submissions');
         mysqlSchemaReady = true;
         lastSchemaError = null;
         return true;
@@ -434,6 +452,7 @@ function mapMysqlBirthday(r: RowDataPacket): BirthdayRecord {
     guildConfigId: Number(r.guild_config_id),
     discordUserId: r.discord_user_id ? String(r.discord_user_id) : null,
     username: String(r.username),
+    nickname: r.nickname ? String(r.nickname) : null,
     normalizedUsername: String(r.normalized_username),
     birthMonth: Number(r.birth_month),
     birthDay: Number(r.birth_day),
@@ -461,6 +480,7 @@ function mapMysqlSubmission(r: RowDataPacket): BirthdaySubmissionRecord {
     guildConfigId: Number(r.guild_config_id),
     discordUserId: r.discord_user_id ? String(r.discord_user_id) : null,
     username: String(r.username),
+    nickname: r.nickname ? String(r.nickname) : null,
     normalizedUsername: String(r.normalized_username),
     birthMonth: Number(r.birth_month),
     birthDay: Number(r.birth_day),
@@ -511,11 +531,17 @@ function toGuildRecord(g: FileStoreData['guilds'][number]): GuildConfigRecord {
   return { ...g, createdAt: new Date(g.createdAt), updatedAt: new Date(g.updatedAt) };
 }
 function toBirthdayRecord(b: FileStoreData['birthdays'][number]): BirthdayRecord {
-  return { ...b, createdAt: new Date(b.createdAt), updatedAt: new Date(b.updatedAt) };
+  return {
+    ...b,
+    nickname: b.nickname ?? null,
+    createdAt: new Date(b.createdAt),
+    updatedAt: new Date(b.updatedAt),
+  };
 }
 function toSubmissionRecord(s: FileStoreData['submissions'][number]): BirthdaySubmissionRecord {
   return {
     ...s,
+    nickname: s.nickname ?? null,
     submittedAt: new Date(s.submittedAt),
     reviewedAt: s.reviewedAt ? new Date(s.reviewedAt) : null,
   };
@@ -577,6 +603,7 @@ export interface UpdateGuildInput {
 export interface UpsertBirthdayInput {
   guildConfigId: number;
   username: string;
+  nickname?: string | null;
   discordUserId?: string | null;
   birthMonth: number;
   birthDay: number;
@@ -1126,6 +1153,7 @@ export async function ensureStarterGuildForOwner(ownerUid: string): Promise<Guil
     {
       guildConfigId: starterGuild.id,
       username: 'maya_chen',
+      nickname: 'Maya',
       discordUserId: '892341098234109821',
       birthMonth: today.month,
       birthDay: today.day,
@@ -1137,6 +1165,7 @@ export async function ensureStarterGuildForOwner(ownerUid: string): Promise<Guil
     {
       guildConfigId: starterGuild.id,
       username: 'devon_brooks',
+      nickname: 'Dev',
       discordUserId: '892341098234109822',
       birthMonth: inTwoDays.month,
       birthDay: inTwoDays.day,
@@ -1148,6 +1177,7 @@ export async function ensureStarterGuildForOwner(ownerUid: string): Promise<Guil
     {
       guildConfigId: starterGuild.id,
       username: 'priya_nair',
+      nickname: 'Priya',
       discordUserId: '892341098234109823',
       birthMonth: inFiveDays.month,
       birthDay: inFiveDays.day,
@@ -1159,6 +1189,7 @@ export async function ensureStarterGuildForOwner(ownerUid: string): Promise<Guil
     {
       guildConfigId: starterGuild.id,
       username: 'lukas_weber',
+      nickname: 'Lukas',
       discordUserId: '892341098234109824',
       birthMonth: inTwelveDays.month,
       birthDay: inTwelveDays.day,
@@ -1170,6 +1201,7 @@ export async function ensureStarterGuildForOwner(ownerUid: string): Promise<Guil
     {
       guildConfigId: starterGuild.id,
       username: 'kenji_sato',
+      nickname: 'Kenji',
       discordUserId: '892341098234109825',
       birthMonth: inTwentyNineDays.month,
       birthDay: inTwentyNineDays.day,
@@ -1218,6 +1250,7 @@ export async function upsertBirthday(
 ): Promise<BirthdayRecord> {
   const now = Date.now();
   const cleaned = cleanUsername(input.username);
+  const cleanedNickname = input.nickname?.trim().slice(0, 120) || null;
   const normalized = normalizeUsername(cleaned);
   const tzLabel = formatTimezoneOffset(input.timezoneOffset);
 
@@ -1225,11 +1258,12 @@ export async function upsertBirthday(
   if (pool) {
     await pool.execute(
       `INSERT INTO cakeping_birthdays
-        (guild_config_id, discord_user_id, username, normalized_username, birth_month, birth_day,
+        (guild_config_id, discord_user_id, username, nickname, normalized_username, birth_month, birth_day,
          birth_year, timezone_offset, timezone_label, notes, source, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          username = VALUES(username),
+         nickname = COALESCE(VALUES(nickname), nickname),
          discord_user_id = COALESCE(VALUES(discord_user_id), discord_user_id),
          birth_month = VALUES(birth_month),
          birth_day = VALUES(birth_day),
@@ -1243,6 +1277,7 @@ export async function upsertBirthday(
         input.guildConfigId,
         input.discordUserId?.trim() || null,
         cleaned,
+        cleanedNickname,
         normalized,
         input.birthMonth,
         input.birthDay,
@@ -1269,6 +1304,9 @@ export async function upsertBirthday(
   );
   if (existing) {
     existing.username = cleaned;
+    if (cleanedNickname !== null) {
+      existing.nickname = cleanedNickname;
+    }
     if (input.discordUserId !== undefined) {
       existing.discordUserId = input.discordUserId?.trim() || null;
     }
@@ -1286,6 +1324,7 @@ export async function upsertBirthday(
       guildConfigId: input.guildConfigId,
       discordUserId: input.discordUserId?.trim() || null,
       username: cleaned,
+      nickname: cleanedNickname,
       normalizedUsername: normalized,
       birthMonth: input.birthMonth,
       birthDay: input.birthDay,
@@ -1312,6 +1351,7 @@ export async function updateBirthdayById(
   birthdayId: number,
   input: {
     username: string;
+    nickname?: string | null;
     discordUserId?: string | null;
     birthMonth: number;
     birthDay: number;
@@ -1322,6 +1362,7 @@ export async function updateBirthdayById(
 ): Promise<BirthdayRecord | null> {
   const now = Date.now();
   const cleaned = cleanUsername(input.username);
+  const cleanedNickname = input.nickname?.trim().slice(0, 120) || null;
   const normalized = normalizeUsername(cleaned);
   const tzLabel = formatTimezoneOffset(input.timezoneOffset);
 
@@ -1329,12 +1370,13 @@ export async function updateBirthdayById(
   if (pool) {
     const [res] = await pool.execute<ResultSetHeader>(
       `UPDATE cakeping_birthdays
-       SET username = ?, normalized_username = ?, discord_user_id = ?,
+       SET username = ?, nickname = ?, normalized_username = ?, discord_user_id = ?,
            birth_month = ?, birth_day = ?, birth_year = ?,
            timezone_offset = ?, timezone_label = ?, notes = ?, updated_at = ?
        WHERE id = ? AND guild_config_id = ?`,
       [
         cleaned,
+        cleanedNickname,
         normalized,
         input.discordUserId?.trim() || null,
         input.birthMonth,
@@ -1361,6 +1403,7 @@ export async function updateBirthdayById(
   const b = store.birthdays.find((x) => x.id === birthdayId && x.guildConfigId === guildConfigId);
   if (!b) return null;
   b.username = cleaned;
+  b.nickname = cleanedNickname;
   b.normalizedUsername = normalized;
   b.discordUserId = input.discordUserId?.trim() || null;
   b.birthMonth = input.birthMonth;
@@ -1373,6 +1416,36 @@ export async function updateBirthdayById(
   persistFileStore();
   await invalidateGuildCaches(ownerUid, guildConfigId);
   return toBirthdayRecord(b);
+}
+
+export async function backfillBirthdayNickname(
+  ownerUid: string,
+  guildConfigId: number,
+  birthdayId: number,
+  nickname: string
+): Promise<void> {
+  const cleanedNickname = nickname.trim().slice(0, 120);
+  if (!cleanedNickname) return;
+  const now = Date.now();
+  const pool = await getReadyMysqlPool();
+  if (pool) {
+    await pool.execute(
+      `UPDATE cakeping_birthdays
+       SET nickname = ?, updated_at = ?
+       WHERE id = ? AND guild_config_id = ? AND (nickname IS NULL OR nickname = '')`,
+      [cleanedNickname, now, birthdayId, guildConfigId]
+    );
+    await invalidateGuildCaches(ownerUid, guildConfigId);
+    return;
+  }
+  const store = loadFileStore();
+  const b = store.birthdays.find((x) => x.id === birthdayId && x.guildConfigId === guildConfigId);
+  if (b && !b.nickname) {
+    b.nickname = cleanedNickname;
+    b.updatedAt = now;
+    persistFileStore();
+    await invalidateGuildCaches(ownerUid, guildConfigId);
+  }
 }
 
 export async function deleteBirthdayById(
@@ -1460,6 +1533,7 @@ export async function bulkCollateBirthdays(
     await upsertBirthday(ownerUid, {
       guildConfigId,
       username: row.username,
+      nickname: row.nickname ?? null,
       discordUserId: row.discordUserId ?? null,
       birthMonth: row.birthMonth,
       birthDay: row.birthDay,
@@ -1703,6 +1777,7 @@ export async function findGuildBySubmissionSlug(slug: string): Promise<GuildConf
 export async function createBirthdaySubmission(input: {
   guildConfigId: number;
   username: string;
+  nickname?: string | null;
   discordUserId?: string | null;
   birthMonth: number;
   birthDay: number;
@@ -1712,6 +1787,7 @@ export async function createBirthdaySubmission(input: {
 }): Promise<BirthdaySubmissionRecord> {
   const now = Date.now();
   const cleaned = cleanUsername(input.username);
+  const cleanedNickname = input.nickname?.trim().slice(0, 120) || null;
   const normalized = normalizeUsername(cleaned);
   const tzLabel = formatTimezoneOffset(input.timezoneOffset);
 
@@ -1719,13 +1795,14 @@ export async function createBirthdaySubmission(input: {
   if (pool) {
     const [res] = await pool.execute<ResultSetHeader>(
       `INSERT INTO cakeping_birthday_submissions
-        (guild_config_id, discord_user_id, username, normalized_username, birth_month, birth_day,
+        (guild_config_id, discord_user_id, username, nickname, normalized_username, birth_month, birth_day,
          birth_year, timezone_offset, timezone_label, notes, status, submitted_at, reviewed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)`,
       [
         input.guildConfigId,
         input.discordUserId?.trim() || null,
         cleaned,
+        cleanedNickname,
         normalized,
         input.birthMonth,
         input.birthDay,
@@ -1749,6 +1826,7 @@ export async function createBirthdaySubmission(input: {
     guildConfigId: input.guildConfigId,
     discordUserId: input.discordUserId?.trim() || null,
     username: cleaned,
+    nickname: cleanedNickname,
     normalizedUsername: normalized,
     birthMonth: input.birthMonth,
     birthDay: input.birthDay,
@@ -1813,6 +1891,7 @@ export async function reviewBirthdaySubmission(
       birthday = await upsertBirthday(ownerUid, {
         guildConfigId,
         username: submission.username,
+        nickname: submission.nickname,
         discordUserId: submission.discordUserId,
         birthMonth: submission.birthMonth,
         birthDay: submission.birthDay,
@@ -1843,6 +1922,7 @@ export async function reviewBirthdaySubmission(
     birthday = await upsertBirthday(ownerUid, {
       guildConfigId,
       username: sub.username,
+      nickname: sub.nickname ?? null,
       discordUserId: sub.discordUserId,
       birthMonth: sub.birthMonth,
       birthDay: sub.birthDay,

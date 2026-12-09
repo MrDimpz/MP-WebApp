@@ -28,6 +28,7 @@ export function PublicSubmitView({ slug, onExitPreview }: PublicSubmitViewProps)
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [username, setUsername] = useState('');
+  const [nickname, setNickname] = useState('');
   const [discordUserId, setDiscordUserId] = useState('');
   const [birthMonth, setBirthMonth] = useState(1);
   const [birthDay, setBirthDay] = useState(1);
@@ -92,6 +93,7 @@ export function PublicSubmitView({ slug, onExitPreview }: PublicSubmitViewProps)
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: username.trim(),
+          nickname: nickname.trim() || null,
           discordUserId: discordUserId.trim() || null,
           birthMonth,
           birthDay,
@@ -119,6 +121,7 @@ export function PublicSubmitView({ slug, onExitPreview }: PublicSubmitViewProps)
 
   const resetForAnother = () => {
     setUsername('');
+    setNickname('');
     setDiscordUserId('');
     setBirthYear('');
     setNotes('');
@@ -232,17 +235,31 @@ export function PublicSubmitView({ slug, onExitPreview }: PublicSubmitViewProps)
 
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      Discord User ID (Optional)
+                      Server Nickname (Optional)
                     </label>
                     <input
                       type="text"
-                      maxLength={22}
-                      value={discordUserId}
-                      onChange={(e) => setDiscordUserId(e.target.value)}
-                      placeholder="For @mention tag"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      maxLength={120}
+                      value={nickname}
+                      onChange={(e) => setNickname(e.target.value)}
+                      placeholder="How you appear in this server"
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Discord User ID (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={22}
+                    value={discordUserId}
+                    onChange={(e) => setDiscordUserId(e.target.value)}
+                    placeholder="For @mention tag"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">

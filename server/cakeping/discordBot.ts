@@ -20,8 +20,9 @@ import {
   type ModalSubmitInteraction,
   type TextBasedChannel,
 } from 'discord.js';
-import type { GuildConfigRecord } from './types.ts';
+import type { BirthdayRecord, GuildConfigRecord } from './types.ts';
 import {
+  backfillBirthdayNickname,
   bulkCollateBirthdays,
   deleteBirthdayByUsername,
   ensureGuildRegistered,
@@ -258,6 +259,8 @@ export async function executeSlashCommand(
         const saved = await upsertBirthday(ownerUid, {
           guildConfigId: guild.id,
           username,
+          nickname: invocation.args.nickname ?? null,
+          discordUserId: invocation.args.discord_user_id ?? null,
           birthMonth: parsedDate.month,
           birthDay: parsedDate.day,
           birthYear: parsedDate.year,
@@ -277,13 +280,16 @@ export async function executeSlashCommand(
           ok: true,
           subcommand: 'set',
           title: 'Birthday Scheduled',
-          reply: `Saved ${saved.username} for ${formatBirthdayDisplay(
+          reply: `Saved ${saved.nickname ? `${saved.nickname} (@${saved.username})` : `@${saved.username}`} for ${formatBirthdayDisplay(
             saved.birthMonth,
             saved.birthDay,
             saved.birthYear
           )} (${saved.timezoneLabel}).`,
           fields: [
-            { name: 'Member', value: saved.username },
+            {
+              name: 'Member',
+              value: saved.nickname ? `${saved.nickname} (@${saved.username})` : `@${saved.username}`,
+            },
             {
               name: 'Date',
               value: formatBirthdayDisplay(saved.birthMonth, saved.birthDay, saved.birthYear),
@@ -362,7 +368,7 @@ export async function executeSlashCommand(
           title: `Upcoming Birthdays (${lookaheadDays}d Window)`,
           reply: `Found ${upcoming.length} member(s) celebrating within ${lookaheadDays} day(s).`,
           fields: upcoming.slice(0, 15).map(({ entry, schedule }) => ({
-            name: entry.username,
+            name: entry.nickname ? `${entry.nickname} (@${entry.username})` : `@${entry.username}`,
             value: `${formatBirthdayDisplay(entry.birthMonth, entry.birthDay)} · ${
               schedule.isToday ? 'Today!' : `in ${schedule.daysUntil}d`
             } (${entry.timezoneLabel})`,
@@ -387,7 +393,7 @@ export async function executeSlashCommand(
           title: `${guild.guildName} Schedule (${entries.length} Members)`,
           reply: `Showing ${Math.min(entries.length, 20)} of ${entries.length} scheduled birthdays.`,
           fields: entries.slice(0, 20).map((b) => ({
-            name: b.username,
+            name: b.nickname ? `${b.nickname} (@${b.username})` : `@${b.username}`,
             value: `${formatBirthdayDisplay(b.birthMonth, b.birthDay, b.birthYear)} · ${b.timezoneLabel}`,
           })),
         };
@@ -603,6 +609,9 @@ function buildDiscordSlashCommandsPayload() {
           opt.setName('user').setDescription('Member username (defaults to you)').setRequired(false)
         )
         .addStringOption((opt) =>
+          opt.setName('nickname').setDescription('Server nickname (auto-captured when omitted)').setRequired(false)
+        )
+        .addStringOption((opt) =>
           opt.setName('timezone').setDescription('UTC offset e.g. UTC-05:00, EST, IST').setRequired(false)
         )
         .addStringOption((opt) =>
@@ -711,6 +720,60 @@ function prunePendingChannelScans(): void {
 const DISCORD_INVITE_PERMISSIONS = '274878123008';
 const DISCORD_SNOWFLAKE_RE = /^\d{15,22}$/;
 
+export const CAKEPING_PRODUCTION_ORIGIN = 'https://missingpiecepuzzles.fun';
+
+export function isAiStudioTestServer(): boolean {
+  if (process.env.CAKEPING_ALLOW_TEST_BOT === 'true') return false;
+  const appUrl = (process.env.APP_URL || '').trim();
+  return /ais-(dev|pre)-.*\.run\.app/i.test(appUrl) || /\.run\.app(?:\/|$)/i.test(appUrl);
+}
+
+export function getCakePingPublicOrigin(): string {
+  const explicit = process.env.CAKEPING_PUBLIC_URL?.trim().replace(/\/$/, '');
+  if (explicit && /^https?:\/\//i.test(explicit)) {
+    return explicit.replace(/\/cakeping$/i, '');
+  }
+  const envAppUrl = process.env.APP_URL?.trim().replace(/\/$/, '');
+  if (
+    envAppUrl &&
+    /^https?:\/\//i.test(envAppUrl) &&
+    !/run\.app|localhost|127\.0\.0\.1/i.test(envAppUrl)
+  ) {
+    return envAppUrl.replace(/\/cakeping$/i, '');
+  }
+  return CAKEPING_PRODUCTION_ORIGIN;
+}
+
+export function getCakePingLiveBaseUrl(): string {
+  return `${getCakePingPublicOrigin()}/cakeping`;
+}
+
+export function getCakePingSubmitUrl(submissionSlug: string | null | undefined): string | undefined {
+  const slug = submissionSlug?.trim();
+  if (!slug) return undefined;
+  return `${getCakePingPublicOrigin()}/cakeping/submit/${slug}`;
+}
+
+function extractDiscordMemberNickname(
+  member: unknown,
+  user?: { globalName?: string | null; username?: string | null }
+): string | null {
+  if (member && typeof member === 'object') {
+    const m = member as {
+      nickname?: string | null;
+      nick?: string | null;
+      displayName?: string | null;
+    };
+    const serverNick = (m.nickname ?? m.nick)?.trim();
+    if (serverNick) return serverNick.slice(0, 120);
+    const displayName = m.displayName?.trim();
+    if (displayName) return displayName.slice(0, 120);
+  }
+  const globalName = user?.globalName?.trim();
+  if (globalName) return globalName.slice(0, 120);
+  return null;
+}
+
 export function buildDiscordInviteUrl(clientId: string): string {
   const params = new URLSearchParams({
     client_id: clientId,
@@ -727,6 +790,8 @@ export function getDiscordBotStatus(): {
   clientId: string | null;
   inviteUrl: string | null;
   messageContentIntent: boolean;
+  publicBaseUrl: string;
+  disabledOnTestServer: boolean;
 } {
   const envClientId = process.env.DISCORD_CLIENT_ID?.trim() || '';
   const runtimeClientId = discordClient?.application?.id || discordClient?.user?.id || '';
@@ -740,7 +805,66 @@ export function getDiscordBotStatus(): {
     clientId,
     inviteUrl: clientId ? buildDiscordInviteUrl(clientId) : null,
     messageContentIntent: discordMessageContentEnabled,
+    publicBaseUrl: getCakePingLiveBaseUrl(),
+    disabledOnTestServer: isAiStudioTestServer(),
   };
+}
+
+/**
+ * Enriches birthday schedule entries with live Discord server nicknames when the bot is connected,
+ * backfilling any blank nickname columns in storage asynchronously.
+ */
+export async function resolveDiscordNicknamesForGuild(
+  ownerUid: string,
+  guildConfigId: number,
+  discordGuildId: string,
+  entries: BirthdayRecord[]
+): Promise<Map<number, string>> {
+  const resolved = new Map<number, string>();
+  if (!discordClient || !discordBotReady || entries.length === 0) {
+    return resolved;
+  }
+
+  const guild = discordClient.guilds.cache.get(discordGuildId);
+  if (!guild) {
+    return resolved;
+  }
+
+  let fetchesUsed = 0;
+  const MAX_LIVE_FETCHES = 20;
+
+  for (const entry of entries) {
+    let member = entry.discordUserId
+      ? guild.members.cache.get(entry.discordUserId)
+      : undefined;
+
+    if (!member) {
+      member = guild.members.cache.find(
+        (m) => normalizeUsername(m.user.username) === entry.normalizedUsername
+      );
+    }
+
+    if (!member && entry.discordUserId && !entry.nickname && fetchesUsed < MAX_LIVE_FETCHES) {
+      fetchesUsed += 1;
+      try {
+        member = await guild.members.fetch(entry.discordUserId);
+      } catch {
+        member = undefined;
+      }
+    }
+
+    if (member) {
+      const nick = extractDiscordMemberNickname(member, member.user);
+      if (nick) {
+        resolved.set(entry.id, nick);
+        if (!entry.nickname) {
+          void backfillBirthdayNickname(ownerUid, guildConfigId, entry.id, nick).catch(() => undefined);
+        }
+      }
+    }
+  }
+
+  return resolved;
 }
 
 export interface ChannelScanPreviewResult {
@@ -835,6 +959,7 @@ export async function scanDiscordChannelForBirthdays(
       content: string;
       authorId: string;
       authorUsername: string;
+      authorNickname: string | null;
       isBot: boolean;
       isSystem: boolean;
     }> = [];
@@ -854,6 +979,7 @@ export async function scanDiscordChannelForBirthdays(
           content: msg.content ?? '',
           authorId: msg.author.id,
           authorUsername: msg.author.username,
+          authorNickname: extractDiscordMemberNickname(msg.member, msg.author),
           isBot: Boolean(msg.author.bot),
           isSystem: Boolean(msg.system),
         });
@@ -926,6 +1052,7 @@ export async function scanDiscordChannelForBirthdays(
         lineNumber: i + 1,
         raw: msg.content.replace(/\s+/g, ' ').trim().slice(0, 140),
         username: cleanedName,
+        nickname: msg.authorNickname,
         normalizedUsername: normalized,
         discordUserId: msg.authorId,
         birthMonth: extracted.date.month,
@@ -1329,6 +1456,7 @@ export async function sendDiscordChannelMessage(params: {
 
 export interface ModalSubmissionInput {
   username: string;
+  nickname?: string | null;
   discordUserId?: string | null;
   dateInput: string;
   timezoneInput?: string | null;
@@ -1375,6 +1503,7 @@ export async function processDiscordModalSubmission(
   const saved = await upsertBirthday(guild.ownerUid, {
     guildConfigId: guild.id,
     username: input.username,
+    nickname: input.nickname ?? null,
     discordUserId: input.discordUserId ?? null,
     birthMonth: parsedDate.month,
     birthDay: parsedDate.day,
@@ -1462,16 +1591,22 @@ export async function postBirthdayPanelToChannel(
         .setStyle(ButtonStyle.Secondary)
     );
 
-    if (
-      guild.submissionEnabled &&
-      options.webSubmitUrl &&
-      /^https?:\/\//i.test(options.webSubmitUrl)
-    ) {
+    const candidateUrl = options.webSubmitUrl?.trim();
+    const resolvedWebSubmitUrl =
+      guild.submissionEnabled && guild.submissionSlug
+        ? candidateUrl &&
+          /^https?:\/\//i.test(candidateUrl) &&
+          !/run\.app|localhost|127\.0\.0\.1/i.test(candidateUrl)
+          ? candidateUrl
+          : getCakePingSubmitUrl(guild.submissionSlug)
+        : undefined;
+
+    if (resolvedWebSubmitUrl) {
       row.addComponents(
         new ButtonBuilder()
           .setLabel('Open Web Form')
           .setStyle(ButtonStyle.Link)
-          .setURL(options.webSubmitUrl)
+          .setURL(resolvedWebSubmitUrl)
       );
     }
 
@@ -1653,6 +1788,7 @@ async function handleLiveModalSubmit(interaction: ModalSubmitInteraction): Promi
 
   const result = await processDiscordModalSubmission(guildConfig, {
     username: interaction.user.username,
+    nickname: extractDiscordMemberNickname(interaction.member, interaction.user),
     discordUserId: interaction.user.id,
     dateInput,
     timezoneInput,
@@ -1689,10 +1825,9 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
 
   const subcommand = interaction.options.getSubcommand();
   if (subcommand === 'panel') {
-    const appUrl = process.env.APP_URL?.trim().replace(/\/$/, '');
     const webSubmitUrl =
-      appUrl && guildConfig.submissionSlug && guildConfig.submissionEnabled
-        ? `${appUrl}/cakeping/submit/${guildConfig.submissionSlug}`
+      guildConfig.submissionSlug && guildConfig.submissionEnabled
+        ? getCakePingSubmitUrl(guildConfig.submissionSlug)
         : undefined;
     const posted = await postBirthdayPanelToChannel(guildConfig, {
       channelId: interaction.channelId,
@@ -1794,7 +1929,21 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
   const args: Record<string, string> = {};
 
   if (subcommand === 'set') {
-    args.user = interaction.options.getString('user') || interaction.user.username;
+    const explicitUser = interaction.options.getString('user');
+    const isSelf =
+      !explicitUser ||
+      normalizeUsername(explicitUser) === normalizeUsername(interaction.user.username);
+    args.user = explicitUser || interaction.user.username;
+    const explicitNick = interaction.options.getString('nickname');
+    if (explicitNick) {
+      args.nickname = explicitNick;
+    } else if (isSelf) {
+      const callerNick = extractDiscordMemberNickname(interaction.member, interaction.user);
+      if (callerNick) args.nickname = callerNick;
+    }
+    if (isSelf) {
+      args.discord_user_id = interaction.user.id;
+    }
     args.date = interaction.options.getString('date', true);
     const tz = interaction.options.getString('timezone');
     if (tz) args.timezone = tz;
@@ -1888,6 +2037,14 @@ function attachDiscordClientHandlers(client: Client, hasMessageContentIntent: bo
 }
 
 export async function startDiscordBotIfConfigured(): Promise<void> {
+  if (isAiStudioTestServer()) {
+    await logger.info(
+      'discord_bot',
+      'bot_skipped_test_server',
+      `Skipped Discord Gateway connection on test server; live bot runs at ${getCakePingLiveBaseUrl()}`
+    );
+    return;
+  }
   const token = process.env.DISCORD_BOT_TOKEN?.trim();
   const clientId = process.env.DISCORD_CLIENT_ID?.trim();
   if (!token) {

@@ -30,6 +30,7 @@ const SHORT_MONTHS = [
 interface MemberIntakeViewProps {
   guild: GuildConfig;
   discordBot: DiscordBotInfo | null;
+  publicBaseUrl: string;
   submissions: BirthdaySubmission[];
   loadingSubmissions: boolean;
   onUpdateGuild: (patch: Partial<GuildConfig>) => Promise<void>;
@@ -41,6 +42,7 @@ interface MemberIntakeViewProps {
   }>;
   onTestDiscordModal: (payload: {
     username: string;
+    nickname?: string;
     dateInput: string;
     timezoneInput?: string;
     notes?: string;
@@ -52,6 +54,7 @@ interface MemberIntakeViewProps {
 export function MemberIntakeView({
   guild,
   discordBot,
+  publicBaseUrl,
   submissions,
   loadingSubmissions,
   onUpdateGuild,
@@ -73,6 +76,7 @@ export function MemberIntakeView({
   // Interactive Discord popup modal simulator state
   const [modalPreviewOpen, setModalPreviewOpen] = useState(false);
   const [simUsername, setSimUsername] = useState('jordan_m');
+  const [simNickname, setSimNickname] = useState('Jordan');
   const [simDate, setSimDate] = useState('1998-04-15');
   const [simTimezone, setSimTimezone] = useState(guild.defaultTimezoneLabel);
   const [simNotes, setSimNotes] = useState('');
@@ -85,8 +89,12 @@ export function MemberIntakeView({
   const [queueFilter, setQueueFilter] = useState<'pending' | 'all'>('pending');
   const [reviewingId, setReviewingId] = useState<number | null>(null);
 
+  const normalizedLiveBase = (publicBaseUrl || 'https://missingpiecepuzzles.fun/cakeping').replace(
+    /\/$/,
+    ''
+  );
   const shareUrl = guild.submissionSlug
-    ? `${window.location.origin}/cakeping/submit/${guild.submissionSlug}`
+    ? `${normalizedLiveBase}/submit/${guild.submissionSlug}`
     : '';
 
   const handleCopy = async () => {
@@ -159,6 +167,7 @@ export function MemberIntakeView({
     try {
       const res = await onTestDiscordModal({
         username: simUsername.trim(),
+        nickname: simNickname.trim() || undefined,
         dateInput: simDate.trim(),
         timezoneInput: simTimezone.trim(),
         notes: simNotes.trim(),
@@ -475,7 +484,8 @@ export function MemberIntakeView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-2.5 px-5">Member</th>
+                  <th className="py-2.5 px-5">Username</th>
+                  <th className="py-2.5 px-4">Nickname</th>
                   <th className="py-2.5 px-4">Date</th>
                   <th className="py-2.5 px-4">Time Zone</th>
                   <th className="py-2.5 px-4">Submitted</th>
@@ -489,6 +499,13 @@ export function MemberIntakeView({
                     <td className="py-3 px-5">
                       <div className="font-medium text-slate-900">@{sub.username}</div>
                       {sub.notes && <div className="text-xs text-slate-500">{sub.notes}</div>}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {sub.nickname ? (
+                        <span className="font-medium text-slate-800">{sub.nickname}</span>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-slate-800 whitespace-nowrap tabular-nums">
                       {SHORT_MONTHS[sub.birthMonth - 1]} {sub.birthDay}
@@ -561,17 +578,32 @@ export function MemberIntakeView({
             </div>
 
             <form onSubmit={handleSimModalSubmit} className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Discord Member Username (Auto-filled by Discord live)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={simUsername}
-                  onChange={(e) => setSimUsername(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Discord Username (Auto-filled)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={simUsername}
+                    onChange={(e) => setSimUsername(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Server Nickname (Auto-filled)
+                  </label>
+                  <input
+                    type="text"
+                    value={simNickname}
+                    onChange={(e) => setSimNickname(e.target.value)}
+                    placeholder="Optional"
+                    className="w-full px-3 py-2 text-sm bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
               </div>
 
               <div>

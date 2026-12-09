@@ -9,7 +9,7 @@ import {
   computeBirthdaySchedule,
   renderNotificationTemplate,
 } from './birthdayEngine.ts';
-import { sendDiscordChannelMessage } from './discordBot.ts';
+import { isAiStudioTestServer, sendDiscordChannelMessage } from './discordBot.ts';
 import { logger } from './logger.ts';
 
 export interface NotificationSweepSummary {
@@ -75,6 +75,7 @@ export async function runNotificationSweepForGuild(
       } else if (hourReached) {
         const message = renderNotificationTemplate(guild.dayOfTemplate, {
           username: entry.username,
+          nickname: entry.nickname,
           discordUserId: entry.discordUserId,
           birthMonth: entry.birthMonth,
           birthDay: entry.birthDay,
@@ -86,7 +87,7 @@ export async function runNotificationSweepForGuild(
 
         const dispatch = await sendDiscordChannelMessage({
           channelId: guild.notificationChannelId,
-          title: `Happy Birthday, ${entry.username}!`,
+          title: `Happy Birthday, ${entry.nickname || entry.username}!`,
           description: message,
           notificationType: 'day_of',
         });
@@ -132,6 +133,7 @@ export async function runNotificationSweepForGuild(
       const targetChannelName = guild.upcomingChannelName || guild.notificationChannelName;
       const message = renderNotificationTemplate(guild.upcomingTemplate, {
         username: entry.username,
+        nickname: entry.nickname,
         discordUserId: entry.discordUserId,
         birthMonth: entry.birthMonth,
         birthDay: entry.birthDay,
@@ -143,7 +145,7 @@ export async function runNotificationSweepForGuild(
 
       const dispatch = await sendDiscordChannelMessage({
         channelId: targetChannelId,
-        title: `Upcoming Birthday: ${entry.username}`,
+        title: `Upcoming Birthday: ${entry.nickname || entry.username}`,
         description: message,
         notificationType: 'upcoming',
       });
@@ -200,7 +202,7 @@ export async function runNotificationSweepForGuild(
 let sweepIntervalHandle: ReturnType<typeof setInterval> | null = null;
 
 export function startNotificationScheduler(): void {
-  if (sweepIntervalHandle || process.env.NODE_ENV === 'test') {
+  if (sweepIntervalHandle || process.env.NODE_ENV === 'test' || isAiStudioTestServer()) {
     return;
   }
   sweepIntervalHandle = setInterval(async () => {
