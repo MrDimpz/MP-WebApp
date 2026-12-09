@@ -237,6 +237,11 @@ function DashboardShell() {
     void loadSubmissions(activeGuild.id);
   }, [user, activeGuild?.id, loadGuildBirthdays, loadDeliveries, loadSubmissions]);
 
+  const handleFetchDetectedGuilds = useCallback(async () => {
+    const res = await apiFetch<{ guilds: DetectedDiscordGuild[] }>('/api/cakeping/discord/guilds');
+    return res.guilds;
+  }, [apiFetch]);
+
   useEffect(() => {
     if (!user || activeNav !== 'logs') return;
     void loadLogs();
@@ -410,11 +415,6 @@ function DashboardShell() {
     showToast('success', `Connected server ${res.guild.guildName}.`);
     return res.guild;
   };
-
-  const handleFetchDetectedGuilds = useCallback(async () => {
-    const res = await apiFetch<{ guilds: DetectedDiscordGuild[] }>('/api/cakeping/discord/guilds');
-    return res.guilds;
-  }, [apiFetch]);
 
   const handleRunSweep = async (force: boolean) => {
     if (!activeGuild) throw new Error('No active server selected.');

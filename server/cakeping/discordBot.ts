@@ -1068,6 +1068,22 @@ async function pickDefaultNotificationChannel(
   guild: Guild,
   preferredChannelId?: string | null
 ): Promise<{ id: string; name: string }> {
+  if (preferredChannelId) {
+    const cachedPreferred = guild.channels.cache.get(preferredChannelId);
+    if (
+      cachedPreferred &&
+      (cachedPreferred.type === ChannelType.GuildText ||
+        cachedPreferred.type === ChannelType.GuildAnnouncement)
+    ) {
+      return {
+        id: cachedPreferred.id,
+        name: cachedPreferred.name.startsWith('#')
+          ? cachedPreferred.name
+          : `#${cachedPreferred.name}`,
+      };
+    }
+  }
+
   try {
     const fetchedChannels = await guild.channels.fetch();
     const textChannels: Array<{ id: string; name: string }> = [];
