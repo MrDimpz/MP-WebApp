@@ -370,6 +370,46 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
         </div>
       )}
 
+      {/* Sticky Mobile Active Clue Banner (always visible at top above grid & keyboard) */}
+      {!isDone && data.rows[activeRow] && (
+        <div className="lg:hidden sticky top-0 z-30 mb-3 flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/95 dark:bg-[#210736]/95 border border-[#B38CDD] dark:border-[#D4A437]/50 shadow-md backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={() => {
+              const prevRow = (activeRow - 1 + data.rows.length) % data.rows.length;
+              setActiveRow(prevRow);
+              const firstEmpty = entries[prevRow].findIndex((c) => !c);
+              setActiveCharIdx(firstEmpty === -1 ? 0 : firstEmpty);
+            }}
+            aria-label="Previous clue"
+            className="p-1.5 rounded-lg bg-[#EDE0FA] dark:bg-[#310E52] text-[#2B0938] dark:text-[#F6C915] cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="flex-1 min-w-0 text-left">
+            <div className="text-[11px] font-mono font-bold text-[#8F6500] dark:text-[#F6C915]">
+              Clue {activeRow + 1} of {data.rows.length} ({data.rows[activeRow].answer.length} letters)
+            </div>
+            <p className="text-xs sm:text-sm font-semibold text-[#2B0938] dark:text-[#FAF7FF] leading-snug">
+              {data.rows[activeRow].clue}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const nextRow = (activeRow + 1) % data.rows.length;
+              setActiveRow(nextRow);
+              const firstEmpty = entries[nextRow].findIndex((c) => !c);
+              setActiveCharIdx(firstEmpty === -1 ? 0 : firstEmpty);
+            }}
+            aria-label="Next clue"
+            className="p-1.5 rounded-lg bg-[#EDE0FA] dark:bg-[#310E52] text-[#2B0938] dark:text-[#F6C915] cursor-pointer shrink-0"
+          >
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Split Layout: Intersecting Grid + Clue List */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 bg-[#E9DCFA] dark:bg-[#130320] border-2 border-[#B38CDD] dark:border-[#D4A437]/45 rounded-2xl p-4 sm:p-6 overflow-x-auto shadow-xs">

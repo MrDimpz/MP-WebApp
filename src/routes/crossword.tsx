@@ -2,7 +2,7 @@ import { CrosswordGame } from '@/components/crossword/crossword-game';
 
 export default function CrosswordPage() {
   return (
-    <main aria-label="Crossword solo game" className="relative min-h-[100dvh] overflow-x-hidden">
+    <main aria-label="Crossword solo game" className="relative min-h-[100dvh] overflow-x-clip">
       {/* 25% Opacity Missing Piece Background Watermark */}
       <div
         aria-hidden="true"

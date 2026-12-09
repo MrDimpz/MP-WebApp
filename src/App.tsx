@@ -107,6 +107,7 @@ const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
 const PointlessGamePage = lazyWithRetry(() => import('@/routes/pointless-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
+const CakePingPage = lazyWithRetry(() => import('@/routes/cakeping'));
 const AboutPage = lazyWithRetry(() => import('@/routes/about'));
 const ContactPage = lazyWithRetry(() => import('@/routes/contact'));
 const TermsPage = lazyWithRetry(() => import('@/routes/terms'));
@@ -229,7 +230,9 @@ function upsertRouteJsonLd(data: Record<string, unknown>) {
 function AppShell() {
   const location = useLocation();
   const normalizedPathname = location.pathname.replace(/\/+$/, '') || '/';
-  const isStandaloneGame = STANDALONE_GAME_PATHS.has(normalizedPathname);
+  const isCakePingRoute =
+    normalizedPathname === '/cakeping' || normalizedPathname.startsWith('/cakeping/');
+  const isStandaloneGame = STANDALONE_GAME_PATHS.has(normalizedPathname) || isCakePingRoute;
   const isPopupRoute = normalizedPathname === '/popup' || normalizedPathname === '/popup/overlay';
   const isOverlayRoute =
     normalizedPathname.endsWith('/overlay') ||
@@ -295,11 +298,14 @@ function AppShell() {
   if (isStandaloneGame) {
     return (
       <>
-        {!isPopupRoute && <MobileHeaderDrawer />}
+        {!isPopupRoute && !isCakePingRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>
           <Route path="/popup" element={<PopupPage />} />
           <Route path="/popup/overlay" element={<PopupPage />} />
+          <Route path="/cakeping" element={<CakePingPage />} />
+          <Route path="/cakeping/submit/:slug" element={<CakePingPage />} />
+          <Route path="/cakeping/*" element={<CakePingPage />} />
           <Route path="/solo-games/rebus" element={<RebusPage />} />
           <Route path="/solo-games/squared" element={<SquaredPage />} />
           <Route path="/solo-games/thematix" element={<ThematixPage />} />

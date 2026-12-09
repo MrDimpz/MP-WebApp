@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { CellData, CrosswordPuzzle, Direction, PlacedWord, SCALE_CONFIG } from '../utils/crosswordGenerator';
+
+const MIN_CELL_SIZE = 24;
+const MAX_CELL_SIZE = 76;
 
 interface CrosswordBoardProps {
   puzzle: CrosswordPuzzle;
@@ -10,11 +14,14 @@ interface CrosswordBoardProps {
   direction: Direction;
   activeWord: PlacedWord | null;
   cellSize: number;
+  defaultCellSize?: number;
   streamMode?: boolean;
   showErrors: boolean;
   darkMode: boolean;
   panTarget: { row: number; col: number; timestamp: number } | null;
   onSelectCell: (row: number, col: number, toggleDirectionIfSame?: boolean) => void;
+  onZoomChange?: (nextCellSize: number) => void;
+  onResetView?: () => void;
   onViewportChange: (rect: { startRow: number; endRow: number; startCol: number; endCol: number }) => void;
   onStreamWidthChange?: (widthPx: number) => void;
   overlayContent?: React.ReactNode;
@@ -28,11 +35,14 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   selectedCell,
   activeWord,
   cellSize,
+  defaultCellSize = 48,
   streamMode = false,
   showErrors,
   darkMode,
   panTarget,
   onSelectCell,
+  onZoomChange,
+  onResetView,
   onViewportChange,
   onStreamWidthChange,
   overlayContent,
@@ -84,18 +94,50 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
     }
   }, [streamMode, streamBoardPx, onStreamWidthChange]);
 
-  const clampPan = useCallback(
-    (x: number, y: number, viewW: number, viewH: number) => {
-      const minX = totalBoardWidthPx <= viewW ? (viewW - totalBoardWidthPx) / 2 : viewW - totalBoardWidthPx;
-      const maxX = totalBoardWidthPx <= viewW ? (viewW - totalBoardWidthPx) / 2 : 0;
-      const minY = totalBoardHeightPx <= viewH ? (viewH - totalBoardHeightPx) / 2 : viewH - totalBoardHeightPx;
-      const maxY = totalBoardHeightPx <= viewH ? (viewH - totalBoardHeightPx) / 2 : 0;
+  const panRef = useRef(pan);
+  panRef.current = pan;
+  const activeCellSizeRef = useRef(activeCellSize);
+  activeCellSizeRef.current = activeCellSize;
+  const containerDimsRef = useRef(containerDims);
+  containerDimsRef.current = containerDims;
+  const lastHandledPanTsRef = useRef<number | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startCellSize: number;
+    anchorCol: number;
+    anchorRow: number;
+    suppressClickUntil: number;
+  }>({
+    active: false,
+    startDist: 0,
+    startCellSize: 48,
+    anchorCol: 0,
+    anchorRow: 0,
+    suppressClickUntil: 0,
+  });
+
+  const clampPanForSize = useCallback(
+    (x: number, y: number, sizePx: number, viewW: number, viewH: number) => {
+      const boardW = boardCols * sizePx;
+      const boardH = boardRows * sizePx;
+      const minX = boardW <= viewW ? (viewW - boardW) / 2 : viewW - boardW;
+      const maxX = boardW <= viewW ? (viewW - boardW) / 2 : 0;
+      const minY = boardH <= viewH ? (viewH - boardH) / 2 : viewH - boardH;
+      const maxY = boardH <= viewH ? (viewH - boardH) / 2 : 0;
       return {
         x: Math.max(minX, Math.min(maxX, x)),
         y: Math.max(minY, Math.min(maxY, y)),
       };
     },
-    [totalBoardWidthPx, totalBoardHeightPx]
+    [boardCols, boardRows]
+  );
+
+  const clampPan = useCallback(
+    (x: number, y: number, viewW: number, viewH: number) =>
+      clampPanForSize(x, y, activeCellSize, viewW, viewH),
+    [clampPanForSize, activeCellSize]
   );
 
   // Measure outer stage for Stream Mode 12x12 sizing
@@ -161,9 +203,11 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
     });
   }, [containerDims.width, containerDims.height, clampPan]);
 
-  // Center a specific cell when panTarget changes
+  // Center a specific cell when panTarget changes (handle each explicit timestamp once)
   useEffect(() => {
     if (!panTarget) return;
+    if (lastHandledPanTsRef.current === panTarget.timestamp) return;
+    lastHandledPanTsRef.current = panTarget.timestamp;
     const targetX = containerDims.width / 2 - (panTarget.col + 0.5) * activeCellSize;
     const targetY = containerDims.height / 2 - (panTarget.row + 0.5) * activeCellSize;
     setPan(clampPan(targetX, targetY, containerDims.width, containerDims.height));
@@ -171,6 +215,7 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
 
   // Keep selected cell comfortably inside viewport when typing/moving with arrows
   useEffect(() => {
+    if (pinchRef.current.active) return;
     setPan((prev) => {
       const cellLeft = selectedCell.col * activeCellSize + prev.x;
       const cellRight = cellLeft + activeCellSize;
@@ -277,17 +322,81 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
         ref={containerRef}
         onWheel={handleWheel}
         onPointerDown={(e) => {
-          if (e.button !== 0 && e.button !== 1) return;
-          dragRef.current = {
-            active: true,
-            startX: e.clientX,
-            startY: e.clientY,
-            initialPanX: pan.x,
-            initialPanY: pan.y,
-            moved: false,
-          };
+          if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+          activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (!streamMode && activePointersRef.current.size === 2 && containerRef.current) {
+            const pts = Array.from(activePointersRef.current.values());
+            const rect = containerRef.current.getBoundingClientRect();
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (dist >= 6) {
+              const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+              const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+              const currSize = activeCellSizeRef.current;
+              dragRef.current.active = false;
+              dragRef.current.moved = true;
+              pinchRef.current = {
+                active: true,
+                startDist: dist,
+                startCellSize: currSize,
+                anchorCol: (midX - panRef.current.x) / currSize,
+                anchorRow: (midY - panRef.current.y) / currSize,
+                suppressClickUntil: Date.now() + 350,
+              };
+            }
+            return;
+          }
+
+          if (activePointersRef.current.size === 1) {
+            dragRef.current = {
+              active: true,
+              startX: e.clientX,
+              startY: e.clientY,
+              initialPanX: panRef.current.x,
+              initialPanY: panRef.current.y,
+              moved: false,
+            };
+          }
         }}
         onPointerMove={(e) => {
+          if (activePointersRef.current.has(e.pointerId)) {
+            activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          }
+
+          if (!streamMode && pinchRef.current.active && activePointersRef.current.size >= 2 && containerRef.current) {
+            const pts = Array.from(activePointersRef.current.values());
+            const rect = containerRef.current.getBoundingClientRect();
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (pinchRef.current.startDist >= 6 && dist >= 6) {
+              const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+              const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+              const nextSize = Math.round(
+                Math.max(
+                  MIN_CELL_SIZE,
+                  Math.min(
+                    MAX_CELL_SIZE,
+                    pinchRef.current.startCellSize * (dist / pinchRef.current.startDist)
+                  )
+                )
+              );
+              const rawPanX = midX - pinchRef.current.anchorCol * nextSize;
+              const rawPanY = midY - pinchRef.current.anchorRow * nextSize;
+              const clamped = clampPanForSize(
+                rawPanX,
+                rawPanY,
+                nextSize,
+                containerDimsRef.current.width,
+                containerDimsRef.current.height
+              );
+              pinchRef.current.suppressClickUntil = Date.now() + 300;
+              setPan(clamped);
+              if (nextSize !== activeCellSizeRef.current && onZoomChange) {
+                onZoomChange(nextSize);
+              }
+            }
+            return;
+          }
+
           if (!dragRef.current.active) return;
           const dx = e.clientX - dragRef.current.startX;
           const dy = e.clientY - dragRef.current.startY;
@@ -305,11 +414,31 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
             );
           }
         }}
-        onPointerUp={() => {
-          dragRef.current.active = false;
+        onPointerUp={(e) => {
+          activePointersRef.current.delete(e.pointerId);
+          if (pinchRef.current.active && activePointersRef.current.size < 2) {
+            pinchRef.current.active = false;
+            pinchRef.current.suppressClickUntil = Date.now() + 280;
+          }
+          if (activePointersRef.current.size === 0) {
+            dragRef.current.active = false;
+          }
         }}
-        onPointerLeave={() => {
-          dragRef.current.active = false;
+        onPointerCancel={(e) => {
+          activePointersRef.current.delete(e.pointerId);
+          if (pinchRef.current.active && activePointersRef.current.size < 2) {
+            pinchRef.current.active = false;
+            pinchRef.current.suppressClickUntil = Date.now() + 280;
+          }
+          if (activePointersRef.current.size === 0) {
+            dragRef.current.active = false;
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') {
+            activePointersRef.current.delete(e.pointerId);
+            dragRef.current.active = false;
+          }
         }}
         style={
           streamMode
@@ -457,7 +586,9 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
                 key={key}
                 type="button"
                 onClick={() => {
-                  if (dragRef.current.moved) return;
+                  if (dragRef.current.moved || Date.now() < pinchRef.current.suppressClickUntil) {
+                    return;
+                  }
                   onSelectCell(cell.row, cell.col, true);
                 }}
                 aria-label={`Row ${cell.row + 1}, Column ${cell.col + 1}${cell.number ? `, Clue number ${cell.number}` : ''}${userVal ? `, Letter ${userVal}` : ', Empty'}${isLocked ? ', Locked' : ''}`}
@@ -514,6 +645,42 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
             );
           })}
         </div>
+
+        {!streamMode && (
+          <div
+            className={`absolute top-2.5 right-2.5 z-30 items-center gap-1.5 ${
+              cellSize !== defaultCellSize ? 'flex' : 'flex sm:hidden'
+            }`}
+            onTouchStart={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {cellSize !== defaultCellSize && (
+              <span className="px-2 py-1 rounded-lg bg-[#1d062b]/90 text-[#F6C915] border border-[#D4A437]/70 text-[11px] font-mono-tabular font-bold shadow-lg select-none">
+                {Math.round((cellSize / defaultCellSize) * 100)}%
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onResetView) {
+                  onResetView();
+                } else {
+                  const targetX =
+                    containerDims.width / 2 - (selectedCell.col + 0.5) * activeCellSize;
+                  const targetY =
+                    containerDims.height / 2 - (selectedCell.row + 0.5) * activeCellSize;
+                  setPan(clampPan(targetX, targetY, containerDims.width, containerDims.height));
+                }
+              }}
+              aria-label="Reset zoom and center view"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border border-[#D4A437] text-xs font-extrabold shadow-lg cursor-pointer whitespace-nowrap touch-manipulation"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset View</span>
+            </button>
+          </div>
+        )}
 
         {/* Grid-anchored overlays (such as the Pop-up Atlas Radar in Stream View) */}
         {overlayContent}

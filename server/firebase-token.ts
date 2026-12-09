@@ -13,6 +13,7 @@ export interface VerifiedFirebaseUser {
   email: string | null;
   emailVerified: boolean;
   name: string | null;
+  picture?: string | null;
   signInProvider: string | null;
 }
 
@@ -75,14 +76,10 @@ function getFirebaseVerifyApp(): App | null {
   }
 }
 
-export async function verifyFirebaseBearerToken(
-  req: Request,
+export async function verifyFirebaseIdTokenString(
+  rawToken: string,
 ): Promise<VerifiedFirebaseUser | null> {
-  const authHeader = String(req.headers.authorization || "").trim();
-  if (!authHeader.toLowerCase().startsWith("bearer ")) {
-    return null;
-  }
-  const token = authHeader.slice(7).trim();
+  const token = String(rawToken || "").trim();
   if (!token || token.length > 8192) {
     return null;
   }
@@ -100,6 +97,7 @@ export async function verifyFirebaseBearerToken(
       email: typeof decoded.email === "string" ? decoded.email : null,
       emailVerified: Boolean(decoded.email_verified),
       name: typeof decoded.name === "string" ? decoded.name : null,
+      picture: typeof decoded.picture === "string" ? decoded.picture : null,
       signInProvider:
         typeof decoded.firebase?.sign_in_provider === "string"
           ? decoded.firebase.sign_in_provider
@@ -108,6 +106,16 @@ export async function verifyFirebaseBearerToken(
   } catch {
     return null;
   }
+}
+
+export async function verifyFirebaseBearerToken(
+  req: Request,
+): Promise<VerifiedFirebaseUser | null> {
+  const authHeader = String(req.headers.authorization || "").trim();
+  if (!authHeader.toLowerCase().startsWith("bearer ")) {
+    return null;
+  }
+  return verifyFirebaseIdTokenString(authHeader.slice(7));
 }
 
 export function isVerifiedAdminUser(user: VerifiedFirebaseUser | null): boolean {

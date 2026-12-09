@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import type { CollabCrosswordPuzzle } from '../utils/collabGenerator';
 import type { Direction, PlacedWord } from '../../mpcolossal/utils/crosswordGenerator';
 import type { CollabCellEntry } from '../lib/collabSync';
@@ -12,6 +13,7 @@ interface CollabCrosswordBoardProps {
   direction: Direction;
   activeWord: PlacedWord | null;
   cellSize: number;
+  defaultCellSize?: number;
   streamMode?: boolean;
   showErrors: boolean;
   darkMode?: boolean;
@@ -20,6 +22,8 @@ interface CollabCrosswordBoardProps {
   lockedClueOwners: Map<string, LiveCollabPresence>;
   panTarget: { row: number; col: number; timestamp: number } | null;
   onSelectCell: (row: number, col: number) => void;
+  onZoomChange?: (nextCellSize: number) => void;
+  onResetView?: () => void;
   onViewportChange?: (rect: {
     startRow: number;
     endRow: number;
@@ -31,6 +35,8 @@ interface CollabCrosswordBoardProps {
 }
 
 const STREAM_CELLS = 12;
+const MIN_CELL_SIZE = 24;
+const MAX_CELL_SIZE = 76;
 
 export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   puzzle,
@@ -40,6 +46,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   direction,
   activeWord,
   cellSize,
+  defaultCellSize = 48,
   streamMode = false,
   showErrors,
   darkMode = false,
@@ -48,6 +55,8 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   lockedClueOwners,
   panTarget,
   onSelectCell,
+  onZoomChange,
+  onResetView,
   onViewportChange,
   onStreamWidthChange,
   overlayContent,
@@ -131,6 +140,13 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   }, []);
 
   const prevEffectiveSizeRef = useRef<number>(effectiveCellSize);
+  const effectiveCellSizeRef = useRef<number>(effectiveCellSize);
+  effectiveCellSizeRef.current = effectiveCellSize;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  const isPinchingRef = useRef<boolean>(false);
+  const suppressClickUntilRef = useRef<number>(0);
+  const pendingPinchScrollRef = useRef<{ left: number; top: number } | null>(null);
   const lastHandledPanTsRef = useRef<number | null>(null);
   const selectedCellRef = useRef(selectedCell);
   selectedCellRef.current = selectedCell;
@@ -153,13 +169,110 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
     [effectiveCellSize]
   );
 
-  // Preserve visual focus when cellSize or streamMode toggles
+  // Preserve visual focus when cellSize or streamMode toggles (respecting pinch midpoint)
   useEffect(() => {
     if (prevEffectiveSizeRef.current !== effectiveCellSize) {
       prevEffectiveSizeRef.current = effectiveCellSize;
+      const pending = pendingPinchScrollRef.current;
+      if (pending && containerRef.current) {
+        pendingPinchScrollRef.current = null;
+        containerRef.current.scrollTo({
+          left: pending.left,
+          top: pending.top,
+          behavior: 'auto',
+        });
+        return;
+      }
       centerOnCell(selectedCellRef.current.row, selectedCellRef.current.col, false);
     }
   }, [effectiveCellSize, centerOnCell]);
+
+  // Native two-finger mobile pinch-to-zoom anchored on finger midpoint
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || streamMode) return;
+
+    let pinchActive = false;
+    let startDist = 0;
+    let startCellSize = effectiveCellSizeRef.current;
+    let anchorCol = 0;
+    let anchorRow = 0;
+
+    const getMetrics = (t0: Touch, t1: Touch) => {
+      const rect = el.getBoundingClientRect();
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2 - rect.left;
+      const midY = (t0.clientY + t1.clientY) / 2 - rect.top;
+      return { dist, midX, midY };
+    };
+
+    const startPinch = (t0: Touch, t1: Touch) => {
+      const { dist, midX, midY } = getMetrics(t0, t1);
+      if (dist < 6) return;
+      pinchActive = true;
+      isPinchingRef.current = true;
+      dragRef.current.active = false;
+      dragRef.current.moved = true;
+      startDist = dist;
+      startCellSize = effectiveCellSizeRef.current;
+      anchorCol = (el.scrollLeft + midX) / startCellSize;
+      anchorRow = (el.scrollTop + midY) / startCellSize;
+      suppressClickUntilRef.current = Date.now() + 350;
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        startPinch(e.touches[0], e.touches[1]);
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+      if (!pinchActive) {
+        startPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      const { dist, midX, midY } = getMetrics(e.touches[0], e.touches[1]);
+      if (startDist < 6) return;
+      const nextSize = Math.round(
+        Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, startCellSize * (dist / startDist)))
+      );
+      const nextLeft = Math.max(0, anchorCol * nextSize - midX);
+      const nextTop = Math.max(0, anchorRow * nextSize - midY);
+      suppressClickUntilRef.current = Date.now() + 300;
+      if (nextSize !== effectiveCellSizeRef.current && onZoomChangeRef.current) {
+        pendingPinchScrollRef.current = { left: nextLeft, top: nextTop };
+        onZoomChangeRef.current(nextSize);
+      } else {
+        el.scrollLeft = nextLeft;
+        el.scrollTop = nextTop;
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (pinchActive && e.touches.length < 2) {
+        pinchActive = false;
+        suppressClickUntilRef.current = Date.now() + 280;
+        requestAnimationFrame(() => {
+          isPinchingRef.current = false;
+        });
+      }
+    };
+
+    el.addEventListener('touchstart', handleTouchStart, { passive: false });
+    el.addEventListener('touchmove', handleTouchMove, { passive: false });
+    el.addEventListener('touchend', handleTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', handleTouchStart);
+      el.removeEventListener('touchmove', handleTouchMove);
+      el.removeEventListener('touchend', handleTouchEnd);
+      el.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [streamMode]);
 
   // Respond once to each explicit pan target (MiniMap, Clue click, Chat clue jump, Center button)
   // Never re-run on viewport resize (e.g. mobile soft keyboard opening/closing)
@@ -172,6 +285,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
 
   // Auto-keep selected cell in view in Stream Mode or if it steps near viewport edges
   useEffect(() => {
+    if (isPinchingRef.current) return;
     const el = containerRef.current;
     if (!el) return;
     if (streamMode) {
@@ -395,7 +509,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
               : `R${r + 1}:C${c + 1}`) + lockTooltipSuffix
           }
           onClick={() => {
-            if (dragRef.current.moved) return;
+            if (dragRef.current.moved || Date.now() < suppressClickUntilRef.current) return;
             onSelectCell(r, c);
           }}
           style={{
@@ -513,6 +627,38 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
           {renderedCells}
         </div>
       </div>
+
+      {!streamMode && (
+        <div
+          className={`absolute top-2.5 right-2.5 z-30 flex items-center gap-1.5 ${
+            cellSize !== defaultCellSize ? 'flex' : 'flex md:hidden'
+          }`}
+          onTouchStart={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {cellSize !== defaultCellSize && (
+            <span className="px-2 py-1 rounded-lg bg-[#1d062b]/90 text-[#F6C915] border border-[#D4A437]/70 text-[11px] font-mono font-bold shadow-lg select-none">
+              {Math.round((cellSize / defaultCellSize) * 100)}%
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onResetView) {
+                onResetView();
+              } else {
+                centerOnCell(selectedCellRef.current.row, selectedCellRef.current.col, true);
+              }
+            }}
+            aria-label="Reset zoom and center view"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border border-[#D4A437] text-xs font-extrabold shadow-lg cursor-pointer whitespace-nowrap touch-manipulation"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset View</span>
+          </button>
+        </div>
+      )}
 
       {overlayContent}
     </div>

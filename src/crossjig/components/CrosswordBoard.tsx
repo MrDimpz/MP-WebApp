@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PuzzleTile } from '../game/types';
 import { CheckFeedbackState, TileFragment } from './TileFragment';
+import { PinchZoomViewport } from '@/components/crossword/PinchZoomViewport';
 
 interface CrosswordBoardProps {
   tileOrder: number[];
@@ -77,9 +78,23 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
 
   const activeDragRef = useRef<ActiveDrag | null>(null);
   const hoverSlotRef = useRef<number | null>(null);
+  const suppressPointerUntilRef = useRef<number>(0);
 
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [hoverSlot, setHoverSlot] = useState<number | null>(null);
+
+  const cancelActiveDrag = useCallback(() => {
+    pendingDragRef.current = null;
+    activeDragRef.current = null;
+    hoverSlotRef.current = null;
+    setActiveDrag(null);
+    setHoverSlot(null);
+    suppressPointerUntilRef.current = Date.now() + 300;
+  }, []);
+
+  const handlePinchEnd = useCallback(() => {
+    suppressPointerUntilRef.current = Date.now() + 260;
+  }, []);
 
   const isImmovable = useCallback(
     (slotIndex: number) => isSolved || lockedSlots.has(slotIndex) || pinnedSlots.has(slotIndex),
@@ -265,6 +280,7 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   const handleSlotPointerDown = (slotIndex: number, tileId: number) => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (isSolved) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (Date.now() < suppressPointerUntilRef.current) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     pendingDragRef.current = {
@@ -309,19 +325,26 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
 
   return (
     <div className="flex w-full justify-center">
-      <div
-        ref={boardContainerRef}
-        style={customWidthPx ? { width: `${customWidthPx}px` } : undefined}
-        className={`${customWidthPx ? '' : `w-full ${boardMaxWidthClass}`} transition-all duration-300 ease-out ${
-          isSolved
-            ? 'rounded-lg border-2 border-[#F6C915] bg-[#160424] p-0 shadow-[0_14px_34px_-10px_rgba(246,201,21,0.35)]'
-            : darkMode
-              ? `rounded-2xl border-2 border-[#D4A437]/45 bg-[#220636] ${streamCompact ? 'p-1.5' : 'p-2 sm:p-3.5'} shadow-[0_16px_38px_rgba(8,1,15,0.55)]`
-              : `rounded-2xl border-2 border-[#D4A437]/65 bg-[#EDE3F5] ${streamCompact ? 'p-1.5' : 'p-2 sm:p-3.5'} shadow-[inset_0_1px_3px_rgba(43,9,56,0.12)]`
-        }`}
-        role="grid"
-        aria-label={`Crossword jigsaw board, ${tileCols} columns by ${tileRows} rows of 3 by 3 word fragments`}
+      <PinchZoomViewport
+        allowSingleFingerPan={false}
+        onPinchStart={cancelActiveDrag}
+        onPinchEnd={handlePinchEnd}
+        resetKey={`${tileRows}x${tileCols}-${solvedTiles[0]?.id ?? 0}`}
+        className={customWidthPx ? '' : `w-full ${boardMaxWidthClass}`}
       >
+        <div
+          ref={boardContainerRef}
+          style={customWidthPx ? { width: `${customWidthPx}px` } : undefined}
+          className={`w-full transition-all duration-300 ease-out ${
+            isSolved
+              ? 'rounded-lg border-2 border-[#F6C915] bg-[#160424] p-0 shadow-[0_14px_34px_-10px_rgba(246,201,21,0.35)]'
+              : darkMode
+                ? `rounded-2xl border-2 border-[#D4A437]/45 bg-[#220636] ${streamCompact ? 'p-1.5' : 'p-2 sm:p-3.5'} shadow-[0_16px_38px_rgba(8,1,15,0.55)]`
+                : `rounded-2xl border-2 border-[#D4A437]/65 bg-[#EDE3F5] ${streamCompact ? 'p-1.5' : 'p-2 sm:p-3.5'} shadow-[inset_0_1px_3px_rgba(43,9,56,0.12)]`
+          }`}
+          role="grid"
+          aria-label={`Crossword jigsaw board, ${tileCols} columns by ${tileRows} rows of 3 by 3 word fragments`}
+        >
         <div
           className={`grid transition-all duration-300 ease-out ${
             isSolved ? 'gap-0' : streamCompact ? 'gap-1' : 'gap-1.5 sm:gap-2.5'
@@ -383,7 +406,8 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
             );
           })}
         </div>
-      </div>
+        </div>
+      </PinchZoomViewport>
 
       {/* Compositor-accelerated floating tile clone during touch/mouse drag */}
       {activeDrag && (

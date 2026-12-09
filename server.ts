@@ -16,6 +16,7 @@ import { mountInkStream } from "./server/inkstream/mountInkStream.ts";
 import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
 import { mountPopup } from "./server/popup/mountPopup.ts";
 import { mountCollabCrossword } from "./server/collabcrossword/mountCollabCrossword.ts";
+import { mountCakePing } from "./server/cakeping/mountCakePing.ts";
 import { getMysqlStatus } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
@@ -673,9 +674,10 @@ async function startServer() {
   });
 
   app.use((req, res, next) => {
-    const isDbApi = req.path.startsWith("/api/db/");
-    if (isDbApi) {
-      // Never emit wildcard CORS on authenticated database routes; allow same-origin requests only.
+    const isAuthenticatedApi =
+      req.path.startsWith("/api/db/") || req.path.startsWith("/api/cakeping/");
+    if (isAuthenticatedApi) {
+      // Never emit wildcard CORS on authenticated API routes; allow same-origin requests only.
       const origin = String(req.headers.origin || "").trim();
       const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").trim();
       if (origin && host) {
@@ -689,7 +691,7 @@ async function startServer() {
           // Ignore malformed Origin header
         }
       }
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     } else {
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -734,6 +736,8 @@ async function startServer() {
   // Mount Colossal Co-Op live presence, cursors, and instant cell relay (/collab-crossword namespace)
   const collabCrossword = mountCollabCrossword(app, io);
   void collabCrossword;
+  // Mount CakePing Discord birthday bot & admin console API (/api/cakeping/*)
+  const cakeping = mountCakePing(app);
 
   const sessions = new Map();
   let overlayVersionCounter = 0;
@@ -3540,12 +3544,14 @@ async function startServer() {
     console.log(
       `Server running on port ${PORT} (${useProdStatic ? "production-static" : "vite-dev"})`,
     );
+    cakeping.startBackgroundServices();
   });
 
   const shutdown = (signal: string) => {
     console.log(`[Server] Received ${signal}, shutting down cleanly...`);
     tiktokLivePool.disconnectAll();
     popupBridge.disconnect();
+    void cakeping.stopBackgroundServices();
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   };

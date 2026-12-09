@@ -122,6 +122,128 @@ const SCHEMA_STATEMENTS = [
     KEY idx_highscores_user_score (user_id, score DESC),
     KEY idx_highscores_score (score DESC)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cakeping_users (
+    id INT NOT NULL AUTO_INCREMENT,
+    uid VARCHAR(128) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    display_name VARCHAR(120) NULL,
+    photo_url VARCHAR(512) NULL,
+    role VARCHAR(32) NOT NULL DEFAULT 'admin',
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_cakeping_users_uid (uid)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cakeping_guild_configs (
+    id INT NOT NULL AUTO_INCREMENT,
+    owner_uid VARCHAR(128) NOT NULL,
+    guild_id VARCHAR(64) NOT NULL,
+    guild_name VARCHAR(120) NOT NULL,
+    notification_channel_id VARCHAR(64) NOT NULL,
+    notification_channel_name VARCHAR(120) NOT NULL,
+    upcoming_channel_id VARCHAR(64) NULL,
+    upcoming_channel_name VARCHAR(120) NULL,
+    upcoming_days_before INT NOT NULL DEFAULT 3,
+    day_of_hour INT NOT NULL DEFAULT 9,
+    default_timezone_offset INT NOT NULL DEFAULT 0,
+    default_timezone_label VARCHAR(32) NOT NULL DEFAULT 'UTC+00:00',
+    day_of_template TEXT NOT NULL,
+    upcoming_template TEXT NOT NULL,
+    mention_everyone TINYINT(1) NOT NULL DEFAULT 0,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    submission_slug VARCHAR(64) NULL,
+    submission_enabled TINYINT(1) NOT NULL DEFAULT 1,
+    require_approval TINYINT(1) NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_cakeping_guild_owner (owner_uid, guild_id),
+    KEY idx_cakeping_guild_id (guild_id),
+    KEY idx_cakeping_submission_slug (submission_slug)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cakeping_birthdays (
+    id INT NOT NULL AUTO_INCREMENT,
+    guild_config_id INT NOT NULL,
+    discord_user_id VARCHAR(64) NULL,
+    username VARCHAR(120) NOT NULL,
+    normalized_username VARCHAR(120) NOT NULL,
+    birth_month INT NOT NULL,
+    birth_day INT NOT NULL,
+    birth_year INT NULL,
+    timezone_offset INT NOT NULL DEFAULT 0,
+    timezone_label VARCHAR(32) NOT NULL DEFAULT 'UTC+00:00',
+    notes VARCHAR(255) NULL,
+    source VARCHAR(32) NOT NULL DEFAULT 'dashboard',
+    last_notified_upcoming_year INT NULL,
+    last_notified_day_of_year INT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_cakeping_bday_guild_user (guild_config_id, normalized_username),
+    KEY idx_cakeping_bday_guild_md (guild_config_id, birth_month, birth_day),
+    CONSTRAINT fk_cakeping_bday_guild
+      FOREIGN KEY (guild_config_id) REFERENCES cakeping_guild_configs (id)
+      ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cakeping_birthday_submissions (
+    id INT NOT NULL AUTO_INCREMENT,
+    guild_config_id INT NOT NULL,
+    discord_user_id VARCHAR(64) NULL,
+    username VARCHAR(120) NOT NULL,
+    normalized_username VARCHAR(120) NOT NULL,
+    birth_month INT NOT NULL,
+    birth_day INT NOT NULL,
+    birth_year INT NULL,
+    timezone_offset INT NOT NULL DEFAULT 0,
+    timezone_label VARCHAR(32) NOT NULL DEFAULT 'UTC+00:00',
+    notes VARCHAR(255) NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    submitted_at BIGINT NOT NULL,
+    reviewed_at BIGINT NULL,
+    PRIMARY KEY (id),
+    KEY idx_cakeping_sub_guild_status (guild_config_id, status),
+    CONSTRAINT fk_cakeping_sub_guild
+      FOREIGN KEY (guild_config_id) REFERENCES cakeping_guild_configs (id)
+      ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cakeping_notification_deliveries (
+    id INT NOT NULL AUTO_INCREMENT,
+    guild_config_id INT NOT NULL,
+    birthday_id INT NULL,
+    username VARCHAR(120) NOT NULL,
+    notification_type VARCHAR(32) NOT NULL,
+    channel_id VARCHAR(64) NOT NULL,
+    channel_name VARCHAR(120) NOT NULL,
+    message_content TEXT NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    error_message TEXT NULL,
+    sent_at BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_cakeping_deliv_guild_sent (guild_config_id, sent_at),
+    CONSTRAINT fk_cakeping_deliv_guild
+      FOREIGN KEY (guild_config_id) REFERENCES cakeping_guild_configs (id)
+      ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cakeping_service_logs (
+    id INT NOT NULL AUTO_INCREMENT,
+    owner_uid VARCHAR(128) NULL,
+    level VARCHAR(16) NOT NULL,
+    service VARCHAR(32) NOT NULL,
+    action VARCHAR(120) NOT NULL,
+    message TEXT NOT NULL,
+    metadata TEXT NULL,
+    duration_ms INT NULL,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_cakeping_logs_owner_created (owner_uid, created_at),
+    KEY idx_cakeping_logs_level_service (level, service)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 let pool: Pool | null = null;

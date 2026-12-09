@@ -20,6 +20,7 @@ import { CLOUD_HYDRATED_EVENT } from '@/lib/cloud-progress';
 import { triggerVictoryConfetti } from '@/lib/confetti';
 import { useSiteTheme } from '@/lib/site-theme';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
+import { PinchZoomViewport } from '@/components/crossword/PinchZoomViewport';
 
 type Dir = 'across' | 'down';
 
@@ -546,7 +547,17 @@ export function CrosswordPlay({ puzzle, onExit }: PlayProps) {
 
 			<div className="crossword-layout">
 				<div className="crossword-board">
-					<div className="crossword-active-clue" style={panelStyle}>
+					<button
+						type="button"
+						onClick={() => {
+							if (activeEntry) {
+								setDir((d) => (d === 'across' ? 'down' : 'across'));
+							}
+						}}
+						title={activeEntry ? 'Tap to toggle Across / Down' : undefined}
+						className="crossword-active-clue sticky top-0 z-30 md:static w-full text-left shadow-md md:shadow-none cursor-pointer"
+						style={panelStyle}
+					>
 						{activeEntry ? (
 							<>
 								<span className="ac-num" style={{ color: theme.accentBg === theme.gridCellFocused && isDark ? theme.gridCellFocused : theme.accentBg }}>
@@ -557,20 +568,21 @@ export function CrosswordPlay({ puzzle, onExit }: PlayProps) {
 						) : (
 							'Pick a square to begin'
 						)}
-					</div>
-					<div
-						ref={gridRef}
-						className="crossword-grid"
-						role="grid"
-						aria-label="Crossword grid"
-						tabIndex={0}
-						onKeyDown={handleKey}
-						style={{
-							gridTemplateColumns: `repeat(${size}, 1fr)`,
-							gridTemplateRows: `repeat(${size}, 1fr)`,
-							width: boardWidth,
-						}}
-					>
+					</button>
+					<PinchZoomViewport resetKey={puzzle.id} className="w-fit max-w-full mx-auto">
+						<div
+							ref={gridRef}
+							className="crossword-grid"
+							role="grid"
+							aria-label="Crossword grid"
+							tabIndex={0}
+							onKeyDown={handleKey}
+							style={{
+								gridTemplateColumns: `repeat(${size}, 1fr)`,
+								gridTemplateRows: `repeat(${size}, 1fr)`,
+								width: boardWidth,
+							}}
+						>
 						{puzzle.grid.map((row: GridCellData[], r) =>
 							row.map((cell: GridCellData, c) => {
 								const stepMs = size >= 15 ? 8 : size >= 8 ? 16 : 22;
@@ -623,7 +635,8 @@ export function CrosswordPlay({ puzzle, onExit }: PlayProps) {
 								);
 							}),
 						)}
-					</div>
+						</div>
+					</PinchZoomViewport>
 					<div className="crossword-controls">
 						<button type="button" className="primary" style={{ background: theme.accentBg, color: theme.accentText, borderColor: theme.accentBorder }} onClick={handleCheck}>
 							<Check size={16} /> Check

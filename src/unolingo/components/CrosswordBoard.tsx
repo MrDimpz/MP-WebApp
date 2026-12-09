@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle, Lock } from 'lucide-react';
 import { UnolingoPuzzle, WordSlot } from '../engine/puzzleGenerator';
+import { PinchZoomViewport } from '@/components/crossword/PinchZoomViewport';
 
 interface CrosswordBoardProps {
   puzzle: UnolingoPuzzle;
@@ -37,11 +38,15 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
   }, [activeSlot]);
 
   return (
-    <div
-      className="w-full max-w-[396px] sm:max-w-[490px] lg:max-w-[520px] aspect-square mx-auto p-2.5 sm:p-3.5 bg-[#230633] dark:bg-[#0f0216] rounded-2xl border-2 border-[#4a1259] dark:border-amber-400/40 shadow-[0_18px_42px_rgba(45,9,56,0.38)] select-none"
-      role="grid"
-      aria-label="10 by 10 Unolingo crossword board"
+    <PinchZoomViewport
+      resetKey={puzzle.dateStr}
+      className="w-full max-w-[396px] sm:max-w-[490px] lg:max-w-[520px] mx-auto"
     >
+      <div
+        className="w-full aspect-square p-2.5 sm:p-3.5 bg-[#230633] dark:bg-[#0f0216] rounded-2xl border-2 border-[#4a1259] dark:border-amber-400/40 shadow-[0_18px_42px_rgba(45,9,56,0.38)] select-none"
+        role="grid"
+        aria-label="10 by 10 Unolingo crossword board"
+      >
       <div className="grid grid-cols-10 grid-rows-10 gap-[3px] sm:gap-[4px] w-full h-full">
         {puzzle.layout.map((row, r) =>
           row.map((cell, c) => {
@@ -155,6 +160,7 @@ export const CrosswordBoard: React.FC<CrosswordBoardProps> = ({
           })
         )}
       </div>
-    </div>
+      </div>
+    </PinchZoomViewport>
   );
 };

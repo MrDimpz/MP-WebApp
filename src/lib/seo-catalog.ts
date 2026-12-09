@@ -1057,6 +1057,12 @@ export function isKnownSiteRoute(rawPath: string): boolean {
   if (normalized === "/popup" || normalized === "/popup/overlay") {
     return true;
   }
+  if (
+    normalized === "/cakeping" ||
+    /^\/cakeping\/submit\/[A-Za-z0-9_-]{8,64}$/.test(normalized)
+  ) {
+    return true;
+  }
   if (normalized.endsWith("/overlay")) {
     const basePath = normalized.slice(0, -"/overlay".length);
     const canonicalBase = ALIAS_TO_CANONICAL[basePath] || basePath;
@@ -1070,6 +1076,27 @@ export function isKnownSiteRoute(rawPath: string): boolean {
 export function resolveSeoForPath(rawPath: string, origin = SITE_ORIGIN): RouteSeoMeta {
   const normalized = normalizePathname(rawPath);
   void origin;
+
+  // Unlisted CakePing Discord birthday bot & admin console route (noindex, no site links)
+  if (
+    normalized === "/cakeping" ||
+    /^\/cakeping\/submit\/[A-Za-z0-9_-]{8,64}$/.test(normalized)
+  ) {
+    return {
+      canonicalPath: normalized,
+      title: "CakePing — Discord Birthday Bot & Admin Console",
+      description:
+        "Discord birthday bot and admin console with timezone-aware notifications, bulk member date collation, slash command management, and member intake forms.",
+      keywords: "cakeping, discord birthday bot, birthday scheduler, admin console",
+      ogImagePath: DEFAULT_OG_IMAGE_PATH,
+      ogImageAlt: "CakePing Discord Birthday Bot & Admin Console",
+      robots: "noindex, nofollow",
+      heading: "CakePing — Discord Birthday Bot & Admin Console",
+      summary:
+        "Timezone-aware Discord birthday scheduler, bulk date collation, and member intake console.",
+      breadcrumbs: [],
+    };
+  }
 
   // Unlisted Keypop live-stream chat keyword overlay route (noindex, no site links)
   if (normalized === "/popup" || normalized === "/popup/overlay") {

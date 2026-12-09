@@ -45,6 +45,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pause,
+  RotateCcw,
   Search,
   Share2,
   Sparkles,
@@ -1849,7 +1850,7 @@ export default function MPColossalApp() {
           }
           e.target.value = '';
         }}
-        className="sr-only fixed -top-96 left-0 opacity-0 pointer-events-none"
+        className="fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none text-[16px] leading-none caret-transparent border-0 p-0 m-0"
       />
 
       {/* Top Missing Piece HUD Bar (hidden completely in Stream View; options live behind bottom Menu button) */}
@@ -1927,7 +1928,7 @@ export default function MPColossalApp() {
             <div className="hidden sm:flex items-center bg-purple-50 dark:bg-[#11031A] border border-purple-200 dark:border-purple-800/70 rounded-lg p-0.5">
               <button
                 type="button"
-                onClick={() => setCellSize((s) => Math.max(32, s - 6))}
+                onClick={() => setCellSize((s) => Math.max(24, s - 6))}
                 title="Zoom Out Grid"
                 className="p-1 text-[#4a1259] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white rounded transition-colors cursor-pointer"
               >
@@ -1943,11 +1944,26 @@ export default function MPColossalApp() {
               </button>
               <button
                 type="button"
-                onClick={() => setCellSize((s) => Math.min(72, s + 6))}
+                onClick={() => setCellSize((s) => Math.min(76, s + 6))}
                 title="Zoom In Grid"
                 className="p-1 text-[#4a1259] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white rounded transition-colors cursor-pointer"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCellSize(48);
+                  setPanTarget({
+                    row: selectedCell.row,
+                    col: selectedCell.col,
+                    timestamp: Date.now(),
+                  });
+                }}
+                title="Reset View"
+                className="p-1 text-[#4a1259] dark:text-purple-200 hover:text-[#2B0938] dark:hover:text-white rounded transition-colors cursor-pointer border-l border-purple-200/70 dark:border-purple-800/70 ml-0.5 pl-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -2158,13 +2174,14 @@ export default function MPColossalApp() {
               </button>
             </div>
           ) : (
-            /* FULL ATLAS TOP CLUE BAR */
-            <div className="hidden md:flex items-center justify-between gap-3 px-4 py-2 bg-white/95 dark:bg-[#1a0624] border-b border-purple-200 dark:border-purple-900/60 shrink-0 z-20">
+            /* FULL ATLAS TOP CLUE BAR (always visible at top on mobile & desktop so keyboard never obscures it) */
+            <div className="flex items-center justify-between gap-1.5 sm:gap-3 px-2 sm:px-4 py-1.5 sm:py-2 bg-white/95 dark:bg-[#1a0624] border-b border-purple-200 dark:border-purple-900/60 shrink-0 z-30 shadow-xs">
               <button
                 type="button"
                 onClick={() => stepToAdjacentWord(-1)}
                 title="Previous Clue (Shift+Tab)"
-                className="p-1.5 text-[#4a1259] dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg transition-colors cursor-pointer shrink-0"
+                aria-label="Previous Clue"
+                className="p-2 md:p-1.5 text-[#4a1259] dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -2173,19 +2190,30 @@ export default function MPColossalApp() {
                 type="button"
                 onClick={toggleActiveDirection}
                 title="Click or press Space to toggle Across/Down"
-                className="flex-1 min-w-0 flex items-center justify-between gap-4 px-3.5 py-1.5 bg-purple-50/90 dark:bg-[#240938] hover:border-[#F6C915] border border-purple-200 dark:border-purple-800/70 rounded-lg text-left transition-colors cursor-pointer"
+                className="flex-1 min-w-0 flex flex-col md:flex-row md:items-center justify-between gap-1 md:gap-4 px-2.5 sm:px-3.5 py-1.5 bg-purple-50/90 dark:bg-[#240938] hover:border-[#F6C915] border border-purple-200 dark:border-purple-800/70 rounded-lg text-left transition-colors cursor-pointer"
               >
                 {activeWord ? (
                   <>
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="font-mono-tabular text-xs font-extrabold text-[#1D0830] bg-[#F6C915] px-2 py-0.5 rounded whitespace-nowrap shrink-0">
-                        {activeWord.number} {activeWord.direction.toUpperCase()}
-                      </span>
-                      <span className="text-sm font-semibold text-[#2B0938] dark:text-white truncate">
+                    <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-3 min-w-0">
+                      <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono-tabular text-[11px] sm:text-xs font-extrabold text-[#1D0830] bg-[#F6C915] px-2 py-0.5 rounded whitespace-nowrap shrink-0">
+                            {activeWord.number} {activeWord.direction.toUpperCase()}
+                          </span>
+                          <span className="md:hidden font-mono-tabular text-[11px] text-slate-500 dark:text-purple-300 truncate">
+                            {activeWord.category}
+                          </span>
+                        </div>
+                        <span className="md:hidden inline-flex items-center gap-1 text-[10px] font-mono-tabular text-slate-500 dark:text-purple-300 shrink-0">
+                          <ArrowLeftRight className="w-3 h-3 text-amber-500 dark:text-[#F6C915]" />
+                          <span>Flip</span>
+                        </span>
+                      </div>
+                      <span className="text-xs sm:text-sm font-semibold text-[#2B0938] dark:text-white leading-snug md:truncate">
                         {activeWord.clue}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-purple-300 font-mono-tabular whitespace-nowrap shrink-0">
+                    <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 dark:text-purple-300 font-mono-tabular whitespace-nowrap shrink-0">
                       <span>{activeWord.category}</span>
                       <span aria-hidden="true">·</span>
                       <span>R{activeWord.row + 1}:C{activeWord.col + 1}</span>
@@ -2193,8 +2221,8 @@ export default function MPColossalApp() {
                     </div>
                   </>
                 ) : (
-                  <span className="text-sm text-slate-500 dark:text-purple-300">
-                    Select any white square on the grid to inspect its clue
+                  <span className="text-xs sm:text-sm text-slate-500 dark:text-purple-300">
+                    Tap any white square on the grid to inspect its clue
                   </span>
                 )}
               </button>
@@ -2203,7 +2231,8 @@ export default function MPColossalApp() {
                 type="button"
                 onClick={() => stepToAdjacentWord(1)}
                 title="Next Clue (Tab)"
-                className="p-1.5 text-[#4a1259] dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg transition-colors cursor-pointer shrink-0"
+                aria-label="Next Clue"
+                className="p-2 md:p-1.5 text-[#4a1259] dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -2221,11 +2250,21 @@ export default function MPColossalApp() {
               direction={direction}
               activeWord={activeWord}
               cellSize={cellSize}
+              defaultCellSize={48}
               streamMode={streamLayout}
               showErrors={showErrors}
               darkMode={darkMode}
               panTarget={panTarget}
               onSelectCell={handleSelectCell}
+              onZoomChange={setCellSize}
+              onResetView={() => {
+                setCellSize(48);
+                setPanTarget({
+                  row: selectedCell.row,
+                  col: selectedCell.col,
+                  timestamp: Date.now(),
+                });
+              }}
               onViewportChange={setViewportRect}
               onStreamWidthChange={setStreamGridWidthPx}
               overlayContent={
@@ -2602,7 +2641,7 @@ export default function MPColossalApp() {
             )}
 
             {!streamLayout && (
-              <div className="flex items-center justify-between gap-2">
+              <div className="hidden md:flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => stepToAdjacentWord(-1)}
