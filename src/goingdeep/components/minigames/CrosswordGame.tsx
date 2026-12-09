@@ -10,6 +10,10 @@ import {
 import { CrosswordData, MiniGameStatus } from '../../types';
 import { SiblingKeyItem } from './LetterLockGame';
 import { sound } from '../../utils/sound';
+import {
+  formatAnswerEnumeration,
+  isMultiWordEnumeration,
+} from '@/lib/crossword-enumeration';
 
 interface CrosswordGameProps {
   data: CrosswordData;
@@ -340,7 +344,7 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
             <span className="font-bold text-[#2B0938] dark:text-[#F6C915]">
               Vertical key clue:
             </span>{' '}
-            {data.clue} ({target.length})
+            {data.clue} ({formatAnswerEnumeration(target)})
           </p>
           <div className="flex items-center gap-3 shrink-0">
             <button
@@ -388,7 +392,12 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
           </button>
           <div className="flex-1 min-w-0 text-left">
             <div className="text-[11px] font-mono font-bold text-[#8F6500] dark:text-[#F6C915]">
-              Clue {activeRow + 1} of {data.rows.length} ({data.rows[activeRow].answer.length} letters)
+              {(() => {
+                const enumStr = formatAnswerEnumeration(data.rows[activeRow].answer);
+                return `Clue ${activeRow + 1} of ${data.rows.length} (${
+                  isMultiWordEnumeration(enumStr) ? enumStr : `${enumStr} letters`
+                })`;
+              })()}
             </div>
             <p className="text-xs sm:text-sm font-semibold text-[#2B0938] dark:text-[#FAF7FF] leading-snug">
               {data.rows[activeRow].clue}

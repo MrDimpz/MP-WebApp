@@ -131,8 +131,8 @@ export function CrosswordCreate({ onPlay }: CreateProps) {
 							type="text"
 							value={entry.answer}
 							onChange={(e) => updateEntry(idx, 'answer', e.target.value)}
-							placeholder={`Word ${idx + 1}`}
-							maxLength={20}
+							placeholder={`Word or phrase ${idx + 1}`}
+							maxLength={25}
 							className="create-entry-word"
 						/>
 						<input

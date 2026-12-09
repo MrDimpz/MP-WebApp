@@ -16,6 +16,10 @@ import type {
   PlacedWord,
   QuestData,
 } from '../../mpcolossal/utils/crosswordGenerator';
+import {
+  formatAnswerEnumeration,
+  replaceTrailingEnumeration,
+} from '../../lib/crossword-enumeration';
 
 export const COLLAB_GRID_SIZE = 210; // 6x6 = 36 sectors of 35x35 cells (~4,500 strictly unique clues)
 export const COLLAB_SECTORS_PER_SIDE = 6;
@@ -70,7 +74,7 @@ function buildCollabClue(
   clueNumber: number,
   direction: Direction
 ): { clue: string; isCryptic: boolean } {
-  const len = entry.word.length;
+  const enumStr = formatAnswerEnumeration(entry.word, { category: entry.category });
   const stdClue = entry.standardClue.trim();
 
   if (entry.crypticClue) {
@@ -79,14 +83,14 @@ function buildCollabClue(
     const hash = (clueNumber * 37 + dirSalt + entry.word.charCodeAt(0) * 11) % 100;
     if (hash < 84) {
       return {
-        clue: entry.crypticClue.trim(),
+        clue: replaceTrailingEnumeration(entry.crypticClue.trim(), enumStr),
         isCryptic: true,
       };
     }
   }
 
   return {
-    clue: `${stdClue} (${len})`,
+    clue: `${stdClue} (${enumStr})`,
     isCryptic: false,
   };
 }

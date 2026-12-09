@@ -125,7 +125,7 @@ export function SlashCommandsView({ guild, specs, onExecute }: SlashCommandsView
                       {item.result.fields.map((field, idx) => (
                         <div key={`${field.name}-${idx}`}>
                           <div className="text-[11px] font-medium text-slate-400">{field.name}</div>
-                          <div className="text-xs font-mono text-slate-100 mt-0.5">
+                          <div className="text-xs font-mono text-slate-100 mt-0.5 whitespace-pre-line">
                             {field.value}
                           </div>
                         </div>

@@ -6,9 +6,16 @@ import type {
   VisualThemeId,
 } from '@/data/crossword-types';
 import { VOCAB_BANK, type VocabEntry } from '@/mpcolossal/data/wordBank';
+import {
+  appendEnumeration,
+  formatAnswerEnumeration,
+  isMultiWordEnumeration,
+  replaceTrailingEnumeration,
+} from '@/lib/crossword-enumeration';
 
 interface SeedEntry {
   answer: string;
+  rawAnswer?: string;
   standardClue: string;
   crypticClue?: string;
 }
@@ -80,21 +87,36 @@ function offsetIsoDate(baseIso: string, deltaDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
-function buildClueVariants(answer: string, standardClue: string, crypticClue?: string) {
+function buildClueVariants(
+  answer: string,
+  standardClue: string,
+  crypticClue?: string,
+  rawAnswer?: string,
+) {
   const len = answer.length;
+  const enumStr = formatAnswerEnumeration(answer, { rawAnswer });
+  const isMulti = isMultiWordEnumeration(enumStr);
   const first = answer[0];
   const last = answer[len - 1];
+  const cleanStd = standardClue.trim();
   return {
-    standardClue,
-    easyClue: `${standardClue} (${len} letters, starts with ${first})`,
-    mediumClue: `${standardClue} (${len})`,
-    hardClue: `${standardClue.replace(/\.$/, '')} — ${len} letters ending in ${last}`,
-    crypticClue: crypticClue?.trim() || `${standardClue} (${len})`,
+    standardClue: appendEnumeration(cleanStd, enumStr),
+    easyClue: isMulti
+      ? `${cleanStd} (${enumStr}, starts with ${first})`
+      : `${cleanStd} (${len} letters, starts with ${first})`,
+    mediumClue: appendEnumeration(cleanStd, enumStr),
+    hardClue: isMulti
+      ? `${cleanStd.replace(/\.$/, '')} — (${enumStr}), ending in ${last}`
+      : `${cleanStd.replace(/\.$/, '')} — ${len} letters ending in ${last}`,
+    crypticClue: crypticClue?.trim()
+      ? replaceTrailingEnumeration(crypticClue.trim(), enumStr)
+      : appendEnumeration(cleanStd, enumStr),
   };
 }
 
 interface RawPlacement {
   answer: string;
+  rawAnswer?: string;
   standardClue: string;
   crypticClue?: string;
   row: number;
@@ -164,6 +186,7 @@ function compileCrosswordGrid(
   const sanitized = entries
     .map((e) => ({
       answer: e.answer.toUpperCase().replace(/[^A-Z]/g, ''),
+      rawAnswer: e.rawAnswer ?? e.answer,
       standardClue: e.standardClue,
       crypticClue: e.crypticClue,
     }))
@@ -280,7 +303,7 @@ function compileCrosswordGrid(
 
   for (const p of placements) {
     const num = startCoordToNumber.get(`${p.row},${p.col}`) ?? 1;
-    const variants = buildClueVariants(p.answer, p.standardClue, p.crypticClue);
+    const variants = buildClueVariants(p.answer, p.standardClue, p.crypticClue, p.rawAnswer);
     const placed: PlacedClue = {
       id: `${p.direction}-${num}-${p.row}-${p.col}`,
       number: num,

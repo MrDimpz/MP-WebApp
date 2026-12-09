@@ -57,6 +57,231 @@ export interface SlashCommandSpec {
   options: Array<{ name: string; required: boolean; description: string }>;
 }
 
+export const FULL_MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+function escapeDiscordMarkdown(text: string): string {
+  return text.replace(/([\\*_`~|])/g, '\\$1');
+}
+
+function formatBirthdayListMemberLabel(
+  entry: BirthdayRecord,
+  resolvedNickname?: string | null,
+  escapeMarkdown = false
+): string {
+  const rawNick = (resolvedNickname || entry.nickname || '').trim();
+  const hasDistinctNick =
+    rawNick.length > 0 && rawNick.toLowerCase() !== entry.username.toLowerCase();
+  const safeUser = escapeMarkdown ? escapeDiscordMarkdown(entry.username) : entry.username;
+  if (hasDistinctNick) {
+    const safeNick = escapeMarkdown ? escapeDiscordMarkdown(rawNick) : rawNick;
+    return `${safeNick} (@${safeUser})`;
+  }
+  return `@${safeUser}`;
+}
+
+export interface MonthlyBirthdayGroup {
+  month: number;
+  monthName: string;
+  entries: BirthdayRecord[];
+}
+
+export function collateBirthdaysByMonth(
+  entries: BirthdayRecord[],
+  resolvedNicknames?: Map<number, string>
+): MonthlyBirthdayGroup[] {
+  const byMonth = new Map<number, BirthdayRecord[]>();
+  for (const entry of entries) {
+    if (entry.birthMonth < 1 || entry.birthMonth > 12) continue;
+    const bucket = byMonth.get(entry.birthMonth);
+    if (bucket) {
+      bucket.push(entry);
+    } else {
+      byMonth.set(entry.birthMonth, [entry]);
+    }
+  }
+
+  const groups: MonthlyBirthdayGroup[] = [];
+  for (let month = 1; month <= 12; month++) {
+    const list = byMonth.get(month);
+    if (!list || list.length === 0) continue;
+    list.sort((a, b) => {
+      if (a.birthDay !== b.birthDay) return a.birthDay - b.birthDay;
+      const aLabel = (resolvedNicknames?.get(a.id) || a.nickname || a.username).toLowerCase();
+      const bLabel = (resolvedNicknames?.get(b.id) || b.nickname || b.username).toLowerCase();
+      return aLabel.localeCompare(bLabel);
+    });
+    groups.push({
+      month,
+      monthName: FULL_MONTH_NAMES[month - 1],
+      entries: list,
+    });
+  }
+  return groups;
+}
+
+export function buildDiscordMonthlyListEmbedBatches(
+  guildName: string,
+  entries: BirthdayRecord[],
+  resolvedNicknames?: Map<number, string>
+): EmbedBuilder[][] {
+  if (entries.length === 0) {
+    const emptyEmbed = new EmbedBuilder()
+      .setTitle(`${guildName} · Birthdays by Month`)
+      .setDescription(
+        'No birthdays have been scheduled yet. Use `/birthday set` or the birthday panel to add members.'
+      )
+      .setColor(0x4f46e5);
+    return [[emptyEmbed]];
+  }
+
+  const groups = collateBirthdaysByMonth(entries, resolvedNicknames);
+  const MAX_FIELD_VALUE_CHARS = 1000;
+  const MAX_EMBED_FIELDS = 12;
+  const MAX_EMBED_CHARS = 3600;
+  const MAX_MESSAGE_EMBEDS = 10;
+  const MAX_MESSAGE_CHARS = 5400;
+
+  // Build field chunks so even a month with dozens of members never exceeds Discord's 1024-char field cap
+  const allFields: Array<{ name: string; value: string }> = [];
+  for (const group of groups) {
+    const lines = group.entries.map((entry) => {
+      const dateStr = formatBirthdayDisplay(entry.birthMonth, entry.birthDay, entry.birthYear);
+      const memberLabel = formatBirthdayListMemberLabel(
+        entry,
+        resolvedNicknames?.get(entry.id),
+        true
+      );
+      return `• **${dateStr}** — ${memberLabel}`;
+    });
+
+    let chunkLines: string[] = [];
+    let chunkChars = 0;
+    let isFirstChunkForMonth = true;
+
+    const flushChunk = () => {
+      if (chunkLines.length === 0) return;
+      allFields.push({
+        name: isFirstChunkForMonth
+          ? `${group.monthName} (${group.entries.length})`
+          : `${group.monthName} (cont.)`,
+        value: chunkLines.join('\n'),
+      });
+      chunkLines = [];
+      chunkChars = 0;
+      isFirstChunkForMonth = false;
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.length > MAX_FIELD_VALUE_CHARS ? `${rawLine.slice(0, MAX_FIELD_VALUE_CHARS - 1)}…` : rawLine;
+      const addedLen = chunkLines.length === 0 ? line.length : line.length + 1;
+      if (chunkLines.length > 0 && chunkChars + addedLen > MAX_FIELD_VALUE_CHARS) {
+        flushChunk();
+      }
+      chunkLines.push(line);
+      chunkChars += chunkLines.length === 1 ? line.length : line.length + 1;
+    }
+    flushChunk();
+  }
+
+  // Group fields into individual embeds respecting per-embed char & field limits
+  const embedSpecs: Array<{
+    fields: Array<{ name: string; value: string }>;
+    charCount: number;
+  }> = [];
+
+  const baseTitle = `${guildName} · Birthdays by Month (${entries.length})`;
+  const contTitle = `${guildName} · Birthdays by Month (cont.)`;
+  const summaryDesc = `Showing all **${entries.length}** scheduled birthday${
+    entries.length === 1 ? '' : 's'
+  } collated across **${groups.length}** month${groups.length === 1 ? '' : 's'}.`;
+
+  let currentFields: Array<{ name: string; value: string }> = [];
+  let currentChars = baseTitle.length + summaryDesc.length + 80;
+
+  for (const field of allFields) {
+    const fieldChars = field.name.length + field.value.length;
+    if (
+      currentFields.length > 0 &&
+      (currentFields.length >= MAX_EMBED_FIELDS || currentChars + fieldChars > MAX_EMBED_CHARS)
+    ) {
+      embedSpecs.push({ fields: currentFields, charCount: currentChars });
+      currentFields = [];
+      currentChars = contTitle.length + 80;
+    }
+    currentFields.push(field);
+    currentChars += fieldChars;
+  }
+  if (currentFields.length > 0) {
+    embedSpecs.push({ fields: currentFields, charCount: currentChars });
+  }
+
+  const totalEmbeds = embedSpecs.length;
+  const builtEmbeds = embedSpecs.map((spec, idx) => {
+    const embed = new EmbedBuilder()
+      .setTitle((idx === 0 ? baseTitle : contTitle).slice(0, 256))
+      .setColor(0x4f46e5)
+      .addFields(
+        spec.fields.map((f) => ({
+          name: f.name.slice(0, 256),
+          value: f.value.slice(0, 1024),
+          inline: false,
+        }))
+      );
+
+    if (idx === 0) {
+      embed.setDescription(summaryDesc);
+    }
+
+    embed.setFooter({
+      text:
+        totalEmbeds > 1
+          ? `Part ${idx + 1} of ${totalEmbeds} · ${entries.length} total birthdays · CakePing`
+          : `${entries.length} birthday${entries.length === 1 ? '' : 's'} across ${groups.length} month${
+              groups.length === 1 ? '' : 's'
+            } · CakePing`,
+    });
+
+    return { embed, charCount: spec.charCount };
+  });
+
+  // Pack embeds into Discord message batches (max 10 embeds & max 6000 chars per message)
+  const batches: EmbedBuilder[][] = [];
+  let currentBatch: EmbedBuilder[] = [];
+  let currentBatchChars = 0;
+
+  for (const item of builtEmbeds) {
+    if (
+      currentBatch.length > 0 &&
+      (currentBatch.length >= MAX_MESSAGE_EMBEDS ||
+        currentBatchChars + item.charCount > MAX_MESSAGE_CHARS)
+    ) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentBatchChars = 0;
+    }
+    currentBatch.push(item.embed);
+    currentBatchChars += item.charCount;
+  }
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+
+  return batches;
+}
+
 export const SLASH_COMMAND_SPECS: SlashCommandSpec[] = [
   {
     command: '/birthday',
@@ -85,7 +310,7 @@ export const SLASH_COMMAND_SPECS: SlashCommandSpec[] = [
     command: '/birthday',
     subcommand: 'list',
     syntax: '/birthday list',
-    description: 'Display all scheduled birthdays in this server ordered chronologically.',
+    description: 'Display the entire server birthday list collated by month (January through December).',
     example: '/birthday list',
     options: [],
   },
@@ -383,19 +608,39 @@ export async function executeSlashCommand(
           return {
             ok: true,
             subcommand: 'list',
-            title: `${guild.guildName} Schedule`,
+            title: `${guild.guildName} · Birthdays by Month`,
             reply: 'No birthdays have been scheduled yet. Use /birthday set or Bulk Collate to add members.',
           };
         }
 
+        const resolvedNicknames = await resolveDiscordNicknamesForGuild(
+          guild.ownerUid,
+          guild.id,
+          guild.guildId,
+          entries
+        ).catch(() => new Map<number, string>());
+        const groups = collateBirthdaysByMonth(entries, resolvedNicknames);
+
         return {
           ok: true,
           subcommand: 'list',
-          title: `${guild.guildName} Schedule (${entries.length} Members)`,
-          reply: `Showing ${Math.min(entries.length, 20)} of ${entries.length} scheduled birthdays.`,
-          fields: entries.slice(0, 20).map((b) => ({
-            name: b.nickname ? `${b.nickname} (@${b.username})` : `@${b.username}`,
-            value: `${formatBirthdayDisplay(b.birthMonth, b.birthDay, b.birthYear)} · ${b.timezoneLabel}`,
+          title: `${guild.guildName} · Birthdays by Month (${entries.length})`,
+          reply: `Showing all ${entries.length} scheduled birthday${
+            entries.length === 1 ? '' : 's'
+          } collated across ${groups.length} month${groups.length === 1 ? '' : 's'}.`,
+          fields: groups.map((group) => ({
+            name: `${group.monthName} (${group.entries.length})`,
+            value: group.entries
+              .map((b) => {
+                const dateStr = formatBirthdayDisplay(b.birthMonth, b.birthDay, b.birthYear);
+                const memberLabel = formatBirthdayListMemberLabel(
+                  b,
+                  resolvedNicknames.get(b.id),
+                  false
+                );
+                return `${dateStr} — ${memberLabel}`;
+              })
+              .join('\n'),
           })),
         };
       }
@@ -627,7 +872,9 @@ function buildDiscordSlashCommandsPayload() {
           opt.setName('days').setDescription('Days to look ahead (1-90)').setMinValue(1).setMaxValue(90)
         )
     )
-    .addSubcommand((sub) => sub.setName('list').setDescription('List all scheduled server birthdays'))
+    .addSubcommand((sub) =>
+      sub.setName('list').setDescription('Show the entire server birthday list collated by month')
+    )
     .addSubcommand((sub) =>
       sub
         .setName('remove')
@@ -925,21 +1172,6 @@ export interface ChannelScanPreviewResult {
  * Scans a Discord channel's message history, extracts casual birthday dates and timezones,
  * attaches real Discord usernames + User IDs, and stores a short-lived preview token for commit.
  */
-const FULL_MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 export async function scanDiscordChannelForBirthdays(
   guild: GuildConfigRecord,
   options: {
@@ -1999,6 +2231,36 @@ async function handleLiveDiscordInteraction(interaction: ChatInputCommandInterac
     return;
   }
 
+  if (subcommand === 'list') {
+    await interaction.deferReply();
+    const entries = await listBirthdaysForGuild(guildConfig.id);
+    const resolvedNicknames = await resolveDiscordNicknamesForGuild(
+      guildConfig.ownerUid,
+      guildConfig.id,
+      guildConfig.guildId,
+      entries
+    ).catch(() => new Map<number, string>());
+
+    const embedBatches = buildDiscordMonthlyListEmbedBatches(
+      guildConfig.guildName,
+      entries,
+      resolvedNicknames
+    );
+
+    await interaction.editReply({
+      embeds: embedBatches[0],
+      allowedMentions: { parse: [] },
+    });
+
+    for (let i = 1; i < embedBatches.length; i++) {
+      await interaction.followUp({
+        embeds: embedBatches[i],
+        allowedMentions: { parse: [] },
+      });
+    }
+    return;
+  }
+
   const args: Record<string, string> = {};
 
   if (subcommand === 'set') {
@@ -2092,15 +2354,17 @@ function attachDiscordClientHandlers(client: Client, hasMessageContentIntent: bo
       await logger.error('discord_bot', 'interaction_failed', 'Failed to handle Discord interaction', {
         metadata: { error: err },
       });
-      if (
-        (interaction.isChatInputCommand() || interaction.isButton() || interaction.isModalSubmit()) &&
-        !interaction.replied &&
-        !interaction.deferred
-      ) {
-        await interaction.reply({
-          content: 'An internal error occurred while processing this interaction.',
-          ephemeral: true,
-        });
+      if (interaction.isChatInputCommand() || interaction.isButton() || interaction.isModalSubmit()) {
+        if (!interaction.replied && !interaction.deferred) {
+          await interaction.reply({
+            content: 'An internal error occurred while processing this interaction.',
+            ephemeral: true,
+          });
+        } else if (interaction.deferred && !interaction.replied) {
+          await interaction.editReply({
+            content: 'An internal error occurred while processing this interaction.',
+          });
+        }
       }
     }
   });

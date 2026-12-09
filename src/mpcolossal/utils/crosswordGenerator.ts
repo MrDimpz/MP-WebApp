@@ -9,6 +9,10 @@ import {
   COLOSSAL2_POP_CULTURE_SECTORS,
   POP_CULTURE_EXPANSION_VOCAB,
 } from '../data/popCultureExpansionBank';
+import {
+  formatAnswerEnumeration,
+  replaceTrailingEnumeration,
+} from '../../lib/crossword-enumeration';
 
 export type Direction = 'across' | 'down';
 export type GridScale = 'colossal2' | 'colossal' | 'grand' | 'district';
@@ -121,18 +125,19 @@ function buildDistinctClue(
 ): { clue: string; isCryptic: boolean } {
   const cleanWord = entry.word.toUpperCase();
   const len = cleanWord.length;
+  const enumStr = formatAnswerEnumeration(cleanWord, { category: entry.category });
   const stdClue = entry.standardClue.trim();
 
   if (occurrenceIndex === 0) {
     return {
-      clue: `${stdClue} (${len})`,
+      clue: `${stdClue} (${enumStr})`,
       isCryptic: false
     };
   }
 
   if (occurrenceIndex === 1 && entry.crypticClue) {
     return {
-      clue: entry.crypticClue.trim(),
+      clue: replaceTrailingEnumeration(entry.crypticClue.trim(), enumStr),
       isCryptic: true
     };
   }
@@ -157,27 +162,27 @@ function buildDistinctClue(
       }
     }
     return {
-      clue: `Cryptic anagram (${chars.join('')}): ${stdClue} (${len})`,
+      clue: `Cryptic anagram (${chars.join('')}): ${stdClue} (${enumStr})`,
       isCryptic: true
     };
   }
 
   if (variant === 2) {
     return {
-      clue: `[${entry.category}] ${stdClue}; starts with ‘${cleanWord[0]}’ and ends with ‘${cleanWord[len - 1]}’ (${len})`,
+      clue: `[${entry.category}] ${stdClue}; starts with ‘${cleanWord[0]}’ and ends with ‘${cleanWord[len - 1]}’ (${enumStr})`,
       isCryptic: false
     };
   }
 
   if (variant === 3) {
     return {
-      clue: `${stdClue} [2nd letter ‘${cleanWord[1]}’, last letter ‘${cleanWord[len - 1]}’] (${len})`,
+      clue: `${stdClue} [2nd letter ‘${cleanWord[1]}’, last letter ‘${cleanWord[len - 1]}’] (${enumStr})`,
       isCryptic: false
     };
   }
 
   return {
-    clue: `${sectorName.replace(/^\d+\.\s*/, '')} archive: ${stdClue} (${len})`,
+    clue: `${sectorName.replace(/^\d+\.\s*/, '')} archive: ${stdClue} (${enumStr})`,
     isCryptic: false
   };
 }
@@ -187,7 +192,7 @@ function buildPost1200Clue(
   clueNumber: number,
   direction: Direction
 ): { clue: string; isCryptic: boolean } {
-  const len = entry.word.length;
+  const enumStr = formatAnswerEnumeration(entry.word, { category: entry.category });
   const stdClue = entry.standardClue.trim();
 
   if (entry.crypticClue) {
@@ -196,14 +201,14 @@ function buildPost1200Clue(
     const hash = (clueNumber * 31 + dirSalt + entry.word.charCodeAt(0) * 7) % 100;
     if (hash < 55) {
       return {
-        clue: entry.crypticClue.trim(),
+        clue: replaceTrailingEnumeration(entry.crypticClue.trim(), enumStr),
         isCryptic: true
       };
     }
   }
 
   return {
-    clue: `${stdClue} (${len})`,
+    clue: `${stdClue} (${enumStr})`,
     isCryptic: false
   };
 }
