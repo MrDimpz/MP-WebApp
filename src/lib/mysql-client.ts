@@ -381,6 +381,9 @@ export async function mysqlAdminImportSnapshot(snapshot: {
   registeredUsers: unknown[];
   leaderboard: unknown[];
   highscores: unknown[];
+  collabSeats?: unknown[];
+  collabCells?: unknown[];
+  collabChat?: unknown[];
 }): Promise<{
   ok: boolean;
   imported?: {
@@ -389,6 +392,9 @@ export async function mysqlAdminImportSnapshot(snapshot: {
     registeredUsers: number;
     leaderboard: number;
     highscores: number;
+    collabSeats?: number;
+    collabCells?: number;
+    collabChat?: number;
   };
   error?: string;
 }> {

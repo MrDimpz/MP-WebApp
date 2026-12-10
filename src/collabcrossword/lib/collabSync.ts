@@ -1,4 +1,14 @@
-import { auth } from '../../firebase';
+import {
+  collection,
+  disableNetwork,
+  enableNetwork,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  Timestamp,
+} from 'firebase/firestore';
+import { auth, db } from '../../firebase';
 import { isTestAuthBypassActive } from '../../lib/test-auth-bypass';
 import { getCleanDisplayName, type UnifiedPlayerUser } from '../../lib/unified-game-auth';
 import { getCollabColor } from '../data/colorPalette';
@@ -373,5 +383,167 @@ export async function adminResetCollabBoard(): Promise<void> {
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { message?: string };
     throw new Error(data.message || `Board reset failed (${res.status})`);
+  }
+}
+
+function parseFirestoreMillis(raw: unknown, fallback: number): number {
+  if (raw instanceof Timestamp) return raw.toMillis();
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    'toMillis' in raw &&
+    typeof (raw as { toMillis?: () => number }).toMillis === 'function'
+  ) {
+    return (raw as { toMillis: () => number }).toMillis();
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return Math.floor(raw);
+  return fallback;
+}
+
+/**
+ * Admin-only one-time recovery: temporarily enables Firestore reads (zero Firestore writes),
+ * loads previous Colossal Co-Op player seats, solved/placed letters, and chat history from
+ * Firestore, re-disables Firestore network immediately, and imports everything into
+ * Hostinger MySQL (or preview server state) while broadcasting live to all connected players.
+ */
+export async function adminRestoreCollabFromFirestore(): Promise<{
+  ok: boolean;
+  imported: { seats: number; cells: number; chat: number };
+  state?: CollabServerSnapshot;
+  message: string;
+}> {
+  await waitForFirebaseAuthReady();
+
+  const seats: CollabPlayerSeat[] = [];
+  const cells: Record<string, CollabCellEntry & { updatedAtMs?: number }> = {};
+  const chat: CollabChatMessage[] = [];
+  const now = Date.now();
+
+  try {
+    await enableNetwork(db).catch(() => {});
+
+    const [playersSnap, sectorsSnap, chatSnap] = await Promise.all([
+      getDocs(query(collection(db, 'collabCrosswordPlayers'), limit(64))),
+      getDocs(query(collection(db, 'collabCrosswordSectors'), limit(48))),
+      getDocs(
+        query(collection(db, 'collabCrosswordChat'), orderBy('createdAt', 'desc'), limit(150))
+      ),
+    ]);
+
+    playersSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (!d || typeof d.userId !== 'string') return;
+      const colorId = typeof d.colorId === 'string' && d.colorId.trim() ? d.colorId.trim() : docSnap.id;
+      const palette = getCollabColor(colorId);
+      seats.push({
+        colorId,
+        colorHex: typeof d.colorHex === 'string' && d.colorHex ? d.colorHex : palette?.inkHex || '#1F2937',
+        userId: d.userId,
+        displayName: typeof d.displayName === 'string' ? d.displayName : 'Player',
+        avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : '',
+        lettersPlaced: typeof d.lettersPlaced === 'number' ? d.lettersPlaced : 0,
+        wordsSolved: typeof d.wordsSolved === 'number' ? d.wordsSolved : 0,
+        colorChanged: Boolean(d.colorChanged),
+        lastActiveMs: parseFirestoreMillis(d.lastActiveAt, now),
+        createdAtMs: parseFirestoreMillis(d.createdAt, now),
+      });
+    });
+
+    const CELL_KEY_RE = /^r(\d+)_c(\d+)$/;
+    sectorsSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      const updatedAtMs = parseFirestoreMillis(d?.updatedAt, now);
+      const rawCells =
+        d?.cells && typeof d.cells === 'object' ? (d.cells as Record<string, unknown>) : {};
+      for (const [sectorKey, rawVal] of Object.entries(rawCells)) {
+        const m = CELL_KEY_RE.exec(sectorKey);
+        if (!m || typeof rawVal !== 'string' || !rawVal.trim()) continue;
+        const parts = rawVal.split('|');
+        const letter = (parts[0] || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
+        if (!letter) continue;
+        const colorId = parts[1] || 'c01';
+        const userId = parts[2] || 'recovered';
+        const displayName = parts[3] || 'Player';
+        const palette = getCollabColor(colorId);
+        cells[`${Number(m[1])},${Number(m[2])}`] = {
+          letter,
+          colorId,
+          colorHex: palette?.inkHex || '#1F2937',
+          userId,
+          displayName,
+          updatedAtMs,
+        };
+      }
+    });
+
+    chatSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (!d || typeof d.text !== 'string' || !d.text.trim()) return;
+      chat.push({
+        messageId: typeof d.messageId === 'string' && d.messageId ? d.messageId : docSnap.id,
+        userId: typeof d.userId === 'string' ? d.userId : '',
+        displayName: typeof d.displayName === 'string' ? d.displayName : 'Player',
+        avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : '',
+        colorId: typeof d.colorId === 'string' ? d.colorId : '',
+        colorHex: typeof d.colorHex === 'string' ? d.colorHex : '#6D28D9',
+        text: d.text,
+        createdAtMs: parseFirestoreMillis(d.createdAt, now),
+      });
+    });
+    chat.reverse();
+  } catch (err) {
+    return {
+      ok: false,
+      imported: { seats: 0, cells: 0, chat: 0 },
+      message:
+        err instanceof Error
+          ? `Could not read Firestore backup: ${err.message}`
+          : 'Could not read Firestore backup right now.',
+    };
+  } finally {
+    await disableNetwork(db).catch(() => {});
+  }
+
+  const totalCells = Object.keys(cells).length;
+  if (seats.length === 0 && totalCells === 0 && chat.length === 0) {
+    return {
+      ok: true,
+      imported: { seats: 0, cells: 0, chat: 0 },
+      message: 'No previous Colossal Co-Op progress was found in Firestore.',
+    };
+  }
+
+  try {
+    const res = await postCollabApiWithRetry('/api/collab-crossword/admin-import', {
+      seats,
+      cells,
+      chat,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      imported?: { seats: number; cells: number; chat: number };
+      state?: CollabServerSnapshot;
+      message?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        imported: { seats: 0, cells: 0, chat: 0 },
+        message: data.message || `Import failed (HTTP ${res.status}).`,
+      };
+    }
+    const imp = data.imported || { seats: seats.length, cells: totalCells, chat: chat.length };
+    return {
+      ok: true,
+      imported: imp,
+      state: data.state,
+      message: `Restored ${imp.seats} players, ${imp.cells.toLocaleString()} letters, and ${imp.chat} chat messages into your Hostinger database!`,
+    };
+  } catch {
+    return {
+      ok: false,
+      imported: { seats: 0, cells: 0, chat: 0 },
+      message: 'Could not reach the server to save restored progress. Please try again.',
+    };
   }
 }

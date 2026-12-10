@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Search,
   Sun,
+  UploadCloud,
   User as UserIcon,
   Users,
   Volume2,
@@ -41,6 +42,7 @@ import { sound } from '../mpcolossal/utils/sound';
 import { COLLAB_MAX_PLAYERS, getCollabColor } from './data/colorPalette';
 import {
   adminResetCollabBoard,
+  adminRestoreCollabFromFirestore,
   claimCollabColorSeat,
   fetchCollabState,
   sendCollabChatMessage,
@@ -265,6 +267,7 @@ export default function CollabCrosswordApp() {
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const [resetBusy, setResetBusy] = useState<boolean>(false);
+  const [restoreBusy, setRestoreBusy] = useState<boolean>(false);
 
   const lastReadChatCountRef = useRef<number>(0);
   const didAutoPromptPaletteRef = useRef<boolean>(false);
@@ -1339,6 +1342,26 @@ export default function CollabCrosswordApp() {
     }
   };
 
+  const handleAdminRestoreFromFirestore = async () => {
+    if (!isAdminUser || restoreBusy) return;
+    setRestoreBusy(true);
+    setSyncNotice('Reading previous Colossal Co-Op progress from Firestore...');
+    try {
+      const res = await adminRestoreCollabFromFirestore();
+      if (res.state) {
+        setRelaySeats(res.state.seats);
+        setRelayCells(res.state.cells);
+        setRelayChat(res.state.chat);
+        setOptimisticCells({});
+      }
+      setSyncNotice(res.message);
+    } catch {
+      setSyncNotice('Unable to restore Colossal Co-Op progress right now.');
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
   const openChatPanel = () => {
     setSidebarTab('chat');
     if (window.innerWidth >= 1024) setIsDesktopSidebarOpen(true);
@@ -2050,15 +2073,26 @@ export default function CollabCrosswordApp() {
                   </div>
 
                   {isAdminUser && (
-                    <button
-                      type="button"
-                      disabled={resetBusy}
-                      onClick={() => void handleAdminReset()}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800/70 cursor-pointer disabled:opacity-50"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>{resetBusy ? 'Resetting Shared Grid...' : 'Admin: Reset Shared Grid'}</span>
-                    </button>
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={restoreBusy}
+                        onClick={() => void handleAdminRestoreFromFirestore()}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/70 dark:border-emerald-700/70 cursor-pointer disabled:opacity-50"
+                      >
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        <span>{restoreBusy ? 'Restoring Progress...' : 'Admin: Restore Progress from Firestore'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resetBusy}
+                        onClick={() => void handleAdminReset()}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800/70 cursor-pointer disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{resetBusy ? 'Resetting Shared Grid...' : 'Admin: Reset Shared Grid'}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </>
@@ -2078,15 +2112,27 @@ export default function CollabCrosswordApp() {
                     {puzzle.otherCount.toLocaleString()} Classic Mix
                   </span>
                   {isAdminUser && (
-                    <button
-                      type="button"
-                      disabled={resetBusy}
-                      onClick={() => void handleAdminReset()}
-                      className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-300/70 dark:border-rose-800/70 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>{resetBusy ? 'Resetting...' : 'Reset Board'}</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={restoreBusy}
+                        onClick={() => void handleAdminRestoreFromFirestore()}
+                        title="Recover previous Colossal Co-Op players, letters, and chat from Firestore into Hostinger MySQL"
+                        className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/70 dark:border-emerald-700/70 cursor-pointer disabled:opacity-50"
+                      >
+                        <UploadCloud className="w-3 h-3" />
+                        <span>{restoreBusy ? 'Restoring...' : 'Restore from Firestore'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resetBusy}
+                        onClick={() => void handleAdminReset()}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-300/70 dark:border-rose-800/70 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{resetBusy ? 'Resetting...' : 'Reset Board'}</span>
+                      </button>
+                    </>
                   )}
                 </div>
               )}

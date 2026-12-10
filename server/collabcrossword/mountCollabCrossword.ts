@@ -992,6 +992,265 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     res.json({ ok: true });
   });
 
+  // Admin-only endpoint to restore Colossal Co-Op seats, cells, and chat from a Firestore snapshot
+  // directly into Hostinger MySQL (or preview server relay) without losing newer progress.
+  app.post('/api/collab-crossword/admin-import', async (req, res) => {
+    const pool = await ensureMysqlHydrated();
+    const preview = isPreviewRelayHost(req);
+    const verified = await verifyFirebaseBearerToken(req);
+
+    if (!isVerifiedAdminUser(verified)) {
+      if (!preview) {
+        res.status(403).json({ ok: false, message: 'Verified admin account required.' });
+        return;
+      }
+      const authHeader = String(req.headers.authorization || '').trim();
+      if (authHeader.toLowerCase().startsWith('bearer ')) {
+        res.status(403).json({ ok: false, message: 'Verified admin account required.' });
+        return;
+      }
+    }
+
+    if (!pool && !preview) {
+      res.status(503).json({
+        ok: false,
+        message: 'Hostinger database is temporarily reconnecting. Please try again in a moment.',
+      });
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    const rawSeats = Array.isArray(body.seats) ? body.seats.slice(0, 64) : [];
+    const rawCellsObj =
+      body.cells && typeof body.cells === 'object' && !Array.isArray(body.cells)
+        ? (body.cells as Record<string, unknown>)
+        : {};
+    const rawChat = Array.isArray(body.chat) ? body.chat.slice(0, 300) : [];
+
+    const now = Date.now();
+    const cleanSeats: RelayCollabSeat[] = [];
+    for (const item of rawSeats) {
+      if (!item || typeof item !== 'object') continue;
+      const s = item as Record<string, unknown>;
+      const colorId = String(s.colorId || '').trim();
+      const colorHex = String(s.colorHex || '').trim();
+      const userId = String(s.userId || '').trim();
+      if (!VALID_COLOR_ID_RE.test(colorId) || !VALID_HEX_RE.test(colorHex) || !VALID_UID_RE.test(userId)) {
+        continue;
+      }
+      cleanSeats.push({
+        colorId,
+        colorHex,
+        userId,
+        displayName: sanitizeDisplayName(s.displayName),
+        avatarUrl: sanitizeAvatarUrl(s.avatarUrl),
+        lettersPlaced: Math.max(0, Math.min(1000000, Math.floor(Number(s.lettersPlaced) || 0))),
+        wordsSolved: Math.max(0, Math.min(100000, Math.floor(Number(s.wordsSolved) || 0))),
+        colorChanged: Boolean(s.colorChanged),
+        lastActiveMs: Number.isFinite(Number(s.lastActiveMs)) && Number(s.lastActiveMs) > 0 ? Math.floor(Number(s.lastActiveMs)) : now,
+        createdAtMs: Number.isFinite(Number(s.createdAtMs)) && Number(s.createdAtMs) > 0 ? Math.floor(Number(s.createdAtMs)) : now,
+      });
+    }
+
+    const CELL_KEY_RE = /^(\d{1,3}),(\d{1,3})$/;
+    const cleanCells: Array<{ key: string; entry: RelayCollabCell }> = [];
+    for (const [rawKey, rawVal] of Object.entries(rawCellsObj)) {
+      if (cleanCells.length >= 60000) break;
+      const m = CELL_KEY_RE.exec(rawKey.trim());
+      if (!m || !rawVal || typeof rawVal !== 'object') continue;
+      const r = Number(m[1]);
+      const c = Number(m[2]);
+      if (r < 0 || r > 400 || c < 0 || c > 400) continue;
+      const v = rawVal as Record<string, unknown>;
+      const letter = String(v.letter || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
+      if (!letter) continue;
+      const colorIdRaw = String(v.colorId || '').trim();
+      const colorId = VALID_COLOR_ID_RE.test(colorIdRaw) ? colorIdRaw : 'c01';
+      const colorHexRaw = String(v.colorHex || '').trim();
+      const colorHex = VALID_HEX_RE.test(colorHexRaw) ? colorHexRaw : '#1F2937';
+      const userIdRaw = String(v.userId || '').trim().slice(0, 128);
+      const userId = VALID_UID_RE.test(userIdRaw) ? userIdRaw : 'recovered';
+      cleanCells.push({
+        key: `${r},${c}`,
+        entry: {
+          letter,
+          colorId,
+          colorHex,
+          userId,
+          displayName: sanitizeDisplayName(v.displayName),
+          updatedAtMs:
+            Number.isFinite(Number(v.updatedAtMs)) && Number(v.updatedAtMs) > 0
+              ? Math.floor(Number(v.updatedAtMs))
+              : now,
+        },
+      });
+    }
+
+    const cleanChat: RelayCollabChatMessage[] = [];
+    for (const item of rawChat) {
+      if (!item || typeof item !== 'object') continue;
+      const m = item as Record<string, unknown>;
+      const messageId = String(m.messageId || '').trim().slice(0, 64);
+      const userId = String(m.userId || '').trim();
+      const text = typeof m.text === 'string' ? m.text.trim().slice(0, 400) : '';
+      if (!messageId || !VALID_UID_RE.test(userId) || !text) continue;
+      const rawColorId = String(m.colorId || '').trim();
+      const rawHex = String(m.colorHex || '').trim();
+      cleanChat.push({
+        messageId,
+        userId,
+        displayName: sanitizeDisplayName(m.displayName),
+        avatarUrl: sanitizeAvatarUrl(m.avatarUrl),
+        colorId: VALID_COLOR_ID_RE.test(rawColorId) ? rawColorId : '',
+        colorHex: VALID_HEX_RE.test(rawHex) ? rawHex : '#6D28D9',
+        text,
+        createdAtMs:
+          Number.isFinite(Number(m.createdAtMs)) && Number(m.createdAtMs) > 0
+            ? Math.floor(Number(m.createdAtMs))
+            : now,
+      });
+    }
+
+    if (pool) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+
+        for (const s of cleanSeats) {
+          await conn.execute(
+            `INSERT IGNORE INTO collab_crossword_seats
+               (color_id, color_hex, user_id, display_name, avatar_url, letters_placed, words_solved, color_changed, last_active_ms, created_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              s.colorId,
+              s.colorHex,
+              s.userId,
+              s.displayName,
+              s.avatarUrl,
+              s.lettersPlaced,
+              s.wordsSolved,
+              s.colorChanged ? 1 : 0,
+              s.lastActiveMs,
+              s.createdAtMs,
+            ]
+          );
+          await conn.execute(
+            `UPDATE collab_crossword_seats
+                SET letters_placed = GREATEST(letters_placed, ?),
+                    words_solved = GREATEST(words_solved, ?),
+                    color_changed = GREATEST(color_changed, ?),
+                    last_active_ms = GREATEST(last_active_ms, ?)
+              WHERE user_id = ?`,
+            [s.lettersPlaced, s.wordsSolved, s.colorChanged ? 1 : 0, s.lastActiveMs, s.userId]
+          );
+        }
+
+        // Batch-insert restored cells in chunks of 200 (never overwrites newer MySQL edits)
+        const CHUNK_SIZE = 200;
+        for (let i = 0; i < cleanCells.length; i += CHUNK_SIZE) {
+          const chunk = cleanCells.slice(i, i + CHUNK_SIZE);
+          const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+          const params: Array<string | number> = [];
+          for (const item of chunk) {
+            params.push(
+              item.key,
+              item.entry.letter,
+              item.entry.colorId,
+              item.entry.colorHex,
+              item.entry.userId,
+              item.entry.displayName,
+              item.entry.updatedAtMs
+            );
+          }
+          await conn.execute(
+            `INSERT IGNORE INTO collab_crossword_cells
+               (cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms)
+             VALUES ${placeholders}`,
+            params
+          );
+        }
+
+        for (const msg of cleanChat) {
+          await conn.execute(
+            `INSERT IGNORE INTO collab_crossword_chat
+               (message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              msg.messageId,
+              msg.userId,
+              msg.displayName,
+              msg.avatarUrl,
+              msg.colorId,
+              msg.colorHex,
+              msg.text,
+              msg.createdAtMs,
+            ]
+          );
+        }
+
+        await conn.commit();
+      } catch (err) {
+        await conn.rollback().catch(() => {});
+        console.error('[CollabCrossword] MySQL admin-import error:', err);
+        res.status(500).json({
+          ok: false,
+          message: 'Could not import Colossal Co-Op progress into Hostinger MySQL right now.',
+        });
+        return;
+      } finally {
+        conn.release();
+      }
+      // Re-hydrate in-memory state cleanly from MySQL so cache matches DB 100%
+      mysqlHydrated = false;
+      await ensureMysqlHydrated();
+    } else {
+      // Merge into preview relayState without overwriting existing entries
+      for (const s of cleanSeats) {
+        const userTaken = Object.values(relayState.seats).find((x) => x.userId === s.userId);
+        if (userTaken) {
+          userTaken.lettersPlaced = Math.max(userTaken.lettersPlaced, s.lettersPlaced);
+          userTaken.wordsSolved = Math.max(userTaken.wordsSolved, s.wordsSolved);
+          userTaken.colorChanged = Boolean(userTaken.colorChanged || s.colorChanged);
+          userTaken.lastActiveMs = Math.max(userTaken.lastActiveMs, s.lastActiveMs);
+        } else if (!relayState.seats[s.colorId]) {
+          relayState.seats[s.colorId] = s;
+        }
+      }
+      for (const item of cleanCells) {
+        if (!relayState.cells[item.key]) {
+          relayState.cells[item.key] = item.entry;
+        }
+      }
+      const chatById = new Map<string, RelayCollabChatMessage>();
+      for (const m of relayState.chat) chatById.set(m.messageId, m);
+      for (const m of cleanChat) {
+        if (!chatById.has(m.messageId)) chatById.set(m.messageId, m);
+      }
+      relayState.chat = Array.from(chatById.values())
+        .sort((a, b) => a.createdAtMs - b.createdAtMs)
+        .slice(-150);
+      saveRelayState(relayState);
+    }
+
+    const sortedSeats = listSortedSeats();
+    nsp.emit('collab:seats', { seats: sortedSeats });
+    nsp.emit('collab:cells-patch', { patch: relayState.cells });
+
+    res.json({
+      ok: true,
+      imported: {
+        seats: cleanSeats.length,
+        cells: cleanCells.length,
+        chat: cleanChat.length,
+      },
+      state: {
+        seats: sortedSeats,
+        cells: relayState.cells,
+        chat: relayState.chat,
+      },
+    });
+  });
+
   nsp.on('connection', (socket: Socket) => {
     // Immediately send current online player cursors to newly connected viewer/player
     socket.emit('presence:snapshot', {

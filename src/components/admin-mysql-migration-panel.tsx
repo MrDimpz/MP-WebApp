@@ -107,7 +107,7 @@ export function AdminMysqlMigrationPanel({ enabled = true }: { enabled?: boolean
           'application/sql;charset=utf-8',
         );
         setSuccessMsg(
-          `Downloaded Hostinger SQL dump (${data.users.length} users, ${data.userProgress.length} progress buckets, ${data.registeredUsers.length} directory rows, ${data.leaderboard.length} leaderboard entries, ${data.highscores.length} high scores).`,
+          `Downloaded Hostinger SQL dump (${data.users.length} users, ${data.userProgress.length} progress buckets, ${data.registeredUsers.length} directory rows, ${data.leaderboard.length} leaderboard entries, ${data.highscores.length} high scores, ${data.collabSeats.length} Co-Op players, ${data.collabCells.length} Co-Op letters).`,
         );
       } else if (autoAction === 'json') {
         triggerTextFileDownload(
@@ -125,13 +125,16 @@ export function AdminMysqlMigrationPanel({ enabled = true }: { enabled?: boolean
           registeredUsers: data.registeredUsers,
           leaderboard: data.leaderboard,
           highscores: data.highscores,
+          collabSeats: data.collabSeats,
+          collabCells: data.collabCells,
+          collabChat: data.collabChat,
         });
         setImportingToMysql(false);
         if (!res.ok) {
           setErrorMsg(res.error || 'MySQL import failed.');
         } else {
           setSuccessMsg(
-            `Synced directly to Hostinger MySQL: ${res.imported?.users || 0} users, ${res.imported?.userProgress || 0} progress buckets, ${res.imported?.registeredUsers || 0} registered users, ${res.imported?.leaderboard || 0} leaderboard rows, ${res.imported?.highscores || 0} high scores.`,
+            `Synced directly to Hostinger MySQL: ${res.imported?.users || 0} users, ${res.imported?.userProgress || 0} progress buckets, ${res.imported?.registeredUsers || 0} registered users, ${res.imported?.leaderboard || 0} leaderboard rows, ${res.imported?.highscores || 0} high scores, ${res.imported?.collabSeats || 0} Co-Op players, ${res.imported?.collabCells || 0} Co-Op letters.`,
           );
           await refreshStatus();
         }
@@ -399,13 +402,16 @@ export function AdminMysqlMigrationPanel({ enabled = true }: { enabled?: boolean
                 {snapshot.includedPrivateUserData ? 'Full Export (Public + Private)' : 'Public Tables Only'}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
                 { label: 'Users', count: snapshot.users.length },
                 { label: 'Progress', count: snapshot.userProgress.length },
                 { label: 'Directory', count: snapshot.registeredUsers.length },
                 { label: 'Leaderboard', count: snapshot.leaderboard.length },
                 { label: 'High Scores', count: snapshot.highscores.length },
+                { label: 'Co-Op Players', count: snapshot.collabSeats.length },
+                { label: 'Co-Op Letters', count: snapshot.collabCells.length },
+                { label: 'Co-Op Chat', count: snapshot.collabChat.length },
               ].map((row) => (
                 <div key={row.label} className="rounded border border-white/10 bg-[#12131a] px-2.5 py-1.5">
                   <div className="text-[10px] font-bold uppercase text-slate-400">{row.label}</div>

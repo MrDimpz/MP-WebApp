@@ -1,12 +1,19 @@
 import {
   collection,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
+  query,
   Timestamp,
 } from "firebase/firestore";
 import { auth, db } from "@/firebase";
+import { getCollabColor } from "@/collabcrossword/data/colorPalette";
 import { VALID_PROGRESS_BUCKETS, type ProgressBucketId } from "./cloud-progress";
+import { fetchDatabaseBackendStatus } from "./mysql-client";
 
 export interface ExportedUserRow {
   userId: string;
@@ -70,6 +77,40 @@ export interface ExportedHighScoreRow {
   updatedAt: number;
 }
 
+export interface ExportedCollabSeatRow {
+  colorId: string;
+  colorHex: string;
+  userId: string;
+  displayName: string;
+  avatarUrl: string;
+  lettersPlaced: number;
+  wordsSolved: number;
+  colorChanged: boolean;
+  lastActiveMs: number;
+  createdAtMs: number;
+}
+
+export interface ExportedCollabCellRow {
+  cellKey: string;
+  letter: string;
+  colorId: string;
+  colorHex: string;
+  userId: string;
+  displayName: string;
+  updatedAtMs: number;
+}
+
+export interface ExportedCollabChatRow {
+  messageId: string;
+  userId: string;
+  displayName: string;
+  avatarUrl: string;
+  colorId: string;
+  colorHex: string;
+  text: string;
+  createdAtMs: number;
+}
+
 export interface FirestoreExportSnapshot {
   exportedAt: string;
   exportedByEmail: string | null;
@@ -79,6 +120,9 @@ export interface FirestoreExportSnapshot {
   registeredUsers: ExportedRegisteredUserRow[];
   leaderboard: ExportedLeaderboardRow[];
   highscores: ExportedHighScoreRow[];
+  collabSeats: ExportedCollabSeatRow[];
+  collabCells: ExportedCollabCellRow[];
+  collabChat: ExportedCollabChatRow[];
   warnings: string[];
 }
 
@@ -128,6 +172,15 @@ export async function exportFirestoreSnapshot(
   const registeredUsers: ExportedRegisteredUserRow[] = [];
   const leaderboard: ExportedLeaderboardRow[] = [];
   const highscores: ExportedHighScoreRow[] = [];
+  const collabSeats: ExportedCollabSeatRow[] = [];
+  const collabCells: ExportedCollabCellRow[] = [];
+  const collabChat: ExportedCollabChatRow[] = [];
+
+  const dbStatusBefore = await fetchDatabaseBackendStatus().catch(() => null);
+  const shouldReDisableAfter = Boolean(dbStatusBefore?.configured || dbStatusBefore?.connected);
+  await enableNetwork(db).catch(() => {});
+
+  try {
 
   try {
     const snap = await getDocs(collection(db, "registeredUsers"));
@@ -281,6 +334,85 @@ export async function exportFirestoreSnapshot(
     );
   }
 
+  // Export Colossal Co-Op seats, placed letters, and chat history
+  onProgress?.("Reading Colossal Co-Op players, grid letters, and chat...");
+  try {
+    const playersSnap = await getDocs(query(collection(db, "collabCrosswordPlayers"), limit(64)));
+    playersSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      const userId = String(d?.userId || "").trim();
+      const colorId = String(d?.colorId || docSnap.id || "").trim();
+      if (!userId || !colorId) return;
+      const palette = getCollabColor(colorId);
+      collabSeats.push({
+        colorId,
+        colorHex: String(d?.colorHex || palette?.inkHex || "#1F2937").slice(0, 16),
+        userId,
+        displayName: String(d?.displayName || "Player").slice(0, 64),
+        avatarUrl: String(d?.avatarUrl || "").slice(0, 512),
+        lettersPlaced: Math.max(0, Math.floor(Number(d?.lettersPlaced) || 0)),
+        wordsSolved: Math.max(0, Math.floor(Number(d?.wordsSolved) || 0)),
+        colorChanged: Boolean(d?.colorChanged),
+        lastActiveMs: toMillis(d?.lastActiveAt, now),
+        createdAtMs: toMillis(d?.createdAt, now),
+      });
+    });
+
+    const sectorsSnap = await getDocs(query(collection(db, "collabCrosswordSectors"), limit(48)));
+    const CELL_KEY_RE = /^r(\d+)_c(\d+)$/;
+    sectorsSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      const updatedAtMs = toMillis(d?.updatedAt, now);
+      const rawCells =
+        d?.cells && typeof d.cells === "object" ? (d.cells as Record<string, unknown>) : {};
+      for (const [sectorKey, rawVal] of Object.entries(rawCells)) {
+        const m = CELL_KEY_RE.exec(sectorKey);
+        if (!m || typeof rawVal !== "string" || !rawVal.trim()) continue;
+        const parts = rawVal.split("|");
+        const letter = (parts[0] || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 1);
+        if (!letter) continue;
+        const colorId = parts[1] || "c01";
+        const userId = parts[2] || "recovered";
+        const displayName = (parts[3] || "Player").slice(0, 64);
+        const palette = getCollabColor(colorId);
+        collabCells.push({
+          cellKey: `${Number(m[1])},${Number(m[2])}`,
+          letter,
+          colorId,
+          colorHex: palette?.inkHex || "#1F2937",
+          userId,
+          displayName,
+          updatedAtMs,
+        });
+      }
+    });
+
+    const chatSnap = await getDocs(
+      query(collection(db, "collabCrosswordChat"), orderBy("createdAt", "desc"), limit(150)),
+    );
+    chatSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      const text = typeof d?.text === "string" ? d.text.trim().slice(0, 400) : "";
+      const userId = String(d?.userId || "").trim();
+      if (!text || !userId) return;
+      collabChat.push({
+        messageId: String(d?.messageId || docSnap.id).slice(0, 64),
+        userId,
+        displayName: String(d?.displayName || "Player").slice(0, 64),
+        avatarUrl: String(d?.avatarUrl || "").slice(0, 512),
+        colorId: String(d?.colorId || "").slice(0, 16),
+        colorHex: String(d?.colorHex || "#6D28D9").slice(0, 16),
+        text,
+        createdAtMs: toMillis(d?.createdAt, now),
+      });
+    });
+    collabChat.reverse();
+  } catch (err) {
+    warnings.push(
+      `Could not read Colossal Co-Op data: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
   onProgress?.("Formatting Hostinger MySQL export...");
 
   return {
@@ -292,8 +424,16 @@ export async function exportFirestoreSnapshot(
     registeredUsers,
     leaderboard,
     highscores,
+    collabSeats,
+    collabCells,
+    collabChat,
     warnings,
   };
+  } finally {
+    if (shouldReDisableAfter) {
+      await disableNetwork(db).catch(() => {});
+    }
+  }
 }
 
 function sqlString(value: unknown): string {
@@ -402,6 +542,47 @@ CREATE TABLE IF NOT EXISTS \`highscores\` (
   KEY \`idx_highscores_score\` (\`score\` DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS \`collab_crossword_seats\` (
+  \`color_id\` VARCHAR(16) NOT NULL,
+  \`color_hex\` VARCHAR(16) NOT NULL,
+  \`user_id\` VARCHAR(128) NOT NULL,
+  \`display_name\` VARCHAR(64) NOT NULL DEFAULT 'Player',
+  \`avatar_url\` VARCHAR(512) NOT NULL DEFAULT '',
+  \`letters_placed\` INT NOT NULL DEFAULT 0,
+  \`words_solved\` INT NOT NULL DEFAULT 0,
+  \`color_changed\` TINYINT(1) NOT NULL DEFAULT 0,
+  \`last_active_ms\` BIGINT NOT NULL,
+  \`created_at_ms\` BIGINT NOT NULL,
+  PRIMARY KEY (\`color_id\`),
+  UNIQUE KEY \`uq_collab_seat_user\` (\`user_id\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS \`collab_crossword_cells\` (
+  \`cell_key\` VARCHAR(24) NOT NULL,
+  \`letter\` CHAR(1) NOT NULL,
+  \`color_id\` VARCHAR(16) NOT NULL,
+  \`color_hex\` VARCHAR(16) NOT NULL,
+  \`user_id\` VARCHAR(128) NOT NULL,
+  \`display_name\` VARCHAR(64) NOT NULL DEFAULT 'Player',
+  \`updated_at_ms\` BIGINT NOT NULL,
+  PRIMARY KEY (\`cell_key\`),
+  KEY \`idx_collab_cells_updated\` (\`updated_at_ms\`),
+  KEY \`idx_collab_cells_user\` (\`user_id\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS \`collab_crossword_chat\` (
+  \`message_id\` VARCHAR(64) NOT NULL,
+  \`user_id\` VARCHAR(128) NOT NULL,
+  \`display_name\` VARCHAR(64) NOT NULL DEFAULT 'Player',
+  \`avatar_url\` VARCHAR(512) NOT NULL DEFAULT '',
+  \`color_id\` VARCHAR(16) NOT NULL DEFAULT '',
+  \`color_hex\` VARCHAR(16) NOT NULL DEFAULT '#6D28D9',
+  \`text\` VARCHAR(420) NOT NULL,
+  \`created_at_ms\` BIGINT NOT NULL,
+  PRIMARY KEY (\`message_id\`),
+  KEY \`idx_collab_chat_created\` (\`created_at_ms\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
 `;
 }
@@ -457,6 +638,24 @@ export function buildHostingerMigrationSql(snapshot: FirestoreExportSnapshot): s
   for (const h of snapshot.highscores) {
     lines.push(
       `INSERT INTO \`highscores\` (\`score_id\`, \`user_id\`, \`display_name\`, \`puzzle_id\`, \`mode\`, \`score\`, \`words_found\`, \`total_words\`, \`bonus_words_count\`, \`found_featured\`, \`created_at\`, \`updated_at\`) VALUES (${sqlString(h.scoreId)}, ${sqlString(h.userId)}, ${sqlString(h.displayName)}, ${sqlString(h.puzzleId)}, ${sqlString(h.mode)}, ${sqlInt(h.score)}, ${sqlInt(h.wordsFound)}, ${sqlInt(h.totalWords)}, ${sqlInt(h.bonusWordsCount)}, ${sqlBool(h.foundFeatured)}, ${sqlInt(h.createdAt)}, ${sqlInt(h.updatedAt)}) ON DUPLICATE KEY UPDATE \`display_name\`=IF(VALUES(\`score\`)>=\`score\`, VALUES(\`display_name\`), \`display_name\`), \`words_found\`=GREATEST(\`words_found\`, VALUES(\`words_found\`)), \`bonus_words_count\`=GREATEST(\`bonus_words_count\`, VALUES(\`bonus_words_count\`)), \`found_featured\`=GREATEST(\`found_featured\`, VALUES(\`found_featured\`)), \`score\`=GREATEST(\`score\`, VALUES(\`score\`)), \`updated_at\`=GREATEST(\`updated_at\`, VALUES(\`updated_at\`));`,
+    );
+  }
+
+  for (const s of snapshot.collabSeats || []) {
+    lines.push(
+      `INSERT IGNORE INTO \`collab_crossword_seats\` (\`color_id\`, \`color_hex\`, \`user_id\`, \`display_name\`, \`avatar_url\`, \`letters_placed\`, \`words_solved\`, \`color_changed\`, \`last_active_ms\`, \`created_at_ms\`) VALUES (${sqlString(s.colorId)}, ${sqlString(s.colorHex)}, ${sqlString(s.userId)}, ${sqlString(s.displayName)}, ${sqlString(s.avatarUrl)}, ${sqlInt(s.lettersPlaced)}, ${sqlInt(s.wordsSolved)}, ${sqlBool(s.colorChanged)}, ${sqlInt(s.lastActiveMs)}, ${sqlInt(s.createdAtMs)});`,
+    );
+  }
+
+  for (const c of snapshot.collabCells || []) {
+    lines.push(
+      `INSERT IGNORE INTO \`collab_crossword_cells\` (\`cell_key\`, \`letter\`, \`color_id\`, \`color_hex\`, \`user_id\`, \`display_name\`, \`updated_at_ms\`) VALUES (${sqlString(c.cellKey)}, ${sqlString(c.letter)}, ${sqlString(c.colorId)}, ${sqlString(c.colorHex)}, ${sqlString(c.userId)}, ${sqlString(c.displayName)}, ${sqlInt(c.updatedAtMs)});`,
+    );
+  }
+
+  for (const m of snapshot.collabChat || []) {
+    lines.push(
+      `INSERT IGNORE INTO \`collab_crossword_chat\` (\`message_id\`, \`user_id\`, \`display_name\`, \`avatar_url\`, \`color_id\`, \`color_hex\`, \`text\`, \`created_at_ms\`) VALUES (${sqlString(m.messageId)}, ${sqlString(m.userId)}, ${sqlString(m.displayName)}, ${sqlString(m.avatarUrl)}, ${sqlString(m.colorId)}, ${sqlString(m.colorHex)}, ${sqlString(m.text)}, ${sqlInt(m.createdAtMs)});`,
     );
   }
 

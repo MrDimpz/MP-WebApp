@@ -1115,6 +1115,9 @@ export function registerMysqlRoutes(app: Express): void {
     const registeredList = Array.isArray(body.registeredUsers) ? body.registeredUsers : [];
     const leaderboardList = Array.isArray(body.leaderboard) ? body.leaderboard : [];
     const highscoresList = Array.isArray(body.highscores) ? body.highscores : [];
+    const collabSeatsList = Array.isArray(body.collabSeats) ? body.collabSeats : [];
+    const collabCellsList = Array.isArray(body.collabCells) ? body.collabCells : [];
+    const collabChatList = Array.isArray(body.collabChat) ? body.collabChat : [];
 
     const now = Date.now();
     const counts = {
@@ -1123,6 +1126,9 @@ export function registerMysqlRoutes(app: Express): void {
       registeredUsers: 0,
       leaderboard: 0,
       highscores: 0,
+      collabSeats: 0,
+      collabCells: 0,
+      collabChat: 0,
     };
 
     const conn = await pool.getConnection();
@@ -1313,6 +1319,125 @@ export function registerMysqlRoutes(app: Express): void {
           ],
         );
         counts.highscores += 1;
+      }
+
+      // 6. Colossal Co-Op Seats, Cells & Chat
+      const VALID_COLOR_ID_RE = /^c(0[1-9]|[1-3][0-9]|4[0-8])$/;
+      const VALID_HEX_RE = /^#[0-9a-fA-F]{6}$/;
+      const VALID_CELL_KEY_RE = /^\d{1,3},\d{1,3}$/;
+
+      for (const raw of collabSeatsList) {
+        const colorId = String(raw?.colorId || "").trim();
+        const colorHex = String(raw?.colorHex || "").trim();
+        const uid = String(raw?.userId || "").trim();
+        if (!VALID_COLOR_ID_RE.test(colorId) || !VALID_HEX_RE.test(colorHex) || !isValidId(uid, 128)) {
+          continue;
+        }
+        const lettersPlaced = Math.max(0, Math.min(1000000, Math.floor(Number(raw?.lettersPlaced) || 0)));
+        const wordsSolved = Math.max(0, Math.min(100000, Math.floor(Number(raw?.wordsSolved) || 0)));
+        const colorChanged = raw?.colorChanged ? 1 : 0;
+        const lastActiveMs = toSafeTimestamp(raw?.lastActiveMs, now);
+        const createdAtMs = toSafeTimestamp(raw?.createdAtMs, now);
+        const avatarUrl =
+          typeof raw?.avatarUrl === "string" && (raw.avatarUrl.startsWith("https://") || raw.avatarUrl.startsWith("/api/tiktok/avatar/"))
+            ? raw.avatarUrl.slice(0, 512)
+            : "";
+
+        await conn.execute(
+          `INSERT IGNORE INTO collab_crossword_seats
+             (color_id, color_hex, user_id, display_name, avatar_url, letters_placed, words_solved, color_changed, last_active_ms, created_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            colorId,
+            colorHex,
+            uid,
+            sanitizeDisplayName(raw?.displayName),
+            avatarUrl,
+            lettersPlaced,
+            wordsSolved,
+            colorChanged,
+            lastActiveMs,
+            createdAtMs,
+          ],
+        );
+        await conn.execute(
+          `UPDATE collab_crossword_seats
+              SET letters_placed = GREATEST(letters_placed, ?),
+                  words_solved = GREATEST(words_solved, ?),
+                  color_changed = GREATEST(color_changed, ?),
+                  last_active_ms = GREATEST(last_active_ms, ?)
+            WHERE user_id = ?`,
+          [lettersPlaced, wordsSolved, colorChanged, lastActiveMs, uid],
+        );
+        counts.collabSeats += 1;
+      }
+
+      const cleanCells: Array<[string, string, string, string, string, string, number]> = [];
+      for (const raw of collabCellsList) {
+        const cellKey = String(raw?.cellKey || "").trim();
+        const letter = String(raw?.letter || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 1);
+        if (!VALID_CELL_KEY_RE.test(cellKey) || !letter) continue;
+        const colorIdRaw = String(raw?.colorId || "").trim();
+        const colorId = VALID_COLOR_ID_RE.test(colorIdRaw) ? colorIdRaw : "c01";
+        const colorHexRaw = String(raw?.colorHex || "").trim();
+        const colorHex = VALID_HEX_RE.test(colorHexRaw) ? colorHexRaw : "#1F2937";
+        const uidRaw = String(raw?.userId || "").trim();
+        const uid = isValidId(uidRaw, 128) ? uidRaw : "recovered";
+        cleanCells.push([
+          cellKey,
+          letter,
+          colorId,
+          colorHex,
+          uid,
+          sanitizeDisplayName(raw?.displayName),
+          toSafeTimestamp(raw?.updatedAtMs, now),
+        ]);
+      }
+
+      const CELL_CHUNK = 200;
+      for (let i = 0; i < cleanCells.length; i += CELL_CHUNK) {
+        const chunk = cleanCells.slice(i, i + CELL_CHUNK);
+        const placeholders = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ");
+        const params: Array<string | number> = [];
+        for (const row of chunk) {
+          params.push(...row);
+        }
+        await conn.execute(
+          `INSERT IGNORE INTO collab_crossword_cells
+             (cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms)
+           VALUES ${placeholders}`,
+          params,
+        );
+        counts.collabCells += chunk.length;
+      }
+
+      for (const raw of collabChatList) {
+        const messageId = String(raw?.messageId || "").trim().slice(0, 64);
+        const uid = String(raw?.userId || "").trim();
+        const text = typeof raw?.text === "string" ? raw.text.trim().slice(0, 400) : "";
+        if (!messageId || !isValidId(uid, 128) || !text) continue;
+        const colorIdRaw = String(raw?.colorId || "").trim();
+        const colorHexRaw = String(raw?.colorHex || "").trim();
+        const avatarUrl =
+          typeof raw?.avatarUrl === "string" && (raw.avatarUrl.startsWith("https://") || raw.avatarUrl.startsWith("/api/tiktok/avatar/"))
+            ? raw.avatarUrl.slice(0, 512)
+            : "";
+        await conn.execute(
+          `INSERT IGNORE INTO collab_crossword_chat
+             (message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            messageId,
+            uid,
+            sanitizeDisplayName(raw?.displayName),
+            avatarUrl,
+            VALID_COLOR_ID_RE.test(colorIdRaw) ? colorIdRaw : "",
+            VALID_HEX_RE.test(colorHexRaw) ? colorHexRaw : "#6D28D9",
+            text,
+            toSafeTimestamp(raw?.createdAtMs, now),
+          ],
+        );
+        counts.collabChat += 1;
       }
 
       await conn.commit();
