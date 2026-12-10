@@ -1,11 +1,19 @@
 import { CLOUD_HYDRATED_EVENT, scheduleCloudProgressSync } from './cloud-progress';
 import type { InteractiveGameSlug } from './interactive-daily-limits';
+import {
+  isMysqlBackendActiveSync,
+  mysqlGetInteractiveAllTime,
+  mysqlRecordInteractiveAllTime,
+  mysqlResetInteractiveAllTime,
+  shouldUseMysqlBackend,
+} from './mysql-client';
 
 export const INTERACTIVE_ALL_TIME_STORAGE_KEY = 'mp_interactive_all_time_v1';
 const CHANNEL_NAME = 'mp_interactive_all_time_sync_v1';
 const UPDATED_EVENT = 'mp-interactive-all-time-updated';
 const WIN_TALLY_PREFIX = 'mp_interactive_win_tally_v1_';
 const MAX_PLAYERS_PER_GAME = 120;
+const MAX_CLOUD_PLAYERS_PER_GAME = 60;
 
 export interface InteractiveGameMeta {
   id: InteractiveGameSlug;
@@ -226,17 +234,18 @@ function resolveBestAvatar(incoming?: string, existing?: string): string | undef
 }
 
 function pruneGameMap(
-  gameMap: Record<string, InteractiveAllTimePlayerRecord>
+  gameMap: Record<string, InteractiveAllTimePlayerRecord>,
+  maxCount = MAX_PLAYERS_PER_GAME
 ): Record<string, InteractiveAllTimePlayerRecord> {
   const entries = Object.values(gameMap);
-  if (entries.length <= MAX_PLAYERS_PER_GAME) return gameMap;
+  if (entries.length <= maxCount) return gameMap;
   entries.sort(
     (a, b) =>
       b.wins * 500 + b.points - (a.wins * 500 + a.points) ||
       b.lastActiveAt - a.lastActiveAt
   );
   const pruned: Record<string, InteractiveAllTimePlayerRecord> = {};
-  for (const item of entries.slice(0, MAX_PLAYERS_PER_GAME)) {
+  for (const item of entries.slice(0, maxCount)) {
     pruned[item.key] = item;
   }
   return pruned;
@@ -246,7 +255,7 @@ function buildCloudSafePayload(store: InteractiveAllTimeStore): Record<string, u
   const safeGames: Record<string, Record<string, Record<string, unknown>>> = {};
   for (const [gameId, playerMap] of Object.entries(store.games || {})) {
     if (!VALID_GAME_ID_SET.has(gameId) || !playerMap) continue;
-    const pruned = pruneGameMap(playerMap);
+    const pruned = pruneGameMap(playerMap, MAX_CLOUD_PLAYERS_PER_GAME);
     const outMap: Record<string, Record<string, unknown>> = {};
     for (const [playerKey, rec] of Object.entries(pruned)) {
       if (!playerKey || !rec) continue;
@@ -424,6 +433,19 @@ export function recordInteractiveAllTimePoints(
   store.games[slug] = pruneGameMap(gameMap);
   store.updatedAt = now;
   writeStore(store, true);
+
+  // Push to Hostinger MySQL global All-Time table
+  const pushPayload = {
+    gameId: slug,
+    entries: [{ playerName, pointsEarned: pts, avatarUrl }],
+  };
+  if (isMysqlBackendActiveSync()) {
+    void mysqlRecordInteractiveAllTime(pushPayload);
+  } else {
+    void shouldUseMysqlBackend().then((useMysql) => {
+      if (useMysql) void mysqlRecordInteractiveAllTime(pushPayload);
+    });
+  }
 }
 
 /**
@@ -460,6 +482,18 @@ export function recordInteractiveAllTimeWin(
   store.games[slug] = pruneGameMap(gameMap);
   store.updatedAt = now;
   writeStore(store, true);
+
+  const pushPayload = {
+    gameId: slug,
+    entries: [{ playerName: winnerName, winsEarned: 1, avatarUrl }],
+  };
+  if (isMysqlBackendActiveSync()) {
+    void mysqlRecordInteractiveAllTime(pushPayload);
+  } else {
+    void shouldUseMysqlBackend().then((useMysql) => {
+      if (useMysql) void mysqlRecordInteractiveAllTime(pushPayload);
+    });
+  }
 }
 
 /**
@@ -499,6 +533,22 @@ export function recordInteractiveAllTimeWins(
     store.games[slug] = pruneGameMap(gameMap);
     store.updatedAt = now;
     writeStore(store, true);
+
+    const pushPayload = {
+      gameId: slug,
+      entries: winners.map((w) => ({
+        playerName: w.name,
+        winsEarned: 1,
+        avatarUrl: w.avatarUrl,
+      })),
+    };
+    if (isMysqlBackendActiveSync()) {
+      void mysqlRecordInteractiveAllTime(pushPayload);
+    } else {
+      void shouldUseMysqlBackend().then((useMysql) => {
+        if (useMysql) void mysqlRecordInteractiveAllTime(pushPayload);
+      });
+    }
   }
 }
 
@@ -616,6 +666,9 @@ export function resetInteractiveAllTimeGame(gameId: InteractiveGameSlug): void {
   }
   store.updatedAt = Date.now();
   writeStore(store, true);
+  void shouldUseMysqlBackend().then((useMysql) => {
+    if (useMysql) void mysqlResetInteractiveAllTime(gameId);
+  });
 
   // Also clear legacy win-tally key for this game so old wins don't reappear
   try {
@@ -629,6 +682,9 @@ export function resetInteractiveAllTimeGame(gameId: InteractiveGameSlug): void {
 export function resetAllInteractiveAllTime(): void {
   const empty: InteractiveAllTimeStore = { games: {}, updatedAt: Date.now() };
   writeStore(empty, true);
+  void shouldUseMysqlBackend().then((useMysql) => {
+    if (useMysql) void mysqlResetInteractiveAllTime('all');
+  });
   for (const meta of INTERACTIVE_GAMES_META) {
     try {
       window.localStorage.setItem(`${WIN_TALLY_PREFIX}${meta.id}`, JSON.stringify({}));
@@ -637,6 +693,74 @@ export function resetAllInteractiveAllTime(): void {
       // ignore
     }
   }
+}
+
+/**
+ * Fetches live global All-Time scoreboard entries from Hostinger MySQL and merges
+ * them into local storage so overlays (even in clean OBS/TikTok LIVE Studio browsers)
+ * always render accurate All-Time rankings.
+ */
+export async function hydrateInteractiveAllTimeFromMysql(
+  gameId?: InteractiveGameSlug
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (!(await shouldUseMysqlBackend())) return false;
+  const remoteGames = await mysqlGetInteractiveAllTime(gameId);
+  if (!remoteGames) return false;
+
+  const store = readStoreWithMigration();
+  let changed = false;
+
+  for (const [gid, remoteMap] of Object.entries(remoteGames)) {
+    if (!VALID_GAME_ID_SET.has(gid) || !remoteMap) continue;
+    const slug = gid as InteractiveGameSlug;
+    const localMap: Record<string, InteractiveAllTimePlayerRecord> = {
+      ...(store.games[slug] || {}),
+    };
+    for (const [playerKey, remoteRec] of Object.entries(remoteMap)) {
+      if (!playerKey || !remoteRec) continue;
+      const existing = localMap[playerKey];
+      const nextWins = Math.max(existing?.wins || 0, Number(remoteRec.wins) || 0);
+      const nextPoints = Math.max(existing?.points || 0, Number(remoteRec.points) || 0);
+      const nextBest = Math.max(existing?.bestScore || 0, Number(remoteRec.bestScore) || 0);
+      const nextRounds = Math.max(existing?.roundsScored || 0, Number(remoteRec.roundsScored) || 0);
+      const nextActive = Math.max(existing?.lastActiveAt || 0, Number(remoteRec.lastActiveAt) || 0);
+      const nextAvatar = resolveBestAvatar(remoteRec.avatarUrl, existing?.avatarUrl);
+      const nextName =
+        (remoteRec.lastActiveAt || 0) >= (existing?.lastActiveAt || 0)
+          ? cleanAllTimeDisplayName(remoteRec.name || playerKey)
+          : existing?.name || cleanAllTimeDisplayName(remoteRec.name || playerKey);
+
+      if (
+        !existing ||
+        existing.wins !== nextWins ||
+        existing.points !== nextPoints ||
+        existing.bestScore !== nextBest ||
+        existing.roundsScored !== nextRounds ||
+        existing.avatarUrl !== nextAvatar ||
+        existing.name !== nextName
+      ) {
+        localMap[playerKey] = {
+          key: playerKey,
+          name: nextName,
+          avatarUrl: nextAvatar,
+          wins: nextWins,
+          points: nextPoints,
+          bestScore: nextBest,
+          roundsScored: nextRounds,
+          lastActiveAt: nextActive || Date.now(),
+        };
+        changed = true;
+      }
+    }
+    store.games[slug] = pruneGameMap(localMap);
+  }
+
+  if (changed) {
+    store.updatedAt = Date.now();
+    writeStore(store, false);
+  }
+  return changed;
 }
 
 export function subscribeInteractiveAllTime(onChange: () => void): () => void {

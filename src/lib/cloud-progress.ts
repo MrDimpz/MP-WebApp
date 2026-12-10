@@ -25,7 +25,6 @@ import {
   markFirestoreQuotaExhausted,
 } from "./firestore-quota";
 import {
-  isMysqlBackendActiveSync,
   mysqlGetAllProgress,
   mysqlGetProfile,
   mysqlUpsertProfile,
@@ -374,6 +373,11 @@ export async function ensureUserProfileDoc(
       }
     }
 
+    if (isFirestoreWritePaused()) {
+      profileEnsureInFlight.delete(uid);
+      return null;
+    }
+
     const docPath = `users/${uid}`;
     const ref = doc(db, "users", uid);
     try {
@@ -479,7 +483,6 @@ export async function saveUserProfilePreferences(params: {
   if (typeof window === "undefined") return;
   const fbUser = auth.currentUser;
   if (!fbUser?.uid) return;
-  if (!isMysqlBackendActiveSync() && isFirestoreWritePaused()) return;
   await ensureUserProfileDoc(fbUser, params);
 }
 
@@ -1722,6 +1725,7 @@ async function writeProgressBucketNow(
     const snap = await getDoc(docRef);
     let finalSignature = signature;
     if (!snap.exists()) {
+      if (isFirestoreWritePaused()) return false;
       await setDoc(docRef, {
         userId: uid,
         bucketId,
@@ -1748,6 +1752,7 @@ async function writeProgressBucketNow(
       }
 
       if (finalSignature !== existingSig) {
+        if (isFirestoreWritePaused()) return false;
         await updateDoc(docRef, {
           userId: existingData.userId,
           bucketId: existingData.bucketId,
@@ -1791,7 +1796,6 @@ export function scheduleCloudProgressSync(
   if (typeof window === "undefined") return;
   const fbUser = auth.currentUser;
   if (!fbUser?.uid) return;
-  if (!isMysqlBackendActiveSync() && isFirestoreWritePaused()) return;
   const uid = fbUser.uid;
   const timerKey = `${uid}:${bucketId}`;
 
@@ -1806,10 +1810,17 @@ export function scheduleCloudProgressSync(
     return;
   }
 
+  // Interactive streams score frequently; coalesce all-time scoreboard cloud writes
+  // into 30s batches (while localStorage + BroadcastChannel remain instant).
+  const debounceMs =
+    bucketId === "interactive_all_time"
+      ? 30_000
+      : 2_500;
+
   const timer = setTimeout(() => {
     pendingBucketTimers.delete(timerKey);
     void writeProgressBucketNow(uid, bucketId, payload);
-  }, 600);
+  }, debounceMs);
   pendingBucketTimers.set(timerKey, timer);
 }
 
@@ -3115,7 +3126,7 @@ export async function hydrateAllUserProgressFromCloud(
 
       const useMysql = await shouldUseMysqlBackend();
       const remoteBuckets = new Map<ProgressBucketId, Record<string, unknown>>();
-      let backfilledFromFirestore = false;
+      const backfilledFromFirestore = false;
 
       if (useMysql) {
         const mysqlBuckets = await mysqlGetAllProgress();
@@ -3130,28 +3141,7 @@ export async function hydrateAllUserProgressFromCloud(
             }
           }
         }
-        // Zero-loss lazy migration: if MySQL has no buckets for this user yet,
-        // silently check Firestore once and carry their saved progress forward into MySQL.
-        if (remoteBuckets.size === 0 && !isFirestoreWritePaused()) {
-          try {
-            const qLegacy = query(
-              collection(db, "users", uid, "progress"),
-              where("userId", "==", uid),
-            );
-            const legacySnap = await getDocs(qLegacy);
-            legacySnap.forEach((docSnap) => {
-              const d = docSnap.data();
-              const bId = String(d?.bucketId || docSnap.id) as ProgressBucketId;
-              if (VALID_PROGRESS_BUCKETS.has(bId) && isPlainObject(d?.payload)) {
-                remoteBuckets.set(bId, d.payload as Record<string, unknown>);
-                backfilledFromFirestore = true;
-              }
-            });
-          } catch {
-            // Firestore unavailable or empty — continue cleanly with MySQL + local storage
-          }
-        }
-      } else {
+      } else if (!isFirestoreWritePaused()) {
         const q = query(
           collection(db, "users", uid, "progress"),
           where("userId", "==", uid),

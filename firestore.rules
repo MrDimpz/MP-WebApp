@@ -513,7 +513,7 @@ service cloud.firestore {
     }
 
     function isValidCollabColorId(id) {
-      return id is string && id.matches('^c(0[1-9]|[12][0-9]|30)$');
+      return id is string && id.matches('^c(0[1-9]|[1-3][0-9]|4[0-8])$');
     }
 
     function isValidCollabSectorId(id) {
@@ -540,6 +540,7 @@ service cloud.firestore {
         'avatarUrl',
         'lettersPlaced',
         'wordsSolved',
+        'colorChanged',
         'lastActiveAt',
         'createdAt',
         'updatedAt'
@@ -553,6 +554,7 @@ service cloud.firestore {
         && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
         && data.lettersPlaced is int && data.lettersPlaced >= 0 && data.lettersPlaced <= 1000000
         && data.wordsSolved is int && data.wordsSolved >= 0 && data.wordsSolved <= 100000
+        && (!('colorChanged' in data) || data.colorChanged is bool)
         && data.lastActiveAt is timestamp
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -594,13 +596,13 @@ service cloud.firestore {
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
-        && data.colorId is string && data.colorId.matches('^(|c(0[1-9]|[12][0-9]|30))$')
+        && data.colorId is string && data.colorId.matches('^(|c(0[1-9]|[1-3][0-9]|4[0-8]))$')
         && data.colorHex is string && data.colorHex.matches('^#[0-9a-fA-F]{6}$')
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
         && data.createdAt is timestamp;
     }
 
-    // Colossal Co-Op Exclusive 30-Color Player Seats (keyed by colorId c01..c30 so no two players share a color)
+    // Colossal Co-Op Exclusive 48-Color Player Seats (keyed by colorId c01..c48 so no two players share a color)
     match /collabCrosswordPlayers/{colorId} {
       allow get: if true;
       allow list: if true;
@@ -623,12 +625,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().lastActiveAt == request.time
         && incoming().updatedAt == request.time
+        && (!existing().get('colorChanged', false) || incoming().get('colorChanged', false) == true)
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName',
           'avatarUrl',
           'colorHex',
           'lettersPlaced',
           'wordsSolved',
+          'colorChanged',
           'lastActiveAt',
           'updatedAt'
         ]);

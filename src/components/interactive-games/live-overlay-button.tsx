@@ -210,7 +210,7 @@ export const LiveOverlayModal: React.FC<LiveOverlayModalProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-slate-400 leading-snug">
-              Uses your public site domain instead of preview links so TikTok LIVE Studio avoids reCAPTCHA and 403 login errors while syncing live via Firebase.
+              Uses your public site domain instead of preview links so TikTok LIVE Studio avoids reCAPTCHA and 403 login errors while syncing live via your Hostinger database.
             </p>
           </form>
         )}

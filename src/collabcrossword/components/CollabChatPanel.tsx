@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Hash, LogIn, MessageSquare, Send, X } from 'lucide-react';
-import { getCollabColor } from '../data/colorPalette';
+import { COLLAB_MAX_PLAYERS, getCollabColor } from '../data/colorPalette';
 import type { CollabChatMessage } from '../lib/collabSync';
 import type { PlacedWord } from '../../mpcolossal/utils/crosswordGenerator';
 import { UserProfileIcon } from '../../components/user-profile-icon';
@@ -121,7 +121,7 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
               Team Chat
             </div>
             <div className="text-[10px] font-mono text-slate-500 dark:text-purple-300/85 truncate">
-              {onlineCount} online · {seatedCount}/30 seated · Persistent
+              {onlineCount} online · {seatedCount}/{COLLAB_MAX_PLAYERS} seated · Persistent
             </div>
           </div>
         </div>

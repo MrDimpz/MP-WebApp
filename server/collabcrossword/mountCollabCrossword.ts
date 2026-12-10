@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type express from 'express';
+import type { RowDataPacket } from 'mysql2';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
+import { getMysqlPool, initMysqlDatabase, isMysqlConfigured } from '../mysql-db.ts';
+import { isVerifiedAdminUser, verifyFirebaseBearerToken } from '../firebase-token.ts';
 
 export interface LiveCollabPresence {
   socketId: string;
@@ -40,6 +43,7 @@ export interface RelayCollabSeat {
   avatarUrl: string;
   lettersPlaced: number;
   wordsSolved: number;
+  colorChanged?: boolean;
   lastActiveMs: number;
   createdAtMs: number;
 }
@@ -70,7 +74,7 @@ interface PersistedRelayState {
   chat: RelayCollabChatMessage[];
 }
 
-const VALID_COLOR_ID_RE = /^c(0[1-9]|[12][0-9]|30)$/;
+const VALID_COLOR_ID_RE = /^c(0[1-9]|[1-3][0-9]|4[0-8])$/;
 const VALID_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const VALID_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const AI_STUDIO_TEST_HOST_RE = /^ais-(dev|pre)-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.run\.app$/i;
@@ -191,6 +195,150 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
   const nsp = io.of('/collab-crossword');
   const activeSockets = new Map<string, LiveCollabPresence>();
   const relayState = loadRelayState();
+  let mysqlHydrated = false;
+
+  async function resolveMysqlPool() {
+    if (!isMysqlConfigured()) return null;
+    let pool = getMysqlPool();
+    if (!pool) {
+      await initMysqlDatabase();
+      pool = getMysqlPool();
+    }
+    return pool;
+  }
+
+  async function ensureMysqlHydrated() {
+    const pool = await resolveMysqlPool();
+    if (!pool || mysqlHydrated) return pool;
+    try {
+      const [seatRows] = await pool.query<RowDataPacket[]>(
+        `SELECT color_id, color_hex, user_id, display_name, avatar_url, letters_placed, words_solved, color_changed, last_active_ms, created_at_ms
+           FROM collab_crossword_seats`
+      );
+      const [cellRows] = await pool.query<RowDataPacket[]>(
+        `SELECT cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms
+           FROM collab_crossword_cells`
+      );
+      const [chatRows] = await pool.query<RowDataPacket[]>(
+        `SELECT message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms
+           FROM collab_crossword_chat
+          ORDER BY created_at_ms DESC
+          LIMIT 150`
+      );
+
+      const seats: Record<string, RelayCollabSeat> = {};
+      for (const r of seatRows) {
+        const cid = String(r.color_id || '');
+        if (!cid) continue;
+        seats[cid] = {
+          colorId: cid,
+          colorHex: String(r.color_hex || '#1F2937'),
+          userId: String(r.user_id || ''),
+          displayName: String(r.display_name || 'Player'),
+          avatarUrl: String(r.avatar_url || ''),
+          lettersPlaced: Number(r.letters_placed) || 0,
+          wordsSolved: Number(r.words_solved) || 0,
+          colorChanged: Boolean(r.color_changed),
+          lastActiveMs: Number(r.last_active_ms) || Date.now(),
+          createdAtMs: Number(r.created_at_ms) || Date.now(),
+        };
+      }
+
+      const cells: Record<string, RelayCollabCell> = {};
+      for (const r of cellRows) {
+        const key = String(r.cell_key || '');
+        const letter = String(r.letter || '').toUpperCase().slice(0, 1);
+        if (!key || !letter) continue;
+        cells[key] = {
+          letter,
+          colorId: String(r.color_id || 'c01'),
+          colorHex: String(r.color_hex || '#1F2937'),
+          userId: String(r.user_id || ''),
+          displayName: String(r.display_name || 'Player'),
+          updatedAtMs: Number(r.updated_at_ms) || Date.now(),
+        };
+      }
+
+      const chat: RelayCollabChatMessage[] = chatRows
+        .map((r) => ({
+          messageId: String(r.message_id || ''),
+          userId: String(r.user_id || ''),
+          displayName: String(r.display_name || 'Player'),
+          avatarUrl: String(r.avatar_url || ''),
+          colorId: String(r.color_id || ''),
+          colorHex: String(r.color_hex || '#6D28D9'),
+          text: String(r.text || ''),
+          createdAtMs: Number(r.created_at_ms) || Date.now(),
+        }))
+        .filter((m) => m.messageId && m.text)
+        .reverse();
+
+      relayState.seats = seats;
+      relayState.cells = cells;
+      relayState.chat = chat;
+      mysqlHydrated = true;
+    } catch (err) {
+      console.error('[CollabCrossword] Failed hydrating from MySQL:', err);
+    }
+    return pool;
+  }
+
+  /**
+   * Authorizes a collaborative crossword write request.
+   * - Always verifies a supplied Firebase Bearer token and enforces uid match.
+   * - On production hosts, requires Hostinger MySQL + verified Firebase Auth (returns 503 if MySQL is reconnecting).
+   * - On local / AI Studio preview hosts where MySQL localhost isn't reachable, uses the server-side preview relay
+   *   with verified Firebase Auth (or preview bypass uid when unauthenticated).
+   */
+  async function authorizeWriteRequest(
+    req: express.Request,
+    res: express.Response,
+    claimedUserId: string
+  ): Promise<{ ok: boolean; userId: string; useMysql: boolean }> {
+    const pool = await ensureMysqlHydrated();
+    const preview = isPreviewRelayHost(req);
+
+    if (!pool && !preview) {
+      res.status(503).json({
+        ok: false,
+        reason: 'ERROR',
+        message: 'Hostinger database is temporarily reconnecting. Please try again in a moment.',
+      });
+      return { ok: false, userId: '', useMysql: false };
+    }
+
+    const useMysql = Boolean(pool);
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
+      const verified = await verifyFirebaseBearerToken(req);
+      if (verified && verified.uid) {
+        if (claimedUserId && verified.uid !== claimedUserId) {
+          res.status(403).json({ ok: false, reason: 'ERROR', message: 'Account mismatch.' });
+          return { ok: false, userId: '', useMysql };
+        }
+        return { ok: true, userId: verified.uid, useMysql };
+      }
+      if (!preview) {
+        res.status(401).json({
+          ok: false,
+          reason: 'AUTH_REQUIRED',
+          message: 'Your session needs a quick refresh. Please try again or sign in.',
+        });
+        return { ok: false, userId: '', useMysql };
+      }
+    }
+
+    if (preview && VALID_UID_RE.test(claimedUserId)) {
+      return { ok: true, userId: claimedUserId, useMysql };
+    }
+
+    res.status(401).json({
+      ok: false,
+      reason: 'AUTH_REQUIRED',
+      message: 'Sign in required to claim a colour and play Co-Op.',
+    });
+    return { ok: false, userId: '', useMysql };
+  }
 
   const listSortedSeats = (): RelayCollabSeat[] =>
     Object.values(relayState.seats).sort((a, b) => a.colorId.localeCompare(b.colorId));
@@ -240,94 +388,315 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     });
   });
 
-  // Preview/dev relay state snapshot (returns empty on production hosts, where Firestore is authoritative)
-  app.get('/api/collab-crossword/state', (req, res) => {
-    if (!isPreviewRelayHost(req)) {
-      res.json({ seats: [], cells: {}, chat: [] });
+  // Authoritative Hostinger MySQL snapshot (or preview server relay when running in local/preview)
+  app.get('/api/collab-crossword/state', async (req, res) => {
+    const pool = await ensureMysqlHydrated();
+    if (!pool && !isPreviewRelayHost(req)) {
+      res.status(503).json({
+        seats: listSortedSeats(),
+        cells: relayState.cells,
+        chat: relayState.chat,
+        backend: 'mysql-reconnecting',
+      });
       return;
     }
     res.json({
       seats: listSortedSeats(),
       cells: relayState.cells,
       chat: relayState.chat,
+      backend: pool ? 'mysql' : 'preview',
     });
   });
 
-  // Preview/dev atomic exclusive color seat claim (strictly gated to preview/dev hosts)
-  app.post('/api/collab-crossword/claim-color', (req, res) => {
-    if (!isPreviewRelayHost(req)) {
-      res.status(403).json({ ok: false, reason: 'ERROR', message: 'Sign in with Firebase Auth required.' });
-      return;
-    }
+  // Atomic exclusive color seat claim & one-time color change with full answer recoloring
+  app.post('/api/collab-crossword/claim-color', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const userId = String(body.userId || '').trim();
+    const claimedUserId = String(body.userId || '').trim();
+    const authRes = await authorizeWriteRequest(req, res, claimedUserId);
+    if (!authRes.ok) return;
+
+    const userId = authRes.userId;
     const colorId = String(body.colorId || '').trim();
     const colorHex = String(body.colorHex || '').trim();
-    const previousColorId = typeof body.previousColorId === 'string' ? body.previousColorId.trim() : '';
+    const darkHexRaw = String(body.darkHex || '').trim();
+    const darkHex = VALID_HEX_RE.test(darkHexRaw) ? darkHexRaw : colorHex;
+    const displayName = sanitizeDisplayName(body.displayName);
+    const avatarUrl = sanitizeAvatarUrl(body.avatarUrl);
 
     if (!VALID_UID_RE.test(userId) || !VALID_COLOR_ID_RE.test(colorId) || !VALID_HEX_RE.test(colorHex)) {
-      res.status(400).json({ ok: false, reason: 'ERROR', message: 'Invalid color selection.' });
+      res.status(400).json({ ok: false, reason: 'ERROR', message: 'Invalid colour selection.' });
       return;
-    }
-
-    const existingTarget = relayState.seats[colorId];
-    if (existingTarget && existingTarget.userId !== userId) {
-      res.status(409).json({
-        ok: false,
-        reason: 'TAKEN',
-        message: `That color was just claimed by ${existingTarget.displayName}. Please choose another color.`,
-      });
-      return;
-    }
-
-    let carriedLetters = existingTarget?.userId === userId ? existingTarget.lettersPlaced : 0;
-    let carriedWords = existingTarget?.userId === userId ? existingTarget.wordsSolved : 0;
-    const createdAtMs = existingTarget?.userId === userId ? existingTarget.createdAtMs : Date.now();
-
-    if (previousColorId && previousColorId !== colorId && VALID_COLOR_ID_RE.test(previousColorId)) {
-      const prevSeat = relayState.seats[previousColorId];
-      if (prevSeat && prevSeat.userId === userId) {
-        carriedLetters = Math.max(carriedLetters, prevSeat.lettersPlaced);
-        carriedWords = Math.max(carriedWords, prevSeat.wordsSolved);
-        delete relayState.seats[previousColorId];
-      }
-    }
-
-    // Ensure one seat per user
-    for (const [cid, s] of Object.entries(relayState.seats)) {
-      if (cid !== colorId && s.userId === userId) {
-        carriedLetters = Math.max(carriedLetters, s.lettersPlaced);
-        carriedWords = Math.max(carriedWords, s.wordsSolved);
-        delete relayState.seats[cid];
-      }
     }
 
     const now = Date.now();
-    const seat: RelayCollabSeat = {
-      colorId,
-      colorHex,
-      userId,
-      displayName: sanitizeDisplayName(body.displayName),
-      avatarUrl: sanitizeAvatarUrl(body.avatarUrl),
-      lettersPlaced: Math.max(0, Math.min(1000000, Math.floor(carriedLetters))),
-      wordsSolved: Math.max(0, Math.min(100000, Math.floor(carriedWords))),
-      lastActiveMs: now,
-      createdAtMs,
-    };
+    const pool = authRes.useMysql ? getMysqlPool() : null;
+    let isColorChange = false;
+    let oldColorId: string | null = null;
+    let finalSeat: RelayCollabSeat | null = null;
 
-    relayState.seats[colorId] = seat;
-    saveRelayState(relayState);
+    if (pool) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [rows] = await conn.query<RowDataPacket[]>(
+          `SELECT color_id, color_hex, user_id, display_name, avatar_url, letters_placed, words_solved, color_changed, last_active_ms, created_at_ms
+             FROM collab_crossword_seats
+            WHERE color_id = ? OR user_id = ?
+            FOR UPDATE`,
+          [colorId, userId]
+        );
+
+        const targetRow = rows.find((r) => String(r.color_id) === colorId);
+        if (targetRow && String(targetRow.user_id) !== userId) {
+          await conn.rollback();
+          // Keep in-memory cache accurate so other clients see the owner
+          relayState.seats[colorId] = {
+            colorId,
+            colorHex: String(targetRow.color_hex || '#1F2937'),
+            userId: String(targetRow.user_id || ''),
+            displayName: String(targetRow.display_name || 'Player'),
+            avatarUrl: String(targetRow.avatar_url || ''),
+            lettersPlaced: Number(targetRow.letters_placed) || 0,
+            wordsSolved: Number(targetRow.words_solved) || 0,
+            colorChanged: Boolean(targetRow.color_changed),
+            lastActiveMs: Number(targetRow.last_active_ms) || now,
+            createdAtMs: Number(targetRow.created_at_ms) || now,
+          };
+          nsp.emit('collab:seats', { seats: listSortedSeats() });
+          res.status(409).json({
+            ok: false,
+            reason: 'TAKEN',
+            message: `That colour was just claimed by ${String(targetRow.display_name || 'another player')}. Please choose another colour.`,
+          });
+          return;
+        }
+
+        const existingUserRow = rows.find((r) => String(r.user_id) === userId);
+        const alreadyChanged = Boolean(existingUserRow?.color_changed);
+        if (existingUserRow && String(existingUserRow.color_id) !== colorId) {
+          if (alreadyChanged) {
+            await conn.rollback();
+            res.status(403).json({
+              ok: false,
+              reason: 'CHANGE_USED',
+              message: 'You have already used your one-time colour change.',
+            });
+            return;
+          }
+          isColorChange = true;
+          oldColorId = String(existingUserRow.color_id);
+        }
+
+        const carriedLetters = existingUserRow
+          ? Math.max(0, Math.min(1000000, Math.floor(Number(existingUserRow.letters_placed) || 0)))
+          : 0;
+        const carriedWords = existingUserRow
+          ? Math.max(0, Math.min(100000, Math.floor(Number(existingUserRow.words_solved) || 0)))
+          : 0;
+        const createdAtMs = existingUserRow ? Number(existingUserRow.created_at_ms) || now : now;
+        const nextColorChanged = alreadyChanged || isColorChange;
+
+        if (isColorChange) {
+          await conn.execute(`DELETE FROM collab_crossword_seats WHERE user_id = ? AND color_id != ?`, [
+            userId,
+            colorId,
+          ]);
+        }
+
+        await conn.execute(
+          `INSERT INTO collab_crossword_seats
+             (color_id, color_hex, user_id, display_name, avatar_url, letters_placed, words_solved, color_changed, last_active_ms, created_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             color_hex = VALUES(color_hex),
+             user_id = VALUES(user_id),
+             display_name = VALUES(display_name),
+             avatar_url = VALUES(avatar_url),
+             letters_placed = GREATEST(letters_placed, VALUES(letters_placed)),
+             words_solved = GREATEST(words_solved, VALUES(words_solved)),
+             color_changed = GREATEST(color_changed, VALUES(color_changed)),
+             last_active_ms = VALUES(last_active_ms)`,
+          [
+            colorId,
+            colorHex,
+            userId,
+            displayName,
+            avatarUrl,
+            carriedLetters,
+            carriedWords,
+            nextColorChanged ? 1 : 0,
+            now,
+            createdAtMs,
+          ]
+        );
+
+        if (isColorChange) {
+          await conn.execute(
+            `UPDATE collab_crossword_cells SET color_id = ?, color_hex = ? WHERE user_id = ?`,
+            [colorId, colorHex, userId]
+          );
+          await conn.execute(
+            `UPDATE collab_crossword_chat SET color_id = ?, color_hex = ? WHERE user_id = ?`,
+            [colorId, colorHex, userId]
+          );
+        }
+
+        await conn.commit();
+
+        finalSeat = {
+          colorId,
+          colorHex,
+          userId,
+          displayName,
+          avatarUrl,
+          lettersPlaced: carriedLetters,
+          wordsSolved: carriedWords,
+          colorChanged: nextColorChanged,
+          lastActiveMs: now,
+          createdAtMs,
+        };
+      } catch (err) {
+        await conn.rollback().catch(() => {});
+        console.error('[CollabCrossword] MySQL claim-color error:', err);
+        res.status(500).json({
+          ok: false,
+          reason: 'ERROR',
+          message: 'Could not save your colour choice right now. Please try again.',
+        });
+        return;
+      } finally {
+        conn.release();
+      }
+    } else {
+      // Preview / file relay mode
+      const existingTarget = relayState.seats[colorId];
+      if (existingTarget && existingTarget.userId !== userId) {
+        res.status(409).json({
+          ok: false,
+          reason: 'TAKEN',
+          message: `That colour was just claimed by ${existingTarget.displayName}. Please choose another colour.`,
+        });
+        return;
+      }
+
+      const existingUserSeat = Object.values(relayState.seats).find((s) => s.userId === userId) || null;
+      const alreadyChanged = Boolean(existingUserSeat?.colorChanged);
+      if (existingUserSeat && existingUserSeat.colorId !== colorId) {
+        if (alreadyChanged) {
+          res.status(403).json({
+            ok: false,
+            reason: 'CHANGE_USED',
+            message: 'You have already used your one-time colour change.',
+          });
+          return;
+        }
+        isColorChange = true;
+        oldColorId = existingUserSeat.colorId;
+      }
+
+      const carriedLetters = existingUserSeat
+        ? Math.max(0, Math.min(1000000, Math.floor(existingUserSeat.lettersPlaced)))
+        : 0;
+      const carriedWords = existingUserSeat
+        ? Math.max(0, Math.min(100000, Math.floor(existingUserSeat.wordsSolved)))
+        : 0;
+      const createdAtMs = existingUserSeat ? existingUserSeat.createdAtMs : now;
+
+      finalSeat = {
+        colorId,
+        colorHex,
+        userId,
+        displayName,
+        avatarUrl,
+        lettersPlaced: carriedLetters,
+        wordsSolved: carriedWords,
+        colorChanged: alreadyChanged || isColorChange,
+        lastActiveMs: now,
+        createdAtMs,
+      };
+    }
+
+    // Update authoritative in-memory state after durable persistence succeeds
+    if (oldColorId && oldColorId !== colorId) {
+      delete relayState.seats[oldColorId];
+    }
+    for (const [cid, s] of Object.entries(relayState.seats)) {
+      if (cid !== colorId && s.userId === userId) {
+        delete relayState.seats[cid];
+      }
+    }
+    relayState.seats[colorId] = finalSeat;
+
+    // Recolor all of this player's existing answers and chat messages when changing colour
+    const recoloredPatch: Record<string, RelayCollabCell> = {};
+    if (isColorChange) {
+      for (const [cellKey, cell] of Object.entries(relayState.cells)) {
+        if (cell.userId === userId) {
+          const updatedCell: RelayCollabCell = {
+            ...cell,
+            colorId,
+            colorHex,
+          };
+          relayState.cells[cellKey] = updatedCell;
+          recoloredPatch[cellKey] = updatedCell;
+        }
+      }
+      for (let i = 0; i < relayState.chat.length; i++) {
+        if (relayState.chat[i].userId === userId) {
+          relayState.chat[i] = {
+            ...relayState.chat[i],
+            colorId,
+            colorHex,
+          };
+        }
+      }
+    }
+
+    // Update any live Socket.IO presence entries for this player
+    let presenceUpdated = false;
+    for (const entry of activeSockets.values()) {
+      if (entry.userId === userId) {
+        entry.colorId = colorId;
+        entry.colorHex = colorHex;
+        entry.darkHex = darkHex;
+        entry.displayName = displayName;
+        entry.updatedAt = now;
+        presenceUpdated = true;
+      }
+    }
+
+    if (!pool) {
+      saveRelayState(relayState);
+    }
+
     nsp.emit('collab:seats', { seats: listSortedSeats() });
-    res.json({ ok: true, seat });
+    const recoloredCellsCount = Object.keys(recoloredPatch).length;
+    if (recoloredCellsCount > 0) {
+      nsp.emit('collab:cells-patch', { patch: recoloredPatch });
+    }
+    if (isColorChange) {
+      nsp.emit('collab:chat-recolor', { userId, colorId, colorHex });
+    }
+    if (presenceUpdated) {
+      broadcastPresence();
+    }
+
+    res.json({
+      ok: true,
+      seat: finalSeat,
+      changedColor: isColorChange,
+      recoloredCellsCount,
+      recoloredPatch,
+    });
   });
 
-  app.post('/api/collab-crossword/release-color', (req, res) => {
-    if (!isPreviewRelayHost(req)) {
-      res.status(403).json({ ok: false });
-      return;
-    }
+  app.post('/api/collab-crossword/release-color', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const userId = String(body.userId || '').trim();
+    const claimedUserId = String(body.userId || '').trim();
+    const authRes = await authorizeWriteRequest(req, res, claimedUserId);
+    if (!authRes.ok) return;
+
+    const userId = authRes.userId;
     const colorId = String(body.colorId || '').trim();
     if (!VALID_UID_RE.test(userId) || !VALID_COLOR_ID_RE.test(colorId)) {
       res.status(400).json({ ok: false });
@@ -335,20 +704,37 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     }
     const existing = relayState.seats[colorId];
     if (existing && existing.userId === userId) {
+      if (existing.colorChanged || existing.lettersPlaced > 0) {
+        res.status(403).json({
+          ok: false,
+          message: 'Colour seats cannot be released after placing answers or using your one-time change.',
+        });
+        return;
+      }
       delete relayState.seats[colorId];
-      saveRelayState(relayState);
+      const pool = authRes.useMysql ? getMysqlPool() : null;
+      if (pool) {
+        await pool
+          .execute(`DELETE FROM collab_crossword_seats WHERE color_id = ? AND user_id = ?`, [
+            colorId,
+            userId,
+          ])
+          .catch((err) => console.error('[CollabCrossword] MySQL release-color error:', err));
+      } else {
+        saveRelayState(relayState);
+      }
       nsp.emit('collab:seats', { seats: listSortedSeats() });
     }
     res.json({ ok: true });
   });
 
-  app.post('/api/collab-crossword/seat-stats', (req, res) => {
-    if (!isPreviewRelayHost(req)) {
-      res.status(403).json({ ok: false });
-      return;
-    }
+  app.post('/api/collab-crossword/seat-stats', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const userId = String(body.userId || '').trim();
+    const claimedUserId = String(body.userId || '').trim();
+    const authRes = await authorizeWriteRequest(req, res, claimedUserId);
+    if (!authRes.ok) return;
+
+    const userId = authRes.userId;
     const colorId = String(body.colorId || '').trim();
     if (!VALID_UID_RE.test(userId) || !VALID_COLOR_ID_RE.test(colorId)) {
       res.status(400).json({ ok: false });
@@ -369,18 +755,39 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     }
     existing.displayName = sanitizeDisplayName(body.displayName ?? existing.displayName);
     existing.lastActiveMs = Date.now();
-    saveRelayState(relayState);
+
+    const pool = authRes.useMysql ? getMysqlPool() : null;
+    if (pool) {
+      await pool
+        .execute(
+          `UPDATE collab_crossword_seats
+              SET letters_placed = ?, words_solved = ?, display_name = ?, last_active_ms = ?
+            WHERE color_id = ? AND user_id = ?`,
+          [
+            existing.lettersPlaced,
+            existing.wordsSolved,
+            existing.displayName,
+            existing.lastActiveMs,
+            colorId,
+            userId,
+          ]
+        )
+        .catch((err) => console.error('[CollabCrossword] MySQL seat-stats error:', err));
+    } else {
+      saveRelayState(relayState);
+    }
+
     nsp.emit('collab:seats', { seats: listSortedSeats() });
     res.json({ ok: true });
   });
 
-  app.post('/api/collab-crossword/cells', (req, res) => {
-    if (!isPreviewRelayHost(req)) {
-      res.status(403).json({ ok: false });
-      return;
-    }
+  app.post('/api/collab-crossword/cells', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const userId = String(body.userId || '').trim();
+    const claimedUserId = String(body.userId || '').trim();
+    const authRes = await authorizeWriteRequest(req, res, claimedUserId);
+    if (!authRes.ok) return;
+
+    const userId = authRes.userId;
     const colorId = String(body.colorId || '').trim();
     const colorHex = String(body.colorHex || '').trim();
     const displayName = sanitizeDisplayName(body.displayName);
@@ -406,6 +813,8 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     }
 
     const patch: Record<string, RelayCollabCell | null> = {};
+    const upserts: Array<{ key: string; entry: RelayCollabCell }> = [];
+    const deletes: string[] = [];
     const now = Date.now();
     for (const rawEdit of edits) {
       if (!rawEdit || typeof rawEdit !== 'object') continue;
@@ -428,24 +837,61 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
         };
         relayState.cells[key] = entry;
         patch[key] = entry;
+        upserts.push({ key, entry });
       } else {
         delete relayState.cells[key];
         patch[key] = null;
+        deletes.push(key);
       }
     }
 
-    saveRelayState(relayState);
+    const pool = authRes.useMysql ? getMysqlPool() : null;
+    if (pool) {
+      try {
+        for (const item of upserts) {
+          await pool.execute(
+            `INSERT INTO collab_crossword_cells
+               (cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               letter = VALUES(letter),
+               color_id = VALUES(color_id),
+               color_hex = VALUES(color_hex),
+               user_id = VALUES(user_id),
+               display_name = VALUES(display_name),
+               updated_at_ms = VALUES(updated_at_ms)`,
+            [
+              item.key,
+              item.entry.letter,
+              item.entry.colorId,
+              item.entry.colorHex,
+              item.entry.userId,
+              item.entry.displayName,
+              item.entry.updatedAtMs,
+            ]
+          );
+        }
+        for (const key of deletes) {
+          await pool.execute(`DELETE FROM collab_crossword_cells WHERE cell_key = ?`, [key]);
+        }
+      } catch (err) {
+        console.error('[CollabCrossword] MySQL cells write error:', err);
+      }
+    } else {
+      saveRelayState(relayState);
+    }
+
     nsp.emit('collab:cells-patch', { patch });
     res.json({ ok: true });
   });
 
-  app.post('/api/collab-crossword/chat', (req, res) => {
-    if (!isPreviewRelayHost(req)) {
-      res.status(403).json({ ok: false });
-      return;
-    }
+  app.post('/api/collab-crossword/chat', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    const userId = String(body.userId || '').trim();
+    const claimedUserId = String(body.userId || '').trim();
+    const authRes = await authorizeWriteRequest(req, res, claimedUserId);
+    if (!authRes.ok) return;
+
+    const userId = authRes.userId;
     const rawColorId = String(body.colorId || '').trim();
     const colorId = rawColorId && VALID_COLOR_ID_RE.test(rawColorId) ? rawColorId : '';
     const rawHex = String(body.colorHex || '').trim();
@@ -472,9 +918,78 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     if (relayState.chat.length > 150) {
       relayState.chat = relayState.chat.slice(-150);
     }
-    saveRelayState(relayState);
+
+    const pool = authRes.useMysql ? getMysqlPool() : null;
+    if (pool) {
+      await pool
+        .execute(
+          `INSERT INTO collab_crossword_chat
+             (message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            msg.messageId,
+            msg.userId,
+            msg.displayName,
+            msg.avatarUrl,
+            msg.colorId,
+            msg.colorHex,
+            msg.text,
+            msg.createdAtMs,
+          ]
+        )
+        .catch((err) => console.error('[CollabCrossword] MySQL chat write error:', err));
+    } else {
+      saveRelayState(relayState);
+    }
+
     nsp.emit('collab:chat-message', { message: msg });
     res.json({ ok: true, message: msg });
+  });
+
+  // Admin-only endpoint to reset all placed letters on the shared collaborative board
+  app.post('/api/collab-crossword/admin-reset', async (req, res) => {
+    const pool = await ensureMysqlHydrated();
+    const preview = isPreviewRelayHost(req);
+    const verified = await verifyFirebaseBearerToken(req);
+
+    if (!isVerifiedAdminUser(verified)) {
+      if (!preview) {
+        res.status(403).json({ ok: false, message: 'Admin privileges required.' });
+        return;
+      }
+      // On preview hosts without a Bearer token, reject non-admin tokens if one was supplied
+      const authHeader = String(req.headers.authorization || '').trim();
+      if (authHeader.toLowerCase().startsWith('bearer ')) {
+        res.status(403).json({ ok: false, message: 'Admin privileges required.' });
+        return;
+      }
+    }
+
+    if (!pool && !preview) {
+      res.status(503).json({
+        ok: false,
+        message: 'Hostinger database is temporarily reconnecting. Please try again in a moment.',
+      });
+      return;
+    }
+
+    if (pool) {
+      try {
+        await pool.execute('DELETE FROM collab_crossword_cells');
+      } catch (err) {
+        console.error('[CollabCrossword] MySQL admin-reset error:', err);
+        res.status(500).json({ ok: false, message: 'Could not reset board right now.' });
+        return;
+      }
+    }
+
+    relayState.cells = {};
+    if (!pool) {
+      saveRelayState(relayState);
+    }
+
+    nsp.emit('collab:board-reset', { serverTime: Date.now() });
+    res.json({ ok: true });
   });
 
   nsp.on('connection', (socket: Socket) => {

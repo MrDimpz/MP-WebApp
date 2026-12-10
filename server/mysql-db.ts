@@ -33,6 +33,12 @@ export interface MysqlDatabaseStatus {
     registered_users: number;
     leaderboard: number;
     highscores: number;
+    interactive_all_time?: number;
+    interactive_viewer_credits?: number;
+    collab_crossword_seats?: number;
+    collab_crossword_cells?: number;
+    collab_crossword_chat?: number;
+    overlay_sessions?: number;
   } | null;
 }
 
@@ -243,6 +249,88 @@ const SCHEMA_STATEMENTS = [
     PRIMARY KEY (id),
     KEY idx_cakeping_logs_owner_created (owner_uid, created_at),
     KEY idx_cakeping_logs_level_service (level, service)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS interactive_all_time (
+    game_id VARCHAR(40) NOT NULL,
+    player_key VARCHAR(80) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    wins INT NOT NULL DEFAULT 0,
+    points INT NOT NULL DEFAULT 0,
+    best_score INT NOT NULL DEFAULT 0,
+    rounds_scored INT NOT NULL DEFAULT 0,
+    last_active_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (game_id, player_key),
+    KEY idx_iat_game_points (game_id, points),
+    KEY idx_iat_game_wins (game_id, wins),
+    KEY idx_iat_updated (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS interactive_viewer_credits (
+    tiktok_handle VARCHAR(48) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    total_points INT NOT NULL DEFAULT 0,
+    games_json LONGTEXT NOT NULL,
+    earned_fuse_coins INT NOT NULL DEFAULT 0,
+    claimed_fuse_coins INT NOT NULL DEFAULT 0,
+    claimed_by_uid VARCHAR(128) NOT NULL DEFAULT '',
+    recent_events_json LONGTEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (tiktok_handle),
+    KEY idx_ivc_claimed_uid (claimed_by_uid),
+    KEY idx_ivc_updated (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_seats (
+    color_id VARCHAR(16) NOT NULL,
+    color_hex VARCHAR(16) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    letters_placed INT NOT NULL DEFAULT 0,
+    words_solved INT NOT NULL DEFAULT 0,
+    color_changed TINYINT(1) NOT NULL DEFAULT 0,
+    last_active_ms BIGINT NOT NULL,
+    created_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (color_id),
+    UNIQUE KEY uq_collab_seat_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_cells (
+    cell_key VARCHAR(24) NOT NULL,
+    letter CHAR(1) NOT NULL,
+    color_id VARCHAR(16) NOT NULL,
+    color_hex VARCHAR(16) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    updated_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (cell_key),
+    KEY idx_collab_cells_updated (updated_at_ms),
+    KEY idx_collab_cells_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_chat (
+    message_id VARCHAR(64) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    color_id VARCHAR(16) NOT NULL DEFAULT '',
+    color_hex VARCHAR(16) NOT NULL DEFAULT '#6D28D9',
+    text VARCHAR(420) NOT NULL,
+    created_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (message_id),
+    KEY idx_collab_chat_created (created_at_ms)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS overlay_sessions (
+    doc_id VARCHAR(160) NOT NULL,
+    game_id VARCHAR(64) NOT NULL,
+    channel VARCHAR(80) NOT NULL DEFAULT '',
+    streamer VARCHAR(80) NOT NULL DEFAULT '',
+    host_session_id VARCHAR(128) NOT NULL DEFAULT '',
+    seq INT NOT NULL DEFAULT 0,
+    state_hash VARCHAR(64) NOT NULL DEFAULT '',
+    state_json LONGTEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (doc_id),
+    KEY idx_overlay_game_updated (game_id, updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
@@ -471,6 +559,8 @@ export async function initMysqlDatabase(force = false): Promise<boolean> {
           `ALTER TABLE users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
           `ALTER TABLE registered_users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER linked_tiktok_handle`,
           `ALTER TABLE registered_users ADD COLUMN short_fuse_loadout_json TEXT NULL AFTER auth_provider`,
+          `ALTER TABLE collab_crossword_seats ADD COLUMN color_changed TINYINT(1) NOT NULL DEFAULT 0 AFTER words_solved`,
+          `ALTER TABLE collab_crossword_cells ADD INDEX idx_collab_cells_user (user_id)`,
         ]) {
           try {
             await conn.execute(alterSql);
@@ -566,12 +656,24 @@ export async function getMysqlStatus(includeCounts = false): Promise<MysqlDataba
       [rRows],
       [lRows],
       [hRows],
+      [iatRows],
+      [ivcRows],
+      [ccSeatsRows],
+      [ccCellsRows],
+      [ccChatRows],
+      [ovRows],
     ] = await Promise.all([
       pool.query("SELECT COUNT(*) AS cnt FROM users"),
       pool.query("SELECT COUNT(*) AS cnt FROM user_progress"),
       pool.query("SELECT COUNT(*) AS cnt FROM registered_users"),
       pool.query("SELECT COUNT(*) AS cnt FROM leaderboard"),
       pool.query("SELECT COUNT(*) AS cnt FROM highscores"),
+      pool.query("SELECT COUNT(*) AS cnt FROM interactive_all_time"),
+      pool.query("SELECT COUNT(*) AS cnt FROM interactive_viewer_credits"),
+      pool.query("SELECT COUNT(*) AS cnt FROM collab_crossword_seats"),
+      pool.query("SELECT COUNT(*) AS cnt FROM collab_crossword_cells"),
+      pool.query("SELECT COUNT(*) AS cnt FROM collab_crossword_chat"),
+      pool.query("SELECT COUNT(*) AS cnt FROM overlay_sessions"),
     ]);
 
     const readCnt = (rows: unknown) =>
@@ -588,6 +690,12 @@ export async function getMysqlStatus(includeCounts = false): Promise<MysqlDataba
         registered_users: readCnt(rRows),
         leaderboard: readCnt(lRows),
         highscores: readCnt(hRows),
+        interactive_all_time: readCnt(iatRows),
+        interactive_viewer_credits: readCnt(ivcRows),
+        collab_crossword_seats: readCnt(ccSeatsRows),
+        collab_crossword_cells: readCnt(ccCellsRows),
+        collab_crossword_chat: readCnt(ccChatRows),
+        overlay_sessions: readCnt(ovRows),
       },
     };
   } catch (err) {

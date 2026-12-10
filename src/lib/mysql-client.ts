@@ -1,4 +1,8 @@
 import { auth } from "@/firebase";
+import {
+  clearFirestoreQuotaPause,
+  markFirestoreDisabledForHostinger,
+} from "./firestore-quota";
 
 export interface DatabaseBackendStatus {
   configured: boolean;
@@ -73,6 +77,12 @@ export async function fetchDatabaseBackendStatus(options?: {
       };
       cachedStatus = next;
       statusCheckedAt = Date.now();
+      if (next.connected && next.mode === "mysql") {
+        clearFirestoreQuotaPause();
+        markFirestoreDisabledForHostinger();
+      } else if (next.configured) {
+        markFirestoreDisabledForHostinger();
+      }
       return next;
     } catch {
       return cachedStatus || DEFAULT_STATUS;
@@ -408,6 +418,182 @@ export async function mysqlAdminImportSnapshot(snapshot: {
       ok: false,
       error: err instanceof Error ? err.message : "Network error during MySQL import.",
     };
+  }
+}
+
+export interface MysqlInteractiveAllTimeRecord {
+  key: string;
+  name: string;
+  avatarUrl?: string;
+  wins: number;
+  points: number;
+  bestScore: number;
+  roundsScored: number;
+  lastActiveAt: number;
+}
+
+export async function mysqlGetInteractiveAllTime(
+  gameId?: string,
+): Promise<Record<string, Record<string, MysqlInteractiveAllTimeRecord>> | null> {
+  try {
+    const url = gameId
+      ? `/api/db/interactive-all-time?gameId=${encodeURIComponent(gameId)}`
+      : "/api/db/interactive-all-time";
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.games && typeof data.games === "object" ? data.games : {};
+  } catch {
+    return null;
+  }
+}
+
+export async function mysqlRecordInteractiveAllTime(payload: {
+  gameId: string;
+  entries: Array<{
+    playerName: string;
+    pointsEarned?: number;
+    winsEarned?: number;
+    avatarUrl?: string;
+  }>;
+}): Promise<boolean> {
+  try {
+    const res = await fetch("/api/db/interactive-all-time/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function mysqlResetInteractiveAllTime(gameId: string): Promise<boolean> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return false;
+  try {
+    const res = await fetch("/api/db/interactive-all-time/reset", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ gameId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function mysqlCreditInteractiveViewer(payload: {
+  tiktokHandle: string;
+  gameId: string;
+  pointsEarned: number;
+  fuseCoinsEarned?: number;
+  displayName?: string;
+  avatarUrl?: string;
+  note?: string;
+}): Promise<{
+  ok: boolean;
+  totalPoints?: number;
+  earnedFuseCoins?: number;
+  unclaimedFuseCoins?: number;
+}> {
+  try {
+    const res = await fetch("/api/db/interactive/credit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return { ok: false };
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: Boolean(data?.ok),
+      totalPoints: typeof data?.totalPoints === "number" ? data.totalPoints : undefined,
+      earnedFuseCoins: typeof data?.earnedFuseCoins === "number" ? data.earnedFuseCoins : undefined,
+      unclaimedFuseCoins:
+        typeof data?.unclaimedFuseCoins === "number" ? data.unclaimedFuseCoins : undefined,
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export interface MysqlViewerWalletSnapshot {
+  linkedTikTokHandle: string;
+  totalPoints: number;
+  earnedFuseCoins: number;
+  claimedFuseCoins: number;
+  unclaimedFuseCoins: number;
+  claimedCoins?: number;
+  games: Record<
+    string,
+    {
+      gameId: string;
+      points: number;
+      roundsScored: number;
+      bestSingleScore: number;
+      lastPlayedAt: number;
+    }
+  >;
+  recentEvents: Array<{
+    gameId: string;
+    points: number;
+    coins?: number;
+    timestamp: number;
+    note?: string;
+  }>;
+}
+
+export async function mysqlGetMyWallet(): Promise<MysqlViewerWalletSnapshot | null> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return null;
+  try {
+    const res = await fetch("/api/db/me/wallet", {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.ok) return null;
+    return {
+      linkedTikTokHandle: String(data.linkedTikTokHandle || ""),
+      totalPoints: Number(data.totalPoints) || 0,
+      earnedFuseCoins: Number(data.earnedFuseCoins) || 0,
+      claimedFuseCoins: Number(data.claimedFuseCoins) || 0,
+      unclaimedFuseCoins: Number(data.unclaimedFuseCoins) || 0,
+      games: data.games && typeof data.games === "object" ? data.games : {},
+      recentEvents: Array.isArray(data.recentEvents) ? data.recentEvents : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function mysqlClaimMyWallet(): Promise<MysqlViewerWalletSnapshot | null> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return null;
+  try {
+    const res = await fetch("/api/db/me/wallet/claim", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.ok) return null;
+    return {
+      linkedTikTokHandle: String(data.linkedTikTokHandle || ""),
+      totalPoints: Number(data.totalPoints) || 0,
+      earnedFuseCoins: Number(data.earnedFuseCoins) || 0,
+      claimedFuseCoins: Number(data.earnedFuseCoins) || 0,
+      unclaimedFuseCoins: 0,
+      claimedCoins: Number(data.claimedCoins) || 0,
+      games: data.games && typeof data.games === "object" ? data.games : {},
+      recentEvents: Array.isArray(data.recentEvents) ? data.recentEvents : [],
+    };
+  } catch {
+    return null;
   }
 }
 

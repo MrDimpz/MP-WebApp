@@ -39,35 +39,7 @@ import { GameModeId } from './puzzleGenerator';
 
 export { db, auth };
 
-// Validate connection to Firestore on boot as required
-async function testConnection() {
-  if (isFirestoreWritePaused()) {
-    return;
-  }
-  if (typeof window !== 'undefined') {
-    const cleanPath = window.location.pathname.toLowerCase().replace(/\/+$/, '');
-    const params = new URLSearchParams(window.location.search);
-    if (
-      cleanPath.endsWith('/overlay') ||
-      params.get('overlay') === '1' ||
-      params.get('clean') === '1'
-    ) {
-      return;
-    }
-  }
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (isFirestoreQuotaError(error)) {
-      markFirestoreQuotaExhausted(error);
-      return;
-    }
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-void testConnection();
+// Connection validation is handled centrally by src/firebase.ts (skipped when Hostinger MySQL is active).
 
 export enum OperationType {
   CREATE = 'create',

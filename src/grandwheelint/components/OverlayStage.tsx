@@ -15,6 +15,7 @@ import { GwIntOverlaySnapshot } from '../types';
 import { VoteTickerPill } from './VoteTickerPill';
 import { SolvePopupModal } from './SolvePopupModal';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
+import { OverlayAllTimeScoreboard } from '@/components/interactive-games/overlay-all-time-scoreboard';
 import { LeaderboardPopupModal } from './LeaderboardPopupModal';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -445,6 +446,13 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
               ))}
             </div>
           )}
+
+          {/* All-Time Leaderboard Strip (live Hostinger MySQL + host snapshot) */}
+          <OverlayAllTimeScoreboard
+            gameId="grandwheelint"
+            variant="inline"
+            fallbackEntries={snapshot.hofTop10 || snapshot.hofTop3}
+          />
 
           {/* Chat How-To-Play Ticker */}
           <div className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#2B0944]/95 via-[#3B0F5E]/95 to-[#2B0944]/95 border border-[#F6C915]/50 text-center shadow-lg">

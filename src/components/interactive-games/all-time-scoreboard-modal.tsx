@@ -18,6 +18,7 @@ import {
   getInteractiveAllTimeGameCounts,
   getInteractiveAllTimeLeaderboard,
   getInteractiveGameMeta,
+  hydrateInteractiveAllTimeFromMysql,
   resetAllInteractiveAllTime,
   resetInteractiveAllTimeGame,
   subscribeInteractiveAllTime,
@@ -97,6 +98,11 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
     setSearchQuery('');
     setConfirmReset(false);
     setTick((n) => n + 1);
+    void hydrateInteractiveAllTimeFromMysql(
+      initialScope === 'all' ? undefined : initialScope
+    ).then((changed) => {
+      if (changed) setTick((n) => n + 1);
+    });
   }, [isOpen, initialScope]);
 
   useEffect(() => {
@@ -170,10 +176,16 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
     setConfirmReset(false);
     if (nextScope === 'all') {
       setSortBy('points');
+      void hydrateInteractiveAllTimeFromMysql().then((changed) => {
+        if (changed) setTick((n) => n + 1);
+      });
     } else {
       const nextEntries = getInteractiveAllTimeLeaderboard(nextScope, 'points');
       const hasAnyPoints = nextEntries.some((e) => e.points > 0);
       setSortBy(hasAnyPoints ? getInteractiveGameMeta(nextScope).defaultSort : 'wins');
+      void hydrateInteractiveAllTimeFromMysql(nextScope).then((changed) => {
+        if (changed) setTick((n) => n + 1);
+      });
     }
   };
 

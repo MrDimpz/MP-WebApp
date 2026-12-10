@@ -32,6 +32,7 @@ import {
 import { useSiteTheme } from "../../lib/site-theme";
 import { UserProfileIcon } from "../user-profile-icon";
 import { getOverlayConfigFromLocation } from "../../lib/live-overlay";
+import { OverlayAllTimeScoreboard } from "./overlay-all-time-scoreboard";
 
 const AdminPortalModal = lazy(() =>
   import("./admin-portal-modal").then((m) => ({ default: m.AdminPortalModal }))
@@ -72,7 +73,14 @@ export function InteractiveStreamGate({
 }: InteractiveStreamGateProps) {
   const { isOverlay } = getOverlayConfigFromLocation();
   if (isOverlay) {
-    return <>{children}</>;
+    return (
+      <>
+        {children}
+        {gameSlug !== "feudint" && gameSlug !== "grandwheelint" && (
+          <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
+        )}
+      </>
+    );
   }
   return (
     <InteractiveStreamGateInner

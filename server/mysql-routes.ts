@@ -66,6 +66,23 @@ const ALLOWED_PROGRESS_BUCKETS = new Set([
   "keypop",
 ]);
 
+const ALLOWED_INTERACTIVE_GAMES = new Set([
+  "wikirec",
+  "wikicon",
+  "squaredint",
+  "destackint",
+  "crowdle",
+  "mpsearchint",
+  "inkstream",
+  "mpwh",
+  "wbr",
+  "tow",
+  "grandwheelint",
+  "feudint",
+  "pointlessint",
+  "lexi",
+]);
+
 const ALLOWED_SHORT_FUSE_HATS = new Set([
   "none",
   "neon_crown",
@@ -208,6 +225,22 @@ async function requireAuthUser(
     return null;
   }
   return authUser;
+}
+
+const requireAuth = requireAuthUser;
+const normalizeTikTokHandle = sanitizeTikTokHandle;
+
+async function requirePool(res: Response) {
+  let pool = getMysqlPool();
+  if (!pool) {
+    await initMysqlDatabase();
+    pool = getMysqlPool();
+  }
+  if (!pool) {
+    res.status(503).json({ ok: false, error: "Hostinger MySQL database not connected." });
+    return null;
+  }
+  return pool;
 }
 
 export interface MysqlRegisteredUserRow {
@@ -1288,6 +1321,547 @@ export function registerMysqlRoutes(app: Express): void {
       await conn.rollback();
       console.error("[MySQL] POST /api/db/admin/import error:", err);
       res.status(500).json({ ok: false, error: "Failed to import snapshot into MySQL." });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Global Interactive All-Time Scoreboards (Hostinger MySQL)
+  // ---------------------------------------------------------------------------
+  app.get("/api/db/interactive-all-time", async (req: Request, res: Response) => {
+    const pool = await requirePool(res);
+    if (!pool) return;
+
+    const rawGameId = String(req.query.gameId || "").trim().toLowerCase();
+    try {
+      let rows: RowDataPacket[] = [];
+      if (rawGameId) {
+        if (!ALLOWED_INTERACTIVE_GAMES.has(rawGameId)) {
+          res.status(400).json({ ok: false, error: "Invalid interactive gameId" });
+          return;
+        }
+        const [result] = await pool.query<RowDataPacket[]>(
+          `SELECT game_id, player_key, display_name, avatar_url, wins, points, best_score, rounds_scored, last_active_at
+             FROM interactive_all_time
+            WHERE game_id = ?
+            ORDER BY points DESC, wins DESC, last_active_at DESC
+            LIMIT 120`,
+          [rawGameId],
+        );
+        rows = result;
+      } else {
+        const [result] = await pool.query<RowDataPacket[]>(
+          `SELECT game_id, player_key, display_name, avatar_url, wins, points, best_score, rounds_scored, last_active_at
+             FROM interactive_all_time
+            ORDER BY last_active_at DESC
+            LIMIT 1500`,
+        );
+        rows = result;
+      }
+
+      const games: Record<
+        string,
+        Record<
+          string,
+          {
+            key: string;
+            name: string;
+            avatarUrl?: string;
+            wins: number;
+            points: number;
+            bestScore: number;
+            roundsScored: number;
+            lastActiveAt: number;
+          }
+        >
+      > = {};
+
+      for (const r of rows) {
+        const gid = String(r.game_id || "");
+        const pkey = String(r.player_key || "");
+        if (!gid || !pkey) continue;
+        if (!games[gid]) games[gid] = {};
+        const avatar = typeof r.avatar_url === "string" && r.avatar_url.trim() ? r.avatar_url.trim() : undefined;
+        games[gid][pkey] = {
+          key: pkey,
+          name: String(r.display_name || pkey),
+          ...(avatar ? { avatarUrl: avatar } : {}),
+          wins: Math.max(0, Number(r.wins) || 0),
+          points: Math.max(0, Number(r.points) || 0),
+          bestScore: Math.max(0, Number(r.best_score) || 0),
+          roundsScored: Math.max(0, Number(r.rounds_scored) || 0),
+          lastActiveAt: Number(r.last_active_at) || Date.now(),
+        };
+      }
+
+      res.json({ ok: true, games, updatedAt: Date.now() });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/interactive-all-time error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load All-Time scoreboards" });
+    }
+  });
+
+  app.post("/api/db/interactive-all-time/record", async (req: Request, res: Response) => {
+    const pool = await requirePool(res);
+    if (!pool) return;
+
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const gameId = String(body.gameId || "").trim().toLowerCase();
+    if (!ALLOWED_INTERACTIVE_GAMES.has(gameId)) {
+      res.status(400).json({ ok: false, error: "Invalid interactive gameId" });
+      return;
+    }
+
+    const rawEntries = Array.isArray(body.entries)
+      ? body.entries.slice(0, 40)
+      : [
+          {
+            playerName: body.playerName,
+            pointsEarned: body.pointsEarned,
+            winsEarned: body.winsEarned,
+            avatarUrl: body.avatarUrl,
+          },
+        ];
+
+    const now = Date.now();
+    let recorded = 0;
+
+    try {
+      for (const item of rawEntries) {
+        if (!item || typeof item !== "object") continue;
+        const rec = item as Record<string, unknown>;
+        const rawName = String(rec.playerName || "").trim();
+        const playerKey = rawName.replace(/^@+/, "").toLowerCase().slice(0, 80);
+        if (!playerKey) continue;
+        const displayName = (rawName.replace(/^@+/, "") || rawName).slice(0, 60);
+        const pointsEarned = Math.max(0, Math.min(25000, Math.floor(Number(rec.pointsEarned) || 0)));
+        const winsEarned = Math.max(0, Math.min(5, Math.floor(Number(rec.winsEarned) || 0)));
+        if (pointsEarned <= 0 && winsEarned <= 0) continue;
+
+        const rawAvatar = typeof rec.avatarUrl === "string" ? rec.avatarUrl.trim().slice(0, 512) : "";
+        const avatarUrl =
+          rawAvatar &&
+          !rawAvatar.startsWith("data:") &&
+          !rawAvatar.includes("dicebear.com") &&
+          (/^(https:\/\/[^ ]+|\/api\/tiktok\/avatar\/[a-z0-9_.-]+)$/i.test(rawAvatar))
+            ? rawAvatar
+            : "";
+
+        await pool.execute(
+          `INSERT INTO interactive_all_time
+             (game_id, player_key, display_name, avatar_url, wins, points, best_score, rounds_scored, last_active_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             display_name = VALUES(display_name),
+             avatar_url = IF(VALUES(avatar_url) != '', VALUES(avatar_url), avatar_url),
+             wins = wins + VALUES(wins),
+             points = points + VALUES(points),
+             best_score = GREATEST(best_score, VALUES(best_score)),
+             rounds_scored = rounds_scored + 1,
+             last_active_at = GREATEST(last_active_at, VALUES(last_active_at)),
+             updated_at = VALUES(updated_at)`,
+          [
+            gameId,
+            playerKey,
+            displayName,
+            avatarUrl,
+            winsEarned,
+            pointsEarned,
+            pointsEarned,
+            1,
+            now,
+            now,
+          ],
+        );
+        recorded += 1;
+      }
+
+      res.json({ ok: true, recorded });
+    } catch (err) {
+      console.error("[MySQL] POST /api/db/interactive-all-time/record error:", err);
+      res.status(500).json({ ok: false, error: "Failed to save All-Time score" });
+    }
+  });
+
+  app.post("/api/db/interactive-all-time/reset", async (req: Request, res: Response) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    const pool = await requirePool(res);
+    if (!pool) return;
+
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const gameId = String(body.gameId || "").trim().toLowerCase();
+
+    try {
+      if (gameId && gameId !== "all") {
+        if (!ALLOWED_INTERACTIVE_GAMES.has(gameId)) {
+          res.status(400).json({ ok: false, error: "Invalid interactive gameId" });
+          return;
+        }
+        await pool.execute(`DELETE FROM interactive_all_time WHERE game_id = ?`, [gameId]);
+      } else {
+        if (!isVerifiedAdminUser(user)) {
+          res.status(403).json({ ok: false, error: "Admin privileges required to reset all games" });
+          return;
+        }
+        await pool.execute(`DELETE FROM interactive_all_time`);
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[MySQL] POST /api/db/interactive-all-time/reset error:", err);
+      res.status(500).json({ ok: false, error: "Failed to reset All-Time scoreboard" });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Interactive Viewer Points & Short Fuse Coin Wallet (Hostinger MySQL)
+  // ---------------------------------------------------------------------------
+  app.post("/api/db/interactive/credit", async (req: Request, res: Response) => {
+    const pool = await requirePool(res);
+    if (!pool) return;
+
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const rawHandle = String(body.tiktokHandle || "").trim();
+    const cleaned = rawHandle.replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 39);
+    if (!cleaned) {
+      res.status(400).json({ ok: false, error: "Missing valid TikTok handle" });
+      return;
+    }
+    const normalizedHandle = `@${cleaned}`;
+
+    const gameId = String(body.gameId || "").trim().toLowerCase();
+    if (!ALLOWED_INTERACTIVE_GAMES.has(gameId)) {
+      res.status(400).json({ ok: false, error: "Invalid interactive gameId" });
+      return;
+    }
+
+    const pointsEarned = Math.max(0, Math.min(25000, Math.floor(Number(body.pointsEarned) || 0)));
+    const fuseCoinsEarned = Math.max(0, Math.min(500, Math.floor(Number(body.fuseCoinsEarned) || 0)));
+    if (pointsEarned <= 0 && fuseCoinsEarned <= 0) {
+      res.json({ ok: true, skipped: true });
+      return;
+    }
+
+    const displayName = sanitizeDisplayName(body.displayName || cleaned);
+    const rawAvatar = typeof body.avatarUrl === "string" ? body.avatarUrl.trim().slice(0, 512) : "";
+    const avatarUrl =
+      rawAvatar &&
+      !rawAvatar.startsWith("data:") &&
+      (/^(https:\/\/[^ ]+|\/api\/tiktok\/avatar\/[a-z0-9_.-]+)$/i.test(rawAvatar))
+        ? rawAvatar
+        : "";
+    const note = typeof body.note === "string" ? body.note.trim().slice(0, 120) : "";
+    const now = Date.now();
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT total_points, games_json, earned_fuse_coins, claimed_fuse_coins, claimed_by_uid, recent_events_json, display_name, avatar_url
+           FROM interactive_viewer_credits
+          WHERE tiktok_handle = ?
+          FOR UPDATE`,
+        [normalizedHandle],
+      );
+
+      let totalPoints = pointsEarned;
+      let earnedCoins = fuseCoinsEarned;
+      let claimedCoins = 0;
+      let claimedByUid = "";
+      let gamesMap: Record<
+        string,
+        {
+          gameId: string;
+          points: number;
+          roundsScored: number;
+          bestSingleScore: number;
+          lastPlayedAt: number;
+        }
+      > = {};
+      let recentEvents: Array<{
+        gameId: string;
+        points: number;
+        coins?: number;
+        timestamp: number;
+        note?: string;
+      }> = [];
+
+      if (rows.length > 0) {
+        const existing = rows[0];
+        totalPoints = Math.max(0, Number(existing.total_points) || 0) + pointsEarned;
+        earnedCoins = Math.max(0, Number(existing.earned_fuse_coins) || 0) + fuseCoinsEarned;
+        claimedCoins = Math.max(0, Number(existing.claimed_fuse_coins) || 0);
+        claimedByUid = String(existing.claimed_by_uid || "");
+        try {
+          const parsedGames = JSON.parse(String(existing.games_json || "{}"));
+          if (parsedGames && typeof parsedGames === "object") {
+            gamesMap = parsedGames;
+          }
+        } catch {
+          gamesMap = {};
+        }
+        try {
+          const parsedEvents = JSON.parse(String(existing.recent_events_json || "[]"));
+          if (Array.isArray(parsedEvents)) {
+            recentEvents = parsedEvents;
+          }
+        } catch {
+          recentEvents = [];
+        }
+      }
+
+      const prevGame = gamesMap[gameId];
+      gamesMap[gameId] = {
+        gameId,
+        points: (prevGame?.points || 0) + pointsEarned,
+        roundsScored: (prevGame?.roundsScored || 0) + 1,
+        bestSingleScore: Math.max(prevGame?.bestSingleScore || 0, pointsEarned),
+        lastPlayedAt: now,
+      };
+
+      recentEvents = [
+        {
+          gameId,
+          points: pointsEarned,
+          ...(fuseCoinsEarned > 0 ? { coins: fuseCoinsEarned } : {}),
+          timestamp: now,
+          ...(note ? { note } : {}),
+        },
+        ...recentEvents,
+      ].slice(0, 30);
+
+      await conn.execute(
+        `INSERT INTO interactive_viewer_credits
+           (tiktok_handle, display_name, avatar_url, total_points, games_json, earned_fuse_coins, claimed_fuse_coins, claimed_by_uid, recent_events_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           display_name = IF(VALUES(display_name) != '', VALUES(display_name), display_name),
+           avatar_url = IF(VALUES(avatar_url) != '', VALUES(avatar_url), avatar_url),
+           total_points = VALUES(total_points),
+           games_json = VALUES(games_json),
+           earned_fuse_coins = VALUES(earned_fuse_coins),
+           recent_events_json = VALUES(recent_events_json),
+           updated_at = VALUES(updated_at)`,
+        [
+          normalizedHandle,
+          displayName,
+          avatarUrl,
+          totalPoints,
+          JSON.stringify(gamesMap),
+          earnedCoins,
+          claimedCoins,
+          claimedByUid,
+          JSON.stringify(recentEvents),
+          now,
+        ],
+      );
+
+      await conn.commit();
+      res.json({
+        ok: true,
+        tiktokHandle: normalizedHandle,
+        totalPoints,
+        earnedFuseCoins: earnedCoins,
+        unclaimedFuseCoins: Math.max(0, earnedCoins - claimedCoins),
+      });
+    } catch (err) {
+      await conn.rollback();
+      console.error("[MySQL] POST /api/db/interactive/credit error:", err);
+      res.status(500).json({ ok: false, error: "Failed to credit viewer points" });
+    } finally {
+      conn.release();
+    }
+  });
+
+  app.get("/api/db/me/wallet", async (req: Request, res: Response) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    const pool = await requirePool(res);
+    if (!pool) return;
+
+    try {
+      const [uRows] = await pool.query<RowDataPacket[]>(
+        `SELECT linked_tiktok_handle FROM users WHERE user_id = ? LIMIT 1`,
+        [user.uid],
+      );
+      const [rRows] = await pool.query<RowDataPacket[]>(
+        `SELECT linked_tiktok_handle FROM registered_users WHERE user_id = ? LIMIT 1`,
+        [user.uid],
+      );
+      const handle =
+        normalizeTikTokHandle(uRows[0]?.linked_tiktok_handle) ||
+        normalizeTikTokHandle(rRows[0]?.linked_tiktok_handle);
+
+      if (!handle) {
+        res.json({
+          ok: true,
+          linkedTikTokHandle: "",
+          totalPoints: 0,
+          earnedFuseCoins: 0,
+          claimedFuseCoins: 0,
+          unclaimedFuseCoins: 0,
+          games: {},
+          recentEvents: [],
+        });
+        return;
+      }
+
+      const [cRows] = await pool.query<RowDataPacket[]>(
+        `SELECT total_points, games_json, earned_fuse_coins, claimed_fuse_coins, recent_events_json, updated_at
+           FROM interactive_viewer_credits
+          WHERE tiktok_handle = ?
+          LIMIT 1`,
+        [handle],
+      );
+
+      if (cRows.length === 0) {
+        res.json({
+          ok: true,
+          linkedTikTokHandle: handle,
+          totalPoints: 0,
+          earnedFuseCoins: 0,
+          claimedFuseCoins: 0,
+          unclaimedFuseCoins: 0,
+          games: {},
+          recentEvents: [],
+        });
+        return;
+      }
+
+      const row = cRows[0];
+      const earnedCoins = Math.max(0, Number(row.earned_fuse_coins) || 0);
+      const claimedCoins = Math.max(0, Number(row.claimed_fuse_coins) || 0);
+      let games: Record<string, unknown> = {};
+      let recentEvents: unknown[] = [];
+      try {
+        games = JSON.parse(String(row.games_json || "{}"));
+      } catch {
+        games = {};
+      }
+      try {
+        recentEvents = JSON.parse(String(row.recent_events_json || "[]"));
+      } catch {
+        recentEvents = [];
+      }
+
+      res.json({
+        ok: true,
+        linkedTikTokHandle: handle,
+        totalPoints: Math.max(0, Number(row.total_points) || 0),
+        earnedFuseCoins: earnedCoins,
+        claimedFuseCoins: claimedCoins,
+        unclaimedFuseCoins: Math.max(0, earnedCoins - claimedCoins),
+        games,
+        recentEvents,
+        updatedAt: Number(row.updated_at) || Date.now(),
+      });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/me/wallet error:", err);
+      res.status(500).json({ ok: false, error: "Failed to fetch viewer wallet" });
+    }
+  });
+
+  app.post("/api/db/me/wallet/claim", async (req: Request, res: Response) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    const pool = await requirePool(res);
+    if (!pool) return;
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [uRows] = await conn.query<RowDataPacket[]>(
+        `SELECT linked_tiktok_handle FROM users WHERE user_id = ? LIMIT 1`,
+        [user.uid],
+      );
+      const [rRows] = await conn.query<RowDataPacket[]>(
+        `SELECT linked_tiktok_handle FROM registered_users WHERE user_id = ? LIMIT 1`,
+        [user.uid],
+      );
+      const handle =
+        normalizeTikTokHandle(uRows[0]?.linked_tiktok_handle) ||
+        normalizeTikTokHandle(rRows[0]?.linked_tiktok_handle);
+
+      if (!handle) {
+        await conn.commit();
+        res.json({
+          ok: true,
+          linkedTikTokHandle: "",
+          claimedCoins: 0,
+          totalPoints: 0,
+          earnedFuseCoins: 0,
+          games: {},
+          recentEvents: [],
+        });
+        return;
+      }
+
+      const [cRows] = await conn.query<RowDataPacket[]>(
+        `SELECT total_points, games_json, earned_fuse_coins, claimed_fuse_coins, claimed_by_uid, recent_events_json
+           FROM interactive_viewer_credits
+          WHERE tiktok_handle = ?
+          FOR UPDATE`,
+        [handle],
+      );
+
+      if (cRows.length === 0) {
+        await conn.commit();
+        res.json({
+          ok: true,
+          linkedTikTokHandle: handle,
+          claimedCoins: 0,
+          totalPoints: 0,
+          earnedFuseCoins: 0,
+          games: {},
+          recentEvents: [],
+        });
+        return;
+      }
+
+      const row = cRows[0];
+      const earnedCoins = Math.max(0, Number(row.earned_fuse_coins) || 0);
+      const prevClaimed = Math.max(0, Number(row.claimed_fuse_coins) || 0);
+      const deltaCoins = Math.max(0, earnedCoins - prevClaimed);
+
+      if (deltaCoins > 0 || String(row.claimed_by_uid || "") !== user.uid) {
+        await conn.execute(
+          `UPDATE interactive_viewer_credits
+              SET claimed_fuse_coins = ?, claimed_by_uid = ?, updated_at = ?
+            WHERE tiktok_handle = ?`,
+          [earnedCoins, user.uid, Date.now(), handle],
+        );
+      }
+
+      await conn.commit();
+
+      let games: Record<string, unknown> = {};
+      let recentEvents: unknown[] = [];
+      try {
+        games = JSON.parse(String(row.games_json || "{}"));
+      } catch {
+        games = {};
+      }
+      try {
+        recentEvents = JSON.parse(String(row.recent_events_json || "[]"));
+      } catch {
+        recentEvents = [];
+      }
+
+      res.json({
+        ok: true,
+        linkedTikTokHandle: handle,
+        claimedCoins: deltaCoins,
+        totalPoints: Math.max(0, Number(row.total_points) || 0),
+        earnedFuseCoins: earnedCoins,
+        games,
+        recentEvents,
+      });
+    } catch (err) {
+      await conn.rollback();
+      console.error("[MySQL] POST /api/db/me/wallet/claim error:", err);
+      res.status(500).json({ ok: false, error: "Failed to claim viewer coins" });
     } finally {
       conn.release();
     }

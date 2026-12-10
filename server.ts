@@ -17,7 +17,7 @@ import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
 import { mountPopup } from "./server/popup/mountPopup.ts";
 import { mountCollabCrossword } from "./server/collabcrossword/mountCollabCrossword.ts";
 import { mountCakePing } from "./server/cakeping/mountCakePing.ts";
-import { getMysqlStatus } from "./server/mysql-db.ts";
+import { getMysqlPool, getMysqlStatus } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
   getMysqlTikTokAvatar,
@@ -926,8 +926,53 @@ async function startServer() {
     } else {
       io.to(roomsArr).emit("overlay-state-sync", packet);
     }
+
+    // Throttled durable write-through to Hostinger MySQL overlay_sessions (max once per 2s per doc)
+    const mysqlPool = getMysqlPool();
+    if (mysqlPool) {
+      const lastWrite = overlayMysqlWriteAt.get(primaryKey) || 0;
+      if (now - lastWrite >= 2000) {
+        overlayMysqlWriteAt.set(primaryKey, now);
+        try {
+          const serialized = JSON.stringify(state);
+          if (serialized && serialized.length <= 450_000) {
+            void mysqlPool
+              .execute(
+                `INSERT INTO overlay_sessions
+                   (doc_id, game_id, channel, streamer, host_session_id, seq, state_hash, state_json, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   channel = VALUES(channel),
+                   streamer = VALUES(streamer),
+                   host_session_id = VALUES(host_session_id),
+                   seq = VALUES(seq),
+                   state_hash = VALUES(state_hash),
+                   state_json = VALUES(state_json),
+                   updated_at = VALUES(updated_at)`,
+                [
+                  String(primaryKey || '').slice(0, 160),
+                  String(gameId || '').slice(0, 64),
+                  String(channel || '').slice(0, 80),
+                  String(streamer || '').slice(0, 80),
+                  String(hostSessionId || '').slice(0, 128),
+                  Number(seq) || 0,
+                  String(stateHash || '').slice(0, 64),
+                  serialized,
+                  Number(updatedAt) || now,
+                ],
+              )
+              .catch(() => {});
+          }
+        } catch {
+          // ignore non-serializable state
+        }
+      }
+    }
+
     return packet;
   }
+
+  const overlayMysqlWriteAt = new Map<string, number>();
 
   function applyOverlayNoCacheHeaders(res: express.Response) {
     res.setHeader(
@@ -977,7 +1022,7 @@ async function startServer() {
     });
   });
 
-  app.get("/api/overlay/state", (req, res) => {
+  app.get("/api/overlay/state", async (req, res) => {
     applyOverlayNoCacheHeaders(res);
     const gameId = String(req.query.gameId || "")
       .trim()
@@ -990,7 +1035,61 @@ async function startServer() {
       res.status(400).json({ ok: false, error: "Missing gameId" });
       return;
     }
-    const snap = getNewestOverlaySnapshot(gameId, streamer, channel);
+    let snap = getNewestOverlaySnapshot(gameId, streamer, channel);
+    if (!snap) {
+      const mysqlPool = getMysqlPool();
+      if (mysqlPool) {
+        try {
+          const candidateKeys: string[] = [];
+          if (channel) candidateKeys.push(`overlay:${gameId}:c:${channel}`);
+          if (streamer) candidateKeys.push(`overlay:${gameId}:s:${streamer}`);
+          if (!channel && !streamer) candidateKeys.push(`overlay:${gameId}:default`);
+          for (const docId of candidateKeys) {
+            const [rows] = await mysqlPool.query<
+              Array<{
+                channel: string;
+                streamer: string;
+                host_session_id: string;
+                seq: number;
+                state_hash: string;
+                state_json: string;
+                updated_at: number;
+              }> &
+                import("mysql2").RowDataPacket[]
+            >(
+              `SELECT channel, streamer, host_session_id, seq, state_hash, state_json, updated_at
+                 FROM overlay_sessions
+                WHERE doc_id = ?
+                LIMIT 1`,
+              [docId.slice(0, 160)],
+            );
+            if (rows && rows.length > 0) {
+              const row = rows[0];
+              const parsed = JSON.parse(String(row.state_json || "null"));
+              if (parsed !== null && parsed !== undefined) {
+                const serverVersion = ++overlayVersionCounter;
+                const hydrated = {
+                  state: parsed,
+                  updatedAt: Number(row.updated_at) || Date.now(),
+                  streamer: String(row.streamer || streamer),
+                  channel: String(row.channel || channel),
+                  hostSessionId: String(row.host_session_id || ""),
+                  hostCreatedAt: 0,
+                  seq: Number(row.seq) || 0,
+                  stateHash: String(row.state_hash || ""),
+                  serverVersion,
+                };
+                overlaySnapshots.set(docId, hydrated);
+                snap = hydrated;
+                break;
+              }
+            }
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
+    }
     if (!snap) {
       res.json({
         ok: true,

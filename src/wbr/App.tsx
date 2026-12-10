@@ -214,8 +214,11 @@ export default function App() {
     loadout: playerLoadout,
     buyOrEquip: buyOrEquipCosmetic,
     addCoins,
+    syncEarnedCoins,
+    syncingCoins,
   } = useShortFuseCosmetics(currentUser);
   const [botCosmeticsEnabled, setBotCosmeticsEnabled] = useState<boolean>(true);
+  const isLiveConnectedRef = useRef(false);
 
   // Built-in Site TikTok LIVE Server Connection State
   const activeStreamerSession = getActiveInteractiveStreamerSession();
@@ -237,6 +240,7 @@ export default function App() {
     }
   });
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
+  isLiveConnectedRef.current = isLiveConnected;
   const [isLiveConnecting, setIsLiveConnecting] = useState<boolean>(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const liveSessionId = useMemo(
@@ -267,9 +271,25 @@ export default function App() {
   const lastTickSecRef = useRef<number>(99);
   const isPausedRef = useRef<boolean>(isPaused);
   const testUsernameRef = useRef<string>(testUsername);
+  testUsernameRef.current = testUsername;
   const playerLoadoutRef = useRef<PlayerLoadout>(playerLoadout);
   const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
   const addCoinsRef = useRef(addCoins);
+
+  const isLocalHostPlayer = useCallback((handleOrName: string): boolean => {
+    const cleanTarget = handleOrName.trim().replace(/^@+/, '').toLowerCase();
+    if (!cleanTarget) return false;
+    const u = currentUserRef.current;
+    const linked =
+      u && 'linkedTikTokHandle' in u && u.linkedTikTokHandle
+        ? u.linkedTikTokHandle.trim().replace(/^@+/, '').toLowerCase()
+        : '';
+    if (linked && linked === cleanTarget) return true;
+    const testClean = testUsernameRef.current.trim().replace(/^@+/, '').toLowerCase();
+    if (!isLiveConnectedRef.current && testClean && testClean === cleanTarget) return true;
+    return false;
+  }, []);
   const { darkMode, toggleDarkMode } = useSiteTheme();
   const botCosmeticsRef = useRef<boolean>(botCosmeticsEnabled);
   const botTimersRef = useRef<number[]>([]);
@@ -889,15 +909,26 @@ export default function App() {
         wordFlashTimersRef.current.set(flashId, tid);
       }
 
-      pushChatLog(displayName, isRaceMode ? `${cleanWord} (+${gainedMeters}m)` : cleanWord, 'SAFE');
+      pushChatLog(
+        displayName,
+        isRaceMode ? `${cleanWord} (+${gainedMeters}m · +25c)` : `${cleanWord} (+25c)`,
+        'SAFE'
+      );
 
-      // Award Fuse Coins + credit linked Missing Piece website account for real viewers
+      // Award Fuse Coins + credit each real viewer's linked Missing Piece account accurately
       if (!payload.isBot) {
-        addCoinsRef.current(15);
+        const viewerHandle = existingPlayer.tiktokHandle || rawHandle || displayName;
+        const isSelf = isLocalHostPlayer(viewerHandle) || isLocalHostPlayer(displayName);
+        if (isSelf) {
+          addCoinsRef.current(25);
+        }
         creditInteractiveScoreByTikTokHandle({
-          tiktokUsername: existingPlayer.tiktokHandle || rawHandle,
+          tiktokUsername: viewerHandle,
           gameId: 'wbr',
           pointsEarned: 25,
+          // Credit viewer's Hostinger MySQL Fuse Coin wallet for remote players (avoid double-counting self)
+          fuseCoinsEarned: isSelf ? 0 : 25,
+          avatarUrl: existingPlayer.avatarUrl,
           reason: isRaceMode
             ? `Short Fuse race word (${cleanWord} +${gainedMeters}m)`
             : `Short Fuse safe word (${cleanWord})`,
@@ -1163,17 +1194,24 @@ export default function App() {
       recordDailyPuzzleSolved('wbr', getLocalTodayDateStr());
       recordInteractiveWin('wbr', winner.username, winner.avatarUrl);
 
-      // Award coins for round completion
-      addCoinsRef.current(winner.isBot ? 35 : 120);
-
-      // Credit winner's linked Missing Piece account if real viewer
+      // Credit winner's linked Missing Piece account & Fuse Coin wallet accurately
       if (!winner.isBot) {
+        const winnerHandle = winner.tiktokHandle || winner.username;
+        const isSelf = isLocalHostPlayer(winnerHandle) || isLocalHostPlayer(winner.username);
+        if (isSelf) {
+          addCoinsRef.current(150);
+        }
         creditInteractiveScoreByTikTokHandle({
-          tiktokUsername: winner.tiktokHandle || winner.username,
+          tiktokUsername: winnerHandle,
           gameId: 'wbr',
           pointsEarned: 150,
+          fuseCoinsEarned: isSelf ? 0 : 150,
+          avatarUrl: winner.avatarUrl,
           reason: `Short Fuse Champion (Wave ${waveRef.current})`,
         });
+      } else {
+        // Demo / bot round participation reward for the host
+        addCoinsRef.current(35);
       }
 
       // Update Live Hall of Fame
@@ -2154,6 +2192,8 @@ export default function App() {
               onSpawnBotsNow={handleSpawnBotsNow}
               chatLogs={chatLogs}
               coins={coins}
+              onSyncEarnedCoins={syncEarnedCoins}
+              syncingCoins={syncingCoins}
               onGrantBonusCoins={() => {
                 addCoins(250);
                 soundEngine.playPurchase();

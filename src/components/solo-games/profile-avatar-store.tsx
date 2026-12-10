@@ -5,6 +5,7 @@ import {
   Coins,
   Link2,
   Lock,
+  RefreshCw,
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
@@ -50,13 +51,31 @@ export function ProfileAvatarStore({
   onRequestSignIn,
   onOpenAccount,
 }: ProfileAvatarStoreProps) {
-  const { coins, loadout, buyOrEquip, isOwned, isEquipped } = useShortFuseCosmetics(user);
+  const {
+    coins,
+    loadout,
+    buyOrEquip,
+    isOwned,
+    isEquipped,
+    syncEarnedCoins,
+    syncingCoins,
+    lastClaimedCoins,
+  } = useShortFuseCosmetics(user);
   const [activeCategory, setActiveCategory] = useState<CosmeticCategory>('hat');
   const [feedback, setFeedback] = useState<{ text: string; tone: 'success' | 'warn' } | null>(null);
 
   useEffect(() => {
+    if (lastClaimedCoins > 0) {
+      setFeedback({
+        text: `Synced +${lastClaimedCoins.toLocaleString()} Fuse Coins earned from Short Fuse LIVE!`,
+        tone: 'success',
+      });
+    }
+  }, [lastClaimedCoins]);
+
+  useEffect(() => {
     if (!feedback) return;
-    const tid = window.setTimeout(() => setFeedback(null), 3200);
+    const tid = window.setTimeout(() => setFeedback(null), 4000);
     return () => window.clearTimeout(tid);
   }, [feedback]);
 
@@ -125,16 +144,43 @@ export function ProfileAvatarStore({
             </p>
           </div>
 
-          <div className="px-3.5 py-2 rounded-xl bg-black/45 border border-[#F6C915]/45 flex items-center gap-2 shrink-0">
-            <Coins className="w-4 h-4 text-[#F6C915]" />
-            <div className="leading-none">
-              <div className="font-mono font-extrabold text-sm text-[#F6C915] tabular-nums">
-                {coins.toLocaleString()}
-              </div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#D6CBE2] mt-0.5">
-                Fuse Coins
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="px-3.5 py-2 rounded-xl bg-black/45 border border-[#F6C915]/45 flex items-center gap-2">
+              <Coins className="w-4 h-4 text-[#F6C915]" />
+              <div className="leading-none">
+                <div className="font-mono font-extrabold text-sm text-[#F6C915] tabular-nums">
+                  {coins.toLocaleString()}
+                </div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#D6CBE2] mt-0.5">
+                  Fuse Coins
+                </div>
               </div>
             </div>
+            {user && (
+              <button
+                type="button"
+                disabled={syncingCoins}
+                onClick={async () => {
+                  const claimed = await syncEarnedCoins();
+                  if (claimed > 0) {
+                    setFeedback({
+                      text: `Synced +${claimed.toLocaleString()} Fuse Coins earned from Short Fuse LIVE!`,
+                      tone: 'success',
+                    });
+                  } else {
+                    setFeedback({
+                      text: 'Your Fuse Coin balance is already up to date.',
+                      tone: 'success',
+                    });
+                  }
+                }}
+                className="px-2.5 py-2 rounded-xl bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/40 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Check & claim Fuse Coins earned in Short Fuse LIVE"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingCoins ? 'animate-spin' : ''}`} />
+                <span>Sync</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -165,10 +211,10 @@ export function ProfileAvatarStore({
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>
-                Equipped gear syncs to <span className="font-mono font-bold text-[#F6C915]">{linkedHandle}</span> in Short Fuse LIVE.
+                Equipped gear &amp; earned coins sync with <span className="font-mono font-bold text-[#F6C915]">{linkedHandle}</span> in Short Fuse LIVE.
               </span>
             </div>
-            <span className="text-[11px] text-[#B9A8CC]">Earn +15 coins per valid word</span>
+            <span className="text-[11px] text-[#B9A8CC]">Earn +25 coins per safe word &amp; +150 per win</span>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-black/35 border border-[#F6C915]/30">

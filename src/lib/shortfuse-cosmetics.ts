@@ -27,6 +27,7 @@ import {
   getCleanDisplayName,
   isPlaceholderAvatarUrl,
   normalizeTikTokHandle,
+  syncAndClaimViewerWalletForCurrentUser,
   type UnifiedPlayerUser,
   type User,
 } from './unified-game-auth';
@@ -803,6 +804,8 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
   const [state, setState] = useState<ShortFuseCosmeticsState>(() =>
     loadShortFuseCosmetics(uid),
   );
+  const [syncingCoins, setSyncingCoins] = useState(false);
+  const [lastClaimedCoins, setLastClaimedCoins] = useState(0);
 
   // Reload whenever user switches or cloud hydration / another component updates store
   useEffect(() => {
@@ -821,6 +824,55 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
       window.removeEventListener('storage', refresh);
     };
   }, [uid]);
+
+  const syncEarnedCoins = useCallback(async (): Promise<number> => {
+    if (!user?.uid) return 0;
+    setSyncingCoins(true);
+    try {
+      const res = await syncAndClaimViewerWalletForCurrentUser();
+      if (res.claimedCoins > 0) {
+        const current = loadShortFuseCosmetics(uid);
+        const nextCoins = Math.max(0, Math.floor(current.coins + res.claimedCoins));
+        const next = saveShortFuseCosmetics(
+          user,
+          {
+            ...current,
+            coins: nextCoins,
+            updatedAt: Date.now(),
+          },
+          { immediateCloud: true },
+        );
+        setState(next);
+        setLastClaimedCoins(res.claimedCoins);
+        return res.claimedCoins;
+      }
+      return 0;
+    } catch {
+      return 0;
+    } finally {
+      setSyncingCoins(false);
+    }
+  }, [uid, user]);
+
+  // Automatically claim any Short Fuse LIVE coins earned under this user's linked @handle
+  useEffect(() => {
+    if (!user?.uid) return;
+    let active = true;
+    const runSync = () => {
+      if (!active) return;
+      void syncEarnedCoins();
+    };
+    runSync();
+    if (typeof window === 'undefined') return;
+    const onFocus = () => runSync();
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('mp-tiktok-link-updated', onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('mp-tiktok-link-updated', onFocus);
+    };
+  }, [user?.uid, linkedHandle, syncEarnedCoins]);
 
   // Keep public loadout registry synced when signed-in user links/updates their TikTok handle
   useEffect(() => {
@@ -910,11 +962,15 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
       if (!Number.isFinite(amount) || amount === 0) return;
       const current = loadShortFuseCosmetics(uid);
       const nextCoins = Math.max(0, Math.floor(current.coins + amount));
-      const next = saveShortFuseCosmetics(user, {
-        ...current,
-        coins: nextCoins,
-        updatedAt: Date.now(),
-      });
+      const next = saveShortFuseCosmetics(
+        user,
+        {
+          ...current,
+          coins: nextCoins,
+          updatedAt: Date.now(),
+        },
+        { immediateCloud: true },
+      );
       setState(next);
     },
     [uid, user],
@@ -926,6 +982,9 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     loadout: state.loadout,
     buyOrEquip,
     addCoins,
+    syncEarnedCoins,
+    syncingCoins,
+    lastClaimedCoins,
     isOwned,
     isEquipped,
   };

@@ -1,73 +1,7 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  runTransaction,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-} from 'firebase/firestore';
-import { auth, db } from '../../firebase';
+import { auth } from '../../firebase';
 import { isTestAuthBypassActive } from '../../lib/test-auth-bypass';
 import { getCleanDisplayName, type UnifiedPlayerUser } from '../../lib/unified-game-auth';
 import { getCollabColor } from '../data/colorPalette';
-
-export enum CollabOperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: CollabOperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  };
-}
-
-export function handleCollabFirestoreError(
-  error: unknown,
-  operationType: CollabOperationType,
-  path: string | null
-): never {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
 
 export interface CollabPlayerSeat {
   colorId: string;
@@ -77,6 +11,7 @@ export interface CollabPlayerSeat {
   avatarUrl: string;
   lettersPlaced: number;
   wordsSolved: number;
+  colorChanged?: boolean;
   lastActiveMs: number;
   createdAtMs: number;
 }
@@ -100,20 +35,38 @@ export interface CollabChatMessage {
   createdAtMs: number;
 }
 
-export interface PreviewRelaySnapshot {
+export interface CollabServerSnapshot {
   seats: CollabPlayerSeat[];
   cells: Record<string, CollabCellEntry>;
   chat: CollabChatMessage[];
 }
 
-const PLAYERS_COLLECTION = 'collabCrosswordPlayers';
-const SECTORS_COLLECTION = 'collabCrosswordSectors';
-const CHAT_COLLECTION = 'collabCrosswordChat';
+export type PreviewRelaySnapshot = CollabServerSnapshot;
+
 const VALID_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /**
+ * Wait for Firebase Auth to finish restoring any persisted user session before
+ * checking `auth.currentUser` or minting ID tokens. Prevents race conditions
+ * where `useUnifiedAuth` hydrates from localStorage before `auth.currentUser` settles.
+ */
+async function waitForFirebaseAuthReady(): Promise<void> {
+  if (auth.currentUser && !auth.currentUser.isAnonymous) return;
+  try {
+    if (typeof auth.authStateReady === 'function') {
+      await Promise.race([
+        auth.authStateReady(),
+        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+      ]);
+    }
+  } catch {
+    // Ignore auth readiness timeout
+  }
+}
+
+/**
  * True only when the current browser session has a live, non-anonymous Firebase Auth
- * token matching `user.uid` (required by hardened Firestore security rules).
+ * token matching `user.uid`.
  */
 export function hasVerifiedFirebaseAuth(user: UnifiedPlayerUser | null | undefined): boolean {
   if (!user || !user.uid || !VALID_UID_RE.test(user.uid)) return false;
@@ -129,14 +82,6 @@ export function shouldUsePreviewRelay(user: UnifiedPlayerUser | null | undefined
   return Boolean(user && !hasVerifiedFirebaseAuth(user) && isTestAuthBypassActive());
 }
 
-function tsToMs(val: unknown): number {
-  if (val instanceof Timestamp) return val.toMillis();
-  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
-    return (val as { toMillis: () => number }).toMillis();
-  }
-  return Date.now();
-}
-
 function sanitizeAvatarUrl(url?: string | null): string {
   const s = String(url || '').trim().slice(0, 512);
   if (!s) return '';
@@ -150,60 +95,58 @@ function sanitizeDisplayName(user: UnifiedPlayerUser): string {
   return clean || 'Player';
 }
 
-export function makeSectorDocId(sectorId: number): string {
-  return `s${Math.max(0, Math.min(35, Math.floor(sectorId)))}`;
+async function getCollabAuthHeaders(forceRefresh = false): Promise<Record<string, string>> {
+  await waitForFirebaseAuthReady();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const fbUser = auth.currentUser;
+  if (fbUser && !fbUser.isAnonymous) {
+    try {
+      const token = await fbUser.getIdToken(forceRefresh);
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // ignore token error
+    }
+  }
+  return headers;
 }
 
-export function makeSectorCellKey(row: number, col: number): string {
-  return `r${row}_c${col}`;
-}
-
-export function parseSectorCellKey(key: string): { row: number; col: number } | null {
-  const m = /^r(\d+)_c(\d+)$/.exec(key);
-  if (!m) return null;
-  return { row: Number(m[1]), col: Number(m[2]) };
-}
-
-export function encodeCollabCell(
-  letter: string,
-  colorId: string,
-  userId: string,
-  displayName: string
-): string {
-  const ch = letter.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
-  if (!ch) return '';
-  const safeName = displayName.replace(/\|/g, '').trim().slice(0, 32) || 'Player';
-  return `${ch}|${colorId}|${userId}|${safeName}`;
-}
-
-export function decodeCollabCell(raw: unknown): CollabCellEntry | null {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  const parts = raw.split('|');
-  const letter = (parts[0] || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
-  if (!letter) return null;
-  const colorId = parts[1] || 'c01';
-  const userId = parts[2] || '';
-  const displayName = parts[3] || 'Player';
-  const palette = getCollabColor(colorId);
-  return {
-    letter,
-    colorId,
-    colorHex: palette?.inkHex || '#1F2937',
-    userId,
-    displayName,
-  };
+async function postCollabApiWithRetry(
+  url: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const body = JSON.stringify(payload);
+  const headers = await getCollabAuthHeaders(false);
+  let res = await fetch(url, {
+    method: 'POST',
+    headers,
+    credentials: 'same-origin',
+    body,
+  });
+  if (res.status === 401 && auth.currentUser && !auth.currentUser.isAnonymous) {
+    const refreshedHeaders = await getCollabAuthHeaders(true);
+    res = await fetch(url, {
+      method: 'POST',
+      headers: refreshedHeaders,
+      credentials: 'same-origin',
+      body,
+    });
+  }
+  return res;
 }
 
 /**
- * Fetch dev/preview relay state when running under the test-auth preview bypass.
- * Returns null on production hosts.
+ * Fetch authoritative Colossal Co-Op state snapshot from the server
+ * (backed by Hostinger MySQL on production, or server relay in local/preview).
+ * Never uses Firestore.
  */
-export async function fetchPreviewRelayState(): Promise<PreviewRelaySnapshot | null> {
-  if (!isTestAuthBypassActive()) return null;
+export async function fetchCollabState(): Promise<CollabServerSnapshot | null> {
   try {
-    const res = await fetch('/api/collab-crossword/state', { credentials: 'same-origin' });
+    const res = await fetch('/api/collab-crossword/state', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
     if (!res.ok) return null;
-    const data = (await res.json()) as Partial<PreviewRelaySnapshot>;
+    const data = (await res.json()) as Partial<CollabServerSnapshot>;
     return {
       seats: Array.isArray(data.seats) ? data.seats : [],
       cells: data.cells && typeof data.cells === 'object' ? data.cells : {},
@@ -214,329 +157,128 @@ export async function fetchPreviewRelayState(): Promise<PreviewRelaySnapshot | n
   }
 }
 
-/**
- * Subscribe in real time to all claimed player seats (max 30).
- */
-export function subscribeCollabPlayers(
-  onUpdate: (seats: CollabPlayerSeat[]) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const colRef = collection(db, PLAYERS_COLLECTION);
-  return onSnapshot(
-    colRef,
-    (snap) => {
-      const list: CollabPlayerSeat[] = [];
-      snap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (!d || typeof d.userId !== 'string' || typeof d.colorId !== 'string') return;
-        list.push({
-          colorId: d.colorId,
-          colorHex: typeof d.colorHex === 'string' ? d.colorHex : '#1F2937',
-          userId: d.userId,
-          displayName: typeof d.displayName === 'string' ? d.displayName : 'Player',
-          avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : '',
-          lettersPlaced: typeof d.lettersPlaced === 'number' ? d.lettersPlaced : 0,
-          wordsSolved: typeof d.wordsSolved === 'number' ? d.wordsSolved : 0,
-          lastActiveMs: tsToMs(d.lastActiveAt),
-          createdAtMs: tsToMs(d.createdAt),
-        });
-      });
-      list.sort((a, b) => a.colorId.localeCompare(b.colorId));
-      onUpdate(list);
-    },
-    (error) => {
-      try {
-        handleCollabFirestoreError(error, CollabOperationType.LIST, PLAYERS_COLLECTION);
-      } catch (wrapped) {
-        if (onError && wrapped instanceof Error) onError(wrapped);
-      }
-    }
-  );
-}
+export const fetchPreviewRelayState = fetchCollabState;
 
 /**
- * Subscribe in real time to all 36 sharded board sectors.
- * Emits incremental sector updates so the React board updates cleanly without lag.
- */
-export function subscribeCollabSectors(
-  onUpdate: (sectorCellsByKey: Record<string, CollabCellEntry>) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const colRef = collection(db, SECTORS_COLLECTION);
-  const sectorCache = new Map<string, Record<string, CollabCellEntry>>();
-
-  const emitMerged = () => {
-    const merged: Record<string, CollabCellEntry> = {};
-    for (const sectorMap of sectorCache.values()) {
-      for (const [k, v] of Object.entries(sectorMap)) {
-        merged[k] = v;
-      }
-    }
-    onUpdate(merged);
-  };
-
-  return onSnapshot(
-    colRef,
-    (snap) => {
-      snap.docChanges().forEach((change) => {
-        const docId = change.doc.id;
-        if (change.type === 'removed') {
-          sectorCache.delete(docId);
-          return;
-        }
-        const d = change.doc.data();
-        const rawCells = d?.cells && typeof d.cells === 'object' ? (d.cells as Record<string, unknown>) : {};
-        const parsedSector: Record<string, CollabCellEntry> = {};
-        for (const [cellKey, rawVal] of Object.entries(rawCells)) {
-          const pos = parseSectorCellKey(cellKey);
-          if (!pos) continue;
-          const decoded = decodeCollabCell(rawVal);
-          if (decoded) {
-            parsedSector[`${pos.row},${pos.col}`] = decoded;
-          }
-        }
-        sectorCache.set(docId, parsedSector);
-      });
-      emitMerged();
-    },
-    (error) => {
-      try {
-        handleCollabFirestoreError(error, CollabOperationType.LIST, SECTORS_COLLECTION);
-      } catch (wrapped) {
-        if (onError && wrapped instanceof Error) onError(wrapped);
-      }
-    }
-  );
-}
-
-/**
- * Subscribe in real time to persistent collaborative chat messages (latest 150).
- */
-export function subscribeCollabChat(
-  onUpdate: (messages: CollabChatMessage[]) => void,
-  onError?: (err: Error) => void
-): () => void {
-  const q = query(
-    collection(db, CHAT_COLLECTION),
-    orderBy('createdAt', 'desc'),
-    limit(150)
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list: CollabChatMessage[] = [];
-      snap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (!d || typeof d.text !== 'string') return;
-        list.push({
-          messageId: typeof d.messageId === 'string' ? d.messageId : docSnap.id,
-          userId: typeof d.userId === 'string' ? d.userId : '',
-          displayName: typeof d.displayName === 'string' ? d.displayName : 'Player',
-          avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : '',
-          colorId: typeof d.colorId === 'string' ? d.colorId : '',
-          colorHex: typeof d.colorHex === 'string' ? d.colorHex : '#6D28D9',
-          text: d.text,
-          createdAtMs: tsToMs(d.createdAt),
-        });
-      });
-      list.reverse();
-      onUpdate(list);
-    },
-    (error) => {
-      try {
-        handleCollabFirestoreError(error, CollabOperationType.LIST, CHAT_COLLECTION);
-      } catch (wrapped) {
-        if (onError && wrapped instanceof Error) onError(wrapped);
-      }
-    }
-  );
-}
-
-/**
- * Atomically claim an exclusive palette color (c01..c30).
- * Uses Firestore transaction for Firebase-authenticated players and the preview server relay
- * when running under the dev/preview test-auth bypass.
+ * Atomically claim an exclusive palette colour (c01..c48) or perform a one-time colour change
+ * that recolours all of the player's existing answers on the board.
+ * Always backed by Hostinger MySQL / server API (never Firestore).
  */
 export async function claimCollabColorSeat(
   user: UnifiedPlayerUser,
   targetColorId: string,
   previousColorId?: string | null
 ): Promise<
-  | { ok: true; seat: CollabPlayerSeat }
-  | { ok: false; reason: 'TAKEN' | 'AUTH_REQUIRED' | 'ERROR'; message: string }
+  | {
+      ok: true;
+      seat: CollabPlayerSeat;
+      changedColor: boolean;
+      recoloredCellsCount: number;
+      recoloredPatch: Record<string, CollabCellEntry>;
+    }
+  | {
+      ok: false;
+      reason: 'TAKEN' | 'CHANGE_USED' | 'AUTH_REQUIRED' | 'ERROR';
+      message: string;
+    }
 > {
   const palette = getCollabColor(targetColorId);
   if (!palette) {
-    return { ok: false, reason: 'ERROR', message: 'Invalid color selection.' };
+    return { ok: false, reason: 'ERROR', message: 'Invalid colour selection.' };
   }
-  const displayName = sanitizeDisplayName(user);
-  const avatarUrl = sanitizeAvatarUrl(user.photoURL);
 
-  if (!hasVerifiedFirebaseAuth(user)) {
-    if (shouldUsePreviewRelay(user)) {
-      try {
-        const res = await fetch('/api/collab-crossword/claim-color', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            userId: user.uid,
-            displayName,
-            avatarUrl,
-            colorId: targetColorId,
-            colorHex: palette.inkHex,
-            previousColorId: previousColorId || '',
-          }),
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          seat?: CollabPlayerSeat;
-          reason?: 'TAKEN' | 'ERROR';
-          message?: string;
-        };
-        if (res.ok && data.ok && data.seat) {
-          return { ok: true, seat: data.seat };
-        }
-        return {
-          ok: false,
-          reason: data.reason === 'TAKEN' ? 'TAKEN' : 'ERROR',
-          message: data.message || 'Could not claim that ink color.',
-        };
-      } catch {
-        return {
-          ok: false,
-          reason: 'ERROR',
-          message: 'Unable to reach the game server right now. Please try again.',
-        };
-      }
-    }
+  await waitForFirebaseAuthReady();
 
+  const isVerified = hasVerifiedFirebaseAuth(user);
+  const isPreview = shouldUsePreviewRelay(user);
+
+  if (!isVerified && !isPreview) {
     return {
       ok: false,
       reason: 'AUTH_REQUIRED',
-      message: 'Please sign in to your account to claim an ink color and play.',
+      message: 'Please sign in to your account to claim an ink colour and play.',
     };
   }
 
-  const targetPath = `${PLAYERS_COLLECTION}/${targetColorId}`;
+  const displayName = sanitizeDisplayName(user);
+  const avatarUrl = sanitizeAvatarUrl(user.photoURL);
 
   try {
-    const result = await runTransaction(db, async (tx) => {
-      const targetRef = doc(db, PLAYERS_COLLECTION, targetColorId);
-      const targetSnap = await tx.get(targetRef);
-
-      if (targetSnap.exists() && targetSnap.data().userId !== user.uid) {
-        return { takenBy: String(targetSnap.data().displayName || 'another player') } as const;
-      }
-
-      let carriedLetters = 0;
-      let carriedWords = 0;
-
-      if (previousColorId && previousColorId !== targetColorId) {
-        const prevRef = doc(db, PLAYERS_COLLECTION, previousColorId);
-        const prevSnap = await tx.get(prevRef);
-        if (prevSnap.exists() && prevSnap.data().userId === user.uid) {
-          carriedLetters = Math.max(0, Math.min(1000000, Math.floor(Number(prevSnap.data().lettersPlaced || 0))));
-          carriedWords = Math.max(0, Math.min(100000, Math.floor(Number(prevSnap.data().wordsSolved || 0))));
-          tx.delete(prevRef);
-        }
-      }
-
-      if (targetSnap.exists() && targetSnap.data().userId === user.uid) {
-        const existingData = targetSnap.data();
-        carriedLetters = Math.max(
-          carriedLetters,
-          Math.max(0, Math.min(1000000, Math.floor(Number(existingData.lettersPlaced || 0))))
-        );
-        carriedWords = Math.max(
-          carriedWords,
-          Math.max(0, Math.min(100000, Math.floor(Number(existingData.wordsSolved || 0))))
-        );
-        tx.update(targetRef, {
-          displayName,
-          avatarUrl,
-          colorHex: palette.inkHex,
-          lettersPlaced: carriedLetters,
-          wordsSolved: carriedWords,
-          lastActiveAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        tx.set(targetRef, {
-          colorId: targetColorId,
-          colorHex: palette.inkHex,
-          userId: user.uid,
-          displayName,
-          avatarUrl,
-          lettersPlaced: carriedLetters,
-          wordsSolved: carriedWords,
-          lastActiveAt: serverTimestamp(),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      return {
-        takenBy: null,
-        lettersPlaced: carriedLetters,
-        wordsSolved: carriedWords,
-      } as const;
+    const res = await postCollabApiWithRetry('/api/collab-crossword/claim-color', {
+      userId: user.uid,
+      displayName,
+      avatarUrl,
+      colorId: targetColorId,
+      colorHex: palette.inkHex,
+      darkHex: palette.darkHex,
+      previousColorId: previousColorId || '',
     });
-
-    if (result.takenBy) {
+    let data: {
+      ok?: boolean;
+      seat?: CollabPlayerSeat;
+      changedColor?: boolean;
+      recoloredCellsCount?: number;
+      recoloredPatch?: Record<string, CollabCellEntry>;
+      reason?: 'TAKEN' | 'CHANGE_USED' | 'AUTH_REQUIRED' | 'ERROR';
+      message?: string;
+    } = {};
+    try {
+      data = (await res.json()) as typeof data;
+    } catch {
+      data = {};
+    }
+    if (res.ok && data.ok && data.seat) {
       return {
-        ok: false,
-        reason: 'TAKEN',
-        message: `${palette.name} was just claimed by ${result.takenBy}. Please choose another color.`,
+        ok: true,
+        seat: data.seat,
+        changedColor: Boolean(data.changedColor),
+        recoloredCellsCount: Number(data.recoloredCellsCount) || 0,
+        recoloredPatch:
+          data.recoloredPatch && typeof data.recoloredPatch === 'object'
+            ? data.recoloredPatch
+            : {},
       };
     }
-
-    const now = Date.now();
+    const mappedReason =
+      data.reason === 'TAKEN' ||
+      data.reason === 'CHANGE_USED' ||
+      data.reason === 'AUTH_REQUIRED'
+        ? data.reason
+        : res.status === 401
+        ? 'AUTH_REQUIRED'
+        : 'ERROR';
     return {
-      ok: true,
-      seat: {
-        colorId: targetColorId,
-        colorHex: palette.inkHex,
-        userId: user.uid,
-        displayName,
-        avatarUrl,
-        lettersPlaced: result.lettersPlaced ?? 0,
-        wordsSolved: result.wordsSolved ?? 0,
-        lastActiveMs: now,
-        createdAtMs: now,
-      },
+      ok: false,
+      reason: mappedReason,
+      message:
+        data.message ||
+        (res.status === 401
+          ? 'Please sign in again to claim your ink colour.'
+          : 'Could not claim that ink colour. Please try again.'),
     };
-  } catch (error) {
-    handleCollabFirestoreError(error, CollabOperationType.WRITE, targetPath);
+  } catch {
+    return {
+      ok: false,
+      reason: 'ERROR',
+      message: 'Unable to reach the game server right now. Please try again.',
+    };
   }
 }
 
 /**
- * Release the current user's color seat so another player can claim it.
+ * Release the current user's colour seat so another player can claim it.
  */
 export async function releaseCollabColorSeat(
   user: UnifiedPlayerUser | null | undefined,
   colorId: string
 ): Promise<void> {
   if (!user) return;
-  if (!hasVerifiedFirebaseAuth(user)) {
-    if (shouldUsePreviewRelay(user)) {
-      await fetch('/api/collab-crossword/release-color', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ userId: user.uid, colorId }),
-      });
-    }
-    return;
-  }
-
-  const path = `${PLAYERS_COLLECTION}/${colorId}`;
-  try {
-    await deleteDoc(doc(db, PLAYERS_COLLECTION, colorId));
-  } catch (error) {
-    handleCollabFirestoreError(error, CollabOperationType.DELETE, path);
-  }
+  await waitForFirebaseAuthReady();
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return;
+  await postCollabApiWithRetry('/api/collab-crossword/release-color', {
+    userId: user.uid,
+    colorId,
+  });
 }
 
 /**
@@ -551,99 +293,49 @@ export async function updateCollabSeatStats(
   const palette = getCollabColor(colorId);
   if (!palette) return;
 
+  await waitForFirebaseAuthReady();
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return;
+
   const safeLetters = Math.max(0, Math.min(1000000, Math.floor(lettersPlaced)));
   const safeWords = Math.max(0, Math.min(100000, Math.floor(wordsSolved)));
 
-  if (!hasVerifiedFirebaseAuth(user)) {
-    if (shouldUsePreviewRelay(user)) {
-      await fetch('/api/collab-crossword/seat-stats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          userId: user.uid,
-          colorId,
-          displayName: sanitizeDisplayName(user),
-          lettersPlaced: safeLetters,
-          wordsSolved: safeWords,
-        }),
-      });
-    }
-    return;
-  }
-
-  const path = `${PLAYERS_COLLECTION}/${colorId}`;
-  try {
-    await updateDoc(doc(db, PLAYERS_COLLECTION, colorId), {
-      displayName: sanitizeDisplayName(user),
-      avatarUrl: sanitizeAvatarUrl(user.photoURL),
-      colorHex: palette.inkHex,
-      lettersPlaced: safeLetters,
-      wordsSolved: safeWords,
-      lastActiveAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleCollabFirestoreError(error, CollabOperationType.UPDATE, path);
-  }
+  await postCollabApiWithRetry('/api/collab-crossword/seat-stats', {
+    userId: user.uid,
+    colorId,
+    displayName: sanitizeDisplayName(user),
+    lettersPlaced: safeLetters,
+    wordsSolved: safeWords,
+  });
 }
 
 /**
- * Atomically merge one or more cell edits into a sector document without clobbering
- * edits made by other players to neighboring cells in the same sector.
+ * Persist one or more cell edits to Hostinger MySQL (or preview server relay)
+ * and broadcast via Socket.IO.
  */
 export async function writeCollabSectorCells(
-  sectorIndex: number,
+  _sectorIndex: number,
   edits: Array<{ row: number; col: number; letter: string }>,
   user: UnifiedPlayerUser,
   colorId: string,
   activeWordId?: string | null
 ): Promise<void> {
   if (edits.length === 0) return;
-  const displayName = sanitizeDisplayName(user);
+  await waitForFirebaseAuthReady();
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return;
+
   const palette = getCollabColor(colorId);
+  if (!palette) return;
 
-  if (!hasVerifiedFirebaseAuth(user)) {
-    if (shouldUsePreviewRelay(user) && palette) {
-      await fetch('/api/collab-crossword/cells', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          userId: user.uid,
-          displayName,
-          colorId,
-          colorHex: palette.inkHex,
-          activeWordId: activeWordId || null,
-          edits,
-        }),
-      });
-    }
-    return;
-  }
-
-  const sectorId = makeSectorDocId(sectorIndex);
-  const path = `${SECTORS_COLLECTION}/${sectorId}`;
-  const cellsPatch: Record<string, string> = {};
-
-  for (const edit of edits) {
-    const key = makeSectorCellKey(edit.row, edit.col);
-    cellsPatch[key] = encodeCollabCell(edit.letter, colorId, user.uid, displayName);
-  }
-
-  try {
-    await setDoc(
-      doc(db, SECTORS_COLLECTION, sectorId),
-      {
-        sectorId,
-        cells: cellsPatch,
-        updatedBy: user.uid,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  } catch (error) {
-    handleCollabFirestoreError(error, CollabOperationType.WRITE, path);
+  const res = await postCollabApiWithRetry('/api/collab-crossword/cells', {
+    userId: user.uid,
+    displayName: sanitizeDisplayName(user),
+    colorId,
+    colorHex: palette.inkHex,
+    activeWordId: activeWordId || null,
+    edits,
+  });
+  if (!res.ok) {
+    throw new Error(`Cell write failed (${res.status})`);
   }
 }
 
@@ -657,60 +349,29 @@ export async function sendCollabChatMessage(
 ): Promise<boolean> {
   const cleanText = text.trim().slice(0, 400);
   if (!cleanText) return false;
+  await waitForFirebaseAuthReady();
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return false;
+
   const palette = getCollabColor(colorId);
-
-  if (!hasVerifiedFirebaseAuth(user)) {
-    if (shouldUsePreviewRelay(user)) {
-      const res = await fetch('/api/collab-crossword/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          userId: user.uid,
-          displayName: sanitizeDisplayName(user),
-          avatarUrl: sanitizeAvatarUrl(user.photoURL),
-          colorId: palette ? palette.id : '',
-          colorHex: palette ? palette.inkHex : '#6D28D9',
-          text: cleanText,
-        }),
-      });
-      return res.ok;
-    }
-    return false;
-  }
-
-  const messageId = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const path = `${CHAT_COLLECTION}/${messageId}`;
-
-  try {
-    await setDoc(doc(db, CHAT_COLLECTION, messageId), {
-      messageId,
-      userId: user.uid,
-      displayName: sanitizeDisplayName(user),
-      avatarUrl: sanitizeAvatarUrl(user.photoURL),
-      colorId: palette ? palette.id : '',
-      colorHex: palette ? palette.inkHex : '#6D28D9',
-      text: cleanText,
-      createdAt: serverTimestamp(),
-    });
-    return true;
-  } catch (error) {
-    handleCollabFirestoreError(error, CollabOperationType.CREATE, path);
-  }
+  const res = await postCollabApiWithRetry('/api/collab-crossword/chat', {
+    userId: user.uid,
+    displayName: sanitizeDisplayName(user),
+    avatarUrl: sanitizeAvatarUrl(user.photoURL),
+    colorId: palette ? palette.id : '',
+    colorHex: palette ? palette.inkHex : '#6D28D9',
+    text: cleanText,
+  });
+  return res.ok;
 }
 
 /**
- * Admin-only utility to clear a single sector or reset the entire collaborative board.
+ * Admin-only utility to reset the entire collaborative board in Hostinger MySQL / server relay.
  */
 export async function adminResetCollabBoard(): Promise<void> {
-  if (!auth.currentUser || auth.currentUser.isAnonymous) return;
-  for (let s = 0; s < 36; s++) {
-    const sectorId = makeSectorDocId(s);
-    const path = `${SECTORS_COLLECTION}/${sectorId}`;
-    try {
-      await deleteDoc(doc(db, SECTORS_COLLECTION, sectorId));
-    } catch (error) {
-      handleCollabFirestoreError(error, CollabOperationType.DELETE, path);
-    }
+  await waitForFirebaseAuthReady();
+  const res = await postCollabApiWithRetry('/api/collab-crossword/admin-reset', {});
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(data.message || `Board reset failed (${res.status})`);
   }
 }

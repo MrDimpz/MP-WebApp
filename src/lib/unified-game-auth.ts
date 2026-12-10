@@ -49,6 +49,9 @@ import {
   markFirestoreQuotaExhausted,
 } from "./firestore-quota";
 import {
+  isMysqlBackendActiveSync,
+  mysqlClaimMyWallet,
+  mysqlCreditInteractiveViewer,
   mysqlGetLeaderboard,
   mysqlGetRegisteredUsers,
   mysqlUpsertLeaderboard,
@@ -977,7 +980,6 @@ export async function syncFirebaseRegisteredUser(
   explicitTikTokUpdate = false,
 ): Promise<void> {
   if (typeof window === "undefined") return;
-  if (isFirestoreWritePaused()) return;
   const uid = String(record.uid || "").trim();
   if (!uid || uid === "local-guest") return;
   if (!ID_REGEX.test(uid) || uid.length > MAX_ID_LENGTH) return;
@@ -1370,6 +1372,25 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
 > {
   if (typeof window === "undefined") return [];
 
+  if (await shouldUseMysqlBackend()) {
+    const rows = await mysqlGetRegisteredUsers();
+    if (!rows) return [];
+    return rows
+      .map((r) => ({
+        uid: r.uid,
+        displayName: sanitizePublicIdentity(r.displayName, "Player"),
+        linkedTikTokHandle: normalizeTikTokHandle(r.linkedTikTokHandle),
+        tiktokConnected: Boolean(normalizeTikTokHandle(r.linkedTikTokHandle)),
+        ...(r.avatarUrl ? { avatarUrl: r.avatarUrl } : {}),
+        authProvider: r.authProvider,
+        createdAt: Number(r.createdAt) || Date.now(),
+        updatedAt: Number(r.updatedAt) || Date.now(),
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  if (isFirestoreWritePaused()) return [];
+
   const byUid = new Map<string, RegisteredUserRecord>();
   const links = getTikTokHandleLinks();
   const linksByUid = new Map<string, TikTokAccountLinkRecord>();
@@ -1634,7 +1655,7 @@ export async function fetchRegisteredUsersDirectory(): Promise<
         body: JSON.stringify({ users: sorted }),
       }).catch(() => {});
 
-      if (!isFirestoreWritePaused() && auth.currentUser?.uid) {
+      if ((useMysql || !isFirestoreWritePaused()) && auth.currentUser?.uid) {
         const myUid = auth.currentUser.uid;
         const myLocal = localList.find((u) => u.uid === myUid);
         const existingRemote = firestoreUsers.find((fb) => fb?.uid === myUid);
@@ -1902,27 +1923,136 @@ export function getInteractiveScoreSummaryForUser(
   return all[uid] || null;
 }
 
+const LOCAL_PENDING_CREDITS_KEY = "mp_local_viewer_credits_v1";
+
+interface LocalPendingViewerCredit {
+  tiktokHandle: string;
+  totalPoints: number;
+  earnedFuseCoins: number;
+  claimedFuseCoins: number;
+  gamesPlayed: Partial<Record<InteractiveGameId, number>>;
+  updatedAt: number;
+}
+
+function readLocalPendingCredits(): Record<string, LocalPendingViewerCredit> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(LOCAL_PENDING_CREDITS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalPendingCredits(map: Record<string, LocalPendingViewerCredit>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_PENDING_CREDITS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function creditInteractiveScoreByTikTokHandle(params: {
   tiktokUsername: string;
   gameId: InteractiveGameId;
   pointsEarned: number;
+  fuseCoinsEarned?: number;
   reason?: string;
   avatarUrl?: string;
 }): InteractiveCreditedScoreEvent | null {
-  const { tiktokUsername, gameId, pointsEarned, reason = "Interactive score", avatarUrl } =
-    params;
+  const {
+    tiktokUsername,
+    gameId,
+    pointsEarned,
+    fuseCoinsEarned,
+    reason = "Interactive score",
+    avatarUrl,
+  } = params;
   const normalized = normalizeTikTokHandle(tiktokUsername);
   if (!normalized) return null;
 
   captureLiveTikTokPlayerAvatar(normalized, avatarUrl);
 
-  if (!pointsEarned || pointsEarned <= 0) return null;
+  const safePoints = Math.max(0, Math.floor(Number(pointsEarned) || 0));
+  const safeCoins = Math.max(
+    0,
+    Math.floor(
+      fuseCoinsEarned !== undefined
+        ? Number(fuseCoinsEarned) || 0
+        : gameId === "wbr"
+          ? safePoints
+          : 0,
+    ),
+  );
+
+  if (safePoints <= 0 && safeCoins <= 0) return null;
 
   // Always record points onto the game's All-Time Scoreboard for every viewer/player
-  recordInteractiveAllTimePoints(gameId, tiktokUsername, pointsEarned, avatarUrl);
+  if (safePoints > 0) {
+    recordInteractiveAllTimePoints(gameId, tiktokUsername, safePoints, avatarUrl);
+  }
+
+  // Persist to Hostinger MySQL viewer wallet so remote TikTok viewers receive
+  // their earned points & Short Fuse coins in their own website account!
+  const cleanDisplay = tiktokUsername.trim().replace(/^@+/, "") || normalized.slice(1);
+  if (isMysqlBackendActiveSync()) {
+    void mysqlCreditInteractiveViewer({
+      tiktokHandle: normalized,
+      gameId,
+      pointsEarned: safePoints,
+      fuseCoinsEarned: safeCoins,
+      displayName: cleanDisplay,
+      avatarUrl,
+      note: reason,
+    });
+  } else {
+    void shouldUseMysqlBackend().then((useMysql) => {
+      if (useMysql) {
+        void mysqlCreditInteractiveViewer({
+          tiktokHandle: normalized,
+          gameId,
+          pointsEarned: safePoints,
+          fuseCoinsEarned: safeCoins,
+          displayName: cleanDisplay,
+          avatarUrl,
+          note: reason,
+        });
+      }
+    });
+  }
+
+  // Also keep a local pending wallet entry for offline/same-browser claiming
+  const pendingMap = readLocalPendingCredits();
+  const prevPending = pendingMap[normalized] || {
+    tiktokHandle: normalized,
+    totalPoints: 0,
+    earnedFuseCoins: 0,
+    claimedFuseCoins: 0,
+    gamesPlayed: {},
+    updatedAt: Date.now(),
+  };
+  pendingMap[normalized] = {
+    ...prevPending,
+    totalPoints: prevPending.totalPoints + safePoints,
+    earnedFuseCoins: prevPending.earnedFuseCoins + safeCoins,
+    gamesPlayed: {
+      ...prevPending.gamesPlayed,
+      [gameId]: (prevPending.gamesPlayed[gameId] || 0) + safePoints,
+    },
+    updatedAt: Date.now(),
+  };
+  writeLocalPendingCredits(pendingMap);
 
   const linkedAccount = findAccountByTikTokHandle(normalized);
-  if (!linkedAccount) return null;
+  if (!linkedAccount) {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mp-interactive-score-updated"));
+    }
+    return null;
+  }
 
   const all = getAllInteractiveScoreSummaries();
   const existing: InteractiveUserScoreSummary = all[linkedAccount.uid] || {
@@ -1949,8 +2079,8 @@ export function creditInteractiveScoreByTikTokHandle(params: {
     updatedAt: Date.now(),
   };
 
-  const nextGameScore = (existing.gamesPlayed[gameId] || 0) + pointsEarned;
-  const nextTotal = existing.totalPoints + pointsEarned;
+  const nextGameScore = (existing.gamesPlayed[gameId] || 0) + safePoints;
+  const nextTotal = existing.totalPoints + safePoints;
 
   const event: InteractiveCreditedScoreEvent = {
     id: `${linkedAccount.uid}_${gameId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1959,7 +2089,7 @@ export function creditInteractiveScoreByTikTokHandle(params: {
     tiktokHandle: normalized,
     gameId,
     gameTitle: INTERACTIVE_GAME_LABELS[gameId],
-    pointsEarned,
+    pointsEarned: safePoints,
     totalGameScore: nextGameScore,
     reason,
     timestamp: Date.now(),
@@ -1992,6 +2122,113 @@ export function creditInteractiveScoreByTikTokHandle(params: {
   }
 
   return event;
+}
+
+/**
+ * Claims any unclaimed Short Fuse coins & interactive stream points earned under
+ * the signed-in user's linked TikTok @handle from Hostinger MySQL (and local pending ledger).
+ */
+export async function syncAndClaimViewerWalletForCurrentUser(): Promise<{
+  claimedCoins: number;
+  totalPoints: number;
+  linkedTikTokHandle: string;
+}> {
+  if (typeof window === "undefined") {
+    return { claimedCoins: 0, totalPoints: 0, linkedTikTokHandle: "" };
+  }
+  const fbUser = auth.currentUser;
+  const uid = fbUser?.uid || "";
+  const linked = uid ? getLinkedTikTokHandle(uid) : "";
+  const normalizedHandle = normalizeTikTokHandle(linked);
+
+  let claimedCoins = 0;
+  let totalPoints = 0;
+  let resolvedHandle = normalizedHandle;
+
+  // 1) Claim from Hostinger MySQL when connected and authenticated
+  if (fbUser && !fbUser.isAnonymous && (await shouldUseMysqlBackend())) {
+    const claimed = await mysqlClaimMyWallet();
+    if (claimed) {
+      claimedCoins += Math.max(0, Number(claimed.claimedCoins) || 0);
+      totalPoints = Math.max(totalPoints, Number(claimed.totalPoints) || 0);
+      if (claimed.linkedTikTokHandle) {
+        resolvedHandle = normalizeTikTokHandle(claimed.linkedTikTokHandle) || resolvedHandle;
+      }
+
+      // Merge remote earned interactive game points into the user's interactive_scores summary
+      if (uid && claimed.totalPoints > 0) {
+        const all = getAllInteractiveScoreSummaries();
+        const existing: InteractiveUserScoreSummary = all[uid] || {
+          uid,
+          tiktokHandle: resolvedHandle,
+          totalPoints: 0,
+          gamesPlayed: {
+            wikirec: 0,
+            wikicon: 0,
+            squaredint: 0,
+            lexi: 0,
+            destackint: 0,
+            crowdle: 0,
+            mpsearchint: 0,
+            inkstream: 0,
+            mpwh: 0,
+            wbr: 0,
+            tow: 0,
+            grandwheelint: 0,
+            feudint: 0,
+            pointlessint: 0,
+          },
+          recentEvents: [],
+          updatedAt: Date.now(),
+        };
+        const mergedGames = { ...existing.gamesPlayed };
+        for (const [gid, gRec] of Object.entries(claimed.games || {})) {
+          if (gid in mergedGames) {
+            const key = gid as InteractiveGameId;
+            mergedGames[key] = Math.max(mergedGames[key] || 0, Number(gRec?.points) || 0);
+          }
+        }
+        const computedSum = Object.values(mergedGames).reduce((acc, v) => acc + (Number(v) || 0), 0);
+        const mergedTotal = Math.max(existing.totalPoints, claimed.totalPoints, computedSum);
+        const updatedSummary: InteractiveUserScoreSummary = {
+          ...existing,
+          tiktokHandle: resolvedHandle || existing.tiktokHandle,
+          totalPoints: mergedTotal,
+          gamesPlayed: mergedGames,
+          updatedAt: Date.now(),
+        };
+        all[uid] = updatedSummary;
+        saveAllInteractiveScoreSummaries(all);
+        window.dispatchEvent(new Event("mp-interactive-score-updated"));
+      }
+    }
+  }
+
+  // 2) Also claim any local pending coins for this user's linked TikTok handle (when offline/fallback)
+  if (resolvedHandle) {
+    const pendingMap = readLocalPendingCredits();
+    const pending = pendingMap[resolvedHandle];
+    if (pending) {
+      const localUnclaimed = Math.max(0, pending.earnedFuseCoins - pending.claimedFuseCoins);
+      if (localUnclaimed > 0) {
+        // Avoid double-claiming if MySQL already gave us the coins for the same handle
+        if (claimedCoins === 0) {
+          claimedCoins += localUnclaimed;
+        }
+        pending.claimedFuseCoins = pending.earnedFuseCoins;
+        pending.updatedAt = Date.now();
+        pendingMap[resolvedHandle] = pending;
+        writeLocalPendingCredits(pendingMap);
+      }
+      totalPoints = Math.max(totalPoints, pending.totalPoints);
+    }
+  }
+
+  return {
+    claimedCoins,
+    totalPoints,
+    linkedTikTokHandle: resolvedHandle,
+  };
 }
 
 export function useInteractiveProfileScores(uid: string | null | undefined) {

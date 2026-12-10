@@ -475,13 +475,13 @@
     },
     "CollabCrosswordPlayer": {
       "title": "CollabCrosswordPlayer",
-      "description": "Exclusive player seat in the 30-player collaborative crossword keyed by palette colorId (c01-c30) so no two players can share a color. Contains no PII.",
+      "description": "Exclusive player seat in the 48-player collaborative crossword keyed by palette colorId (c01-c48) so no two players can share a color. Contains no PII.",
       "type": "object",
       "properties": {
         "colorId": {
           "type": "string",
-          "description": "Exclusive palette color slot identifier (c01 through c30).",
-          "pattern": "^c(0[1-9]|[12][0-9]|30)$"
+          "description": "Exclusive palette color slot identifier (c01 through c48).",
+          "pattern": "^c(0[1-9]|[1-3][0-9]|4[0-8])$"
         },
         "colorHex": {
           "type": "string",
@@ -519,6 +519,10 @@
           "description": "Total words completed by this player on the shared board.",
           "minimum": 0,
           "maximum": 100000
+        },
+        "colorChanged": {
+          "type": "boolean",
+          "description": "Whether this player has already used their one-time ink colour change."
         },
         "lastActiveAt": {
           "type": "string",
@@ -617,7 +621,7 @@
         "colorId": {
           "type": "string",
           "description": "Claimed palette color ID of the message author (or empty string if spectator).",
-          "pattern": "^(|c(0[1-9]|[12][0-9]|30))$"
+          "pattern": "^(|c(0[1-9]|[1-3][0-9]|4[0-8]))$"
         },
         "colorHex": {
           "type": "string",
@@ -688,7 +692,7 @@
       "schema": {
         "$ref": "#/entities/CollabCrosswordPlayer"
       },
-      "description": "Up to 30 exclusive player font-color seats (c01-c30) for the shared collaborative crossword. Publicly readable; each unclaimed color can be claimed by one signed-in player."
+      "description": "Up to 48 exclusive player font-color seats (c01-c48) for the shared collaborative crossword. Publicly readable; each unclaimed color can be claimed by one signed-in player with one optional colour change."
     },
     "/collabCrosswordSectors/{sectorId}": {
       "schema": {

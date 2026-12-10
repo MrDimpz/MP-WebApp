@@ -9,6 +9,7 @@ const MAX_QUOTA_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours max
 let inMemoryQuotaPauseUntil = 0;
 let hasLoggedQuotaPauseWarning = false;
 let hasDisabledFirestoreNetwork = false;
+let firestoreDisabledForHostinger = false;
 
 /**
  * Computes the next midnight America/Los_Angeles (when Google Cloud Firestore
@@ -40,15 +41,18 @@ function computeNextDailyQuotaResetMs(): number {
 
 function haltFirestoreBackgroundRetries(): void {
   if (hasDisabledFirestoreNetwork) return;
-  hasDisabledFirestoreNetwork = true;
   try {
+    // Guard against calling disableNetwork before firebase.ts finishes initializing db
+    if (!db) return;
+    hasDisabledFirestoreNetwork = true;
     // Halts the Firestore SDK's queued write retries so it stops spamming
     // "resource-exhausted" and "Using maximum backoff delay" in the console.
     void disableNetwork(db).catch(() => {
       // Ignore shutdown/disabled errors
     });
   } catch {
-    // Ignore if db is not ready
+    // Retry on next call once db finishes module initialization
+    hasDisabledFirestoreNetwork = false;
   }
 }
 
@@ -128,7 +132,21 @@ export function isFirestoreQuotaError(err: unknown): boolean {
   );
 }
 
+export function clearFirestoreQuotaPause(): void {
+  inMemoryQuotaPauseUntil = 0;
+  clearStoredPauseUntil();
+}
+
+export function markFirestoreDisabledForHostinger(): void {
+  firestoreDisabledForHostinger = true;
+  haltFirestoreBackgroundRetries();
+}
+
 export function isFirestoreWritePaused(): boolean {
+  if (firestoreDisabledForHostinger) {
+    haltFirestoreBackgroundRetries();
+    return true;
+  }
   const now = Date.now();
   if (inMemoryQuotaPauseUntil > now) {
     return true;
@@ -156,7 +174,7 @@ export function markFirestoreQuotaExhausted(_err?: unknown): void {
   if (!hasLoggedQuotaPauseWarning) {
     hasLoggedQuotaPauseWarning = true;
     console.warn(
-      '[Firestore] Daily free-tier quota limit reached; pausing Firestore network writes until daily reset while local/Socket.IO/HTTP sync continues.'
+      '[Firestore] Daily free-tier quota limit reached; pausing Firestore network writes until daily reset while Hostinger/Socket.IO/local sync continues.'
     );
   }
 }

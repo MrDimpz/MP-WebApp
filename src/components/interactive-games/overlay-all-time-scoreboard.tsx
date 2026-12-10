@@ -1,0 +1,273 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Crown, Trophy } from 'lucide-react';
+import { DecoratedAvatar } from '@/components/decorated-avatar';
+import type { InteractiveGameSlug } from '@/lib/interactive-daily-limits';
+import {
+  getInteractiveAllTimeLeaderboard,
+  getInteractiveGameMeta,
+  hydrateInteractiveAllTimeFromMysql,
+  subscribeInteractiveAllTime,
+  type InteractiveAllTimePlayerRecord,
+} from '@/lib/interactive-all-time';
+
+export interface OverlayAllTimeFallbackEntry {
+  key?: string;
+  name: string;
+  wins: number;
+  points?: number;
+  avatarUrl?: string;
+}
+
+interface OverlayAllTimeScoreboardProps {
+  gameId: InteractiveGameSlug;
+  /**
+   * 'dock' floats cleanly at the bottom edge of any interactive overlay viewport.
+   * 'inline' fits natively inside a flex-column overlay stage (e.g. Feud Live).
+   */
+  variant?: 'dock' | 'inline';
+  /** Optional host-synced fallback entries (e.g. Feud Live hofTop10) merged with MySQL/local records */
+  fallbackEntries?: OverlayAllTimeFallbackEntry[];
+}
+
+function shouldHideOverlayAllTime(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const flag = (params.get('alltime') || '').trim().toLowerCase();
+    return flag === '0' || flag === 'false' || flag === 'off' || flag === 'hide';
+  } catch {
+    return false;
+  }
+}
+
+export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> = ({
+  gameId,
+  variant = 'dock',
+  fallbackEntries,
+}) => {
+  const [tick, setTick] = useState(0);
+  const [pageIdx, setPageIdx] = useState(0);
+  const hiddenByParam = shouldHideOverlayAllTime();
+
+  useEffect(() => {
+    if (hiddenByParam) return;
+    let active = true;
+
+    const refresh = () => {
+      void hydrateInteractiveAllTimeFromMysql(gameId).then((changed) => {
+        if (active && changed) {
+          setTick((n) => n + 1);
+        }
+      });
+    };
+
+    refresh();
+    const unsub = subscribeInteractiveAllTime(() => {
+      if (active) setTick((n) => n + 1);
+    });
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      refresh();
+    }, 15_000);
+
+    return () => {
+      active = false;
+      unsub();
+      clearInterval(timer);
+    };
+  }, [gameId, hiddenByParam]);
+
+  const meta = useMemo(() => getInteractiveGameMeta(gameId), [gameId]);
+
+  const rankedEntries = useMemo<InteractiveAllTimePlayerRecord[]>(() => {
+    void tick;
+    const primarySort = meta.defaultSort;
+    const base = getInteractiveAllTimeLeaderboard(gameId, primarySort);
+
+    const byKey = new Map<string, InteractiveAllTimePlayerRecord>();
+    for (const entry of base) {
+      byKey.set(entry.key, entry);
+    }
+
+    if (fallbackEntries && fallbackEntries.length > 0) {
+      for (const fb of fallbackEntries) {
+        const cleanKey = (fb.key || fb.name || '')
+          .trim()
+          .replace(/^@+/, '')
+          .toLowerCase();
+        if (!cleanKey) continue;
+        const existing = byKey.get(cleanKey);
+        const wins = Math.max(existing?.wins || 0, Math.floor(Number(fb.wins) || 0));
+        const points = Math.max(existing?.points || 0, Math.floor(Number(fb.points) || 0));
+        byKey.set(cleanKey, {
+          key: cleanKey,
+          name: existing?.name || fb.name || cleanKey,
+          avatarUrl: existing?.avatarUrl || fb.avatarUrl,
+          wins,
+          points,
+          bestScore: existing?.bestScore || points,
+          roundsScored: existing?.roundsScored || (wins > 0 || points > 0 ? 1 : 0),
+          lastActiveAt: existing?.lastActiveAt || Date.now(),
+        });
+      }
+    }
+
+    const list = Array.from(byKey.values()).filter(
+      (entry) => entry.points > 0 || entry.wins > 0
+    );
+
+    const hasAnyPoints = list.some((e) => e.points > 0);
+    const effectiveSort = primarySort === 'points' && !hasAnyPoints ? 'wins' : primarySort;
+
+    list.sort((a, b) => {
+      if (effectiveSort === 'wins') {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        if (b.points !== a.points) return b.points - a.points;
+      } else {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+      }
+      return b.lastActiveAt - a.lastActiveAt;
+    });
+
+    return list.slice(0, 6);
+  }, [gameId, meta.defaultSort, fallbackEntries, tick]);
+
+  const totalPages = rankedEntries.length > 3 ? 2 : 1;
+
+  useEffect(() => {
+    if (totalPages <= 1) {
+      setPageIdx(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setPageIdx((prev) => (prev + 1) % totalPages);
+    }, 8_000);
+    return () => clearInterval(id);
+  }, [totalPages]);
+
+  if (hiddenByParam) return null;
+
+  const startOffset = pageIdx === 1 && rankedEntries.length > 3 ? 3 : 0;
+  const visibleSlice = rankedEntries.slice(startOffset, startOffset + 3);
+  const showPointsFirst =
+    meta.defaultSort === 'points' && rankedEntries.some((entry) => entry.points > 0);
+
+  const barContent = (
+    <div className="w-full rounded-xl bg-[#130322]/92 border border-[#F6C915]/40 backdrop-blur-md px-2.5 py-1.5 flex items-center gap-2 shadow-[0_10px_28px_rgba(0,0,0,0.68)] text-white">
+      <div className="inline-flex items-center gap-1.5 shrink-0 pr-1.5 border-r border-[#F6C915]/25">
+        <span className="w-5 h-5 rounded-md bg-gradient-to-b from-[#FFE47A] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow shrink-0">
+          {rankedEntries.length > 0 ? (
+            <Crown className="w-3 h-3" />
+          ) : (
+            <Trophy className="w-3 h-3" />
+          )}
+        </span>
+        <div className="leading-none">
+          <div className="text-[9.5px] font-black uppercase tracking-wider text-[#FFE47A]">
+            All-Time
+          </div>
+          <div className="text-[8.5px] font-bold text-[#C8B2DE] whitespace-nowrap">
+            {totalPages > 1
+              ? startOffset === 0
+                ? 'Top 1–3'
+                : 'Top 4–6'
+              : meta.shortTitle}
+          </div>
+        </div>
+      </div>
+
+      {visibleSlice.length === 0 ? (
+        <div className="flex-1 min-w-0 flex items-center justify-between gap-2 text-[10.5px] font-semibold text-[#D6CBE2] truncate">
+          <span className="truncate">
+            Play rounds to claim #1 on the {meta.shortTitle} All-Time Leaderboard
+          </span>
+          <span className="text-[9.5px] font-mono uppercase tracking-wider text-[#FFE47A]/80 shrink-0">
+            Live Sync
+          </span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-0">
+          {visibleSlice.map((entry, idx) => {
+            const rank = startOffset + idx + 1;
+            const rankColor =
+              rank === 1
+                ? 'text-[#F6C915]'
+                : rank === 2
+                  ? 'text-slate-200'
+                  : rank === 3
+                    ? 'text-amber-400'
+                    : 'text-[#C8B2DE]';
+            const cardBorder =
+              rank === 1
+                ? 'bg-[#2E0A4C]/90 border-[#F6C915]/55'
+                : 'bg-[#210638]/85 border-[#F6C915]/22';
+
+            return (
+              <div
+                key={`${entry.key}_${rank}`}
+                className={`flex items-center justify-between gap-1.5 px-2 py-0.5 rounded-lg border min-w-0 ${cardBorder}`}
+              >
+                <div className="flex items-center gap-1 min-w-0">
+                  <span
+                    className={`text-[10px] font-black tabular-nums shrink-0 ${rankColor}`}
+                  >
+                    #{rank}
+                  </span>
+                  <DecoratedAvatar
+                    handle={entry.key}
+                    displayName={entry.name}
+                    src={entry.avatarUrl}
+                    alt={entry.name}
+                    className="w-4 h-4 border border-[#F6C915]/50 bg-[#2B0944] shrink-0"
+                    fallbackClassName="bg-[#3D1260] text-[8px] font-black text-[#FFE47A]"
+                  />
+                  <span className="text-[10.5px] font-bold text-white truncate">
+                    {entry.name}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 font-mono text-[10px] font-extrabold shrink-0 tabular-nums">
+                  {showPointsFirst ? (
+                    <>
+                      <span className="text-[#FFE47A]">
+                        {entry.points.toLocaleString()}
+                      </span>
+                      {entry.wins > 0 && (
+                        <span className="text-emerald-300 text-[9px]">
+                          {entry.wins}W
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-emerald-300">{entry.wins}W</span>
+                      {entry.points > 0 && (
+                        <span className="text-[#FFE47A]/90 text-[9px]">
+                          {entry.points.toLocaleString()}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  if (variant === 'inline') {
+    return <div className="shrink-0 w-full">{barContent}</div>;
+  }
+
+  return (
+    <div
+      className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-16px)] max-w-[695px] pointer-events-none"
+      aria-label={`${meta.title} All-Time Scoreboard`}
+    >
+      {barContent}
+    </div>
+  );
+};

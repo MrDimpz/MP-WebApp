@@ -14,7 +14,7 @@ import {
   isFirestoreWritePaused,
   markFirestoreQuotaExhausted,
 } from './firestore-quota';
-import { isMysqlBackendActiveSync } from './mysql-client';
+import { isMysqlBackendActiveSync, shouldUseMysqlBackend } from './mysql-client';
 
 export type OverlayBackgroundMode = 'transparent' | 'dark';
 
@@ -98,7 +98,7 @@ const ALLOWED_FIRESTORE_GAMES = new Set([
   'feudint',
   'pointlessint',
 ]);
-const MAX_FIRESTORE_STATE_BYTES = 750_000;
+const MAX_FIRESTORE_STATE_BYTES = 48_000;
 
 let inMemoryFallbackChannel = '';
 
@@ -609,7 +609,7 @@ export function useOverlaySync<T>({
       return;
     }
     if (!ALLOWED_FIRESTORE_GAMES.has(cleanGameId)) return;
-    if (isFirestoreWritePaused()) {
+    if (isMysqlBackendActiveSync() || isFirestoreWritePaused()) {
       clearPendingFirestorePush();
       return;
     }
@@ -620,6 +620,27 @@ export function useOverlaySync<T>({
       resolvedChannel
     );
     if (docIds.length === 0) return;
+
+    void shouldUseMysqlBackend().then((useMysql) => {
+      if (useMysql) {
+        clearPendingFirestorePush();
+        return;
+      }
+      flushFirestoreWriteAfterCheck(packet, docIds);
+    });
+  };
+
+  const flushFirestoreWriteAfterCheck = (
+    packet: OverlaySyncPacket<T>,
+    docIds: string[]
+  ) => {
+    if (isOverlay || !isMountedRef.current || !packet || packet.state === undefined) {
+      return;
+    }
+    if (isMysqlBackendActiveSync() || isFirestoreWritePaused()) {
+      clearPendingFirestorePush();
+      return;
+    }
 
     const now = Date.now();
     if (now < fsCooldownUntilRef.current) {
@@ -705,13 +726,9 @@ export function useOverlaySync<T>({
         updatedAt: serverTimestamp(),
       };
 
-      // Write primary doc always; refresh secondary streamer alias doc sparsely to preserve daily Firestore write quota
+      // Write only the primary channel doc to avoid doubling daily Firestore write units
       const startedAt = Date.now();
-      const shouldIncludeAliasDoc =
-        docIds.length > 1 &&
-        (lastSecondaryAliasWriteAtRef.current === 0 ||
-          (semanticChanged && startedAt - lastSecondaryAliasWriteAtRef.current >= 120_000));
-      const targetDocIds = shouldIncludeAliasDoc ? docIds : [docIds[0]];
+      const targetDocIds = [docIds[0]];
 
       fsInFlightRef.current = true;
       fsStartedAtRef.current = startedAt;
@@ -828,12 +845,19 @@ export function useOverlaySync<T>({
       return;
     }
 
-    // When local Socket.IO or HTTP REST overlay relay is healthy, only checkpoint
-    // to Firestore once every 60s to stay well within Firestore's free daily write quota.
-    // Even in fallback mode, throttle to >=15s between semantic checkpoints.
+    // When local Socket.IO or HTTP REST overlay relay is healthy, skip Firestore
+    // overlay writes entirely — Socket.IO / HTTP already sync overlays in <100ms
+    // without consuming Firestore's free daily write-unit quota (1 KiB = 1 unit).
     const isDirectRelayHealthy =
       Boolean(socketRef.current?.connected) || lastHttpConfirmedSeqRef.current > 0;
-    const minIntervalMs = isDirectRelayHealthy ? 60_000 : 15_000;
+    if (isDirectRelayHealthy) {
+      clearPendingFirestorePush();
+      return;
+    }
+
+    // Fallback mode (only when direct Socket.IO/HTTP relay is unavailable):
+    // throttle checkpoints to >= 60s between semantic changes.
+    const minIntervalMs = 60_000;
 
     if (
       lastFirestoreWriteAtRef.current === 0 ||
@@ -1378,79 +1402,87 @@ export function useOverlaySync<T>({
       };
       joinOverlayRoom();
 
-      // 4) Firebase Firestore real-time overlay subscription
+      // 4) Firebase Firestore real-time overlay subscription (ONLY when Hostinger MySQL is NOT active)
       // Subscribe ONLY to the single most authoritative doc (channel if paired, else streamer, else default)
       // to prevent dual-doc flickering between channel and streamer alias docs!
       const firestoreUnsubs: Array<() => void> = [];
+      let firestoreSubCancelled = false;
       const allFsDocIds = buildOverlayFirestoreDocIds(
         cleanGameId,
         cleanStreamer,
         resolvedChannel
       );
-      const fsDocIds =
-        !isMysqlBackendActiveSync() && !isFirestoreWritePaused() && allFsDocIds.length > 0
-          ? [allFsDocIds[0]]
-          : [];
-      for (const fsDocId of fsDocIds) {
-        const fsDocPath = `${OVERLAY_FIRESTORE_COLLECTION}/${fsDocId}`;
-        try {
-          const unsub = onSnapshot(
-            doc(db, OVERLAY_FIRESTORE_COLLECTION, fsDocId),
-            (snap) => {
-              if (!isMountedRef.current || !snap.exists()) return;
-              const data = snap.data() as Record<string, unknown> | undefined;
-              if (!data || data.gameId !== cleanGameId || !data.state) return;
+      if (!isMysqlBackendActiveSync() && !isFirestoreWritePaused() && allFsDocIds.length > 0) {
+        void shouldUseMysqlBackend().then((useMysql) => {
+          if (useMysql || firestoreSubCancelled || !isMountedRef.current || isFirestoreWritePaused()) {
+            return;
+          }
+          const fsDocIds = [allFsDocIds[0]];
+          for (const fsDocId of fsDocIds) {
+            const fsDocPath = `${OVERLAY_FIRESTORE_COLLECTION}/${fsDocId}`;
+            try {
+              const unsub = onSnapshot(
+                doc(db, OVERLAY_FIRESTORE_COLLECTION, fsDocId),
+                (snap) => {
+                  if (!isMountedRef.current || !snap.exists()) return;
+                  const data = snap.data() as Record<string, unknown> | undefined;
+                  if (!data || data.gameId !== cleanGameId || !data.state) return;
 
-              const rawUpdated = data.updatedAt;
-              let updatedAtMs = Date.now();
-              if (rawUpdated instanceof Timestamp) {
-                updatedAtMs = rawUpdated.toMillis();
-              } else if (
-                rawUpdated &&
-                typeof (rawUpdated as { toMillis?: () => number }).toMillis === 'function'
-              ) {
-                updatedAtMs = (rawUpdated as { toMillis: () => number }).toMillis();
-              } else if (typeof rawUpdated === 'number') {
-                updatedAtMs = rawUpdated;
-              }
+                  const rawUpdated = data.updatedAt;
+                  let updatedAtMs = Date.now();
+                  if (rawUpdated instanceof Timestamp) {
+                    updatedAtMs = rawUpdated.toMillis();
+                  } else if (
+                    rawUpdated &&
+                    typeof (rawUpdated as { toMillis?: () => number }).toMillis === 'function'
+                  ) {
+                    updatedAtMs = (rawUpdated as { toMillis: () => number }).toMillis();
+                  } else if (typeof rawUpdated === 'number') {
+                    updatedAtMs = rawUpdated;
+                  }
 
-              const unwrappedState = fromFirestoreSafeValue(data.state) as T;
-              acceptRemotePacket(
-                {
-                  type: 'state-sync',
-                  gameId: String(data.gameId || cleanGameId),
-                  channel: typeof data.channel === 'string' ? data.channel : '',
-                  streamer: typeof data.streamer === 'string' ? data.streamer : '',
-                  hostSessionId:
-                    typeof data.hostSessionId === 'string' ? data.hostSessionId : '',
-                  seq: typeof data.seq === 'number' ? data.seq : 0,
-                  stateHash:
-                    typeof data.stateHash === 'string' ? data.stateHash : '',
-                  state: unwrappedState,
-                  updatedAt: updatedAtMs,
+                  const unwrappedState = fromFirestoreSafeValue(data.state) as T;
+                  acceptRemotePacket(
+                    {
+                      type: 'state-sync',
+                      gameId: String(data.gameId || cleanGameId),
+                      channel: typeof data.channel === 'string' ? data.channel : '',
+                      streamer: typeof data.streamer === 'string' ? data.streamer : '',
+                      hostSessionId:
+                        typeof data.hostSessionId === 'string' ? data.hostSessionId : '',
+                      seq: typeof data.seq === 'number' ? data.seq : 0,
+                      stateHash:
+                        typeof data.stateHash === 'string' ? data.stateHash : '',
+                      state: unwrappedState,
+                      updatedAt: updatedAtMs,
+                    },
+                    'network'
+                  );
                 },
-                'network'
+                (err) => {
+                  if (isFirestoreQuotaError(err)) {
+                    markFirestoreQuotaExhausted(err);
+                    return;
+                  }
+                  if (isFirestorePermissionError(err)) {
+                    handleFirestoreError(err, OperationType.GET, fsDocPath);
+                  }
+                }
               );
-            },
-            (err) => {
+              firestoreUnsubs.push(unsub);
+            } catch (err) {
               if (isFirestoreQuotaError(err)) {
                 markFirestoreQuotaExhausted(err);
-                return;
-              }
-              if (isFirestorePermissionError(err)) {
+              } else if (isFirestorePermissionError(err)) {
                 handleFirestoreError(err, OperationType.GET, fsDocPath);
               }
             }
-          );
-          firestoreUnsubs.push(unsub);
-        } catch (err) {
-          if (isFirestoreQuotaError(err)) {
-            markFirestoreQuotaExhausted(err);
-          } else if (isFirestorePermissionError(err)) {
-            handleFirestoreError(err, OperationType.GET, fsDocPath);
           }
-        }
+        });
       }
+      firestoreUnsubs.push(() => {
+        firestoreSubCancelled = true;
+      });
 
       // 5) Version-checked HTTP /api/overlay/state gentle fallback polling (Firestore + Socket.IO handle real-time)
       let isCancelled = false;

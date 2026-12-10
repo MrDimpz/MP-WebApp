@@ -317,7 +317,7 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
-              <span>{seats.length}/30</span>
+              <span>{seats.length}/{COLLAB_MAX_PLAYERS}</span>
             </button>
           </div>
 
@@ -538,10 +538,23 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
               <button
                 type="button"
                 onClick={onOpenColorPicker}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0 ${
+                  mySeat?.colorChanged
+                    ? 'bg-purple-100 dark:bg-[#2a0c42] text-[#4a1259] dark:text-purple-200 border border-purple-300 dark:border-purple-700/70'
+                    : 'bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830]'
+                }`}
               >
-                <Palette className="w-3.5 h-3.5" />
-                <span>{mySeat ? 'Change Ink' : 'Pick Ink'}</span>
+                {mySeat?.colorChanged ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Colour Locked</span>
+                  </>
+                ) : (
+                  <>
+                    <Palette className="w-3.5 h-3.5" />
+                    <span>{mySeat ? 'Change Colour (1 Left)' : 'Pick Colour'}</span>
+                  </>
+                )}
               </button>
             </div>
 
@@ -550,7 +563,7 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                 <div className="p-8 text-center text-xs text-slate-500 dark:text-purple-300/75 space-y-2">
                   <Users className="w-6 h-6 mx-auto opacity-60" />
                   <p className="font-semibold">No players seated yet.</p>
-                  <p>Pick one of the 30 exclusive ink colors to start solving!</p>
+                  <p>Pick one of the {COLLAB_MAX_PLAYERS} exclusive ink colours to start solving!</p>
                 </div>
               ) : (
                 sortedSeats.map((seat) => {

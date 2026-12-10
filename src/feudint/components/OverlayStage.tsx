@@ -9,6 +9,7 @@ import { FinalWinnerPopup } from './FinalWinnerPopup';
 import { FinalScoreboardModal } from './FinalScoreboardModal';
 import { FinalTransitionModal } from './FinalTransitionModal';
 import { RoundReminderPopup } from './RoundReminderPopup';
+import { OverlayAllTimeScoreboard } from '@/components/interactive-games/overlay-all-time-scoreboard';
 
 interface OverlayStageProps {
   snapshot: FeudOverlaySnapshot;
@@ -240,40 +241,12 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           )}
         </div>
 
-        {/* All-Time Hall of Fame Leaderboard Strip (compact single-row bar) */}
-        {snapshot.hofTop10.length > 0 && (
-          <div className="shrink-0 rounded-xl bg-[#140322]/90 border border-[#F6C915]/25 px-2.5 py-1.5 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FFE47A] shrink-0">
-              <Crown className="w-3 h-3 text-[#F6C915]" />
-              <span>HOF</span>
-            </span>
-            <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-0">
-              {snapshot.hofTop10.slice(0, 3).map((entry, idx) => (
-                <div
-                  key={`${entry.key || entry.name}_${idx}`}
-                  className="flex items-center justify-between gap-1 px-2 py-0.5 rounded-lg bg-[#24073D]/85 border border-[#F6C915]/25 min-w-0"
-                >
-                  <div className="flex items-center gap-1 min-w-0">
-                    <span className="text-[10px] font-black text-[#F6C915] shrink-0">
-                      #{idx + 1}
-                    </span>
-                    <OverlayMiniAvatar
-                      handle={entry.key || entry.name}
-                      label={entry.name}
-                      avatarUrl={entry.avatarUrl}
-                    />
-                    <span className="text-[10px] font-bold text-white truncate">
-                      {entry.name}
-                    </span>
-                  </div>
-                  <span className="font-feud-mono text-[10px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
-                    {entry.wins}W
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* All-Time Hall of Fame Leaderboard Strip (live Hostinger MySQL + host snapshot) */}
+        <OverlayAllTimeScoreboard
+          gameId="feudint"
+          variant="inline"
+          fallbackEntries={snapshot.hofTop10}
+        />
 
         {/* Dramatic Red X Overlay */}
         <RedXOverlay count={snapshot.redXOverlay} contained />

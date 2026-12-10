@@ -42,13 +42,8 @@ import { COLLAB_MAX_PLAYERS, getCollabColor } from './data/colorPalette';
 import {
   adminResetCollabBoard,
   claimCollabColorSeat,
-  fetchPreviewRelayState,
-  releaseCollabColorSeat,
+  fetchCollabState,
   sendCollabChatMessage,
-  shouldUsePreviewRelay,
-  subscribeCollabChat,
-  subscribeCollabPlayers,
-  subscribeCollabSectors,
   updateCollabSeatStats,
   writeCollabSectorCells,
   type CollabCellEntry,
@@ -181,17 +176,15 @@ export default function CollabCrosswordApp() {
     }
   }, []);
 
-  // Real-time collaborative state from Firestore + preview relay + Socket.IO
-  const [firestoreSeats, setFirestoreSeats] = useState<CollabPlayerSeat[]>([]);
+  // Real-time collaborative state from Hostinger MySQL / server API + Socket.IO
   const [relaySeats, setRelaySeats] = useState<CollabPlayerSeat[]>([]);
-  const [firestoreCells, setFirestoreCells] = useState<Record<string, CollabCellEntry>>({});
   const [relayCells, setRelayCells] = useState<Record<string, CollabCellEntry>>({});
   const [optimisticCells, setOptimisticCells] = useState<
     Record<string, { entry: CollabCellEntry | null; ts: number }>
   >({});
-  const [firestoreChat, setFirestoreChat] = useState<CollabChatMessage[]>([]);
   const [relayChat, setRelayChat] = useState<CollabChatMessage[]>([]);
   const [remotePlayers, setRemotePlayers] = useState<LiveCollabPresence[]>([]);
+  const [seatsLoaded, setSeatsLoaded] = useState<boolean>(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [clueLockNotice, setClueLockNotice] = useState<{
     message: string;
@@ -199,27 +192,19 @@ export default function CollabCrosswordApp() {
   } | null>(null);
   const clueLockNoticeTimerRef = useRef<number | null>(null);
 
-  const seats = useMemo(() => {
-    if (relaySeats.length === 0) return firestoreSeats;
-    const byColor = new Map<string, CollabPlayerSeat>();
-    for (const s of relaySeats) byColor.set(s.colorId, s);
-    for (const s of firestoreSeats) byColor.set(s.colorId, s);
-    return Array.from(byColor.values()).sort((a, b) => a.colorId.localeCompare(b.colorId));
-  }, [firestoreSeats, relaySeats]);
+  const seats = useMemo(
+    () => [...relaySeats].sort((a, b) => a.colorId.localeCompare(b.colorId)),
+    [relaySeats]
+  );
 
-  const chatMessages = useMemo(() => {
-    if (relayChat.length === 0) return firestoreChat;
-    const byId = new Map<string, CollabChatMessage>();
-    for (const m of relayChat) byId.set(m.messageId, m);
-    for (const m of firestoreChat) byId.set(m.messageId, m);
-    return Array.from(byId.values())
-      .sort((a, b) => a.createdAtMs - b.createdAtMs)
-      .slice(-150);
-  }, [firestoreChat, relayChat]);
+  const chatMessages = useMemo(
+    () => [...relayChat].sort((a, b) => a.createdAtMs - b.createdAtMs).slice(-150),
+    [relayChat]
+  );
 
-  // Merge Firestore authoritative cells, preview relay cells, and fresh optimistic cells (<4s)
+  // Merge authoritative server cells and fresh optimistic cells (<4s)
   const collabCells = useMemo(() => {
-    const merged: Record<string, CollabCellEntry> = { ...relayCells, ...firestoreCells };
+    const merged: Record<string, CollabCellEntry> = { ...relayCells };
     const now = Date.now();
     for (const [k, opt] of Object.entries(optimisticCells)) {
       if (now - opt.ts > 4000) continue;
@@ -227,7 +212,7 @@ export default function CollabCrosswordApp() {
       else delete merged[k];
     }
     return merged;
-  }, [relayCells, firestoreCells, optimisticCells]);
+  }, [relayCells, optimisticCells]);
 
   // Identify current signed-in player's claimed color seat
   const mySeat = useMemo(() => {
@@ -441,49 +426,25 @@ export default function CollabCrosswordApp() {
     }
   }, [activeWord, lockedClueOwners, findFirstUnlockedWord]);
 
-  // Subscribe to Firestore collections (players, 36 board sectors, persistent chat)
-  // and hydrate preview relay state if running under local/AI Studio test-auth bypass
+  // Hydrate authoritative board state from Hostinger MySQL / server API (live deltas arrive via Socket.IO)
   useEffect(() => {
     let active = true;
-    fetchPreviewRelayState()
+    fetchCollabState()
       .then((snap) => {
-        if (!active || !snap) return;
-        setRelaySeats(snap.seats);
-        setRelayCells(snap.cells);
-        setRelayChat(snap.chat);
+        if (!active) return;
+        if (snap) {
+          setRelaySeats(snap.seats);
+          setRelayCells(snap.cells);
+          setRelayChat(snap.chat);
+        }
+        setSeatsLoaded(true);
       })
-      .catch(() => {});
-
-    const unsubPlayers = subscribeCollabPlayers(
-      (nextSeats) => setFirestoreSeats(nextSeats),
-      () => setSyncNotice('Live player roster temporarily paused — reconnecting...')
-    );
-    const unsubSectors = subscribeCollabSectors(
-      (nextCells) => {
-        setFirestoreCells(nextCells);
-        // Prune confirmed optimistic entries
-        setOptimisticCells((prev) => {
-          if (Object.keys(prev).length === 0) return prev;
-          const now = Date.now();
-          const cleaned: typeof prev = {};
-          for (const [k, v] of Object.entries(prev)) {
-            if (now - v.ts < 1500) cleaned[k] = v;
-          }
-          return cleaned;
-        });
-      },
-      () => setSyncNotice('Board sync temporarily paused — reconnecting...')
-    );
-    const unsubChat = subscribeCollabChat(
-      (nextMsgs) => setFirestoreChat(nextMsgs),
-      () => setSyncNotice('Chat sync temporarily paused — reconnecting...')
-    );
+      .catch(() => {
+        if (active) setSeatsLoaded(true);
+      });
 
     return () => {
       active = false;
-      unsubPlayers();
-      unsubSectors();
-      unsubChat();
     };
   }, []);
 
@@ -501,12 +462,13 @@ export default function CollabCrosswordApp() {
     }
   }, [chatMessages.length, isChatVisible]);
 
-  // Gently prompt signed-in users without a claimed ink color to pick one on arrival
+  // Gently prompt signed-in users without a claimed ink color to pick one once seats finish loading
   useEffect(() => {
     if (!currentUser) {
       didAutoPromptPaletteRef.current = false;
       return;
     }
+    if (!seatsLoaded) return;
     if (mySeat) {
       didAutoPromptPaletteRef.current = true;
       return;
@@ -517,10 +479,10 @@ export default function CollabCrosswordApp() {
           didAutoPromptPaletteRef.current = true;
           setPaletteModalOpen(true);
         }
-      }, 650);
+      }, 350);
       return () => window.clearTimeout(timer);
     }
-  }, [currentUser, mySeat]);
+  }, [currentUser, mySeat, seatsLoaded]);
 
   // Socket.IO connection for live online presence, remote cursors, and instant cell relay
   useEffect(() => {
@@ -658,6 +620,36 @@ export default function CollabCrosswordApp() {
         if (prev.some((m) => m.messageId === payload.message!.messageId)) return prev;
         return [...prev, payload.message!].slice(-150);
       });
+    });
+
+    socket.on(
+      'collab:chat-recolor',
+      (payload: { userId?: string; colorId?: string; colorHex?: string }) => {
+        if (!payload?.userId || !payload.colorId || !payload.colorHex) return;
+        setRelayChat((prev) =>
+          prev.map((m) =>
+            m.userId === payload.userId
+              ? { ...m, colorId: payload.colorId!, colorHex: payload.colorHex! }
+              : m
+          )
+        );
+      }
+    );
+
+    socket.on('collab:board-reset', () => {
+      setRelayCells({});
+      setOptimisticCells({});
+    });
+
+    socket.io.on('reconnect', () => {
+      fetchCollabState()
+        .then((snap) => {
+          if (!snap) return;
+          setRelaySeats(snap.seats);
+          setRelayCells(snap.cells);
+          setRelayChat(snap.chat);
+        })
+        .catch(() => {});
     });
 
     return () => {
@@ -1242,7 +1234,7 @@ export default function CollabCrosswordApp() {
     showClueLockedNotice,
   ]);
 
-  // Color seat actions
+  // Color seat actions (initial claim & one-time colour change with instant board recoloring)
   const handleClaimColor = useCallback(
     async (colorId: string) => {
       if (!currentUser) {
@@ -1256,26 +1248,65 @@ export default function CollabCrosswordApp() {
         }
         return { ok: false, message: res.message };
       }
-      if (shouldUsePreviewRelay(currentUser)) {
-        setRelaySeats((prev) => {
-          const filtered = prev.filter(
-            (s) => s.userId !== res.seat.userId && s.colorId !== res.seat.colorId
-          );
-          return [...filtered, res.seat].sort((a, b) => a.colorId.localeCompare(b.colorId));
+
+      // Immediately reflect the claimed/updated seat in local state so UI never lags
+      setRelaySeats((prev) => {
+        const filtered = prev.filter(
+          (s) => s.userId !== res.seat.userId && s.colorId !== res.seat.colorId
+        );
+        return [...filtered, res.seat].sort((a, b) => a.colorId.localeCompare(b.colorId));
+      });
+
+      if (res.changedColor) {
+        const newColorId = res.seat.colorId;
+        const newColorHex = res.seat.colorHex;
+        if (Object.keys(res.recoloredPatch).length > 0) {
+          setRelayCells((prev) => ({ ...prev, ...res.recoloredPatch }));
+        } else {
+          setRelayCells((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const [k, cell] of Object.entries(prev)) {
+              if (cell.userId === currentUser.uid) {
+                next[k] = { ...cell, colorId: newColorId, colorHex: newColorHex };
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+        }
+        setOptimisticCells((prev) => {
+          if (Object.keys(prev).length === 0) return prev;
+          const next = { ...prev };
+          for (const [k, item] of Object.entries(prev)) {
+            if (item.entry && item.entry.userId === currentUser.uid) {
+              next[k] = {
+                ...item,
+                entry: { ...item.entry, colorId: newColorId, colorHex: newColorHex },
+              };
+            }
+          }
+          return next;
         });
+        setRelayChat((prev) =>
+          prev.map((m) =>
+            m.userId === currentUser.uid
+              ? { ...m, colorId: newColorId, colorHex: newColorHex }
+              : m
+          )
+        );
+        const pickedName = getCollabColor(newColorId)?.name || newColorId;
+        setSyncNotice(
+          res.recoloredCellsCount > 0
+            ? `Colour changed to ${pickedName} — ${res.recoloredCellsCount.toLocaleString()} of your answers recoloured!`
+            : `Colour changed to ${pickedName} (one-time change used).`
+        );
       }
+
       return { ok: true };
     },
     [currentUser, mySeat?.colorId]
   );
-
-  const handleReleaseSeat = useCallback(async () => {
-    if (!mySeat || !currentUser) return;
-    await releaseCollabColorSeat(currentUser, mySeat.colorId);
-    if (shouldUsePreviewRelay(currentUser)) {
-      setRelaySeats((prev) => prev.filter((s) => s.colorId !== mySeat.colorId));
-    }
-  }, [mySeat, currentUser]);
 
   const handleSendChat = useCallback(
     async (text: string) => {
@@ -1433,34 +1464,54 @@ export default function CollabCrosswordApp() {
               <span className="hidden sm:inline">Stream 12×12</span>
             </button>
 
-            {/* Exclusive Ink Color Seat Button */}
-            <button
-              type="button"
-              onClick={() => setPaletteModalOpen(true)}
-              title={mySeat ? `Your Ink: ${myPalette?.name || mySeat.colorId}` : 'Pick your exclusive font color'}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                mySeat
-                  ? 'bg-white dark:bg-[#240938] text-[#2B0938] dark:text-white border-[#D4A437]'
-                  : 'bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border-[#D4A437]'
-              }`}
-            >
-              {mySeat ? (
-                <>
+            {/* Exclusive Ink Color Seat & One-Time Change Button */}
+            {mySeat ? (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPaletteModalOpen(true)}
+                  title={
+                    mySeat.colorChanged
+                      ? `Your Ink: ${myPalette?.name || mySeat.colorId} (Colour locked)`
+                      : `Your Ink: ${myPalette?.name || mySeat.colorId} — Click to use your one-time colour change`
+                  }
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border bg-white dark:bg-[#240938] text-[#2B0938] dark:text-white border-[#D4A437] transition-colors cursor-pointer whitespace-nowrap"
+                >
                   <span
                     style={{ backgroundColor: mySeat.colorHex }}
                     className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
                   />
-                  <span className="hidden md:inline max-w-[92px] truncate">
+                  <span className="hidden md:inline max-w-[96px] truncate">
                     {myPalette?.name || 'My Ink'}
                   </span>
-                </>
-              ) : (
-                <>
-                  <Palette className="w-3.5 h-3.5 shrink-0" />
-                  <span>Pick Ink</span>
-                </>
-              )}
-            </button>
+                  {mySeat.colorChanged && (
+                    <Lock className="w-3 h-3 text-slate-400 dark:text-purple-300 shrink-0" />
+                  )}
+                </button>
+                {!mySeat.colorChanged && (
+                  <button
+                    type="button"
+                    onClick={() => setPaletteModalOpen(true)}
+                    title="Use your one-time colour change and recolour all of your answers"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border border-[#D4A437] bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Palette className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Change Colour</span>
+                    <span className="sm:hidden">Swap</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPaletteModalOpen(true)}
+                title="Pick your exclusive font colour"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border-[#D4A437] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Palette className="w-3.5 h-3.5 shrink-0" />
+                <span>Pick Colour</span>
+              </button>
+            )}
 
             {/* Zoom Controls */}
             <div className="hidden md:flex items-center bg-purple-50 dark:bg-[#11031A] border border-purple-200 dark:border-purple-800/70 rounded-lg p-0.5">
@@ -1911,7 +1962,13 @@ export default function CollabCrosswordApp() {
                       className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#1D0830] bg-[#F6C915] hover:bg-[#FFE047] rounded-xl cursor-pointer"
                     >
                       <Palette className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{mySeat ? `Ink: ${myPalette?.name}` : 'Pick Font Color'}</span>
+                      <span className="truncate">
+                        {!mySeat
+                          ? 'Pick Font Colour'
+                          : mySeat.colorChanged
+                          ? `Ink: ${myPalette?.name}`
+                          : 'Change Colour (1 Left)'}
+                      </span>
                     </button>
 
                     <button
@@ -1956,7 +2013,7 @@ export default function CollabCrosswordApp() {
                       className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
                     >
                       <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span>Players ({seats.length}/30)</span>
+                      <span>Players ({seats.length}/{COLLAB_MAX_PLAYERS})</span>
                     </button>
 
                     <button
@@ -2168,7 +2225,7 @@ export default function CollabCrosswordApp() {
         />
       </div>
 
-      {/* 30-COLOR EXCLUSIVE FONT PALETTE MODAL */}
+      {/* 48-COLOR EXCLUSIVE FONT PALETTE MODAL */}
       <ColorPaletteModal
         isOpen={paletteModalOpen}
         canDismiss={true}
@@ -2177,7 +2234,6 @@ export default function CollabCrosswordApp() {
         seats={seats}
         mySeat={mySeat}
         onClaimColor={handleClaimColor}
-        onReleaseSeat={handleReleaseSeat}
         onOpenSignIn={() => {
           setPaletteModalOpen(false);
           setAuthModalOpen(true);

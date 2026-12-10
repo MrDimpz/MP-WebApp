@@ -1,10 +1,11 @@
 import type { SurveyQuestion } from '../types/game';
 import { EXTRA_FINAL_QUESTIONS, EXTRA_MAIN_QUESTIONS } from './extraQuestions';
 import { EXPANDED_FINAL_QUESTIONS, EXPANDED_MAIN_QUESTIONS } from './expandedCategories';
+import { MEGA_MAIN_QUESTIONS } from './megaMainQuestions';
 
 /**
- * Full Feud Live survey bank (181 surveys across 50+ categories):
- * - 136 Main Round questions (6–8 answers each, summing to 100 points)
+ * Full Feud Live survey bank (306 surveys across 50+ categories):
+ * - 261 Main Round questions (6–8 answers each, summing to 100 points)
  * - 45 Top 10 Final Round questions (10 answers each, summing to 100 points)
  */
 const CORE_QUESTIONS: SurveyQuestion[] = [
@@ -343,6 +344,7 @@ export const QUESTION_BANK: SurveyQuestion[] = [
   ...CORE_QUESTIONS,
   ...EXTRA_MAIN_QUESTIONS,
   ...EXPANDED_MAIN_QUESTIONS,
+  ...MEGA_MAIN_QUESTIONS,
   ...EXTRA_FINAL_QUESTIONS,
   ...EXPANDED_FINAL_QUESTIONS,
 ];

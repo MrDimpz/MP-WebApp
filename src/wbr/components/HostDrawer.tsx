@@ -76,6 +76,8 @@ interface HostDrawerProps {
 
   // Avatar Store
   coins: number;
+  onSyncEarnedCoins?: () => Promise<number>;
+  syncingCoins?: boolean;
   onGrantBonusCoins: () => void;
   unlockedCosmetics: Set<string>;
   playerLoadout: PlayerLoadout;
@@ -126,6 +128,8 @@ export function HostDrawer({
   onSpawnBotsNow,
   chatLogs,
   coins,
+  onSyncEarnedCoins,
+  syncingCoins = false,
   onGrantBonusCoins,
   unlockedCosmetics,
   playerLoadout,
@@ -439,19 +443,33 @@ export function HostDrawer({
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-mono font-extrabold text-[#F6C915] tabular-nums">
                     <Coins className="w-4 h-4" />
-                    <span>{coins} FUSE COINS</span>
+                    <span>{coins.toLocaleString()} FUSE COINS</span>
                   </div>
-                  <div className="text-[10.5px] text-purple-200/75 mt-0.5">
-                    Synced with your Member Profile Avatar Store
+                  <div className="text-[10.5px] text-purple-200/80 mt-0.5">
+                    +25 Coins per safe word · +150 Coins per win (synced to linked @handle)
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onGrantBonusCoins}
-                  className="px-2.5 py-1 rounded-lg bg-[#F6C915]/15 hover:bg-[#F6C915]/25 text-[#F6C915] border border-[#F6C915]/35 text-[11px] font-bold cursor-pointer shrink-0"
-                >
-                  +250 Demo Coins
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onSyncEarnedCoins && (
+                    <button
+                      type="button"
+                      disabled={syncingCoins}
+                      onClick={() => void onSyncEarnedCoins()}
+                      className="px-2 py-1 rounded-lg bg-emerald-400/15 hover:bg-emerald-400/25 text-emerald-300 border border-emerald-400/35 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+                      title="Claim Fuse Coins earned from Short Fuse LIVE chat"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${syncingCoins ? 'animate-spin' : ''}`} />
+                      <span>Sync</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onGrantBonusCoins}
+                    className="px-2.5 py-1 rounded-lg bg-[#F6C915]/15 hover:bg-[#F6C915]/25 text-[#F6C915] border border-[#F6C915]/35 text-[11px] font-bold cursor-pointer"
+                  >
+                    +250 Demo
+                  </button>
+                </div>
               </div>
 
               <LoadoutPreviewHeader username={testUsername || 'streamer_test'} loadout={playerLoadout} />
