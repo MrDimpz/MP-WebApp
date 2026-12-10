@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Radio, Settings2 } from 'lucide-react';
+import { Check, Radio, Settings2, Trophy } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { TikTokChatItem, TikTokPlayerScore, TikTokStatus } from '../shared/types.ts';
 
@@ -40,16 +40,34 @@ export const TikTokScoreboard: React.FC<TikTokScoreboardProps> = ({
           </div>
         </div>
 
-        {isOwner && (
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={onOpenConnectModal}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 whitespace-nowrap"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('open-interactive-all-time-scoreboard', {
+                  detail: { scope: 'inkstream' },
+                })
+              )
+            }
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#F6C915]/60 bg-[#F6C915]/15 hover:bg-[#F6C915]/30 text-[11px] font-bold text-[#F6C915] cursor-pointer shrink-0 whitespace-nowrap"
+            title="Open InkStream All-Time Scoreboard"
           >
-            <Settings2 className="w-3 h-3" />
-            {status.connected ? 'Manage' : 'Connect'}
+            <Trophy className="w-3 h-3" />
+            <span>All-Time</span>
           </button>
-        )}
+
+          {isOwner && (
+            <button
+              type="button"
+              onClick={onOpenConnectModal}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Settings2 className="w-3 h-3" />
+              {status.connected ? 'Manage' : 'Connect'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Ranked TikTok Viewers */}

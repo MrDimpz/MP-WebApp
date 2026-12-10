@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Lock, LogIn, LogOut, Mail, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Lock, LogIn, LogOut, Mail, Trophy, UserPlus, Users } from 'lucide-react';
 import {
   clearActiveInteractiveStreamerSession,
   useInteractiveAuthStore,
@@ -41,6 +41,11 @@ const UnifiedAuthModal = lazy(() =>
     default: m.UnifiedAuthModal,
   }))
 );
+const InteractiveAllTimeModal = lazy(() =>
+  import('@/components/interactive-games/all-time-scoreboard-modal').then((m) => ({
+    default: m.InteractiveAllTimeModal,
+  }))
+);
 
 export function InteractiveGamesPage() {
   const { activeStreamer } = useInteractiveAuthStore();
@@ -56,11 +61,24 @@ export function InteractiveGamesPage() {
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [allTimeModalScope, setAllTimeModalScope] = useState<InteractiveGameSlug | 'all' | null>(null);
 
   const openAuthModal = (mode: 'login' | 'register' = 'login') => {
     setAuthModalMode(mode);
     setShowProfileModal(true);
   };
+
+  const renderAllTimeButton = (slug: InteractiveGameSlug, gameTitle: string) => (
+    <button
+      type="button"
+      onClick={() => setAllTimeModalScope(slug)}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#23063A] hover:bg-[#350B56] border border-[#D4A437]/70 text-[#F6C915] font-bold text-xs transition-all cursor-pointer shadow-xs whitespace-nowrap"
+      title={`Open ${gameTitle} All-Time Scoreboard`}
+    >
+      <Trophy size={13} />
+      <span>All-Time</span>
+    </button>
+  );
 
   const renderLimitBadge = (slug: InteractiveGameSlug) => {
     if (!isRegisteredSignedIn) {
@@ -242,6 +260,15 @@ export function InteractiveGamesPage() {
 
               <button
                 type="button"
+                onClick={() => setAllTimeModalScope('all')}
+                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs transition-all cursor-pointer shadow-md"
+              >
+                <Trophy size={15} />
+                <span>All-Time Scoreboards</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowAdminModal(true)}
                 className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915]/20 hover:bg-[#F6C915]/30 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
               >
@@ -387,14 +414,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="WiKirecTangled"
-                gameSlug="wikirec"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('wikirec', 'WiKirecTangled')}
+                <LiveOverlayButton
+                  gameTitle="WiKirecTangled"
+                  gameSlug="wikirec"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -434,14 +464,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="WikiContexto"
-                gameSlug="wikicon"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('wikicon', 'WikiContexto')}
+                <LiveOverlayButton
+                  gameTitle="WikiContexto"
+                  gameSlug="wikicon"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -481,14 +514,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Squared Interactive"
-                gameSlug="squaredint"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('squaredint', 'Squared Interactive')}
+                <LiveOverlayButton
+                  gameTitle="Squared Interactive"
+                  gameSlug="squaredint"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -528,14 +564,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="DeStack Interactive"
-                gameSlug="destackint"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('destackint', 'DeStack Interactive')}
+                <LiveOverlayButton
+                  gameTitle="DeStack Interactive"
+                  gameSlug="destackint"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -575,14 +614,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Crowdle"
-                gameSlug="crowdle"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('crowdle', 'Crowdle')}
+                <LiveOverlayButton
+                  gameTitle="Crowdle"
+                  gameSlug="crowdle"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -622,14 +664,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="MP Search Interactive"
-                gameSlug="mpsearch"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('mpsearchint', 'MP Search Interactive')}
+                <LiveOverlayButton
+                  gameTitle="MP Search Interactive"
+                  gameSlug="mpsearch"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -669,14 +714,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="InkStream"
-                gameSlug="inkstream"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('inkstream', 'InkStream')}
+                <LiveOverlayButton
+                  gameTitle="InkStream"
+                  gameSlug="inkstream"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -716,14 +764,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Word Hunt Extreme"
-                gameSlug="mpwh"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('mpwh', 'Word Hunt Extreme')}
+                <LiveOverlayButton
+                  gameTitle="Word Hunt Extreme"
+                  gameSlug="mpwh"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -764,14 +815,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Short Fuse"
-                gameSlug="short-fuse"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('wbr', 'Short Fuse')}
+                <LiveOverlayButton
+                  gameTitle="Short Fuse"
+                  gameSlug="short-fuse"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -812,14 +866,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Tug of Words"
-                gameSlug="tow"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('tow', 'Tug of Words')}
+                <LiveOverlayButton
+                  gameTitle="Tug of Words"
+                  gameSlug="tow"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -860,14 +917,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Grand Wheel Live"
-                gameSlug="grandwheel"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('grandwheelint', 'Grand Wheel Live')}
+                <LiveOverlayButton
+                  gameTitle="Grand Wheel Live"
+                  gameSlug="grandwheel"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -908,14 +968,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Feud Live"
-                gameSlug="feud"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('feudint', 'Feud Live')}
+                <LiveOverlayButton
+                  gameTitle="Feud Live"
+                  gameSlug="feud"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
 
@@ -957,14 +1020,17 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </Link>
-              <LiveOverlayButton
-                gameTitle="Pointless Live"
-                gameSlug="pointless"
-                streamerHandle={activeStreamer?.username}
-                recommendedSize="715 × 760 or 1430 × 1520"
-                label="LIVE Overlay"
-                onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-              />
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('pointlessint', 'Pointless Live')}
+                <LiveOverlayButton
+                  gameTitle="Pointless Live"
+                  gameSlug="pointless"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
         </div>
@@ -1012,6 +1078,13 @@ export function InteractiveGamesPage() {
               user={siteUser}
               initialTab="account"
               initialAuthMode={authModalMode}
+            />
+          )}
+          {allTimeModalScope !== null && (
+            <InteractiveAllTimeModal
+              isOpen={allTimeModalScope !== null}
+              onClose={() => setAllTimeModalScope(null)}
+              initialScope={allTimeModalScope}
             />
           )}
         </Suspense>

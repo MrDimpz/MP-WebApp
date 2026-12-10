@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Trophy } from 'lucide-react';
 import { SmoothMarquee } from '@/components/smooth-marquee';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import {
@@ -1488,12 +1489,29 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' }}>
           {!isSoloRoute && (
-            <LiveOverlayButton
-              gameTitle="WiKirecTangled"
-              gameSlug="wikirec"
-              streamerHandle={authorizedStreamer?.username || tiktokStatus.username}
-              recommendedSize="715 × 760 or 1430 × 1520"
-            />
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('open-interactive-all-time-scoreboard', {
+                      detail: { scope: 'wikirec' },
+                    })
+                  )
+                }
+                title="Open WiKirecTangled All-Time Scoreboard"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#23063A] hover:bg-[#350B56] border border-[#F6C915]/60 text-[#F6C915] font-bold text-xs transition-colors cursor-pointer"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>All-Time</span>
+              </button>
+              <LiveOverlayButton
+                gameTitle="WiKirecTangled"
+                gameSlug="wikirec"
+                streamerHandle={authorizedStreamer?.username || tiktokStatus.username}
+                recommendedSize="715 × 760 or 1430 × 1520"
+              />
+            </>
           )}
           <LoggedInIndicator />
         </div>

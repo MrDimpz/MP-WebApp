@@ -1588,6 +1588,21 @@ export function App({ soloOnly = false }: { soloOnly?: boolean }) {
                 <LoggedInIndicator />
               ) : (
                 <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent('open-interactive-all-time-scoreboard', {
+                          detail: { scope: 'wikicon' },
+                        })
+                      )
+                    }
+                    title="Open WikiContexto All-Time Scoreboard"
+                    className="px-2 py-1.5 text-[11px] font-bold rounded-xl bg-[#23063A] hover:bg-[#350B56] border border-[#F6C915]/60 text-[#F6C915] transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">All-Time</span>
+                  </button>
                   <LiveOverlayButton
                     gameTitle="WikiContexto"
                     gameSlug="wikicon"

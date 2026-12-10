@@ -43,6 +43,7 @@ const ALLOWED_LEADERBOARD_GAMES = new Set([
 const ALLOWED_PROGRESS_BUCKETS = new Set([
   "daily_streaks",
   "interactive_scores",
+  "interactive_all_time",
   "crossword",
   "rebus",
   "squared",

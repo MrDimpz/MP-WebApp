@@ -4,6 +4,12 @@ import {
   getCachedTikTokAvatar,
   isPlaceholderAvatarUrl,
 } from './unified-game-auth';
+import {
+  recordInteractiveAllTimeWin,
+  recordInteractiveAllTimeWins,
+  resetInteractiveAllTimeGame,
+} from './interactive-all-time';
+import type { InteractiveGameSlug } from './interactive-daily-limits';
 
 const STORAGE_PREFIX = 'mp_interactive_win_tally_v1_';
 const CHANNEL_NAME = 'mp_interactive_win_tally_sync_v1';
@@ -102,14 +108,16 @@ export function recordInteractiveWin(
   const map = readMap(gameId);
   const existing = map[key];
   const nextWins = (existing?.wins ?? 0) + 1;
+  const resolvedAvatar = resolveDurableWinnerAvatar(winnerName, avatarUrl, existing?.avatarUrl);
   map[key] = {
     key,
     name: cleanWinnerDisplayName(winnerName),
     wins: nextWins,
-    avatarUrl: resolveDurableWinnerAvatar(winnerName, avatarUrl, existing?.avatarUrl),
+    avatarUrl: resolvedAvatar,
     lastWonAt: Date.now(),
   };
   writeMap(gameId, map);
+  recordInteractiveAllTimeWin(gameId, winnerName, resolvedAvatar);
   return nextWins;
 }
 
@@ -121,24 +129,29 @@ export function recordInteractiveWins(
   const counts: Record<string, number> = {};
   const seenInRound = new Set<string>();
 
+  const recordedList: Array<{ name: string; avatarUrl?: string }> = [];
+
   for (const w of winners) {
     const key = normalizeWinnerKey(w.name);
     if (!key || seenInRound.has(key)) continue;
     seenInRound.add(key);
     const existing = map[key];
     const nextWins = (existing?.wins ?? 0) + 1;
+    const resolvedAvatar = resolveDurableWinnerAvatar(w.name, w.avatarUrl, existing?.avatarUrl);
     map[key] = {
       key,
       name: cleanWinnerDisplayName(w.name),
       wins: nextWins,
-      avatarUrl: resolveDurableWinnerAvatar(w.name, w.avatarUrl, existing?.avatarUrl),
+      avatarUrl: resolvedAvatar,
       lastWonAt: Date.now(),
     };
     counts[key] = nextWins;
+    recordedList.push({ name: w.name, avatarUrl: resolvedAvatar });
   }
 
   if (seenInRound.size > 0) {
     writeMap(gameId, map);
+    recordInteractiveAllTimeWins(gameId, recordedList);
   }
   return counts;
 }
@@ -157,6 +170,7 @@ export function getInteractiveWinLeaderboard(gameId: string): WinTallyEntry[] {
 
 export function resetInteractiveWinTally(gameId: string): void {
   writeMap(gameId, {});
+  resetInteractiveAllTimeGame(gameId as InteractiveGameSlug);
 }
 
 export function subscribeInteractiveWinTally(

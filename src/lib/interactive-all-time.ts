@@ -1,0 +1,685 @@
+import { CLOUD_HYDRATED_EVENT, scheduleCloudProgressSync } from './cloud-progress';
+import type { InteractiveGameSlug } from './interactive-daily-limits';
+
+export const INTERACTIVE_ALL_TIME_STORAGE_KEY = 'mp_interactive_all_time_v1';
+const CHANNEL_NAME = 'mp_interactive_all_time_sync_v1';
+const UPDATED_EVENT = 'mp-interactive-all-time-updated';
+const WIN_TALLY_PREFIX = 'mp_interactive_win_tally_v1_';
+const MAX_PLAYERS_PER_GAME = 120;
+
+export interface InteractiveGameMeta {
+  id: InteractiveGameSlug;
+  title: string;
+  shortTitle: string;
+  route: string;
+  defaultSort: 'points' | 'wins';
+  pointsLabel: string;
+  winsLabel: string;
+}
+
+export const INTERACTIVE_GAMES_META: InteractiveGameMeta[] = [
+  {
+    id: 'wikirec',
+    title: 'WiKirecTangled',
+    shortTitle: 'WiKirecTangled',
+    route: '/interactive-games/wikirec',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'wikicon',
+    title: 'WikiContexto',
+    shortTitle: 'WikiContexto',
+    route: '/interactive-games/wikicon',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'squaredint',
+    title: 'Squared Interactive',
+    shortTitle: 'Squared',
+    route: '/interactive-games/squared',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'destackint',
+    title: 'DeStack Interactive',
+    shortTitle: 'DeStack',
+    route: '/interactive-games/destack',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'crowdle',
+    title: 'Crowdle',
+    shortTitle: 'Crowdle',
+    route: '/interactive-games/crowdle',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'mpsearchint',
+    title: 'MP Search Interactive',
+    shortTitle: 'MP Search',
+    route: '/interactive-games/mpsearch',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'inkstream',
+    title: 'InkStream',
+    shortTitle: 'InkStream',
+    route: '/interactive-games/inkstream',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'mpwh',
+    title: 'Word Hunt Extreme',
+    shortTitle: 'Word Hunt',
+    route: '/interactive-games/mpwh',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'wbr',
+    title: 'Short Fuse',
+    shortTitle: 'Short Fuse',
+    route: '/interactive-games/short-fuse',
+    defaultSort: 'wins',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'tow',
+    title: 'Tug of Words',
+    shortTitle: 'Tug of Words',
+    route: '/interactive-games/tow',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'grandwheelint',
+    title: 'Grand Wheel Live',
+    shortTitle: 'Grand Wheel',
+    route: '/interactive-games/grandwheel',
+    defaultSort: 'wins',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'feudint',
+    title: 'Feud Live',
+    shortTitle: 'Feud Live',
+    route: '/interactive-games/feud',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'pointlessint',
+    title: 'Pointless Live',
+    shortTitle: 'Pointless',
+    route: '/interactive-games/pointless',
+    defaultSort: 'wins',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
+    id: 'lexi',
+    title: 'Lexi Tiles',
+    shortTitle: 'Lexi Tiles',
+    route: '/interactive-games/lexi',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+];
+
+const VALID_GAME_ID_SET = new Set<string>(INTERACTIVE_GAMES_META.map((g) => g.id));
+
+export function getInteractiveGameMeta(gameId: string): InteractiveGameMeta {
+  return (
+    INTERACTIVE_GAMES_META.find((g) => g.id === gameId) || {
+      id: 'wikirec',
+      title: gameId,
+      shortTitle: gameId,
+      route: '/interactive-games',
+      defaultSort: 'points',
+      pointsLabel: 'Points',
+      winsLabel: 'Wins',
+    }
+  );
+}
+
+export interface InteractiveAllTimePlayerRecord {
+  key: string;
+  name: string;
+  avatarUrl?: string;
+  wins: number;
+  points: number;
+  bestScore: number;
+  roundsScored: number;
+  lastActiveAt: number;
+}
+
+export interface InteractiveAllTimeStore {
+  games: Partial<Record<InteractiveGameSlug, Record<string, InteractiveAllTimePlayerRecord>>>;
+  updatedAt: number;
+}
+
+export interface CombinedAllTimePlayerEntry {
+  key: string;
+  name: string;
+  avatarUrl?: string;
+  totalWins: number;
+  totalPoints: number;
+  totalRoundsScored: number;
+  gamesPlayedCount: number;
+  perGame: Array<{
+    gameId: InteractiveGameSlug;
+    shortTitle: string;
+    wins: number;
+    points: number;
+  }>;
+  lastActiveAt: number;
+}
+
+export function normalizeAllTimePlayerKey(name: string): string {
+  return name.trim().replace(/^@+/, '').toLowerCase();
+}
+
+export function cleanAllTimeDisplayName(name: string): string {
+  const trimmed = name.trim();
+  return (trimmed.replace(/^@+/, '') || trimmed).slice(0, 60);
+}
+
+function sanitizeAvatarForCloud(url?: string): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return undefined;
+  if (trimmed.length > 320) return undefined;
+  if (/^(https:\/\/[^ ]+|\/api\/tiktok\/avatar\/[a-z0-9_.-]+)$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+function resolveBestAvatar(incoming?: string, existing?: string): string | undefined {
+  if (incoming && incoming.trim() && !incoming.includes('dicebear.com')) {
+    return incoming.trim();
+  }
+  if (existing && existing.trim() && !existing.includes('dicebear.com')) {
+    return existing.trim();
+  }
+  return incoming?.trim() || existing?.trim() || undefined;
+}
+
+function pruneGameMap(
+  gameMap: Record<string, InteractiveAllTimePlayerRecord>
+): Record<string, InteractiveAllTimePlayerRecord> {
+  const entries = Object.values(gameMap);
+  if (entries.length <= MAX_PLAYERS_PER_GAME) return gameMap;
+  entries.sort(
+    (a, b) =>
+      b.wins * 500 + b.points - (a.wins * 500 + a.points) ||
+      b.lastActiveAt - a.lastActiveAt
+  );
+  const pruned: Record<string, InteractiveAllTimePlayerRecord> = {};
+  for (const item of entries.slice(0, MAX_PLAYERS_PER_GAME)) {
+    pruned[item.key] = item;
+  }
+  return pruned;
+}
+
+function buildCloudSafePayload(store: InteractiveAllTimeStore): Record<string, unknown> {
+  const safeGames: Record<string, Record<string, Record<string, unknown>>> = {};
+  for (const [gameId, playerMap] of Object.entries(store.games || {})) {
+    if (!VALID_GAME_ID_SET.has(gameId) || !playerMap) continue;
+    const pruned = pruneGameMap(playerMap);
+    const outMap: Record<string, Record<string, unknown>> = {};
+    for (const [playerKey, rec] of Object.entries(pruned)) {
+      if (!playerKey || !rec) continue;
+      const cloudAvatar = sanitizeAvatarForCloud(rec.avatarUrl);
+      outMap[playerKey] = {
+        key: rec.key,
+        name: rec.name.slice(0, 60),
+        wins: Math.max(0, Math.floor(Number(rec.wins) || 0)),
+        points: Math.max(0, Math.floor(Number(rec.points) || 0)),
+        bestScore: Math.max(0, Math.floor(Number(rec.bestScore) || 0)),
+        roundsScored: Math.max(0, Math.floor(Number(rec.roundsScored) || 0)),
+        lastActiveAt: Number(rec.lastActiveAt) || Date.now(),
+        ...(cloudAvatar ? { avatarUrl: cloudAvatar } : {}),
+      };
+    }
+    if (Object.keys(outMap).length > 0) {
+      safeGames[gameId] = outMap;
+    }
+  }
+  return {
+    games: safeGames,
+    updatedAt: store.updatedAt || Date.now(),
+  };
+}
+
+let hasMigratedWinTallies = false;
+
+function readRawStore(): InteractiveAllTimeStore {
+  if (typeof window === 'undefined') {
+    return { games: {}, updatedAt: 0 };
+  }
+  try {
+    const raw = window.localStorage.getItem(INTERACTIVE_ALL_TIME_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<InteractiveAllTimeStore>;
+      if (parsed && typeof parsed === 'object' && parsed.games && typeof parsed.games === 'object') {
+        return {
+          games: parsed.games,
+          updatedAt: Number(parsed.updatedAt) || 0,
+        };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { games: {}, updatedAt: 0 };
+}
+
+function readStoreWithMigration(): InteractiveAllTimeStore {
+  const store = readRawStore();
+  if (typeof window === 'undefined' || hasMigratedWinTallies) {
+    return store;
+  }
+  hasMigratedWinTallies = true;
+  let dirty = false;
+
+  // One-time seamless backfill from existing per-game win tallies so prior champions appear immediately
+  for (const meta of INTERACTIVE_GAMES_META) {
+    try {
+      const raw = window.localStorage.getItem(`${WIN_TALLY_PREFIX}${meta.id}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Record<
+        string,
+        { key?: string; name?: string; wins?: number; avatarUrl?: string; lastWonAt?: number }
+      >;
+      if (!parsed || typeof parsed !== 'object') continue;
+      const targetMap: Record<string, InteractiveAllTimePlayerRecord> = {
+        ...(store.games[meta.id] || {}),
+      };
+      let gameDirty = false;
+      for (const item of Object.values(parsed)) {
+        if (!item || !item.name) continue;
+        const key = normalizeAllTimePlayerKey(item.key || item.name);
+        if (!key) continue;
+        const wins = Math.max(0, Math.floor(Number(item.wins) || 0));
+        if (wins <= 0) continue;
+        const existing = targetMap[key];
+        if (!existing || existing.wins < wins) {
+          targetMap[key] = {
+            key,
+            name: existing?.name || cleanAllTimeDisplayName(item.name),
+            avatarUrl: resolveBestAvatar(item.avatarUrl, existing?.avatarUrl),
+            wins: Math.max(existing?.wins || 0, wins),
+            points: existing?.points || 0,
+            bestScore: existing?.bestScore || 0,
+            roundsScored: Math.max(existing?.roundsScored || 0, wins),
+            lastActiveAt: Math.max(existing?.lastActiveAt || 0, Number(item.lastWonAt) || Date.now()),
+          };
+          gameDirty = true;
+        }
+      }
+      if (gameDirty) {
+        store.games[meta.id] = pruneGameMap(targetMap);
+        dirty = true;
+      }
+    } catch {
+      // ignore malformed legacy key
+    }
+  }
+
+  if (dirty) {
+    store.updatedAt = Date.now();
+    writeStore(store, false);
+  }
+  return store;
+}
+
+function writeStore(store: InteractiveAllTimeStore, syncCloud = true): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(INTERACTIVE_ALL_TIME_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // ignore quota errors
+  }
+
+  if (syncCloud) {
+    try {
+      scheduleCloudProgressSync('interactive_all_time', buildCloudSafePayload(store));
+    } catch {
+      // ignore cloud scheduling errors
+    }
+  }
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(CHANNEL_NAME);
+      ch.postMessage({ updatedAt: store.updatedAt });
+      ch.close();
+    }
+  } catch {
+    // ignore BroadcastChannel errors
+  }
+
+  try {
+    window.dispatchEvent(new CustomEvent(UPDATED_EVENT, { detail: { updatedAt: store.updatedAt } }));
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Records all-time points scored by any viewer or player in an interactive game.
+ */
+export function recordInteractiveAllTimePoints(
+  gameId: string,
+  playerName: string,
+  pointsEarned: number,
+  avatarUrl?: string
+): void {
+  if (!VALID_GAME_ID_SET.has(gameId)) return;
+  const pts = Math.floor(Number(pointsEarned) || 0);
+  if (pts <= 0) return;
+  const key = normalizeAllTimePlayerKey(playerName);
+  if (!key) return;
+
+  const slug = gameId as InteractiveGameSlug;
+  const store = readStoreWithMigration();
+  const gameMap: Record<string, InteractiveAllTimePlayerRecord> = {
+    ...(store.games[slug] || {}),
+  };
+  const existing = gameMap[key];
+  const now = Date.now();
+
+  gameMap[key] = {
+    key,
+    name: cleanAllTimeDisplayName(playerName),
+    avatarUrl: resolveBestAvatar(avatarUrl, existing?.avatarUrl),
+    wins: existing?.wins || 0,
+    points: (existing?.points || 0) + pts,
+    bestScore: Math.max(existing?.bestScore || 0, pts),
+    roundsScored: (existing?.roundsScored || 0) + 1,
+    lastActiveAt: now,
+  };
+
+  store.games[slug] = pruneGameMap(gameMap);
+  store.updatedAt = now;
+  writeStore(store, true);
+}
+
+/**
+ * Records an all-time win by a viewer or player in an interactive game.
+ */
+export function recordInteractiveAllTimeWin(
+  gameId: string,
+  winnerName: string,
+  avatarUrl?: string
+): void {
+  if (!VALID_GAME_ID_SET.has(gameId)) return;
+  const key = normalizeAllTimePlayerKey(winnerName);
+  if (!key) return;
+
+  const slug = gameId as InteractiveGameSlug;
+  const store = readStoreWithMigration();
+  const gameMap: Record<string, InteractiveAllTimePlayerRecord> = {
+    ...(store.games[slug] || {}),
+  };
+  const existing = gameMap[key];
+  const now = Date.now();
+
+  gameMap[key] = {
+    key,
+    name: cleanAllTimeDisplayName(winnerName),
+    avatarUrl: resolveBestAvatar(avatarUrl, existing?.avatarUrl),
+    wins: (existing?.wins || 0) + 1,
+    points: existing?.points || 0,
+    bestScore: existing?.bestScore || 0,
+    roundsScored: Math.max((existing?.roundsScored || 0), (existing?.wins || 0) + 1),
+    lastActiveAt: now,
+  };
+
+  store.games[slug] = pruneGameMap(gameMap);
+  store.updatedAt = now;
+  writeStore(store, true);
+}
+
+/**
+ * Records multiple winners in one round with a single storage write & cloud sync.
+ */
+export function recordInteractiveAllTimeWins(
+  gameId: string,
+  winners: Array<{ name: string; avatarUrl?: string }>
+): void {
+  if (!VALID_GAME_ID_SET.has(gameId) || winners.length === 0) return;
+  const slug = gameId as InteractiveGameSlug;
+  const store = readStoreWithMigration();
+  const gameMap: Record<string, InteractiveAllTimePlayerRecord> = {
+    ...(store.games[slug] || {}),
+  };
+  const now = Date.now();
+  const seen = new Set<string>();
+
+  for (const w of winners) {
+    const key = normalizeAllTimePlayerKey(w.name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const existing = gameMap[key];
+    gameMap[key] = {
+      key,
+      name: cleanAllTimeDisplayName(w.name),
+      avatarUrl: resolveBestAvatar(w.avatarUrl, existing?.avatarUrl),
+      wins: (existing?.wins || 0) + 1,
+      points: existing?.points || 0,
+      bestScore: existing?.bestScore || 0,
+      roundsScored: Math.max(existing?.roundsScored || 0, (existing?.wins || 0) + 1),
+      lastActiveAt: now,
+    };
+  }
+
+  if (seen.size > 0) {
+    store.games[slug] = pruneGameMap(gameMap);
+    store.updatedAt = now;
+    writeStore(store, true);
+  }
+}
+
+export function getInteractiveAllTimeLeaderboard(
+  gameId: InteractiveGameSlug,
+  sortBy?: 'points' | 'wins'
+): InteractiveAllTimePlayerRecord[] {
+  const store = readStoreWithMigration();
+  const gameMap = store.games[gameId] || {};
+  const list = Object.values(gameMap);
+  const mode = sortBy || getInteractiveGameMeta(gameId).defaultSort;
+
+  return list.sort((a, b) => {
+    if (mode === 'wins') {
+      return (
+        b.wins - a.wins ||
+        b.points - a.points ||
+        b.lastActiveAt - a.lastActiveAt
+      );
+    }
+    return (
+      b.points - a.points ||
+      b.wins - a.wins ||
+      b.lastActiveAt - a.lastActiveAt
+    );
+  });
+}
+
+export function getCombinedInteractiveAllTimeLeaderboard(
+  sortBy: 'points' | 'wins' = 'points'
+): CombinedAllTimePlayerEntry[] {
+  const store = readStoreWithMigration();
+  const combined = new Map<string, CombinedAllTimePlayerEntry>();
+
+  for (const meta of INTERACTIVE_GAMES_META) {
+    const gameMap = store.games[meta.id];
+    if (!gameMap) continue;
+    for (const rec of Object.values(gameMap)) {
+      if (!rec || !rec.key) continue;
+      if (rec.wins <= 0 && rec.points <= 0) continue;
+      const existing = combined.get(rec.key);
+      if (!existing) {
+        combined.set(rec.key, {
+          key: rec.key,
+          name: rec.name,
+          avatarUrl: rec.avatarUrl,
+          totalWins: rec.wins,
+          totalPoints: rec.points,
+          totalRoundsScored: rec.roundsScored,
+          gamesPlayedCount: 1,
+          perGame: [
+            {
+              gameId: meta.id,
+              shortTitle: meta.shortTitle,
+              wins: rec.wins,
+              points: rec.points,
+            },
+          ],
+          lastActiveAt: rec.lastActiveAt,
+        });
+      } else {
+        existing.totalWins += rec.wins;
+        existing.totalPoints += rec.points;
+        existing.totalRoundsScored += rec.roundsScored;
+        existing.gamesPlayedCount += 1;
+        existing.avatarUrl = resolveBestAvatar(rec.avatarUrl, existing.avatarUrl);
+        if (rec.lastActiveAt > existing.lastActiveAt) {
+          existing.lastActiveAt = rec.lastActiveAt;
+          existing.name = rec.name;
+        }
+        existing.perGame.push({
+          gameId: meta.id,
+          shortTitle: meta.shortTitle,
+          wins: rec.wins,
+          points: rec.points,
+        });
+      }
+    }
+  }
+
+  const list = Array.from(combined.values());
+  for (const entry of list) {
+    entry.perGame.sort((a, b) => b.points - a.points || b.wins - a.wins);
+  }
+
+  return list.sort((a, b) => {
+    if (sortBy === 'wins') {
+      return (
+        b.totalWins - a.totalWins ||
+        b.totalPoints - a.totalPoints ||
+        b.lastActiveAt - a.lastActiveAt
+      );
+    }
+    return (
+      b.totalPoints - a.totalPoints ||
+      b.totalWins - a.totalWins ||
+      b.lastActiveAt - a.lastActiveAt
+    );
+  });
+}
+
+export function getInteractiveAllTimeGameCounts(): Record<InteractiveGameSlug, number> {
+  const store = readStoreWithMigration();
+  const counts = {} as Record<InteractiveGameSlug, number>;
+  for (const meta of INTERACTIVE_GAMES_META) {
+    counts[meta.id] = Object.keys(store.games[meta.id] || {}).length;
+  }
+  return counts;
+}
+
+export function resetInteractiveAllTimeGame(gameId: InteractiveGameSlug): void {
+  const store = readStoreWithMigration();
+  if (store.games[gameId]) {
+    delete store.games[gameId];
+  }
+  store.updatedAt = Date.now();
+  writeStore(store, true);
+
+  // Also clear legacy win-tally key for this game so old wins don't reappear
+  try {
+    window.localStorage.setItem(`${WIN_TALLY_PREFIX}${gameId}`, JSON.stringify({}));
+    window.dispatchEvent(new CustomEvent('mp-win-tally-updated', { detail: { gameId } }));
+  } catch {
+    // ignore
+  }
+}
+
+export function resetAllInteractiveAllTime(): void {
+  const empty: InteractiveAllTimeStore = { games: {}, updatedAt: Date.now() };
+  writeStore(empty, true);
+  for (const meta of INTERACTIVE_GAMES_META) {
+    try {
+      window.localStorage.setItem(`${WIN_TALLY_PREFIX}${meta.id}`, JSON.stringify({}));
+      window.dispatchEvent(new CustomEvent('mp-win-tally-updated', { detail: { gameId: meta.id } }));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeInteractiveAllTime(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (
+      e.key === INTERACTIVE_ALL_TIME_STORAGE_KEY ||
+      (e.key && e.key.startsWith(WIN_TALLY_PREFIX))
+    ) {
+      hasMigratedWinTallies = false;
+      onChange();
+    }
+  };
+  const onLocal = () => {
+    hasMigratedWinTallies = false;
+    onChange();
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener(UPDATED_EVENT, onLocal);
+  window.addEventListener('mp-win-tally-updated', onLocal);
+  window.addEventListener(CLOUD_HYDRATED_EVENT, onLocal);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      ch = new BroadcastChannel(CHANNEL_NAME);
+      ch.onmessage = () => {
+        onChange();
+      };
+    }
+  } catch {
+    // ignore
+  }
+
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener(UPDATED_EVENT, onLocal);
+    window.removeEventListener('mp-win-tally-updated', onLocal);
+    window.removeEventListener(CLOUD_HYDRATED_EVENT, onLocal);
+    try {
+      ch?.close();
+    } catch {
+      // ignore
+    }
+  };
+}

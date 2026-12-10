@@ -145,10 +145,28 @@ export function TopHeader({
 
       {/* Row 2: Compact Live Hall of Fame Strip */}
       <div className="flex items-center justify-between gap-2 pt-0.5 sm:pt-1 border-t border-[#F6C915]/15 min-h-[18px] sm:min-h-[22px]">
-        <div className="flex items-center gap-1 text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider text-[#F6C915] shrink-0">
-          <Crown className="w-3 h-3 shrink-0" />
-          <span>HOF</span>
-        </div>
+        {isOverlay ? (
+          <div className="flex items-center gap-1 text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider text-[#F6C915] shrink-0">
+            <Crown className="w-3 h-3 shrink-0" />
+            <span>HOF</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('open-interactive-all-time-scoreboard', {
+                  detail: { scope: 'wbr' },
+                })
+              )
+            }
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F6C915]/15 hover:bg-[#F6C915]/30 border border-[#F6C915]/40 text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider text-[#F6C915] shrink-0 cursor-pointer transition-colors"
+            title="Open Short Fuse All-Time Scoreboard"
+          >
+            <Crown className="w-3 h-3 shrink-0" />
+            <span>All-Time HOF</span>
+          </button>
+        )}
 
         {topThree.length === 0 ? (
           <div className="text-[10.5px] text-purple-200/65 truncate flex-1 text-right">

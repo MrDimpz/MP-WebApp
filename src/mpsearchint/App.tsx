@@ -1553,6 +1553,21 @@ export default function MPSearchInteractiveApp() {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent('open-interactive-all-time-scoreboard', {
+                              detail: { scope: 'mpsearchint' },
+                            })
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2B0938] hover:bg-[#3E0F54] border border-amber-400/60 font-bold text-[11px] text-[#F6C915] transition-colors cursor-pointer"
+                        title="Open MP Search All-Time Scoreboard"
+                      >
+                        <Trophy className="w-3 h-3" />
+                        <span>All-Time</span>
+                      </button>
                       <span className="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/50 font-mono text-[11px] font-black text-amber-800 dark:text-amber-300">
                         LENGTH × 10 PTS
                       </span>

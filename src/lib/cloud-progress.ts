@@ -36,6 +36,7 @@ import {
 export type ProgressBucketId =
   | "daily_streaks"
   | "interactive_scores"
+  | "interactive_all_time"
   | "crossword"
   | "rebus"
   | "squared"
@@ -60,6 +61,7 @@ export type ProgressBucketId =
 export const VALID_PROGRESS_BUCKETS: ReadonlySet<ProgressBucketId> = new Set([
   "daily_streaks",
   "interactive_scores",
+  "interactive_all_time",
   "crossword",
   "rebus",
   "squared",
@@ -89,6 +91,7 @@ const BROWSER_INSTANCE_ID_KEY = "mp_browser_instance_id_v1";
 const PERSISTENT_GUEST_ID_KEY = "mp_persistent_guest_id_v1";
 const SITE_DARK_MODE_KEY = "mp_site_dark_mode_v2";
 const INTERACTIVE_SCORES_STORAGE_KEY = "mp_interactive_account_scores_v1";
+const INTERACTIVE_ALL_TIME_STORAGE_KEY = "mp_interactive_all_time_v1";
 
 export interface CloudSyncStatus {
   status: "idle" | "syncing" | "synced" | "error";
@@ -683,6 +686,71 @@ export function mergeCloudBucketPayloads(
         totalPoints,
         gamesPlayed,
         recentEvents,
+        updatedAt: Math.max(
+          Number(existing.updatedAt || 0),
+          Number(incoming.updatedAt || 0),
+          Date.now(),
+        ),
+      };
+    }
+
+    case "interactive_all_time": {
+      const eGames = isPlainObject(existing.games)
+        ? (existing.games as Record<string, unknown>)
+        : {};
+      const iGames = isPlainObject(incoming.games)
+        ? (incoming.games as Record<string, unknown>)
+        : {};
+      const mergedGames: Record<string, Record<string, any>> = {};
+      const allGameKeys = new Set([...Object.keys(eGames), ...Object.keys(iGames)]);
+      for (const gameId of allGameKeys) {
+        const ePlayers = isPlainObject(eGames[gameId])
+          ? (eGames[gameId] as Record<string, any>)
+          : {};
+        const iPlayers = isPlainObject(iGames[gameId])
+          ? (iGames[gameId] as Record<string, any>)
+          : {};
+        const mergedPlayers: Record<string, any> = {};
+        const allPlayerKeys = new Set([...Object.keys(ePlayers), ...Object.keys(iPlayers)]);
+        for (const pKey of allPlayerKeys) {
+          const ep = isPlainObject(ePlayers[pKey]) ? ePlayers[pKey] : null;
+          const ip = isPlainObject(iPlayers[pKey]) ? iPlayers[pKey] : null;
+          if (!ep && !ip) continue;
+          const eLast = Number(ep?.lastActiveAt || 0);
+          const iLast = Number(ip?.lastActiveAt || 0);
+          const avatarUrl =
+            (iLast >= eLast ? ip?.avatarUrl || ep?.avatarUrl : ep?.avatarUrl || ip?.avatarUrl) ||
+            undefined;
+          mergedPlayers[pKey] = {
+            key: pKey,
+            name: String((iLast >= eLast ? ip?.name || ep?.name : ep?.name || ip?.name) || pKey).slice(0, 60),
+            wins: Math.max(Number(ep?.wins || 0), Number(ip?.wins || 0)),
+            points: Math.max(Number(ep?.points || 0), Number(ip?.points || 0)),
+            bestScore: Math.max(Number(ep?.bestScore || 0), Number(ip?.bestScore || 0)),
+            roundsScored: Math.max(Number(ep?.roundsScored || 0), Number(ip?.roundsScored || 0)),
+            lastActiveAt: Math.max(eLast, iLast, Date.now()),
+            ...(avatarUrl && typeof avatarUrl === "string" && !avatarUrl.startsWith("data:")
+              ? { avatarUrl: avatarUrl.slice(0, 320) }
+              : {}),
+          };
+        }
+        const sortedEntries = Object.values(mergedPlayers)
+          .sort(
+            (a, b) =>
+              b.wins * 500 + b.points - (a.wins * 500 + a.points) ||
+              b.lastActiveAt - a.lastActiveAt,
+          )
+          .slice(0, 120);
+        if (sortedEntries.length > 0) {
+          const capped: Record<string, any> = {};
+          for (const entry of sortedEntries) {
+            capped[entry.key] = entry;
+          }
+          mergedGames[gameId] = capped;
+        }
+      }
+      return {
+        games: mergedGames,
         updatedAt: Math.max(
           Number(existing.updatedAt || 0),
           Number(incoming.updatedAt || 0),
@@ -1939,6 +2007,67 @@ function mergeBucketWithLocal(
       allLocal[uid] = merged;
       writeJsonLocal(INTERACTIVE_SCORES_STORAGE_KEY, allLocal);
       return { merged, shouldPushToCloud: localHadExtra };
+    }
+
+    case "interactive_all_time": {
+      const localStore = readJsonLocal<Record<string, any>>(INTERACTIVE_ALL_TIME_STORAGE_KEY);
+      const remoteStore = isPlainObject(cloudPayload) ? cloudPayload : null;
+      if (!localStore && !remoteStore) {
+        return { merged: null, shouldPushToCloud: false };
+      }
+
+      const mergedPayload = mergeCloudBucketPayloads(
+        "interactive_all_time",
+        remoteStore || {},
+        localStore || {},
+      );
+      writeJsonLocal(INTERACTIVE_ALL_TIME_STORAGE_KEY, mergedPayload);
+
+      // Sync merged wins back into legacy win-tally keys so Feud/Grand Wheel/Pointless overlays stay aligned
+      const mergedGames = isPlainObject(mergedPayload.games)
+        ? (mergedPayload.games as Record<string, Record<string, any>>)
+        : {};
+      if (typeof window !== "undefined") {
+        for (const [gameId, players] of Object.entries(mergedGames)) {
+          if (!isPlainObject(players)) continue;
+          const legacyKey = `mp_interactive_win_tally_v1_${gameId}`;
+          const existingLegacy = readJsonLocal<Record<string, any>>(legacyKey) || {};
+          let legacyDirty = false;
+          for (const [pKey, rawRec] of Object.entries(players)) {
+            if (!isPlainObject(rawRec)) continue;
+            const rec = rawRec as Record<string, any>;
+            const wins = Number(rec.wins || 0);
+            if (wins > Number(existingLegacy[pKey]?.wins || 0)) {
+              existingLegacy[pKey] = {
+                key: pKey,
+                name: String(rec.name || pKey),
+                wins,
+                avatarUrl: rec.avatarUrl || existingLegacy[pKey]?.avatarUrl,
+                lastWonAt: Number(rec.lastActiveAt || Date.now()),
+              };
+              legacyDirty = true;
+            }
+          }
+          if (legacyDirty) {
+            writeJsonLocal(legacyKey, existingLegacy);
+          }
+        }
+      }
+
+      const countScoreSum = (payload: Record<string, any> | null): number => {
+        if (!payload || !isPlainObject(payload.games)) return 0;
+        let sum = 0;
+        for (const g of Object.values(payload.games as Record<string, any>)) {
+          if (!isPlainObject(g)) continue;
+          for (const p of Object.values(g as Record<string, any>)) {
+            sum += Number((p as any)?.points || 0) + Number((p as any)?.wins || 0) * 100;
+          }
+        }
+        return sum;
+      };
+      const localHadExtra =
+        !remoteStore || countScoreSum(mergedPayload) > countScoreSum(remoteStore);
+      return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
     }
 
     case "crossword": {

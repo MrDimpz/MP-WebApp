@@ -278,7 +278,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
         {/* Dramatic Red X Overlay */}
         <RedXOverlay count={snapshot.redXOverlay} contained />
 
-        {/* 3-Second Pre-Round Reminder Popup */}
+        {/* 5-Second Pre-Round Reminder Popup */}
         <RoundReminderPopup
           secondsLeft={snapshot.roundReminderCountdown ?? null}
           roundNumber={snapshot.roundNumber}

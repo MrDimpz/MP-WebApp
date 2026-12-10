@@ -270,6 +270,7 @@ service cloud.firestore {
         && data.bucketId is string && data.bucketId in [
           'daily_streaks',
           'interactive_scores',
+          'interactive_all_time',
           'crossword',
           'rebus',
           'squared',

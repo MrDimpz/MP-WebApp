@@ -193,6 +193,22 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('open-interactive-all-time-scoreboard', {
+                  detail: { scope: 'destackint' },
+                })
+              )
+            }
+            title="Open DeStack Interactive All-Time Scoreboard"
+            className="px-2.5 py-1.5 rounded-xl bg-[#1D0830] hover:bg-[#310A4E] border border-[#F6C915]/60 text-[#F6C915] font-extrabold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all"
+          >
+            <Trophy className="w-3.5 h-3.5 text-[#F6C915]" />
+            <span>All-Time</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenOverallScoreboard}
             title="Show Overall Permanent Running Scoreboard"
             className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400/25 to-yellow-500/20 hover:from-amber-400/35 hover:to-yellow-500/30 border border-amber-300/60 text-amber-200 font-extrabold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all"

@@ -121,9 +121,26 @@ export const LiveLeaderboardPanel: React.FC<LiveLeaderboardPanelProps> = ({
             </h2>
           </div>
         </div>
-        <span className="text-xs text-[#8F6500] dark:text-amber-300 font-mono font-semibold tabular-nums">
-          {leaderboards.participatingViewersCount} active
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('open-interactive-all-time-scoreboard', {
+                  detail: { scope: 'lexi' },
+                })
+              )
+            }
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/50 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer"
+            title="Open Lexi All-Time Scoreboard"
+          >
+            <Trophy className="w-3 h-3" />
+            <span>All-Time</span>
+          </button>
+          <span className="text-xs text-[#8F6500] dark:text-amber-300 font-mono font-semibold tabular-nums">
+            {leaderboards.participatingViewersCount} active
+          </span>
+        </div>
       </div>
 
       {/* Interactive Filter Tabs (3D Segmented Buttons) */}

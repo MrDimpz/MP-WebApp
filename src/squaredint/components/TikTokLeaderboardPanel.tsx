@@ -387,14 +387,31 @@ export const TikTokLeaderboardPanel: React.FC<TikTokLeaderboardPanelProps> = ({
           }`}
         >
           {/* Sub-Header */}
-          <div className="shrink-0 flex items-center justify-between px-3.5 py-2 border-b border-[#E5DCEF] dark:border-white/10 bg-[#F4EFF9] dark:bg-[#1A052C]">
+          <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[#E5DCEF] dark:border-white/10 bg-[#F4EFF9] dark:bg-[#1A052C]">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E0A33] dark:text-[#F5F3F7]">
               <Trophy className="w-3.5 h-3.5 text-[#F6C915]" />
               <span>Player Scoreboard</span>
             </div>
-            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#F6C915]/15 text-[#9A6B00] dark:text-[#F6C915]">
-              {leaderboard.length} {leaderboard.length === 1 ? 'Player' : 'Players'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('open-interactive-all-time-scoreboard', {
+                      detail: { scope: 'squaredint' },
+                    })
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F6C915]/20 hover:bg-[#F6C915]/35 border border-[#F6C915]/50 text-[10px] font-bold text-[#9A6B00] dark:text-[#F6C915] transition-colors cursor-pointer"
+                title="Open Squared Interactive All-Time Scoreboard"
+              >
+                <Crown className="w-3 h-3" />
+                <span>All-Time</span>
+              </button>
+              <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#F6C915]/15 text-[#9A6B00] dark:text-[#F6C915]">
+                {leaderboard.length} {leaderboard.length === 1 ? 'Player' : 'Players'}
+              </span>
+            </div>
           </div>
 
           {/* Individual Answers Scoreboard List */}

@@ -1,7 +1,7 @@
 import './index.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Moon, Radio, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, Radio, Sun, Trophy } from 'lucide-react';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
@@ -554,6 +554,22 @@ export default function App() {
               variant={darkMode ? 'amber-dark' : 'amber-light'}
               compact
             />
+
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('open-interactive-all-time-scoreboard', {
+                    detail: { scope: 'tow' },
+                  })
+                )
+              }
+              title="Open Tug of Words All-Time Scoreboard"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2B0938] hover:bg-[#3A0F4D] border border-[#F6C915]/55 text-[#F6C915] text-xs font-bold transition-colors cursor-pointer shrink-0"
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">All-Time</span>
+            </button>
 
             <button
               type="button"

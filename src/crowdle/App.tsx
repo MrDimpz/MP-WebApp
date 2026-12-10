@@ -1663,6 +1663,22 @@ export default function CrowdleApp() {
 
           <button
             type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('open-interactive-all-time-scoreboard', {
+                  detail: { scope: 'crowdle' },
+                })
+              )
+            }
+            className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider border bg-[#23063A] hover:bg-[#350B56] border-[#F6C915]/60 text-[#F6C915] flex items-center gap-1.5 transition-all cursor-pointer"
+            title="Open Crowdle All-Time Scoreboard"
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span>All-Time</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowAuthModal(true)}
             className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-1.5 transition-all ${
               isDark

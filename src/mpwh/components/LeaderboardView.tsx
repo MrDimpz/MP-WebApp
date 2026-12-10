@@ -34,21 +34,38 @@ export function LeaderboardView({ entries }: LeaderboardViewProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#D4A437]/30 bg-[#1B052D] p-1">
-          {filters.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilter(f.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                filter === f.id
-                  ? 'bg-[#F6C915] text-[#1D0830]'
-                  : 'text-[#D4C0EC] hover:text-white'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('open-interactive-all-time-scoreboard', {
+                  detail: { scope: 'mpwh' },
+                })
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6C915]/20 hover:bg-[#F6C915]/35 border border-[#F6C915]/60 text-[#F6C915] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span>All-Time Scoreboard</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#D4A437]/30 bg-[#1B052D] p-1">
+            {filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  filter === f.id
+                    ? 'bg-[#F6C915] text-[#1D0830]'
+                    : 'text-[#D4C0EC] hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

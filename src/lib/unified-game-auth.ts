@@ -37,6 +37,7 @@ import {
   saveUserProfilePreferences,
   scheduleCloudProgressSync,
 } from "./cloud-progress";
+import { recordInteractiveAllTimePoints } from "./interactive-all-time";
 import {
   OperationType,
   handleFirestoreError,
@@ -1916,6 +1917,9 @@ export function creditInteractiveScoreByTikTokHandle(params: {
   captureLiveTikTokPlayerAvatar(normalized, avatarUrl);
 
   if (!pointsEarned || pointsEarned <= 0) return null;
+
+  // Always record points onto the game's All-Time Scoreboard for every viewer/player
+  recordInteractiveAllTimePoints(gameId, tiktokUsername, pointsEarned, avatarUrl);
 
   const linkedAccount = findAccountByTikTokHandle(normalized);
   if (!linkedAccount) return null;

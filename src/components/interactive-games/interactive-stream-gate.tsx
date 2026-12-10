@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Lock, LogIn, Menu, Moon, Sun, UserPlus, X } from "lucide-react";
+import { Lock, LogIn, Menu, Moon, Sun, Trophy, UserPlus, X } from "lucide-react";
 import {
   clearActiveInteractiveStreamerSession,
   getActiveInteractiveStreamerSession,
@@ -39,6 +39,11 @@ const AdminPortalModal = lazy(() =>
 const UnifiedAuthModal = lazy(() =>
   import("../solo-games/unified-auth-modal").then((m) => ({
     default: m.UnifiedAuthModal,
+  }))
+);
+const InteractiveAllTimeModal = lazy(() =>
+  import("./all-time-scoreboard-modal").then((m) => ({
+    default: m.InteractiveAllTimeModal,
   }))
 );
 
@@ -102,6 +107,8 @@ function InteractiveStreamGateInner({
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register">("login");
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [showAllTimeModal, setShowAllTimeModal] = useState(false);
+  const [allTimeScope, setAllTimeScope] = useState<InteractiveGameSlug | "all">(gameSlug);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unifiedDrawerOpen, setUnifiedDrawerOpen] = useState(false);
   const [hasChildManagedHeader, setHasChildManagedHeader] = useState(false);
@@ -135,13 +142,23 @@ function InteractiveStreamGateInner({
       setShowKeyModal(true);
     };
     window.addEventListener("open-interactive-stream-key-modal", onOpenKeyModal);
+    const onOpenAllTime = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ scope?: InteractiveGameSlug | "all" }>).detail;
+      setAllTimeScope(detail?.scope || gameSlug);
+      setShowAllTimeModal(true);
+    };
+    window.addEventListener("open-interactive-all-time-scoreboard", onOpenAllTime);
     return () => {
       window.removeEventListener(
         "open-interactive-stream-key-modal",
         onOpenKeyModal
       );
+      window.removeEventListener(
+        "open-interactive-all-time-scoreboard",
+        onOpenAllTime
+      );
     };
-  }, [isRegisteredSignedIn]);
+  }, [isRegisteredSignedIn, gameSlug]);
 
   // Coordinate with the universal MobileHeaderDrawer so interactive games never show two floating Menu buttons
   useEffect(() => {
@@ -816,6 +833,21 @@ function InteractiveStreamGateInner({
 
           <button
             type="button"
+            onClick={() => {
+              setAllTimeScope(gameSlug);
+              setShowAllTimeModal(true);
+            }}
+            title={`View ${gameTitle} & Overall All-Time Scoreboards`}
+            className={`inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#F6C915]/25 to-amber-500/20 hover:from-[#F6C915]/40 hover:to-amber-500/35 border border-[#D4A437]/60 text-[#2b0938] dark:text-[#FFE47A] font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              compactMobileHeader ? "px-2 py-1 text-[11px] sm:px-2.5 sm:py-1.5 sm:text-xs" : "px-2.5 py-1.5"
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
+            <span>All-Time</span>
+          </button>
+
+          <button
+            type="button"
             onClick={toggleDarkMode}
             title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
@@ -999,6 +1031,19 @@ function InteractiveStreamGateInner({
 
                   <button
                     type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setAllTimeScope(gameSlug);
+                      setShowAllTimeModal(true);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#F6C915]/25 to-amber-500/20 border border-[#D4A437]/60 text-[#2b0938] dark:text-[#FFE47A] font-extrabold cursor-pointer"
+                  >
+                    <Trophy className="w-4 h-4 text-amber-600 dark:text-[#F6C915]" />
+                    <span>All-Time Scoreboard</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={toggleDarkMode}
                     className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#efe7fb] dark:bg-[#181d30] border border-[#4a1259]/25 dark:border-white/15 text-[#2b0938] dark:text-amber-300 font-bold cursor-pointer"
                   >
@@ -1062,13 +1107,13 @@ function InteractiveStreamGateInner({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5">
             <Link
               to="/interactive-games"
               onClick={() =>
                 window.dispatchEvent(new Event("close-mp-mobile-header-drawer"))
               }
-              className="px-2 py-1.5 rounded-lg bg-[#efe7fb] dark:bg-[#181d30] border border-[#4a1259]/20 dark:border-white/15 text-[#2b0938] dark:text-slate-100 font-bold text-center truncate"
+              className="px-1.5 py-1.5 rounded-lg bg-[#efe7fb] dark:bg-[#181d30] border border-[#4a1259]/20 dark:border-white/15 text-[#2b0938] dark:text-slate-100 font-bold text-center truncate"
             >
               ← Games
             </Link>
@@ -1076,9 +1121,21 @@ function InteractiveStreamGateInner({
               type="button"
               onClick={() => {
                 window.dispatchEvent(new Event("close-mp-mobile-header-drawer"));
+                setAllTimeScope(gameSlug);
+                setShowAllTimeModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#F6C915]/20 border border-[#D4A437]/55 text-[#2b0938] dark:text-[#FFE47A] font-extrabold truncate cursor-pointer"
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915] shrink-0" />
+              <span className="truncate">All-Time</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new Event("close-mp-mobile-header-drawer"));
                 openAuthModal("login");
               }}
-              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/25 dark:border-purple-400/40 text-[#2b0938] dark:text-purple-100 font-bold truncate cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#f0e6fb] dark:bg-[#26143d] border border-[#4a1259]/25 dark:border-purple-400/40 text-[#2b0938] dark:text-purple-100 font-bold truncate cursor-pointer"
             >
               <UserProfileIcon user={siteUser} className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{siteUser.displayName}</span>
@@ -1086,7 +1143,7 @@ function InteractiveStreamGateInner({
             <button
               type="button"
               onClick={toggleDarkMode}
-              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[#efe7fb] dark:bg-[#181d30] border border-[#4a1259]/20 dark:border-white/15 text-[#2b0938] dark:text-amber-300 font-bold cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg bg-[#efe7fb] dark:bg-[#181d30] border border-[#4a1259]/20 dark:border-white/15 text-[#2b0938] dark:text-amber-300 font-bold cursor-pointer"
             >
               {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               <span>{darkMode ? "Light" : "Dark"}</span>
@@ -1148,6 +1205,13 @@ function InteractiveStreamGateInner({
             initialTab="account"
             initialAuthMode={authModalMode}
             user={siteUser}
+          />
+        )}
+        {showAllTimeModal && (
+          <InteractiveAllTimeModal
+            isOpen={showAllTimeModal}
+            onClose={() => setShowAllTimeModal(false)}
+            initialScope={allTimeScope}
           />
         )}
       </Suspense>

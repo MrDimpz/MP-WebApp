@@ -1217,14 +1217,14 @@ export default function FeudInteractiveApp() {
       playersRef.current = clearedDeltas;
       setPlayers(clearedDeltas);
 
-      // 3-second pre-round reminder before the round timer starts
+      // 5-second pre-round reminder before the round timer starts
       setPhase('MAIN_ROUND_REMINDER');
       phaseRef.current = 'MAIN_ROUND_REMINDER';
       setRoundBannerNote(
         'Reminder: Your first guess is taken — only one guess is allowed per strike!'
       );
 
-      let remaining = 3;
+      let remaining = 5;
       setRoundReminderCountdown(remaining);
       soundEngine.playTick(false);
 
