@@ -4,6 +4,7 @@ import {
   Database,
   Eye,
   EyeOff,
+  Grid2x2,
   KeyRound,
   Lock,
   LogOut,
@@ -14,7 +15,10 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { AdminMysqlMigrationPanel } from '@/components/admin-mysql-migration-panel';
+import {
+  AdminMysqlMigrationPanel,
+  CollabCoopAdminCard,
+} from '@/components/admin-mysql-migration-panel';
 import {
   logoutInteractiveAdmin,
   useInteractiveAuthStore,
@@ -543,7 +547,7 @@ export function AdminPanelModal({ open, isOpen, onClose }: AdminPanelModalProps)
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [activeAdminTab, setActiveAdminTab] = useState<'users' | 'mysql'>('users');
+  const [activeAdminTab, setActiveAdminTab] = useState<'users' | 'mysql' | 'collab'>('users');
 
   useEffect(() => {
     if (isModalOpen) {
@@ -952,6 +956,32 @@ export function AdminPanelModal({ open, isOpen, onClose }: AdminPanelModalProps)
                   <Database size={14} />
                   Hostinger MySQL &amp; SQL Export
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('collab')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.42rem 0.78rem',
+                    borderRadius: '8px',
+                    border:
+                      activeAdminTab === 'collab'
+                        ? '1px solid rgba(168, 85, 247, 0.65)'
+                        : '1px solid rgba(255,255,255,0.12)',
+                    backgroundColor:
+                      activeAdminTab === 'collab'
+                        ? 'rgba(168, 85, 247, 0.18)'
+                        : 'rgba(255,255,255,0.03)',
+                    color: activeAdminTab === 'collab' ? '#d8b4fe' : '#cbd5e1',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Grid2x2 size={14} />
+                  Colossal Co-Op
+                </button>
               </div>
               <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
                 Signed in as{' '}
@@ -962,6 +992,8 @@ export function AdminPanelModal({ open, isOpen, onClose }: AdminPanelModalProps)
             <div style={{ padding: '1.25rem 1.4rem', overflowY: 'auto' }}>
               {activeAdminTab === 'users' ? (
                 <RegisteredUsersDirectoryView enabled={isModalOpen && Boolean(authenticatedAdmin)} />
+              ) : activeAdminTab === 'collab' ? (
+                <CollabCoopAdminCard enabled={isModalOpen && Boolean(authenticatedAdmin)} />
               ) : (
                 <AdminMysqlMigrationPanel enabled={isModalOpen && Boolean(authenticatedAdmin)} />
               )}

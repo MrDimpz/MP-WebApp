@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,15 +6,23 @@ import {
   Download,
   FileCode2,
   FileJson,
+  Grid2x2,
   Loader2,
   LogIn,
   RefreshCw,
   Server,
+  Upload,
   UploadCloud,
 } from 'lucide-react';
 import { auth } from '@/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { signInWithGooglePopup } from '@/lib/unified-game-auth';
+import {
+  adminImportCollabBackup,
+  adminRestoreCollabFromFirestore,
+  fetchCollabState,
+  type CollabServerSnapshot,
+} from '@/collabcrossword/lib/collabSync';
 import {
   fetchDatabaseBackendStatus,
   mysqlAdminImportSnapshot,
@@ -28,6 +36,327 @@ import {
   triggerTextFileDownload,
   type FirestoreExportSnapshot,
 } from '@/lib/firestore-mysql-export';
+
+export function CollabCoopAdminCard({
+  enabled = true,
+  onDatabaseMutated,
+}: {
+  enabled?: boolean;
+  onDatabaseMutated?: () => void;
+}) {
+  const [collabState, setCollabState] = useState<CollabServerSnapshot | null>(null);
+  const [loadingCollab, setLoadingCollab] = useState(false);
+  const [restoringFirestore, setRestoringFirestore] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+  const [restoringFile, setRestoringFile] = useState(false);
+  const [fbSigningIn, setFbSigningIn] = useState(false);
+  const [fbAdminEmail, setFbAdminEmail] = useState<string | null>(() =>
+    isSignedInAsFirebaseAdmin() ? auth.currentUser?.email || null : null,
+  );
+  const [statusSuccess, setStatusSuccess] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshCollabState = useCallback(async () => {
+    setLoadingCollab(true);
+    try {
+      const snap = await fetchCollabState();
+      setCollabState(snap);
+    } finally {
+      setLoadingCollab(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void refreshCollabState();
+  }, [enabled, refreshCollabState]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, () => {
+      setFbAdminEmail(isSignedInAsFirebaseAdmin() ? auth.currentUser?.email || null : null);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleQuickAdminGoogleSignIn = async () => {
+    setStatusError(null);
+    setFbSigningIn(true);
+    try {
+      await signInWithGooglePopup();
+      if (isSignedInAsFirebaseAdmin()) {
+        setFbAdminEmail(auth.currentUser?.email || null);
+        setStatusSuccess('Verified as Firebase Admin. Colossal Co-Op restore unlocked.');
+      } else {
+        setStatusError(
+          `Signed in as ${auth.currentUser?.email || 'user'}, which is not the verified admin account (Phreakfrog@gmail.com).`,
+        );
+      }
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    } finally {
+      setFbSigningIn(false);
+    }
+  };
+
+  const handleBackupCollab = async () => {
+    setStatusError(null);
+    setStatusSuccess(null);
+    setBackingUp(true);
+    try {
+      const snap = await fetchCollabState();
+      if (!snap) {
+        setStatusError('Could not read live Colossal Co-Op state right now.');
+        return;
+      }
+      setCollabState(snap);
+      const now = new Date();
+      const dateStamp = `${now.toISOString().slice(0, 10)}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      const backupPayload = {
+        type: 'colossal-coop-backup',
+        version: 1,
+        exportedAt: now.toISOString(),
+        counts: {
+          seats: snap.seats.length,
+          cells: Object.keys(snap.cells).length,
+          chat: snap.chat.length,
+        },
+        seats: snap.seats,
+        cells: snap.cells,
+        chat: snap.chat,
+      };
+      triggerTextFileDownload(
+        `colossal-coop-backup-${dateStamp}.json`,
+        JSON.stringify(backupPayload, null, 2),
+        'application/json;charset=utf-8',
+      );
+      setStatusSuccess(
+        `Downloaded Colossal Co-Op backup (${snap.seats.length} players, ${Object.keys(snap.cells).length.toLocaleString()} letters, ${snap.chat.length} chat messages).`,
+      );
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Backup failed.');
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
+  const handleRestoreFromFirestore = async () => {
+    setStatusError(null);
+    setStatusSuccess(null);
+    setRestoringFirestore(true);
+    try {
+      const res = await adminRestoreCollabFromFirestore();
+      if (res.state) {
+        setCollabState(res.state);
+      } else {
+        void refreshCollabState();
+      }
+      if (!res.ok) {
+        setStatusError(res.message);
+      } else {
+        setStatusSuccess(res.message);
+        onDatabaseMutated?.();
+      }
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Could not restore Colossal Co-Op progress.');
+    } finally {
+      setRestoringFirestore(false);
+    }
+  };
+
+  const handleRestoreBackupFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setStatusError(null);
+    setStatusSuccess(null);
+    setRestoringFile(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as {
+        seats?: unknown[];
+        cells?: Record<string, unknown>;
+        chat?: unknown[];
+        collabSeats?: unknown[];
+        collabCells?: Array<Record<string, unknown>>;
+        collabChat?: unknown[];
+      };
+
+      let cellsObj: Record<string, unknown> =
+        parsed?.cells && typeof parsed.cells === 'object' && !Array.isArray(parsed.cells)
+          ? parsed.cells
+          : {};
+      if (Object.keys(cellsObj).length === 0 && Array.isArray(parsed?.collabCells)) {
+        const mapped: Record<string, unknown> = {};
+        for (const item of parsed.collabCells) {
+          if (item && typeof item.cellKey === 'string') {
+            mapped[item.cellKey] = item;
+          }
+        }
+        cellsObj = mapped;
+      }
+
+      const seatsList = Array.isArray(parsed?.seats)
+        ? parsed.seats
+        : Array.isArray(parsed?.collabSeats)
+          ? parsed.collabSeats
+          : [];
+      const chatList = Array.isArray(parsed?.chat)
+        ? parsed.chat
+        : Array.isArray(parsed?.collabChat)
+          ? parsed.collabChat
+          : [];
+
+      const res = await adminImportCollabBackup({
+        seats: seatsList,
+        cells: cellsObj,
+        chat: chatList,
+      });
+      if (res.state) {
+        setCollabState(res.state);
+      } else {
+        void refreshCollabState();
+      }
+      if (!res.ok) {
+        setStatusError(res.message);
+      } else {
+        setStatusSuccess(res.message);
+        onDatabaseMutated?.();
+      }
+    } catch (err) {
+      setStatusError(
+        err instanceof Error
+          ? `Could not parse backup file: ${err.message}`
+          : 'Invalid Colossal Co-Op backup JSON file.',
+      );
+    } finally {
+      setRestoringFile(false);
+    }
+  };
+
+  const seatCount = collabState?.seats.length ?? 0;
+  const cellCount = collabState ? Object.keys(collabState.cells).length : 0;
+  const chatCount = collabState?.chat.length ?? 0;
+  const isBusy = restoringFirestore || backingUp || restoringFile;
+
+  return (
+    <div className="rounded-xl border border-emerald-400/25 bg-[#0b0c12] p-4 text-slate-100">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => void handleRestoreBackupFileChange(e)}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+            <Grid2x2 size={18} />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              Colossal Co-Op · Backup &amp; Progress Recovery
+            </div>
+            <div className="mt-0.5 text-xs text-slate-400">
+              Download a full board backup or restore players, colours, placed letters, and chat
+              straight into your Hostinger database.
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void refreshCollabState()}
+          disabled={loadingCollab || isBusy}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 disabled:opacity-50"
+        >
+          <RefreshCw size={13} className={loadingCollab ? 'animate-spin' : ''} />
+          Refresh Counts
+        </button>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {[
+          { label: 'Seated Players', value: seatCount.toLocaleString() },
+          { label: 'Placed Letters', value: cellCount.toLocaleString() },
+          { label: 'Chat Messages', value: chatCount.toLocaleString() },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-lg border border-white/10 bg-[#12131a] px-3 py-2"
+          >
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {item.label}
+            </div>
+            <div className="mt-0.5 text-base font-extrabold text-amber-300">{item.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void handleRestoreFromFirestore()}
+          disabled={isBusy}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:opacity-50"
+        >
+          {restoringFirestore ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <UploadCloud size={14} />
+          )}
+          {restoringFirestore ? 'Restoring from Firestore...' : 'Restore Colossal Co-Op'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleBackupCollab()}
+          disabled={isBusy}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:opacity-50"
+        >
+          {backingUp ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+          {backingUp ? 'Preparing Backup...' : 'Backup Colossal Co-Op'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isBusy}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 disabled:opacity-50"
+        >
+          {restoringFile ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+          {restoringFile ? 'Importing Backup...' : 'Restore Backup (.json)'}
+        </button>
+
+        {!fbAdminEmail && (
+          <button
+            type="button"
+            onClick={() => void handleQuickAdminGoogleSignIn()}
+            disabled={fbSigningIn}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-50"
+          >
+            {fbSigningIn ? <Loader2 size={13} className="animate-spin" /> : <LogIn size={13} />}
+            Sign In as Firebase Admin
+          </button>
+        )}
+      </div>
+
+      {statusError && (
+        <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200">
+          {statusError}
+        </div>
+      )}
+
+      {statusSuccess && (
+        <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200">
+          {statusSuccess}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function AdminMysqlMigrationPanel({ enabled = true }: { enabled?: boolean }) {
   const [dbStatus, setDbStatus] = useState<DatabaseBackendStatus | null>(null);
@@ -262,6 +591,9 @@ export function AdminMysqlMigrationPanel({ enabled = true }: { enabled?: boolean
           </div>
         )}
       </div>
+
+      {/* Colossal Co-Op Quick Backup & Restore */}
+      <CollabCoopAdminCard enabled={enabled} onDatabaseMutated={() => void refreshStatus()} />
 
       {/* Firebase Admin Auth Check */}
       <div className="rounded-xl border border-white/10 bg-[#0b0c12] p-4">

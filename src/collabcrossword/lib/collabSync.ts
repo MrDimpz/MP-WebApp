@@ -547,3 +547,72 @@ export async function adminRestoreCollabFromFirestore(): Promise<{
     };
   }
 }
+
+/**
+ * Admin-only utility to restore a previously downloaded Colossal Co-Op JSON backup
+ * (seats, placed letters, and chat messages) into Hostinger MySQL / server state.
+ */
+export async function adminImportCollabBackup(backup: {
+  seats?: unknown[];
+  cells?: Record<string, unknown>;
+  chat?: unknown[];
+}): Promise<{
+  ok: boolean;
+  imported: { seats: number; cells: number; chat: number };
+  state?: CollabServerSnapshot;
+  message: string;
+}> {
+  await waitForFirebaseAuthReady();
+  const seats = Array.isArray(backup?.seats) ? backup.seats : [];
+  const cells =
+    backup?.cells && typeof backup.cells === 'object' && !Array.isArray(backup.cells)
+      ? backup.cells
+      : {};
+  const chat = Array.isArray(backup?.chat) ? backup.chat : [];
+
+  if (seats.length === 0 && Object.keys(cells).length === 0 && chat.length === 0) {
+    return {
+      ok: false,
+      imported: { seats: 0, cells: 0, chat: 0 },
+      message: 'That backup file did not contain any Colossal Co-Op seats, letters, or chat.',
+    };
+  }
+
+  try {
+    const res = await postCollabApiWithRetry('/api/collab-crossword/admin-import', {
+      seats,
+      cells,
+      chat,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      imported?: { seats: number; cells: number; chat: number };
+      state?: CollabServerSnapshot;
+      message?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        imported: { seats: 0, cells: 0, chat: 0 },
+        message: data.message || `Restore failed (HTTP ${res.status}).`,
+      };
+    }
+    const imp = data.imported || {
+      seats: seats.length,
+      cells: Object.keys(cells).length,
+      chat: chat.length,
+    };
+    return {
+      ok: true,
+      imported: imp,
+      state: data.state,
+      message: `Restored ${imp.seats} players, ${imp.cells.toLocaleString()} letters, and ${imp.chat} chat messages from backup!`,
+    };
+  } catch {
+    return {
+      ok: false,
+      imported: { seats: 0, cells: 0, chat: 0 },
+      message: 'Could not reach the server to restore the backup right now.',
+    };
+  }
+}
