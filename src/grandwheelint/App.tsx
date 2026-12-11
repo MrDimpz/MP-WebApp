@@ -734,8 +734,15 @@ export default function GrandWheelInteractiveApp() {
       });
       setHighlightedPositions(new Set(positions));
 
+      const expectedSeq = stateRef.current.puzzleSeq;
       positions.forEach((pos, idx) => {
         const t = window.setTimeout(() => {
+          if (
+            stateRef.current.puzzleSeq !== expectedSeq ||
+            stateRef.current.phase !== 'PLAYING'
+          ) {
+            return;
+          }
           soundEngine.playTileChime(idx);
           setRevealedPositions((prev) => {
             const next = new Set(prev);
@@ -773,6 +780,12 @@ export default function GrandWheelInteractiveApp() {
       ]).size;
       if (afterCount >= allKeys.length) {
         const t = window.setTimeout(() => {
+          if (
+            stateRef.current.puzzleSeq !== expectedSeq ||
+            stateRef.current.phase !== 'PLAYING'
+          ) {
+            return;
+          }
           finishRound(
             awardTo?.username || 'studio',
             awardTo?.nickname || sourceLabel,
@@ -892,9 +905,16 @@ export default function GrandWheelInteractiveApp() {
           : 0
         : matchingPositions.length * perTile;
 
+      const expectedSeq = cur.puzzleSeq;
       setHighlightedPositions(new Set(matchingPositions));
       matchingPositions.forEach((pos, idx) => {
         const t = window.setTimeout(() => {
+          if (
+            stateRef.current.puzzleSeq !== expectedSeq ||
+            stateRef.current.phase !== 'PLAYING'
+          ) {
+            return;
+          }
           soundEngine.playTileChime(idx);
           setRevealedPositions((prev) => {
             const next = new Set(prev);
@@ -1001,6 +1021,12 @@ export default function GrandWheelInteractiveApp() {
 
       if (nextRevealedSize >= allKeys.length) {
         const t = window.setTimeout(() => {
+          if (
+            stateRef.current.puzzleSeq !== expectedSeq ||
+            stateRef.current.phase !== 'PLAYING'
+          ) {
+            return;
+          }
           finishRound(
             isHost ? 'host' : leadVoter?.username || 'chat',
             isHost ? 'Host' : leadVoter?.nickname || 'Chat Vote',
@@ -1644,6 +1670,7 @@ export default function GrandWheelInteractiveApp() {
   // Build Overlay Snapshot & Sync with /overlay Browser Source
   const localOverlaySnapshot = useMemo<GwIntOverlaySnapshot>(() => {
     return {
+      puzzleSeq,
       category: currentPuzzle.category,
       phrase: currentPuzzle.phrase,
       revealedPositions: Array.from(revealedPositions),
@@ -1685,6 +1712,7 @@ export default function GrandWheelInteractiveApp() {
       darkMode,
     };
   }, [
+    puzzleSeq,
     currentPuzzle,
     revealedPositions,
     highlightedPositions,
@@ -2020,6 +2048,7 @@ export default function GrandWheelInteractiveApp() {
               category={currentPuzzle.category}
               revealedPositions={revealedPositions}
               highlightedPositions={highlightedPositions}
+              puzzleKey={`${puzzleSeq}-${currentPuzzle.id}`}
               compact
               darkMode
               darkTiles
@@ -2324,6 +2353,7 @@ export default function GrandWheelInteractiveApp() {
             category={currentPuzzle.category}
             revealedPositions={revealedPositions}
             highlightedPositions={highlightedPositions}
+            puzzleKey={`${puzzleSeq}-${currentPuzzle.id}`}
             darkMode={darkMode}
             large
           />

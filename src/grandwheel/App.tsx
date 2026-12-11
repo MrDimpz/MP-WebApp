@@ -188,18 +188,24 @@ export default function GrandWheelApp() {
 
   const wheelRef = useRef<SpinningWheelHandle | null>(null);
   const timersRef = useRef<number[]>([]);
+  const roundTokenRef = useRef<number>(0);
 
   const isSoloMode = players.length === 1;
   const activePlayer = players[activePlayerIndex] ?? players[0];
   const soloHighScore = stats.bestScore;
 
   const clearScheduledTimers = useCallback(() => {
+    roundTokenRef.current += 1;
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
   }, []);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
-    const id = window.setTimeout(fn, ms);
+    const token = roundTokenRef.current;
+    const id = window.setTimeout(() => {
+      if (roundTokenRef.current !== token) return;
+      fn();
+    }, ms);
     timersRef.current.push(id);
     return id;
   }, []);
@@ -1383,6 +1389,7 @@ export default function GrandWheelApp() {
               category={currentPuzzle.category}
               revealedPositions={revealedPositions}
               highlightedPositions={highlightedPositions}
+              puzzleKey={`${roundNumber}-${currentPuzzle.id}`}
               compact
               showCategoryBanner
               darkMode={darkMode}
@@ -1532,6 +1539,7 @@ export default function GrandWheelApp() {
                 category={currentPuzzle.category}
                 revealedPositions={revealedPositions}
                 highlightedPositions={highlightedPositions}
+                puzzleKey={`${roundNumber}-${currentPuzzle.id}`}
                 darkMode={darkMode}
               />
             </div>

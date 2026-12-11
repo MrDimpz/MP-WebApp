@@ -209,6 +209,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
             category={snapshot.category}
             revealedPositions={revealedSet}
             highlightedPositions={highlightedSet}
+            puzzleKey={`${snapshot.puzzleSeq ?? 0}-${snapshot.phrase}`}
             compact
             darkMode
           />

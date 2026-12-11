@@ -6,6 +6,7 @@ interface PuzzleBoardProps {
   category: string;
   revealedPositions: Set<string>;
   highlightedPositions: Set<string>;
+  puzzleKey?: string | number;
   compact?: boolean;
   showCategoryBanner?: boolean;
   large?: boolean;
@@ -18,6 +19,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   category,
   revealedPositions,
   highlightedPositions,
+  puzzleKey,
   compact = false,
   showCategoryBanner,
   large = false,
@@ -30,6 +32,14 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     : large
     ? 'aspect-[3/4.1]'
     : 'aspect-[3/4]';
+
+  // Unique signature per puzzle/round so React mounts fresh unflipped tiles
+  // instead of reusing rotated DOM nodes from the previous solved round.
+  const gridSignature = grid
+    .map((row) => row.map((c) => (c.isCorner ? '#' : c.char || '_')).join(''))
+    .join('|');
+  const boardKey =
+    puzzleKey !== undefined ? `${puzzleKey}::${gridSignature}` : gridSignature;
 
   return (
     <div className="w-full flex flex-col items-center">
@@ -55,6 +65,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
           }`}
         >
           <div
+            key={boardKey}
             className={`grid grid-rows-4 ${
               compact ? 'gap-[2px] sm:gap-1' : 'gap-1 sm:gap-1.5'
             }`}
@@ -144,7 +155,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                                 : 'text-sm sm:text-xl md:text-2xl lg:text-[1.65rem]'
                             }`}
                           >
-                            {cell.char}
+                            {isRevealed ? cell.char : ''}
                           </span>
                         </div>
                       </div>

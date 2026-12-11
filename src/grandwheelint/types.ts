@@ -104,6 +104,7 @@ export interface GwIntHofEntry {
 }
 
 export interface GwIntOverlaySnapshot {
+  puzzleSeq?: number;
   category: string;
   phrase: string;
   revealedPositions: string[];
