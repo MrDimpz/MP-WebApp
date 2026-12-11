@@ -2124,11 +2124,24 @@ export function creditInteractiveScoreByTikTokHandle(params: {
   return event;
 }
 
+const WALLET_CLAIM_COOLDOWN_MS = 120_000;
+let walletClaimInFlight: Promise<{
+  claimedCoins: number;
+  totalPoints: number;
+  linkedTikTokHandle: string;
+}> | null = null;
+let walletClaimLastUid = "";
+let walletClaimLastHandle = "";
+let walletClaimLastAt = 0;
+
 /**
  * Claims any unclaimed Short Fuse coins & interactive stream points earned under
  * the signed-in user's linked TikTok @handle from Hostinger MySQL (and local pending ledger).
+ * Globally deduplicated and throttled so multiple mounted UI hooks never flood Hostinger WAF.
  */
-export async function syncAndClaimViewerWalletForCurrentUser(): Promise<{
+export async function syncAndClaimViewerWalletForCurrentUser(options?: {
+  force?: boolean;
+}): Promise<{
   claimedCoins: number;
   totalPoints: number;
   linkedTikTokHandle: string;
@@ -2140,95 +2153,155 @@ export async function syncAndClaimViewerWalletForCurrentUser(): Promise<{
   const uid = fbUser?.uid || "";
   const linked = uid ? getLinkedTikTokHandle(uid) : "";
   const normalizedHandle = normalizeTikTokHandle(linked);
+  const force = Boolean(options?.force);
 
-  let claimedCoins = 0;
-  let totalPoints = 0;
-  let resolvedHandle = normalizedHandle;
+  if (!uid) {
+    return { claimedCoins: 0, totalPoints: 0, linkedTikTokHandle: "" };
+  }
 
-  // 1) Claim from Hostinger MySQL when connected and authenticated
-  if (fbUser && !fbUser.isAnonymous && (await shouldUseMysqlBackend())) {
-    const claimed = await mysqlClaimMyWallet();
-    if (claimed) {
-      claimedCoins += Math.max(0, Number(claimed.claimedCoins) || 0);
-      totalPoints = Math.max(totalPoints, Number(claimed.totalPoints) || 0);
-      if (claimed.linkedTikTokHandle) {
-        resolvedHandle = normalizeTikTokHandle(claimed.linkedTikTokHandle) || resolvedHandle;
-      }
+  // Deduplicate concurrent calls across mounted hooks/modals
+  if (walletClaimInFlight) {
+    return walletClaimInFlight;
+  }
 
-      // Merge remote earned interactive game points into the user's interactive_scores summary
-      if (uid && claimed.totalPoints > 0) {
-        const all = getAllInteractiveScoreSummaries();
-        const existing: InteractiveUserScoreSummary = all[uid] || {
-          uid,
-          tiktokHandle: resolvedHandle,
-          totalPoints: 0,
-          gamesPlayed: {
-            wikirec: 0,
-            wikicon: 0,
-            squaredint: 0,
-            lexi: 0,
-            destackint: 0,
-            crowdle: 0,
-            mpsearchint: 0,
-            inkstream: 0,
-            mpwh: 0,
-            wbr: 0,
-            tow: 0,
-            grandwheelint: 0,
-            feudint: 0,
-            pointlessint: 0,
-          },
-          recentEvents: [],
-          updatedAt: Date.now(),
-        };
-        const mergedGames = { ...existing.gamesPlayed };
-        for (const [gid, gRec] of Object.entries(claimed.games || {})) {
-          if (gid in mergedGames) {
-            const key = gid as InteractiveGameId;
-            mergedGames[key] = Math.max(mergedGames[key] || 0, Number(gRec?.points) || 0);
+  // Enforce per-user cooldown unless explicitly forced (e.g. manual sync button or handle link)
+  const now = Date.now();
+  const sameScope =
+    walletClaimLastUid === uid && walletClaimLastHandle === normalizedHandle;
+  if (!force && sameScope && now - walletClaimLastAt < WALLET_CLAIM_COOLDOWN_MS) {
+    return {
+      claimedCoins: 0,
+      totalPoints: 0,
+      linkedTikTokHandle: normalizedHandle,
+    };
+  }
+
+  const run = (async () => {
+    let claimedCoins = 0;
+    let totalPoints = 0;
+    let resolvedHandle = normalizedHandle;
+
+    walletClaimLastUid = uid;
+    walletClaimLastHandle = normalizedHandle;
+    walletClaimLastAt = Date.now();
+
+    // 1) Claim from Hostinger MySQL when connected and authenticated
+    // Skip remote POST if tab is hidden unless forced
+    const tabVisible =
+      typeof document === "undefined" || !document.hidden || force;
+    if (
+      tabVisible &&
+      fbUser &&
+      !fbUser.isAnonymous &&
+      (await shouldUseMysqlBackend())
+    ) {
+      const claimed = await mysqlClaimMyWallet();
+      if (claimed) {
+        claimedCoins += Math.max(0, Number(claimed.claimedCoins) || 0);
+        totalPoints = Math.max(totalPoints, Number(claimed.totalPoints) || 0);
+        if (claimed.linkedTikTokHandle) {
+          resolvedHandle =
+            normalizeTikTokHandle(claimed.linkedTikTokHandle) || resolvedHandle;
+          walletClaimLastHandle = resolvedHandle;
+        }
+
+        // Merge remote earned interactive game points into the user's interactive_scores summary
+        if (uid && claimed.totalPoints > 0) {
+          const all = getAllInteractiveScoreSummaries();
+          const existing: InteractiveUserScoreSummary = all[uid] || {
+            uid,
+            tiktokHandle: resolvedHandle,
+            totalPoints: 0,
+            gamesPlayed: {
+              wikirec: 0,
+              wikicon: 0,
+              squaredint: 0,
+              lexi: 0,
+              destackint: 0,
+              crowdle: 0,
+              mpsearchint: 0,
+              inkstream: 0,
+              mpwh: 0,
+              wbr: 0,
+              tow: 0,
+              grandwheelint: 0,
+              feudint: 0,
+              pointlessint: 0,
+            },
+            recentEvents: [],
+            updatedAt: Date.now(),
+          };
+          const mergedGames = { ...existing.gamesPlayed };
+          for (const [gid, gRec] of Object.entries(claimed.games || {})) {
+            if (gid in mergedGames) {
+              const key = gid as InteractiveGameId;
+              mergedGames[key] = Math.max(
+                mergedGames[key] || 0,
+                Number(gRec?.points) || 0,
+              );
+            }
           }
+          const computedSum = Object.values(mergedGames).reduce(
+            (acc, v) => acc + (Number(v) || 0),
+            0,
+          );
+          const mergedTotal = Math.max(
+            existing.totalPoints,
+            claimed.totalPoints,
+            computedSum,
+          );
+          const updatedSummary: InteractiveUserScoreSummary = {
+            ...existing,
+            tiktokHandle: resolvedHandle || existing.tiktokHandle,
+            totalPoints: mergedTotal,
+            gamesPlayed: mergedGames,
+            updatedAt: Date.now(),
+          };
+          all[uid] = updatedSummary;
+          saveAllInteractiveScoreSummaries(all);
+          window.dispatchEvent(new Event("mp-interactive-score-updated"));
         }
-        const computedSum = Object.values(mergedGames).reduce((acc, v) => acc + (Number(v) || 0), 0);
-        const mergedTotal = Math.max(existing.totalPoints, claimed.totalPoints, computedSum);
-        const updatedSummary: InteractiveUserScoreSummary = {
-          ...existing,
-          tiktokHandle: resolvedHandle || existing.tiktokHandle,
-          totalPoints: mergedTotal,
-          gamesPlayed: mergedGames,
-          updatedAt: Date.now(),
-        };
-        all[uid] = updatedSummary;
-        saveAllInteractiveScoreSummaries(all);
-        window.dispatchEvent(new Event("mp-interactive-score-updated"));
       }
     }
-  }
 
-  // 2) Also claim any local pending coins for this user's linked TikTok handle (when offline/fallback)
-  if (resolvedHandle) {
-    const pendingMap = readLocalPendingCredits();
-    const pending = pendingMap[resolvedHandle];
-    if (pending) {
-      const localUnclaimed = Math.max(0, pending.earnedFuseCoins - pending.claimedFuseCoins);
-      if (localUnclaimed > 0) {
-        // Avoid double-claiming if MySQL already gave us the coins for the same handle
-        if (claimedCoins === 0) {
-          claimedCoins += localUnclaimed;
+    // 2) Also claim any local pending coins for this user's linked TikTok handle (when offline/fallback)
+    if (resolvedHandle) {
+      const pendingMap = readLocalPendingCredits();
+      const pending = pendingMap[resolvedHandle];
+      if (pending) {
+        const localUnclaimed = Math.max(
+          0,
+          pending.earnedFuseCoins - pending.claimedFuseCoins,
+        );
+        if (localUnclaimed > 0) {
+          // Avoid double-claiming if MySQL already gave us the coins for the same handle
+          if (claimedCoins === 0) {
+            claimedCoins += localUnclaimed;
+          }
+          pending.claimedFuseCoins = pending.earnedFuseCoins;
+          pending.updatedAt = Date.now();
+          pendingMap[resolvedHandle] = pending;
+          writeLocalPendingCredits(pendingMap);
         }
-        pending.claimedFuseCoins = pending.earnedFuseCoins;
-        pending.updatedAt = Date.now();
-        pendingMap[resolvedHandle] = pending;
-        writeLocalPendingCredits(pendingMap);
+        totalPoints = Math.max(totalPoints, pending.totalPoints);
       }
-      totalPoints = Math.max(totalPoints, pending.totalPoints);
+    }
+
+    return {
+      claimedCoins,
+      totalPoints,
+      linkedTikTokHandle: resolvedHandle,
+    };
+  })();
+
+  walletClaimInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (walletClaimInFlight === run) {
+      walletClaimInFlight = null;
     }
   }
-
-  return {
-    claimedCoins,
-    totalPoints,
-    linkedTikTokHandle: resolvedHandle,
-  };
 }
 
 export function useInteractiveProfileScores(uid: string | null | undefined) {

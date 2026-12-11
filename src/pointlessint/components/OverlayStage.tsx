@@ -4,6 +4,7 @@ import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { PointlessOverlaySnapshot } from '../types/game';
 import { PointlessTower } from './PointlessTower';
 import { GameSynopsisModal, RedXOverlay } from './BroadcastModals';
+import { OverlayAllTimeScoreboard } from '@/components/interactive-games/overlay-all-time-scoreboard';
 
 interface OverlayStageProps {
   snapshot: PointlessOverlaySnapshot;
@@ -432,43 +433,12 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           )}
         </div>
 
-        {/* All-Time Hall of Fame Strip */}
-        {snapshot.hofTop3.length > 0 && (
-          <div className="shrink-0 rounded-xl bg-[#140322]/90 border border-[#F6C915]/25 px-2.5 py-1.5 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FFE47A] shrink-0">
-              <Crown className="w-3 h-3 text-[#F6C915]" />
-              <span>HOF</span>
-            </span>
-            <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-0">
-              {snapshot.hofTop3.slice(0, 3).map((entry, idx) => (
-                <div
-                  key={`${entry.key || entry.name}_${idx}`}
-                  className="flex items-center justify-between gap-1 px-2 py-0.5 rounded-lg bg-[#24073D]/85 border border-[#F6C915]/25 min-w-0"
-                >
-                  <div className="flex items-center gap-1 min-w-0">
-                    <span className="text-[10px] font-black text-[#F6C915] shrink-0">
-                      #{idx + 1}
-                    </span>
-                    <DecoratedAvatar
-                      handle={entry.key || entry.name}
-                      displayName={entry.name}
-                      src={entry.avatarUrl}
-                      alt={entry.name}
-                      className="w-4 h-4 border border-[#F6C915]/55"
-                      fallbackClassName="bg-[#3D1260] text-[8px] font-black text-[#FFE47A]"
-                    />
-                    <span className="text-[10px] font-bold text-white truncate">
-                      {entry.name}
-                    </span>
-                  </div>
-                  <span className="font-pl-mono text-[10px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
-                    {entry.wins}W
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* All-Time Hall of Fame Leaderboard Strip (live Hostinger MySQL + host snapshot) */}
+        <OverlayAllTimeScoreboard
+          gameId="pointlessint"
+          variant="inline"
+          fallbackEntries={snapshot.hofTop3}
+        />
 
         {/* Full-Overlay Enlarged Pointless Column (ONLY visible when column is in use!) */}
         <PointlessTower

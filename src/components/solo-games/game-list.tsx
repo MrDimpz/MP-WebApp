@@ -43,35 +43,26 @@ export function SoloGameList() {
           <span className="status-dot" /> SOLO GAMES
         </p>
         <h1 id="solo-title">Your game, your moment.</h1>
-        <p>
-          Solo games to play on your own and weave into your creator content. Explore our daily
-          20×20 &amp; 8×8 crosswords, alphabetical Word Hunt ladders, 733+ visual rebus challenges,
-          tactile daily word grids, daily word association puzzles, 3D layered word unstacking
-          towers, the colossal 200×200 crossword atlas, 26-letter zero-clue crosswords, 8-connected
-          Wikipedia word grids, redacted Wikipedia article discovery, daily 10×10 word searches,
-          twin-plate spot-the-difference challenges, UK supermarket basket price-guessing in
-          TEKSCOdle, 4-in-1 layered word puzzles in Going Deep, 3D mechanical vault cracking in
-          WORDLOCK, tactile 3×3 crossword jigsaw assembly in CrossJig, 24-wedge prize wheel
-          phrase solving in Grand Wheel, interactive 3D Rubik&apos;s-style word cube solving in
-          LexiCube, 5-tier concentric radial word puzzles up to 64 segments in Grand Tier, and 3D
-          layered rigid-body physics anagrams across rotating turntables and cascading ceramic
-          stacks in Strata.
+        <p className="max-w-2xl">
+          Solo puzzles built to play at your own pace or weave into your creator content. Explore
+          daily crosswords, word grids, visual rebuses, 3D word towers, prize wheels, and classic
+          trivia — all synced to one account and public leaderboards.
         </p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <a
             href="https://thegorillashack.co.uk/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 underline underline-offset-4 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2B0948]/80 hover:bg-[#3A0E60] border border-[#F6C915]/50 hover:border-[#F6C915] px-3.5 py-2 text-xs font-bold text-[#F6C915] hover:text-[#FFE566] shadow-sm transition-all whitespace-nowrap"
           >
-            <span>Visit The Gorilla Shack for more fun and games</span>
+            <span>Visit The Gorilla Shack</span>
             <ArrowUpRight size={14} />
           </a>
           <a
             href="https://wildgrove.missingpiecepuzzles.fun/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#072e22] via-[#0d4633] to-[#08291f] border border-emerald-400/75 px-3.5 py-1.5 text-xs font-bold text-emerald-100 hover:border-[#facc15] hover:text-[#fef08a] shadow-sm transition-all"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#072e22] via-[#0d4633] to-[#08291f] border border-emerald-400/70 px-3.5 py-2 text-xs font-bold text-emerald-100 hover:border-[#facc15] hover:text-[#fef08a] shadow-sm transition-all whitespace-nowrap"
           >
             <Trees size={14} className="text-emerald-300 shrink-0" aria-hidden="true" />
             <span>Visit Wildgrove</span>
@@ -80,8 +71,8 @@ export function SoloGameList() {
         </div>
       </div>
 
-      <div className="mb-10 rounded-2xl bg-gradient-to-r from-[#23063A] via-[#340A54] to-[#23063A] border-2 border-[#D4A437] p-4 sm:p-6 text-[#F5F3F7] shadow-[0_14px_34px_rgba(35,6,58,0.22)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3.5">
+      <div className="mb-10 rounded-2xl bg-gradient-to-r from-[#23063A] via-[#340A54] to-[#23063A] border-2 border-[#D4A437] p-4 sm:p-6 text-[#F5F3F7] shadow-[0_14px_34px_rgba(35,6,58,0.22)] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 overflow-hidden">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
           <UserProfileIcon
             user={user}
             imgClassName="w-11 h-11 rounded-full object-cover shrink-0 border-2 border-[#F6C915] shadow-md"
@@ -93,21 +84,19 @@ export function SoloGameList() {
               />
             }
           />
-          <div>
+          <div className="min-w-0 flex-1">
             {user ? (
               <>
                 <div className="flex items-center gap-2 text-xs font-mono text-emerald-300 font-bold">
-                  <CheckCircle2 size={14} />
+                  <CheckCircle2 size={14} className="shrink-0" />
                   <span>UNIFIED SOLO GAMES ACCOUNT ACTIVE</span>
                 </div>
                 <div className="text-lg sm:text-xl font-extrabold text-[#F6C915] tracking-tight mt-0.5">
                   Welcome back, {getCleanDisplayName(user)}
                 </div>
-                <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5">
-                  Your Google / Email login is synced across Crossword, Missing Rebus, Squared,
-                  Thematix, DeStack, MP Colossal, Unolingo, WiKirecTangled, WikiContexto, MP Search,
-                  MP Difference, TEKSCOdle, Word Hunt, Going Deep, WORDLOCK, CrossJig, Grand Wheel,
-                  LexiCube, Grand Tier, Strata, Feud Solo &amp; Pointless Solo.
+                <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5 leading-relaxed">
+                  Your account is synced across all 22 solo puzzle &amp; trivia games with automatic
+                  cloud saves and public leaderboard rankings.
                 </p>
               </>
             ) : (
@@ -118,7 +107,7 @@ export function SoloGameList() {
                 <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
                   Sign in with Google or Email &amp; Password
                 </div>
-                <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5">
+                <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5 leading-relaxed">
                   Use a single account across all solo games to record your high scores and compete
                   on the visitor leaderboards.
                 </p>
@@ -127,7 +116,7 @@ export function SoloGameList() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full lg:w-auto">
           {user ? (
             <>
               <button

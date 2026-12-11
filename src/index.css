@@ -426,6 +426,31 @@ html.dark .game-card.is-featured .game-link {
   background: #F6C915;
   color: #1D0628;
 }
+.game-card.is-featured a.hero-cta-btn,
+html.dark .game-card.is-featured a.hero-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 10px;
+  border: none;
+  background: #F6C915;
+  color: #1D0628;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(246, 201, 21, 0.28);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease;
+}
+.game-card.is-featured a.hero-cta-btn:hover,
+html.dark .game-card.is-featured a.hero-cta-btn:hover {
+  background: #FFE047;
+  color: #1D0628;
+  transform: translateY(-1px);
+}
 .featured-layout {
   display: flex;
   flex-direction: column;
@@ -1689,6 +1714,58 @@ body.popup-studio-active {
 }
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: #3d414d;
+}
+
+@keyframes collab-cell-pop {
+  0% {
+    box-shadow: inset 0 0 0 2px #f6c915, 0 0 0 0 rgba(246, 201, 21, 0.85);
+    filter: brightness(1.3);
+  }
+  45% {
+    box-shadow: inset 0 0 0 2.5px #10b981, 0 0 18px 4px rgba(246, 201, 21, 0.65);
+    filter: brightness(1.12);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 rgba(16, 185, 129, 0), 0 0 0 0 rgba(246, 201, 21, 0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes collab-burst-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes collab-burst-spark {
+  0% {
+    transform: translate(-50%, -50%) rotate(var(--burst-angle)) translateY(0) scale(1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(var(--burst-angle)) translateY(calc(var(--burst-dist) * -1)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.collab-cell-burst {
+  animation: collab-cell-pop 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.collab-burst-ring-el {
+  animation: collab-burst-ring 850ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.collab-burst-spark-el {
+  animation: collab-burst-spark 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 

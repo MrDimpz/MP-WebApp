@@ -76,9 +76,11 @@ export function InteractiveStreamGate({
     return (
       <>
         {children}
-        {gameSlug !== "feudint" && gameSlug !== "grandwheelint" && (
-          <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
-        )}
+        {gameSlug !== "feudint" &&
+          gameSlug !== "grandwheelint" &&
+          gameSlug !== "pointlessint" && (
+            <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
+          )}
       </>
     );
   }

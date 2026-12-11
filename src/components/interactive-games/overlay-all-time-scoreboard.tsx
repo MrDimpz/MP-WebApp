@@ -68,7 +68,7 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       refresh();
-    }, 15_000);
+    }, 45_000);
 
     return () => {
       active = false;
@@ -264,7 +264,7 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
 
   return (
     <div
-      className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-16px)] max-w-[695px] pointer-events-none"
+      className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[999] w-[calc(100%-16px)] max-w-[695px] pointer-events-none"
       aria-label={`${meta.title} All-Time Scoreboard`}
     >
       {barContent}

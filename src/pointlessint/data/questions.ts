@@ -1,5 +1,6 @@
 import type { PointlessQuestion, RoundKind } from '../types/game';
 import { EXPANSION_QUESTIONS } from './questionsExpansion';
+import { MEGA_PACK_QUESTIONS } from './questionsMegaPack';
 
 export const POINTLESS_CATEGORIES = [
   'Geography',
@@ -685,6 +686,7 @@ const CORE_QUESTIONS: PointlessQuestion[] = [
 export const QUESTION_BANK: PointlessQuestion[] = [
   ...CORE_QUESTIONS,
   ...EXPANSION_QUESTIONS,
+  ...MEGA_PACK_QUESTIONS,
 ];
 
 const QUESTION_BY_ID = new Map<string, PointlessQuestion>(

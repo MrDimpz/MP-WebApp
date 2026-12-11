@@ -155,7 +155,17 @@ export type HatCosmeticId =
   | 'viking_helm'
   | 'cowboy_hat'
   | 'astro_helmet'
-  | 'samurai_kabuto';
+  | 'samurai_kabuto'
+  | 'propeller_cap'
+  | 'frog_hat'
+  | 'santa_hat'
+  | 'bucket_hat'
+  | 'grad_cap'
+  | 'jester_hat'
+  | 'sombrero'
+  | 'detective_hat'
+  | 'flower_crown'
+  | 'pharaoh_nemes';
 
 export type TrailCosmeticId =
   | 'none'
@@ -168,6 +178,7 @@ export type TrailCosmeticId =
   | 'cherry_petals'
   | 'frost_crystals'
   | 'toxic_slime'
+  | 'fart_cloud'
   | 'electric_arcs'
   | 'galaxy_nebula';
 

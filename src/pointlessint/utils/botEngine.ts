@@ -1,4 +1,8 @@
 import type { Contestant, HallOfFameEntry, PointlessAnswer, PointlessQuestion } from '../types/game';
+import {
+  recordInteractiveAllTimePoints,
+  recordInteractiveAllTimeWin,
+} from '@/lib/interactive-all-time';
 
 const AVATAR_PALETTE = [
   '#7C3AED', // Royal Plum Violet
@@ -173,5 +177,19 @@ export function recordHallOfFameResult(entry: {
   } catch {
     // Ignore storage quota errors
   }
+
+  // Mirror trophy & jackpot wins into global All-Time scoreboard + Hostinger MySQL
+  if (entry.wonTrophy) {
+    recordInteractiveAllTimeWin('pointlessint', entry.name, entry.avatarUrl);
+  }
+  if (entry.jackpotWonAmount > 0) {
+    recordInteractiveAllTimePoints(
+      'pointlessint',
+      entry.name,
+      entry.jackpotWonAmount,
+      entry.avatarUrl
+    );
+  }
+
   return sorted.slice(0, 25);
 }

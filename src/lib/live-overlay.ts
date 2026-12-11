@@ -15,6 +15,11 @@ import {
   markFirestoreQuotaExhausted,
 } from './firestore-quota';
 import { isMysqlBackendActiveSync, shouldUseMysqlBackend } from './mysql-client';
+import {
+  getOverlayAllTimeTopEntries,
+  mergeRemoteInteractiveAllTimeEntries,
+  type OverlayAllTimeSyncEntry,
+} from './interactive-all-time';
 
 export type OverlayBackgroundMode = 'transparent' | 'dark';
 
@@ -490,6 +495,7 @@ interface OverlaySyncPacket<T> {
   bootId?: string;
   unchanged?: boolean;
   updatedAt?: number;
+  allTimeTop?: OverlayAllTimeSyncEntry[];
 }
 
 /**
@@ -897,8 +903,8 @@ export function useOverlaySync<T>({
     ) {
       const nextBackoff =
         httpBackoffMsRef.current > 0
-          ? Math.min(120000, httpBackoffMsRef.current * 2)
-          : 20000;
+          ? Math.min(300_000, httpBackoffMsRef.current * 2)
+          : 60_000;
       httpBackoffMsRef.current = nextBackoff;
       httpCooldownUntilRef.current = Date.now() + nextBackoff;
     }
@@ -911,80 +917,68 @@ export function useOverlaySync<T>({
 
   const flushHttpPost = (serializedBody: string, packetSeq = 0) => {
     if (isOverlay || !isMountedRef.current || !serializedBody) return;
+    // Socket.IO overlay-state-update already updates the exact same server snapshot + MySQL store;
+    // never fire HTTP POST /api/overlay/state while Socket.IO is connected.
+    if (socketRef.current?.connected) {
+      queuedPostBodyRef.current = null;
+      return;
+    }
+    if (typeof document !== 'undefined' && document.hidden) return;
 
     const now = Date.now();
     if (now < httpCooldownUntilRef.current) {
-      queuedPostBodyRef.current = { body: serializedBody, seq: packetSeq };
       return;
     }
-    // Recover from a stalled fetch older than 4.5s
-    if (postInFlightRef.current && now - postStartedAtRef.current < 4500) {
-      queuedPostBodyRef.current = { body: serializedBody, seq: packetSeq };
+    // Enforce minimum 12s gap between fallback HTTP POSTs so Hostinger WAF never sees bursts
+    if (lastHttpPostAtRef.current > 0 && now - lastHttpPostAtRef.current < 12_000) {
+      return;
+    }
+    // Recover from a stalled fetch older than 6s
+    if (postInFlightRef.current && now - postStartedAtRef.current < 6000) {
       return;
     }
 
-    const sendNext = (bodyToSend: string, seqToSend: number) => {
-      if (!isMountedRef.current || isOverlay) {
-        postInFlightRef.current = false;
-        return;
-      }
-      if (Date.now() < httpCooldownUntilRef.current) {
-        postInFlightRef.current = false;
-        queuedPostBodyRef.current = { body: bodyToSend, seq: seqToSend };
-        return;
-      }
-      postInFlightRef.current = true;
-      postStartedAtRef.current = Date.now();
-      lastHttpPostAtRef.current = postStartedAtRef.current;
+    postInFlightRef.current = true;
+    postStartedAtRef.current = now;
+    lastHttpPostAtRef.current = now;
 
-      const controller =
-        typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const abortTimer = controller
-        ? setTimeout(() => controller.abort(), 4000)
-        : null;
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortTimer = controller
+      ? setTimeout(() => controller.abort(), 4500)
+      : null;
 
-      fetch('/api/overlay/state', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: bodyToSend,
-        signal: controller?.signal,
+    fetch('/api/overlay/state', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: serializedBody,
+      signal: controller?.signal,
+    })
+      .then((res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          resetHttpBackoff();
+          if (packetSeq > lastHttpConfirmedSeqRef.current) {
+            lastHttpConfirmedSeqRef.current = packetSeq;
+          }
+        } else if (res.ok) {
+          // Non-JSON 200 (e.g. Hostinger CAPTCHA / WAF HTML challenge)
+          recordHttpFailureBackoff(403);
+        } else {
+          recordHttpFailureBackoff(res.status);
+        }
       })
-        .then((res) => {
-          const contentType = res.headers.get('content-type') || '';
-          if (res.ok && contentType.includes('application/json')) {
-            resetHttpBackoff();
-            if (seqToSend > lastHttpConfirmedSeqRef.current) {
-              lastHttpConfirmedSeqRef.current = seqToSend;
-            }
-          } else if (res.ok) {
-            recordHttpFailureBackoff(403);
-          } else {
-            recordHttpFailureBackoff(res.status);
-          }
-        })
-        .catch(() => {
-          // Ignore transient network errors; keepalive/change will retry
-        })
-        .finally(() => {
-          if (abortTimer) clearTimeout(abortTimer);
-          postInFlightRef.current = false;
-          const queued = queuedPostBodyRef.current;
-          queuedPostBodyRef.current = null;
-          if (
-            queued &&
-            isMountedRef.current &&
-            !isOverlay &&
-            Date.now() >= httpCooldownUntilRef.current
-          ) {
-            sendNext(queued.body, queued.seq);
-          }
-        });
-    };
-
-    sendNext(serializedBody, packetSeq);
+      .catch(() => {
+        // Ignore transient network errors; heartbeat will retry gently if Socket.IO stays offline
+      })
+      .finally(() => {
+        if (abortTimer) clearTimeout(abortTimer);
+        postInFlightRef.current = false;
+        queuedPostBodyRef.current = null;
+      });
   };
 
   const writeLocalStorageDeferred = (serializedBody: string, immediate = false) => {
@@ -1010,6 +1004,7 @@ export function useOverlaySync<T>({
       seq: number;
       stateHash: string;
       updatedAt: number;
+      allTimeTop?: OverlayAllTimeSyncEntry[];
     },
     stateJson: string
   ) => {
@@ -1022,6 +1017,9 @@ export function useOverlaySync<T>({
       seq: packetMeta.seq,
       stateHash: packetMeta.stateHash,
       updatedAt: packetMeta.updatedAt,
+      ...(packetMeta.allTimeTop && packetMeta.allTimeTop.length > 0
+        ? { allTimeTop: packetMeta.allTimeTop }
+        : {}),
     });
     return `${headerJson.slice(0, -1)},"state":${stateJson}}`;
   };
@@ -1096,6 +1094,7 @@ export function useOverlaySync<T>({
 
       const seq = ++seqRef.current;
       const updatedAt = Date.now();
+      const allTimeTop = getOverlayAllTimeTopEntries(cleanGameId);
       const packet: OverlaySyncPacket<T> = {
         type: 'state-sync',
         gameId: cleanGameId,
@@ -1106,9 +1105,10 @@ export function useOverlaySync<T>({
         seq,
         stateHash,
         updatedAt,
+        ...(allTimeTop.length > 0 ? { allTimeTop } : {}),
       };
       const serialized = buildSerializedFromStateJson(
-        { seq, stateHash, updatedAt },
+        { seq, stateHash, updatedAt, allTimeTop },
         stateJson
       );
       lastTransmittedJsonRef.current = stateJson;
@@ -1172,33 +1172,39 @@ export function useOverlaySync<T>({
       if (forceNetwork) {
         const pktSeq = packet.seq || 0;
         const sockConnected = Boolean(socket && socket.connected);
-        const minHttpIntervalMs = sockConnected ? 3000 : 1800;
         if (socket && sockConnected) {
           socket.emit('overlay-state-update', packet);
-        }
-        if (
-          lastHttpPostAtRef.current === 0 ||
-          nowMs - lastHttpPostAtRef.current >= minHttpIntervalMs
-        ) {
           if (httpTrailingTimerRef.current) {
             clearTimeout(httpTrailingTimerRef.current);
             httpTrailingTimerRef.current = null;
           }
-          flushHttpPost(serialized, pktSeq);
-        } else if (!httpTrailingTimerRef.current) {
-          const waitMs = Math.max(
-            400,
-            minHttpIntervalMs - (nowMs - lastHttpPostAtRef.current) + 50
-          );
-          httpTrailingTimerRef.current = setTimeout(() => {
-            httpTrailingTimerRef.current = null;
-            if (lastSerializedPacketRef.current) {
-              flushHttpPost(
-                lastSerializedPacketRef.current,
-                lastPacketRef.current?.seq || 0
-              );
+        } else {
+          // Fallback HTTP POST only when Socket.IO is disconnected (max once per 12s)
+          const minHttpIntervalMs = 12_000;
+          if (
+            lastHttpPostAtRef.current === 0 ||
+            nowMs - lastHttpPostAtRef.current >= minHttpIntervalMs
+          ) {
+            if (httpTrailingTimerRef.current) {
+              clearTimeout(httpTrailingTimerRef.current);
+              httpTrailingTimerRef.current = null;
             }
-          }, waitMs);
+            flushHttpPost(serialized, pktSeq);
+          } else if (!httpTrailingTimerRef.current) {
+            const waitMs = Math.max(
+              2000,
+              minHttpIntervalMs - (nowMs - lastHttpPostAtRef.current) + 100
+            );
+            httpTrailingTimerRef.current = setTimeout(() => {
+              httpTrailingTimerRef.current = null;
+              if (lastSerializedPacketRef.current && !socketRef.current?.connected) {
+                flushHttpPost(
+                  lastSerializedPacketRef.current,
+                  lastPacketRef.current?.seq || 0
+                );
+              }
+            }, waitMs);
+          }
         }
 
         // Cross-origin Firestore sync (immediately if first write or idle, coalesced otherwise)
@@ -1357,6 +1363,10 @@ export function useOverlaySync<T>({
       };
       if (source === 'network') {
         lastDirectSyncAtRef.current = nowMs;
+      }
+
+      if (Array.isArray(packet.allTimeTop) && packet.allTimeTop.length > 0) {
+        mergeRemoteInteractiveAllTimeEntries(cleanGameId, packet.allTimeTop);
       }
 
       if (!hasReceivingSyncRef.current) {
@@ -1746,7 +1756,7 @@ export function useOverlaySync<T>({
         };
       }
 
-      // Keepalive: confirm HTTP & Firestore latest snapshot cleanly without flooding
+      // Keepalive: confirm Socket.IO registration; only fallback to HTTP POST if Socket.IO is offline
       let beatCount = 0;
       const hostHeartbeat = setInterval(() => {
         beatCount += 1;
@@ -1755,8 +1765,9 @@ export function useOverlaySync<T>({
         const latestSeq = latestPacket?.seq || 0;
         if (
           lastSerializedPacketRef.current &&
-          Date.now() >= httpCooldownUntilRef.current &&
-          (!socket || socket.disconnected || lastHttpConfirmedSeqRef.current < latestSeq)
+          (!socket || !socket.connected) &&
+          lastHttpConfirmedSeqRef.current < latestSeq &&
+          Date.now() >= httpCooldownUntilRef.current
         ) {
           flushHttpPost(lastSerializedPacketRef.current, latestSeq);
         }
@@ -1771,7 +1782,7 @@ export function useOverlaySync<T>({
         ) {
           scheduleFirestorePush(latestPacket, false);
         }
-        if (socket && socket.connected && beatCount % 2 === 0) {
+        if (socket && socket.connected) {
           socket.emit('register-overlay-host', {
             gameId: cleanGameId,
             streamer: cleanStreamerRef.current,
@@ -1779,7 +1790,7 @@ export function useOverlaySync<T>({
             hostSessionId: hostSessionIdRef.current,
           });
         }
-      }, 10000);
+      }, 25_000);
 
       const handleHostWake = () => {
         if (localStateRef.current !== null) {
@@ -1790,10 +1801,9 @@ export function useOverlaySync<T>({
       const handleHostHide = () => {
         if (lastSerializedPacketRef.current) {
           writeLocalStorageDeferred(lastSerializedPacketRef.current, true);
-          flushHttpPost(
-            lastSerializedPacketRef.current,
-            lastPacketRef.current?.seq || 0
-          );
+          if (socket && socket.connected && lastPacketRef.current) {
+            socket.emit('overlay-state-update', lastPacketRef.current);
+          }
         }
       };
       if (typeof window !== 'undefined') {
@@ -1955,34 +1965,37 @@ export function useOverlaySync<T>({
       const sockConnected = Boolean(sock && sock.connected);
       if (sock && sockConnected) {
         sock.emit('overlay-state-update', packet);
-      }
-      const minHttpIntervalMs = sockConnected ? 3000 : 1800;
-      if (
-        lastHttpPostAtRef.current === 0 ||
-        nowMs - lastHttpPostAtRef.current >= minHttpIntervalMs
-      ) {
         if (httpTrailingTimerRef.current) {
           clearTimeout(httpTrailingTimerRef.current);
           httpTrailingTimerRef.current = null;
         }
-        flushHttpPost(serialized, seq);
       } else {
-        if (httpTrailingTimerRef.current) {
-          clearTimeout(httpTrailingTimerRef.current);
-        }
-        const waitMs = Math.max(
-          400,
-          minHttpIntervalMs - (nowMs - lastHttpPostAtRef.current) + 50
-        );
-        httpTrailingTimerRef.current = setTimeout(() => {
-          httpTrailingTimerRef.current = null;
-          if (lastSerializedPacketRef.current) {
-            flushHttpPost(
-              lastSerializedPacketRef.current,
-              lastPacketRef.current?.seq || 0
-            );
+        // Only fall back to HTTP POST when Socket.IO is disconnected, strictly throttled to >= 12s
+        const minHttpIntervalMs = 12_000;
+        if (
+          lastHttpPostAtRef.current === 0 ||
+          nowMs - lastHttpPostAtRef.current >= minHttpIntervalMs
+        ) {
+          if (httpTrailingTimerRef.current) {
+            clearTimeout(httpTrailingTimerRef.current);
+            httpTrailingTimerRef.current = null;
           }
-        }, waitMs);
+          flushHttpPost(serialized, seq);
+        } else if (!httpTrailingTimerRef.current) {
+          const waitMs = Math.max(
+            2000,
+            minHttpIntervalMs - (nowMs - lastHttpPostAtRef.current) + 100
+          );
+          httpTrailingTimerRef.current = setTimeout(() => {
+            httpTrailingTimerRef.current = null;
+            if (lastSerializedPacketRef.current && !socketRef.current?.connected) {
+              flushHttpPost(
+                lastSerializedPacketRef.current,
+                lastPacketRef.current?.seq || 0
+              );
+            }
+          }, waitMs);
+        }
       }
 
       // Cross-origin Firestore sync (runs cleanly across ais-dev, ais-pre, Hostinger, and multi-instance containers)

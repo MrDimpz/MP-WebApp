@@ -2,12 +2,14 @@ import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react'
 import { Link } from 'react-router';
 import {
   ArrowLeft,
+  Heart,
   HelpCircle,
   LogIn,
   Moon,
   RotateCcw,
   SlidersHorizontal,
   Sun,
+  Ticket,
   Trophy,
   Volume2,
   VolumeX,
@@ -129,6 +131,18 @@ export default function GrandWheelApp() {
   const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('leaderboards');
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isCompactMobile, setIsCompactMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const sync = () => setIsCompactMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const openAuthModal = useCallback((tab: 'account' | 'leaderboards') => {
     setAuthModalTab(tab);
@@ -943,7 +957,11 @@ export default function GrandWheelApp() {
 
   return (
     <div
-      className={`grandwheel-root min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col transition-colors ${
+      className={`grandwheel-root ${
+        screen === 'GAME' && isCompactMobile
+          ? 'h-dvh overflow-hidden'
+          : 'min-h-dvh lg:h-dvh lg:overflow-hidden'
+      } flex flex-col transition-colors ${
         darkMode ? 'gw-stage-dark' : 'gw-stage-light'
       }`}
     >
@@ -1272,6 +1290,180 @@ export default function GrandWheelApp() {
           }}
           onOpenLeaderboard={() => openAuthModal('leaderboards')}
         />
+      ) : isCompactMobile ? (
+        /* MOBILE / PORTRAIT ALL-AT-ONCE ZERO-SCROLL COCKPIT */
+        <main className="flex-1 min-h-0 w-full max-w-[640px] mx-auto px-2 pt-1.5 pb-1.5 flex flex-col justify-between gap-1.5 overflow-hidden">
+          {/* Row 1: Ultra-compact Top Status Strip (padded right on <md to clear Menu button) */}
+          <div
+            className={`shrink-0 rounded-xl border px-2.5 py-1.5 flex items-center justify-between gap-2 pr-11 md:pr-2.5 ${
+              darkMode
+                ? 'bg-[#1F0634]/95 border-[#D4A437]/50 text-[#FAF7FF]'
+                : 'bg-white/95 border-[#D4A437]/65 text-[#220636]'
+            }`}
+          >
+            {isSoloMode ? (
+              <>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="leading-none">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-[#C6B4D9]">
+                      Round {roundNumber}
+                    </div>
+                    <div
+                      className={`font-gw-display text-base font-bold tabular-nums leading-tight ${
+                        darkMode ? 'text-[#F6C915]' : 'text-[#9A6700]'
+                      }`}
+                    >
+                      {formatGBP(activePlayer.roundBank)}
+                    </div>
+                  </div>
+                  <div className="h-6 w-px bg-[#D4A437]/30 shrink-0" />
+                  <div className="leading-none">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-[#C6B4D9]">
+                      Total
+                    </div>
+                    <div className="font-gw-display text-sm font-bold tabular-nums leading-tight">
+                      {formatGBP(activePlayer.totalScore)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {activePlayer.freeSpins > 0 && (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-emerald-400">
+                      <Ticket className="w-3.5 h-3.5" />
+                      {activePlayer.freeSpins}
+                    </span>
+                  )}
+                  <div className="flex items-center gap-0.5" aria-label={`${soloLives} of ${SOLO_MAX_LIVES} lives remaining`}>
+                    {Array.from({ length: SOLO_MAX_LIVES }, (_, idx) => (
+                      <Heart
+                        key={idx}
+                        className={`w-3.5 h-3.5 ${
+                          idx < soloLives
+                            ? 'text-[#F43F5E] fill-[#F43F5E]'
+                            : darkMode
+                              ? 'text-[#4B2866]'
+                              : 'text-[#DECBE9]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2 w-full min-w-0">
+                {players.map((p, idx) => {
+                  const isAct = idx === activePlayerIndex;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`flex-1 min-w-0 rounded-lg px-2 py-0.5 border ${
+                        isAct
+                          ? 'bg-[#340A54] border-[#F6C915] text-white'
+                          : darkMode
+                            ? 'bg-[#160426] border-[#4B216E]/60 text-[#C6B4D9]'
+                            : 'bg-[#F5EFFA] border-[#D9C6EC] text-[#5E3A73]'
+                      }`}
+                    >
+                      <div className="text-[9px] font-bold truncate">{p.name}</div>
+                      <div className="font-gw-display text-xs font-bold tabular-nums text-[#F6C915]">
+                        {formatGBP(p.roundBank)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Row 2: Compact 4x14 Phrase Board + Slim Category Banner */}
+          <div className="shrink-0">
+            <PuzzleBoard
+              grid={boardLayout.grid}
+              category={currentPuzzle.category}
+              revealedPositions={revealedPositions}
+              highlightedPositions={highlightedPositions}
+              compact
+              showCategoryBanner
+              darkMode={darkMode}
+            />
+          </div>
+
+          {/* Row 3: Middle Cockpit — Interactive Wheel + Banner & Action Buttons side-by-side */}
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(144px,45%)_1fr] gap-2 items-center overflow-hidden">
+            <div className="h-full min-h-0 flex items-center justify-center overflow-hidden">
+              <SpinningWheel
+                ref={wheelRef}
+                canSpin={canSpin}
+                darkMode={darkMode}
+                minSize={132}
+                maxSize={196}
+                onSpinStart={handleWheelSpinStart}
+                onSpinComplete={handleWheelSpinComplete}
+              />
+            </div>
+
+            <div className="min-w-0 flex flex-col justify-center gap-1.5">
+              {/* Compact Live Readout Banner */}
+              <div
+                aria-live="polite"
+                className={`w-full rounded-xl border px-2.5 py-1.5 text-center transition-colors duration-200 ${bannerStyles[banner.tone].box}`}
+              >
+                <div className="font-gw-display text-xs sm:text-sm font-bold tracking-wide uppercase leading-tight truncate">
+                  {banner.headline}
+                </div>
+                <div
+                  className={`text-[10.5px] mt-0.5 leading-snug line-clamp-2 ${bannerStyles[banner.tone].detail}`}
+                >
+                  {banner.detail}
+                </div>
+              </div>
+
+              {/* Stacked Action Buttons right beside the wheel */}
+              <ActionButtons
+                phase={phase}
+                canSpin={canSpin}
+                canBuyVowel={canBuyVowel}
+                canSolve={canSolve}
+                hasRemainingConsonants={hasRemainingConsonants}
+                hasRemainingVowels={hasRemainingVowels}
+                playerRoundBank={activePlayer.roundBank}
+                darkMode={darkMode}
+                vertical
+                onSpin={handleSpinButton}
+                onBuyVowel={() => {
+                  setPhase('PICK_VOWEL');
+                  setBanner({
+                    headline: `Buy Vowel · £${VOWEL_COST}`,
+                    detail: 'Tap A, E, I, O, or U below.',
+                    tone: 'teal',
+                  });
+                }}
+                onCancelVowel={() => {
+                  setPhase('CHOOSE_ACTION');
+                  setBanner({
+                    headline: `${activePlayer.name}'s Turn`,
+                    detail: 'Spin the wheel, buy a vowel, or solve.',
+                    tone: 'neutral',
+                  });
+                }}
+                onSolve={() => setSolveOpen(true)}
+              />
+            </div>
+          </div>
+
+          {/* Row 4: Compact Full A–Z Keyboard */}
+          <div className="shrink-0">
+            <LetterKeyboard
+              phase={phase}
+              guessedLetters={guessedLetters}
+              onSelectLetter={handleSelectLetter}
+              activeWedgeValue={activeWedge?.type === 'cash' ? activeWedge.value : null}
+              darkMode={darkMode}
+              compact
+            />
+          </div>
+        </main>
       ) : (
         <main className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-3 lg:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
           {/* LEFT STAGE COLUMN: Interactive 24-Wedge Wheel + Turn Banner + Action Buttons */}

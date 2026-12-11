@@ -154,45 +154,44 @@ export function InteractiveGamesPage() {
         </div>
 
         {/* Open Access Explanation & Unified Interactive Streamer Key Banner */}
-        <div className="mb-10 rounded-2xl bg-gradient-to-r from-[#23063A] via-[#340A54] to-[#23063A] border-2 border-[#D4A437] p-4 sm:p-6 text-[#F5F3F7] shadow-[0_14px_34px_rgba(35,6,58,0.22)] space-y-4">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
+        <div className="mb-10 rounded-2xl bg-gradient-to-r from-[#23063A] via-[#340A54] to-[#23063A] border-2 border-[#D4A437] p-4 sm:p-6 text-[#F5F3F7] shadow-[0_14px_34px_rgba(35,6,58,0.22)] space-y-4 overflow-hidden">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
               <img
                 src="/assets/aistudio/3d_logo_944e5372.png"
                 alt="The Missing Piece Emblem"
-                className="w-11 h-11 rounded-full object-contain shrink-0 drop-shadow"
+                className="w-11 h-11 rounded-full object-contain shrink-0 drop-shadow mt-0.5"
               />
-              <div>
+              <div className="min-w-0 flex-1 max-w-3xl">
                 {!isRegisteredSignedIn ? (
                   <>
                     <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-[#F6C915] font-bold">
-                      <Lock size={13} />
+                      <Lock size={13} className="shrink-0" />
                       <span>ACCOUNT REQUIRED · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} FREE ROUNDS PER GAME DAILY</span>
                     </div>
-                    <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
+                    <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-1">
                       Sign in or register a free account to play all 12 interactive games
                     </div>
-                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1 leading-relaxed">
-                      A registered Missing Piece account is required to access any interactive game
-                      — including the{' '}
+                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1.5 leading-relaxed">
+                      A registered Missing Piece account unlocks{' '}
                       <strong className="text-white">
-                        {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game daily trial
+                        {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game daily
                       </strong>
-                      . Sign in or create a free account in seconds, or pair your account with a{' '}
+                      . Pair your account with a{' '}
                       <code className="text-[#F6C915] font-mono">LIVE-xxxx-xxxx</code> Stream Key
                       for <strong className="text-emerald-300">unlimited rounds</strong>.
                     </p>
                   </>
                 ) : activeStreamer ? (
                   <>
-                    <div className="flex items-center gap-2 text-xs font-mono text-emerald-300 font-bold">
-                      <CheckCircle2 size={14} />
+                    <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-emerald-300 font-bold">
+                      <CheckCircle2 size={14} className="shrink-0" />
                       <span>UNIFIED STREAM KEY ACTIVE · UNLIMITED USAGE</span>
                     </div>
-                    <div className="text-lg sm:text-xl font-extrabold text-[#F6C915] tracking-tight mt-0.5">
+                    <div className="text-lg sm:text-xl font-extrabold text-[#F6C915] tracking-tight mt-1">
                       Streamer {activeStreamer.displayHandle}
                     </div>
-                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5">
+                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1 leading-relaxed">
                       Unlimited rounds unlocked across all 12 interactive games. Scores for linked
                       TikTok @ accounts sync automatically to their website profile.
                     </p>
@@ -202,31 +201,30 @@ export function InteractiveGamesPage() {
                     <div className="text-xs font-mono uppercase tracking-widest text-[#F6C915] font-bold">
                       SIGNED IN · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} FREE ROUNDS PER GAME DAILY
                     </div>
-                    <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
+                    <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-1">
                       Play up to {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} rounds per game each day — or unlock unlimited with a Stream Key
                     </div>
-                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1 leading-relaxed">
-                      Your registered account has{' '}
+                    <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1.5 leading-relaxed">
+                      Your account includes{' '}
                       <strong className="text-white">
-                        {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game per day
+                        {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game daily
                       </strong>{' '}
-                      across all 12 interactive games. Streamers with a registered{' '}
+                      across all 12 interactive games. Enter a registered{' '}
                       <code className="text-[#F6C915] font-mono">LIVE-xxxx-xxxx</code> Stream Key
-                      get <strong className="text-emerald-300">unlimited usage</strong> across
-                      every interactive game.
+                      below for <strong className="text-emerald-300">unlimited usage</strong>.
                     </p>
                   </>
                 )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full md:w-auto">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1 border-t border-white/10">
               {!isRegisteredSignedIn ? (
                 <>
                   <button
                     type="button"
                     onClick={() => openAuthModal('login')}
-                    className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs transition-all cursor-pointer shadow-md"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs transition-all cursor-pointer shadow-md whitespace-nowrap"
                   >
                     <LogIn size={15} />
                     <span>Sign In</span>
@@ -234,7 +232,7 @@ export function InteractiveGamesPage() {
                   <button
                     type="button"
                     onClick={() => openAuthModal('register')}
-                    className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
                   >
                     <UserPlus size={15} />
                     <span>Create Free Account</span>
@@ -244,7 +242,7 @@ export function InteractiveGamesPage() {
                 <button
                   type="button"
                   onClick={() => openAuthModal('login')}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/40 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-[#F6C915]/40 text-[#F6C915] font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
                 >
                   <UserProfileIcon user={siteUser} className="w-4 h-4 shrink-0" />
                   <span>
@@ -261,7 +259,7 @@ export function InteractiveGamesPage() {
               <button
                 type="button"
                 onClick={() => setAllTimeModalScope('all')}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs transition-all cursor-pointer shadow-md"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-extrabold text-xs transition-all cursor-pointer shadow-md whitespace-nowrap"
               >
                 <Trophy size={15} />
                 <span>All-Time Scoreboards</span>
@@ -270,7 +268,7 @@ export function InteractiveGamesPage() {
               <button
                 type="button"
                 onClick={() => setShowAdminModal(true)}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F6C915]/20 hover:bg-[#F6C915]/30 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F6C915]/20 hover:bg-[#F6C915]/30 border border-[#F6C915]/50 text-[#F6C915] font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
               >
                 <KeyRound size={15} />
                 <span>Admin Portal (Register Keys)</span>
@@ -279,7 +277,7 @@ export function InteractiveGamesPage() {
               <button
                 type="button"
                 onClick={() => setShowAdminPanel(true)}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-xs transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
               >
                 <Users size={15} />
                 <span>Admin Panel</span>
@@ -289,7 +287,7 @@ export function InteractiveGamesPage() {
                 <button
                   type="button"
                   onClick={() => clearActiveInteractiveStreamerSession()}
-                  className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-rose-500/25 text-[#D6CBE2] hover:text-rose-200 font-semibold text-xs transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-rose-500/25 border border-white/15 text-[#D6CBE2] hover:text-rose-200 font-semibold text-xs transition-all cursor-pointer whitespace-nowrap"
                 >
                   <LogOut size={15} />
                   <span>Switch Key</span>
@@ -378,6 +376,71 @@ export function InteractiveGamesPage() {
         </div>
 
         <div className="game-list">
+          <article className="game-card is-featured">
+            <div className="card-top">
+              <span className="category-label">
+                FEATURED LIVE SHOW · 9:16 PHYSICS WORD BATTLE ROYALE
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('wbr')}
+                <span className="card-number">01 /</span>
+              </div>
+            </div>
+            <div className="featured-layout">
+              <Link
+                to="/interactive-games/short-fuse"
+                className="game-art game-art-thumb"
+                aria-label="Play Short Fuse interactive physics word elimination game"
+              >
+                <img
+                  className="game-thumbnail"
+                  loading="eager"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  src="/shortfuse-website-thumbnail.svg"
+                  alt="Preview of Short Fuse 9:16 vertical physics arena, escalating fuse rules, and live TikTok chat elimination show"
+                />
+              </Link>
+              <div className="featured-body">
+                <h3 className="text-balance">
+                  Short <span className="text-[#F6C915]">Fuse</span> — Live Word Battle Royale
+                </h3>
+                <p>
+                  Our flagship 9:16 vertical TikTok LIVE word elimination arena powered by real-time
+                  2D physics avatars. Viewers drop straight into the chamber and race to type unique
+                  words matching escalating wave rules before the fuse detonates—complete with
+                  unlockable hats, trails, KO blasts, Hall of Fame, bot simulator, and custom rules.
+                </p>
+                <div className="featured-meta">
+                  <span>2D Physics Arena</span>
+                  <span aria-hidden="true">·</span>
+                  <span>27 Hats &amp; 12 Trails</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Battle &amp; Race Modes</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Synced 9:16 Overlay</span>
+                </div>
+                <div className="mt-auto pt-4 border-t border-[#F6C915]/30 flex flex-wrap items-center justify-between gap-3">
+                  <Link className="hero-cta-btn" to="/interactive-games/short-fuse">
+                    <span>Play Short Fuse</span>
+                    <ArrowUpRight size={18} />
+                  </Link>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {renderAllTimeButton('wbr', 'Short Fuse')}
+                    <LiveOverlayButton
+                      gameTitle="Short Fuse"
+                      gameSlug="short-fuse"
+                      streamerHandle={activeStreamer?.username}
+                      recommendedSize="715 × 760 or 1430 × 1520"
+                      label="LIVE Overlay"
+                      onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
           <article className="game-card is-first">
             <div className="card-top">
               <span className="category-label">
@@ -385,7 +448,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('wikirec')}
-                <span className="card-number">01 /</span>
+                <span className="card-number">02 /</span>
               </div>
             </div>
             <Link
@@ -435,7 +498,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('wikicon')}
-                <span className="card-number">02 /</span>
+                <span className="card-number">03 /</span>
               </div>
             </div>
             <Link
@@ -485,7 +548,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('squaredint')}
-                <span className="card-number">03 /</span>
+                <span className="card-number">04 /</span>
               </div>
             </div>
             <Link
@@ -535,7 +598,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('destackint')}
-                <span className="card-number">04 /</span>
+                <span className="card-number">05 /</span>
               </div>
             </div>
             <Link
@@ -585,7 +648,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('crowdle')}
-                <span className="card-number">05 /</span>
+                <span className="card-number">06 /</span>
               </div>
             </div>
             <Link
@@ -635,7 +698,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('mpsearchint')}
-                <span className="card-number">06 /</span>
+                <span className="card-number">07 /</span>
               </div>
             </div>
             <Link
@@ -685,7 +748,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('inkstream')}
-                <span className="card-number">07 /</span>
+                <span className="card-number">08 /</span>
               </div>
             </div>
             <Link
@@ -735,7 +798,7 @@ export function InteractiveGamesPage() {
               </span>
               <div className="flex items-center gap-2">
                 {renderLimitBadge('mpwh')}
-                <span className="card-number">08 /</span>
+                <span className="card-number">09 /</span>
               </div>
             </div>
             <Link
@@ -769,57 +832,6 @@ export function InteractiveGamesPage() {
                 <LiveOverlayButton
                   gameTitle="Word Hunt Extreme"
                   gameSlug="mpwh"
-                  streamerHandle={activeStreamer?.username}
-                  recommendedSize="715 × 760 or 1430 × 1520"
-                  label="LIVE Overlay"
-                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
-                />
-              </div>
-            </div>
-          </article>
-
-          <article className="game-card">
-            <div className="card-top">
-              <span className="category-label">
-                <span className="status-dot" /> NOW PLAYING
-              </span>
-              <div className="flex items-center gap-2">
-                {renderLimitBadge('wbr')}
-                <span className="card-number">09 /</span>
-              </div>
-            </div>
-            <Link
-              to="/interactive-games/short-fuse"
-              className="game-art game-art-thumb"
-              aria-label="Play Short Fuse interactive physics word elimination game"
-            >
-              <img
-                className="game-thumbnail"
-                loading="lazy"
-                decoding="async"
-                src="/shortfuse-website-thumbnail.svg"
-                alt="Preview of Short Fuse 9:16 vertical physics arena, escalating fuse rules, and live TikTok chat elimination show"
-              />
-            </Link>
-            <h3>Short Fuse</h3>
-            <p>
-              9:16 vertical TikTok LIVE word elimination game show with real-time 2D physics
-              avatars. Viewers drop into the arena and race to type unique words matching escalating
-              wave rules before the fuse detonates—complete with cosmetics, Hall of Fame, bot
-              simulator, and custom rules.
-            </p>
-            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
-              <Link className="game-link" to="/interactive-games/short-fuse">
-                Play Short Fuse{' '}
-                <span>
-                  <ArrowUpRight size={22} />
-                </span>
-              </Link>
-              <div className="flex items-center gap-2 flex-wrap">
-                {renderAllTimeButton('wbr', 'Short Fuse')}
-                <LiveOverlayButton
-                  gameTitle="Short Fuse"
-                  gameSlug="short-fuse"
                   streamerHandle={activeStreamer?.username}
                   recommendedSize="715 × 760 or 1430 × 1520"
                   label="LIVE Overlay"

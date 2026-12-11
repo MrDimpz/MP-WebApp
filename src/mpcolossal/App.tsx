@@ -1141,14 +1141,30 @@ export default function MPColossalApp() {
 
   const stepToAdjacentWord = useCallback(
     (delta: 1 | -1) => {
-      if (puzzle.words.length === 0) return;
+      const total = puzzle.words.length;
+      if (total === 0) return;
       const currentIdx = activeWord
         ? puzzle.words.findIndex((w) => w.id === activeWord.id)
-        : 0;
-      const nextIdx = (currentIdx + delta + puzzle.words.length) % puzzle.words.length;
-      handleSelectWord(puzzle.words[nextIdx]);
+        : -1;
+      for (let step = 1; step <= total; step++) {
+        const nextIdx =
+          currentIdx === -1
+            ? delta > 0
+              ? (step - 1) % total
+              : (total - step) % total
+            : (currentIdx + delta * step + total * 2) % total;
+        const candidate = puzzle.words[nextIdx];
+        if (!solvedWordIds.has(candidate.id)) {
+          handleSelectWord(candidate);
+          return;
+        }
+      }
+      // Fallback if every clue is already solved
+      const fallbackIdx =
+        currentIdx === -1 ? 0 : (currentIdx + delta + total) % total;
+      handleSelectWord(puzzle.words[fallbackIdx]);
     },
-    [puzzle.words, activeWord, handleSelectWord]
+    [puzzle.words, activeWord, solvedWordIds, handleSelectWord]
   );
 
   // Global keyboard shortcuts during PLAYING state

@@ -754,6 +754,7 @@ async function startServer() {
       seq?: number;
       stateHash?: string;
       serverVersion: number;
+      allTimeTop?: unknown[];
     }
   >();
 
@@ -813,9 +814,10 @@ async function startServer() {
     hostSessionId?: string;
     seq?: number;
     stateHash?: string;
+    allTimeTop?: unknown[];
     senderSocket?: any;
   }) {
-    const { gameId, state, hostSessionId, seq, stateHash, senderSocket } = params;
+    const { gameId, state, hostSessionId, seq, stateHash, allTimeTop, senderSocket } = params;
     const streamer = sanitizeOverlayStreamer(params.streamer);
     const channel = sanitizeOverlayChannel(params.channel);
     const incomingHostCreatedAt = parseOverlayHostCreatedAt(hostSessionId);
@@ -874,6 +876,9 @@ async function startServer() {
       }
     }
 
+    const sanitizedAllTimeTop = Array.isArray(allTimeTop)
+      ? allTimeTop.slice(0, 8)
+      : currentExisting?.allTimeTop;
     const updatedAt = now;
     const serverVersion = ++overlayVersionCounter;
     const record = {
@@ -886,6 +891,7 @@ async function startServer() {
       seq,
       stateHash,
       serverVersion,
+      ...(sanitizedAllTimeTop ? { allTimeTop: sanitizedAllTimeTop } : {}),
     };
 
     const targetRooms = new Set<string>([primaryKey]);
@@ -918,6 +924,7 @@ async function startServer() {
       stateHash,
       serverVersion,
       bootId: serverBootId,
+      ...(sanitizedAllTimeTop ? { allTimeTop: sanitizedAllTimeTop } : {}),
     };
 
     const roomsArr = Array.from(targetRooms);
@@ -1002,6 +1009,9 @@ async function startServer() {
     const seq = typeof body.seq === "number" ? body.seq : undefined;
     const stateHash =
       typeof body.stateHash === "string" ? body.stateHash : undefined;
+    const allTimeTop = Array.isArray(body.allTimeTop)
+      ? body.allTimeTop.slice(0, 8)
+      : undefined;
     const packet = upsertOverlaySnapshot({
       gameId,
       streamer,
@@ -1010,6 +1020,7 @@ async function startServer() {
       hostSessionId,
       seq,
       stateHash,
+      allTimeTop,
     });
     res.json({
       ok: true,
@@ -1041,7 +1052,7 @@ async function startServer() {
       if (mysqlPool) {
         try {
           const candidateKeys: string[] = [];
-          if (channel) candidateKeys.push(`overlay:${gameId}:c:${channel}`);
+          if (channel) candidateKeys.push(`overlay:${gameId}:ch:${channel}`);
           if (streamer) candidateKeys.push(`overlay:${gameId}:s:${streamer}`);
           if (!channel && !streamer) candidateKeys.push(`overlay:${gameId}:default`);
           for (const docId of candidateKeys) {
@@ -1132,6 +1143,7 @@ async function startServer() {
       serverVersion: snap.serverVersion,
       bootId: serverBootId,
       serverTime: Date.now(),
+      ...(snap.allTimeTop ? { allTimeTop: snap.allTimeTop } : {}),
     });
   });
 
@@ -2958,6 +2970,7 @@ async function startServer() {
           stateHash: snap.stateHash,
           serverVersion: snap.serverVersion,
           bootId: serverBootId,
+          ...(snap.allTimeTop ? { allTimeTop: snap.allTimeTop } : {}),
         });
       }
 
@@ -2981,6 +2994,9 @@ async function startServer() {
       const seq = typeof payload.seq === "number" ? payload.seq : undefined;
       const stateHash =
         typeof payload.stateHash === "string" ? payload.stateHash : undefined;
+      const allTimeTop = Array.isArray(payload.allTimeTop)
+        ? payload.allTimeTop.slice(0, 8)
+        : undefined;
 
       syncHostOverlayMembership(gameId, streamer, channel, hostSessionId);
       upsertOverlaySnapshot({
@@ -2991,6 +3007,7 @@ async function startServer() {
         hostSessionId,
         seq,
         stateHash,
+        allTimeTop,
         senderSocket: socket,
       });
     });

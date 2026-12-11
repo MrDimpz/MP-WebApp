@@ -15,10 +15,6 @@ export function InkStreamGamePage() {
   const { user, authReady } = useUnifiedAuth();
   const bypassMode = getInkStreamBypassMode();
 
-  if (bypassMode === 'overlay') {
-    return <InkStreamApp />;
-  }
-
   if (bypassMode === 'streamerPopup' && authReady && isVerifiedRegisteredUser(user)) {
     return <InkStreamApp />;
   }

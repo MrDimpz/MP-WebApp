@@ -49,7 +49,7 @@ interface Particle {
   alpha: number;
   life: number;
   maxLife: number;
-  shape: 'circle' | 'square' | 'confetti' | 'star' | 'spark';
+  shape: 'circle' | 'square' | 'confetti' | 'star' | 'spark' | 'heart';
   rotation: number;
   vRot: number;
   gravity: number;
@@ -65,6 +65,7 @@ interface Shockwave {
   life: number;
   maxLife: number;
   implode?: boolean;
+  fillAlpha?: number;
 }
 
 interface LightningBolt {
@@ -1074,103 +1075,129 @@ export class PhysicsArenaEngine {
     playerColor: string,
     effect: ElimEffectId
   ): void {
-    // Keep overlay bursts lightweight so rapid wave eliminations never drop frames
-    if (this.isOverlay) {
-      this.spawnSimpleSparks(x, y, playerColor, 6);
+    // Scale particle counts slightly on overlays to stay silky smooth while preserving full visual punch
+    const scaleCount = (base: number) =>
+      Math.max(8, Math.round(base * (this.isOverlay ? 0.8 : 1)));
+
+    const pushDualShockwave = (
+      primaryColor: string,
+      secondaryColor: string,
+      maxMult: number = 4.2,
+      life: number = 0.54
+    ) => {
+      // Soft brief core flash halo (low opacity so nothing is obscured)
       this.shockwaves.push({
         x,
         y,
-        radius: radius * 0.6,
-        maxRadius: radius * 2.5,
-        color: '#FF2A6D',
-        lineWidth: 2.5,
-        life: 0.32,
-        maxLife: 0.32,
+        radius: radius * 0.45,
+        maxRadius: radius * (maxMult * 0.65),
+        color: '#FFFFFF',
+        lineWidth: 5.5,
+        life: 0.24,
+        maxLife: 0.24,
+        fillAlpha: 0.22,
       });
-      return;
-    }
+      // Bold primary expanding blast ring
+      this.shockwaves.push({
+        x,
+        y,
+        radius: radius * 0.5,
+        maxRadius: radius * maxMult,
+        color: primaryColor,
+        lineWidth: 5.2,
+        life,
+        maxLife: life,
+      });
+      // Trailing echo ring for unmistakable visual impact
+      this.shockwaves.push({
+        x,
+        y,
+        radius: radius * 0.25,
+        maxRadius: radius * (maxMult * 1.22),
+        color: secondaryColor,
+        lineWidth: 3.4,
+        life: life + 0.14,
+        maxLife: life + 0.14,
+      });
+    };
 
     switch (effect) {
       case 'party_confetti': {
-        this.spawnConfettiCannon(x, y, 12);
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.5,
-          maxRadius: radius * 2.8,
-          color: '#FFD166',
-          lineWidth: 2.5,
-          life: 0.38,
-          maxLife: 0.38,
-        });
+        this.spawnConfettiCannon(x, y, scaleCount(24));
+        const starColors = ['#FFD166', '#FF2A6D', '#00F5D4', '#FFFFFF'];
+        const starCount = scaleCount(12);
+        for (let i = 0; i < starCount; i++) {
+          const angle = (Math.PI * 2 * i) / starCount + (Math.random() - 0.5) * 0.25;
+          const speed = 130 + Math.random() * 190;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 30,
+            size: 5.5 + Math.random() * 4.5,
+            color: starColors[i % starColors.length],
+            alpha: 1,
+            life: 0.72 + Math.random() * 0.38,
+            maxLife: 1.1,
+            shape: 'star',
+            rotation: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 12,
+            gravity: 130,
+          });
+        }
+        pushDualShockwave('#FFD166', '#FF2A6D', 4.3, 0.54);
         break;
       }
 
       case 'pixel_shatter': {
-        const colors = ['#F6C915', '#38BDF8', playerColor, '#FFFFFF'];
-        for (let i = 0; i < 22; i++) {
-          const angle = (Math.PI * 2 * i) / 22 + (Math.random() - 0.5) * 0.25;
-          const speed = 90 + Math.random() * 190;
+        const colors = ['#F6C915', '#38BDF8', playerColor, '#FFFFFF', '#FF2A6D'];
+        const count = scaleCount(30);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
+          const speed = 120 + Math.random() * 240;
           this.particles.push({
             x,
             y,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
-            size: 5 + Math.random() * 4,
+            size: 6.5 + Math.random() * 6,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.65 + Math.random() * 0.35,
-            maxLife: 1.0,
+            life: 0.72 + Math.random() * 0.38,
+            maxLife: 1.1,
             shape: 'square',
             rotation: 0,
-            vRot: (Math.random() - 0.5) * 8,
+            vRot: (Math.random() - 0.5) * 10,
             gravity: 210,
           });
         }
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.6,
-          maxRadius: radius * 2.9,
-          color: '#F6C915',
-          lineWidth: 3,
-          life: 0.35,
-          maxLife: 0.35,
-        });
+        pushDualShockwave('#F6C915', '#38BDF8', 4.2, 0.5);
         break;
       }
 
       case 'lightning_bolt': {
-        for (let b = 0; b < 5; b++) {
-          const angle = (Math.PI * 2 * b) / 5 + Math.random() * 0.5;
+        const boltCount = this.isOverlay ? 6 : 7;
+        for (let b = 0; b < boltCount; b++) {
+          const angle = (Math.PI * 2 * b) / boltCount + (Math.random() - 0.5) * 0.45;
           const pts: Array<{ x: number; y: number }> = [{ x, y }];
-          let cx = x;
-          let cy = y;
-          for (let seg = 1; seg <= 4; seg++) {
-            const dist = seg * (radius * 0.95);
-            const jitter = (Math.random() - 0.5) * 22;
-            cx = x + Math.cos(angle) * dist + Math.cos(angle + Math.PI / 2) * jitter;
-            cy = y + Math.sin(angle) * dist + Math.sin(angle + Math.PI / 2) * jitter;
-            pts.push({ x: cx, y: cy });
+          for (let seg = 1; seg <= 5; seg++) {
+            const dist = seg * (radius * 1.05);
+            const jitter = (Math.random() - 0.5) * 28;
+            pts.push({
+              x: x + Math.cos(angle) * dist + Math.cos(angle + Math.PI / 2) * jitter,
+              y: y + Math.sin(angle) * dist + Math.sin(angle + Math.PI / 2) * jitter,
+            });
           }
           this.lightningBolts.push({
             points: pts,
-            color: b % 2 === 0 ? '#38BDF8' : '#FFFFFF',
-            life: 0.32,
-            maxLife: 0.32,
+            color: b % 2 === 0 ? '#38BDF8' : '#E0F2FE',
+            life: 0.44,
+            maxLife: 0.44,
           });
         }
-        this.spawnSimpleSparks(x, y, '#38BDF8', 18);
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.4,
-          maxRadius: radius * 3.5,
-          color: '#38BDF8',
-          lineWidth: 3.5,
-          life: 0.36,
-          maxLife: 0.36,
-        });
+        this.spawnSimpleSparks(x, y, '#38BDF8', scaleCount(24));
+        this.spawnSimpleSparks(x, y, '#FFFFFF', scaleCount(10));
+        pushDualShockwave('#38BDF8', '#E0F2FE', 4.6, 0.52);
         break;
       }
 
@@ -1178,76 +1205,80 @@ export class PhysicsArenaEngine {
         this.shockwaves.push({
           x,
           y,
-          radius: radius * 3.4,
+          radius: radius * 4.4,
           maxRadius: 4,
-          color: '#A78BFA',
-          lineWidth: 4,
-          life: 0.32,
-          maxLife: 0.32,
+          color: '#C084FC',
+          lineWidth: 5.5,
+          life: 0.34,
+          maxLife: 0.34,
           implode: true,
         });
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.3,
-          maxRadius: radius * 3.2,
-          color: '#FF2A6D',
-          lineWidth: 2.5,
-          life: 0.48,
-          maxLife: 0.48,
-        });
-        for (let i = 0; i < 20; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 70 + Math.random() * 170;
-          this.particles.push({
-            x,
-            y,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            size: 3.5 + Math.random() * 3.5,
-            color: i % 2 === 0 ? '#A78BFA' : '#1E1B4B',
-            alpha: 1,
-            life: 0.65 + Math.random() * 0.3,
-            maxLife: 0.95,
-            shape: 'circle',
-            rotation: 0,
-            vRot: 0,
-            gravity: 20,
-          });
-        }
-        break;
-      }
-
-      case 'plasma_supernova': {
-        [1, 1.6, 2.3].forEach((mult, idx) => {
-          this.shockwaves.push({
-            x,
-            y,
-            radius: radius * 0.4,
-            maxRadius: radius * 2.2 * mult,
-            color: idx === 0 ? '#FFFFFF' : idx === 1 ? '#FFD166' : '#FF2A6D',
-            lineWidth: 4 - idx,
-            life: 0.38 + idx * 0.12,
-            maxLife: 0.38 + idx * 0.12,
-          });
-        });
-        for (let i = 0; i < 24; i++) {
-          const angle = Math.random() * Math.PI * 2;
+        pushDualShockwave('#A78BFA', '#FF2A6D', 4.4, 0.58);
+        const count = scaleCount(28);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
           const speed = 100 + Math.random() * 220;
           this.particles.push({
             x,
             y,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
-            size: 4 + Math.random() * 3.5,
-            color: i % 2 === 0 ? '#FFD166' : '#FFF7ED',
+            size: 4.5 + Math.random() * 5,
+            color: i % 3 === 0 ? '#C084FC' : i % 3 === 1 ? '#FF2A6D' : '#F5D0FE',
             alpha: 1,
-            life: 0.7 + Math.random() * 0.35,
-            maxLife: 1.05,
-            shape: 'star',
+            life: 0.72 + Math.random() * 0.35,
+            maxLife: 1.07,
+            shape: i % 2 === 0 ? 'star' : 'circle',
             rotation: Math.random() * Math.PI,
             vRot: (Math.random() - 0.5) * 10,
-            gravity: 60,
+            gravity: 25,
+          });
+        }
+        break;
+      }
+
+      case 'plasma_supernova': {
+        this.shockwaves.push({
+          x,
+          y,
+          radius: radius * 0.45,
+          maxRadius: radius * 2.8,
+          color: '#FFFFFF',
+          lineWidth: 6,
+          life: 0.26,
+          maxLife: 0.26,
+          fillAlpha: 0.24,
+        });
+        [1.1, 1.75, 2.45].forEach((mult, idx) => {
+          this.shockwaves.push({
+            x,
+            y,
+            radius: radius * 0.45,
+            maxRadius: radius * 2.2 * mult,
+            color: idx === 0 ? '#FFFFFF' : idx === 1 ? '#FFD166' : '#FF2A6D',
+            lineWidth: 5.6 - idx * 0.9,
+            life: 0.44 + idx * 0.14,
+            maxLife: 0.44 + idx * 0.14,
+          });
+        });
+        const count = scaleCount(32);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+          const speed = 135 + Math.random() * 250;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 5.5 + Math.random() * 4.5,
+            color: i % 3 === 0 ? '#FFD166' : i % 3 === 1 ? '#FF6B35' : '#FFFFFF',
+            alpha: 1,
+            life: 0.78 + Math.random() * 0.38,
+            maxLife: 1.16,
+            shape: i % 2 === 0 ? 'star' : 'spark',
+            rotation: Math.random() * Math.PI,
+            vRot: (Math.random() - 0.5) * 11,
+            gravity: 65,
           });
         }
         break;
@@ -1255,170 +1286,128 @@ export class PhysicsArenaEngine {
 
       case 'heart_burst': {
         const colors = ['#FB7185', '#FF2A6D', '#F9A8D4', '#FFF1F2'];
-        for (let i = 0; i < 20; i++) {
-          const angle = (Math.PI * 2 * i) / 20 + (Math.random() - 0.5) * 0.2;
-          const speed = 75 + Math.random() * 175;
+        const count = scaleCount(26);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
+          const speed = 100 + Math.random() * 200;
           this.particles.push({
             x,
             y,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 40,
-            size: 4.5 + Math.random() * 3.5,
+            vy: Math.sin(angle) * speed - 55,
+            size: 6.5 + Math.random() * 4.5,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.7 + Math.random() * 0.35,
-            maxLife: 1.05,
-            shape: 'circle',
-            rotation: 0,
-            vRot: 0,
+            life: 0.78 + Math.random() * 0.4,
+            maxLife: 1.18,
+            shape: 'heart',
+            rotation: (Math.random() - 0.5) * 0.6,
+            vRot: (Math.random() - 0.5) * 3.5,
             gravity: 95,
           });
         }
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.5,
-          maxRadius: radius * 3.0,
-          color: '#FB7185',
-          lineWidth: 3.2,
-          life: 0.42,
-          maxLife: 0.42,
-        });
+        pushDualShockwave('#FF2A6D', '#F9A8D4', 4.3, 0.56);
         break;
       }
 
       case 'frost_shatter': {
         const colors = ['#E0F2FE', '#7DD3FC', '#38BDF8', '#FFFFFF'];
-        for (let i = 0; i < 24; i++) {
-          const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.15;
-          const speed = 100 + Math.random() * 195;
+        const count = scaleCount(30);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
+          const speed = 125 + Math.random() * 230;
           this.particles.push({
             x,
             y,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
-            size: 4.5 + Math.random() * 4,
+            size: 6 + Math.random() * 5,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.65 + Math.random() * 0.35,
-            maxLife: 1.0,
+            life: 0.72 + Math.random() * 0.38,
+            maxLife: 1.1,
             shape: i % 2 === 0 ? 'star' : 'square',
             rotation: Math.random() * Math.PI,
-            vRot: (Math.random() - 0.5) * 9,
+            vRot: (Math.random() - 0.5) * 10,
             gravity: 130,
           });
         }
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.4,
-          maxRadius: radius * 3.4,
-          color: '#7DD3FC',
-          lineWidth: 3.5,
-          life: 0.4,
-          maxLife: 0.4,
-        });
+        pushDualShockwave('#7DD3FC', '#E0F2FE', 4.4, 0.54);
         break;
       }
 
       case 'sakura_storm': {
         const colors = ['#F9A8D4', '#F472B6', '#FCE7F3', '#FFD166'];
-        for (let i = 0; i < 24; i++) {
-          const angle = (Math.PI * 2 * i) / 24;
-          const speed = 65 + Math.random() * 155;
+        const count = scaleCount(32);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count;
+          const speed = 90 + Math.random() * 195;
           this.particles.push({
             x,
             y,
-            vx: Math.cos(angle) * speed - Math.sin(angle) * 45,
-            vy: Math.sin(angle) * speed + Math.cos(angle) * 45 - 25,
-            size: 4 + Math.random() * 3.5,
+            vx: Math.cos(angle) * speed - Math.sin(angle) * 55,
+            vy: Math.sin(angle) * speed + Math.cos(angle) * 55 - 35,
+            size: 5.5 + Math.random() * 4.5,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.8 + Math.random() * 0.4,
-            maxLife: 1.2,
+            life: 0.88 + Math.random() * 0.42,
+            maxLife: 1.3,
             shape: 'confetti',
             rotation: Math.random() * Math.PI * 2,
-            vRot: (Math.random() - 0.5) * 11,
+            vRot: (Math.random() - 0.5) * 12,
             gravity: 55,
           });
         }
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.5,
-          maxRadius: radius * 3.1,
-          color: '#F9A8D4',
-          lineWidth: 2.8,
-          life: 0.45,
-          maxLife: 0.45,
-        });
+        pushDualShockwave('#F472B6', '#FCE7F3', 4.2, 0.58);
         break;
       }
 
       case 'matrix_rain': {
-        const colors = ['#22C55E', '#4ADE80', '#86EFAC', '#14532D'];
-        for (let i = 0; i < 26; i++) {
-          const spreadX = (Math.random() - 0.5) * radius * 2.6;
+        const colors = ['#22C55E', '#4ADE80', '#86EFAC', '#FFFFFF'];
+        const count = scaleCount(34);
+        for (let i = 0; i < count; i++) {
+          const spreadX = (Math.random() - 0.5) * radius * 3.4;
           this.particles.push({
             x: x + spreadX,
-            y: y + (Math.random() - 0.5) * radius * 1.4,
-            vx: (Math.random() - 0.5) * 45,
-            vy: 45 + Math.random() * 190,
-            size: 4 + Math.random() * 4.5,
+            y: y + (Math.random() - 0.5) * radius * 1.8,
+            vx: (Math.random() - 0.5) * 65,
+            vy: 60 + Math.random() * 230,
+            size: 5.5 + Math.random() * 5.5,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.7 + Math.random() * 0.45,
-            maxLife: 1.15,
+            life: 0.78 + Math.random() * 0.45,
+            maxLife: 1.23,
             shape: 'square',
             rotation: 0,
             vRot: 0,
-            gravity: 240,
+            gravity: 245,
           });
         }
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.5,
-          maxRadius: radius * 3.0,
-          color: '#22C55E',
-          lineWidth: 2.8,
-          life: 0.36,
-          maxLife: 0.36,
-        });
+        pushDualShockwave('#22C55E', '#86EFAC', 4.2, 0.5);
         break;
       }
 
       case 'cosmic_firework': {
         const colors = ['#F6C915', '#FF2A6D', '#00F5D4', '#C084FC', '#38BDF8', '#FFFFFF'];
-        [1, 1.85].forEach((mult, idx) => {
-          this.shockwaves.push({
-            x,
-            y,
-            radius: radius * 0.35,
-            maxRadius: radius * 2.3 * mult,
-            color: idx === 0 ? '#F6C915' : '#00F5D4',
-            lineWidth: 3.6 - idx,
-            life: 0.36 + idx * 0.16,
-            maxLife: 0.36 + idx * 0.16,
-          });
-        });
-        for (let i = 0; i < 28; i++) {
-          const angle = (Math.PI * 2 * i) / 28;
-          const speed = (i % 2 === 0 ? 150 : 90) + Math.random() * 120;
+        pushDualShockwave('#F6C915', '#00F5D4', 4.7, 0.58);
+        const count = scaleCount(36);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count;
+          const speed = (i % 2 === 0 ? 185 : 110) + Math.random() * 145;
           this.particles.push({
             x,
             y,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
-            size: 4 + Math.random() * 3.5,
+            size: 5.5 + Math.random() * 4.5,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.75 + Math.random() * 0.4,
-            maxLife: 1.15,
+            life: 0.82 + Math.random() * 0.42,
+            maxLife: 1.24,
             shape: i % 2 === 0 ? 'star' : 'spark',
             rotation: Math.random() * Math.PI * 2,
-            vRot: (Math.random() - 0.5) * 12,
-            gravity: 90,
+            vRot: (Math.random() - 0.5) * 13,
+            gravity: 95,
           });
         }
         break;
@@ -1426,36 +1415,28 @@ export class PhysicsArenaEngine {
 
       case 'classic_sparks':
       default: {
-        const colors = ['#FF2A6D', '#FFD166', '#FF6B35', playerColor];
-        for (let i = 0; i < 20; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 80 + Math.random() * 210;
+        const colors = ['#FF2A6D', '#FFD166', '#FF6B35', '#FFFFFF', playerColor];
+        const count = scaleCount(30);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+          const speed = 115 + Math.random() * 240;
           this.particles.push({
             x,
             y,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
-            size: 3 + Math.random() * 3.5,
+            size: 4.5 + Math.random() * 4.5,
             color: colors[i % colors.length],
             alpha: 1,
-            life: 0.55 + Math.random() * 0.4,
-            maxLife: 0.95,
-            shape: i % 3 === 0 ? 'confetti' : 'spark',
+            life: 0.65 + Math.random() * 0.42,
+            maxLife: 1.07,
+            shape: i % 3 === 0 ? 'star' : i % 3 === 1 ? 'confetti' : 'spark',
             rotation: Math.random() * Math.PI * 2,
-            vRot: (Math.random() - 0.5) * 12,
-            gravity: 190,
+            vRot: (Math.random() - 0.5) * 13,
+            gravity: 185,
           });
         }
-        this.shockwaves.push({
-          x,
-          y,
-          radius: radius * 0.6,
-          maxRadius: radius * 3.0,
-          color: '#FF2A6D',
-          lineWidth: 3.5,
-          life: 0.38,
-          maxLife: 0.38,
-        });
+        pushDualShockwave('#FF2A6D', '#FFD166', 4.3, 0.54);
         break;
       }
     }
@@ -1561,14 +1542,14 @@ export class PhysicsArenaEngine {
         // Update cosmetic trail points as racers rocket upwards
         if (b.player.loadout.trail !== 'none') {
           b.trailTick += dt;
-          if (b.trailTick >= 0.028) {
+          if (b.trailTick >= 0.02) {
             b.trailTick = 0;
             b.trail.push({ x: b.x, y: b.y, age: 0 });
-            if (b.trail.length > 12) b.trail.shift();
+            if (b.trail.length > 22) b.trail.shift();
           }
           for (let t = b.trail.length - 1; t >= 0; t--) {
             b.trail[t].age += dt;
-            if (b.trail[t].age > 0.38) {
+            if (b.trail[t].age > 0.92) {
               b.trail.splice(t, 1);
             }
           }
@@ -1756,17 +1737,21 @@ export class PhysicsArenaEngine {
           }
         }
 
-        // Update cosmetic trail points
+        // Update cosmetic trail points (longer retention so trails stretch vividly behind drifting avatars)
         if (b.player.loadout.trail !== 'none') {
           b.trailTick += dt;
-          if (b.trailTick >= 0.032) {
-            b.trailTick = 0;
-            b.trail.push({ x: b.x, y: b.y, age: 0 });
-            if (b.trail.length > 10) b.trail.shift();
+          if (b.trailTick >= 0.022) {
+            const lastPt = b.trail[b.trail.length - 1];
+            const movedDist = lastPt ? Math.hypot(b.x - lastPt.x, b.y - lastPt.y) : 99;
+            if (movedDist >= 1.2 || b.trail.length < 3) {
+              b.trailTick = 0;
+              b.trail.push({ x: b.x, y: b.y, age: 0 });
+              if (b.trail.length > 20) b.trail.shift();
+            }
           }
           for (let t = b.trail.length - 1; t >= 0; t--) {
             b.trail[t].age += dt;
-            if (b.trail[t].age > 0.36) {
+            if (b.trail[t].age > 0.88) {
               b.trail.splice(t, 1);
             }
           }
@@ -1959,20 +1944,7 @@ export class PhysicsArenaEngine {
       this.drawVictorySpotlight(ctx);
     }
 
-    // Draw shockwaves
-    for (const s of this.shockwaves) {
-      const alpha = Math.max(0, s.life / s.maxLife);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, Math.max(1, s.radius), 0, Math.PI * 2);
-      ctx.strokeStyle = s.color;
-      ctx.globalAlpha = alpha * 0.85;
-      ctx.lineWidth = s.lineWidth * alpha;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Draw vertical race progress lanes + avatar trails
+    // Draw vertical race progress lanes + avatar trails (strictly behind avatars so nothing is obscured)
     const bodyArray = Array.from(this.bodies.values());
     if (this.gameMode === 'RACE' && this.phase !== 'VICTORY') {
       this.drawRaceClimbBeams(ctx, bodyArray);
@@ -1999,46 +1971,84 @@ export class PhysicsArenaEngine {
       this.drawRaceElimSweep(ctx);
     }
 
-    // Draw word bubbles on very top layer so they are never occluded by neighbors
+    // Draw explosion shockwaves above the arena floor as crisp non-obscuring rings
+    for (const s of this.shockwaves) {
+      const alpha = Math.max(0, s.life / s.maxLife);
+      const r = Math.max(1, s.radius);
+      ctx.save();
+      if (s.fillAlpha && s.fillAlpha > 0) {
+        const grad = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${alpha * s.fillAlpha})`);
+        grad.addColorStop(0.55, `rgba(255, 214, 102, ${alpha * s.fillAlpha * 0.55})`);
+        grad.addColorStop(1, 'rgba(255, 42, 109, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = Math.min(0.92, alpha * 0.95);
+      ctx.lineWidth = Math.max(1.4, s.lineWidth * (0.35 + alpha * 0.65));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw word bubbles on top of shockwaves so submitted words always stay legible
     for (const b of bodyArray) {
       if (b.wordBubble) {
         this.drawWordBubble(ctx, b);
       }
     }
 
-    // Draw lightning bolts (crisp stroke without expensive shadowBlur)
+    // Draw lightning bolts (bold colored outer glow + crisp white core)
     for (const bolt of this.lightningBolts) {
-      const alpha = bolt.life / bolt.maxLife;
+      const alpha = Math.max(0, bolt.life / bolt.maxLife);
       ctx.save();
-      ctx.strokeStyle = bolt.color;
-      ctx.lineWidth = 2.6;
-      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       bolt.points.forEach((pt, idx) => {
         if (idx === 0) ctx.moveTo(pt.x, pt.y);
         else ctx.lineTo(pt.x, pt.y);
       });
+      ctx.strokeStyle = bolt.color;
+      ctx.lineWidth = 5.2;
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.0;
+      ctx.globalAlpha = alpha;
       ctx.stroke();
       ctx.restore();
     }
 
-    // Draw particles
+    // Draw explosion particles
     for (const p of this.particles) {
       ctx.save();
-      ctx.globalAlpha = p.alpha;
+      ctx.globalAlpha = Math.min(1, p.alpha * 1.15);
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rotation);
       ctx.fillStyle = p.color;
 
       if (p.shape === 'confetti') {
-        ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+        ctx.fillRect(-p.size, -p.size * 0.48, p.size * 2, p.size * 0.96);
       } else if (p.shape === 'square') {
-        ctx.fillRect(-p.size * 0.5, -p.size * 0.5, p.size, p.size);
+        ctx.fillRect(-p.size * 0.55, -p.size * 0.55, p.size * 1.1, p.size * 1.1);
       } else if (p.shape === 'star') {
-        this.drawStarPath(ctx, 0, 0, 4, p.size, p.size * 0.42);
+        this.drawStarPath(ctx, 0, 0, 4, p.size * 1.15, p.size * 0.45);
+        ctx.fill();
+      } else if (p.shape === 'heart') {
+        const hs = p.size * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(0, hs * 0.85);
+        ctx.bezierCurveTo(-hs * 1.35, hs * 0.05, -hs * 1.1, -hs * 1.1, 0, -hs * 0.35);
+        ctx.bezierCurveTo(hs * 1.1, -hs * 1.1, hs * 1.35, hs * 0.05, 0, hs * 0.85);
+        ctx.closePath();
         ctx.fill();
       } else if (p.shape === 'spark') {
-        ctx.fillRect(-p.size * 1.4, -p.size * 0.35, p.size * 2.8, p.size * 0.7);
+        ctx.fillRect(-p.size * 1.65, -p.size * 0.38, p.size * 3.3, p.size * 0.76);
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, p.size, 0, Math.PI * 2);
@@ -2370,67 +2380,184 @@ export class PhysicsArenaEngine {
     const pts = body.trail;
     if (pts.length < 2) return;
 
+    // Anchor ribbon seamlessly into the avatar's current center
+    const allPts: Array<{ x: number; y: number }> = [
+      ...pts,
+      { x: body.x, y: body.y },
+    ];
+
+    const ribbonPalette: Record<
+      Exclude<TrailCosmeticId, 'none'>,
+      { outer: string; inner: string }
+    > = {
+      neon_comet: { outer: 'rgba(246, 201, 21, ', inner: 'rgba(255, 251, 235, ' },
+      blaze_fire: { outer: 'rgba(255, 69, 0, ', inner: 'rgba(255, 224, 102, ' },
+      prism_ribbon: { outer: 'rgba(255, 255, 255, ', inner: 'rgba(255, 255, 255, ' },
+      glitch_pixels: { outer: 'rgba(56, 189, 248, ', inner: 'rgba(246, 201, 21, ' },
+      royal_stardust: { outer: 'rgba(192, 132, 252, ', inner: 'rgba(255, 224, 102, ' },
+      bubble_pop: { outer: 'rgba(34, 211, 238, ', inner: 'rgba(207, 250, 254, ' },
+      cherry_petals: { outer: 'rgba(244, 114, 182, ', inner: 'rgba(252, 231, 243, ' },
+      frost_crystals: { outer: 'rgba(56, 189, 248, ', inner: 'rgba(224, 242, 254, ' },
+      toxic_slime: { outer: 'rgba(132, 204, 22, ', inner: 'rgba(217, 249, 157, ' },
+      fart_cloud: { outer: 'rgba(101, 163, 13, ', inner: 'rgba(190, 242, 100, ' },
+      electric_arcs: { outer: 'rgba(56, 189, 248, ', inner: 'rgba(255, 255, 255, ' },
+      galaxy_nebula: { outer: 'rgba(168, 85, 247, ', inner: 'rgba(244, 114, 182, ' },
+    };
+
     ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 1) Continuous tapered luminous ribbon connecting trail points (clearly visible at any drift speed)
+    if (trailId !== 'electric_arcs' && trailId !== 'glitch_pixels') {
+      const palette = ribbonPalette[trailId as Exclude<TrailCosmeticId, 'none'>];
+      for (let i = 1; i < allPts.length; i++) {
+        const p0 = allPts[i - 1];
+        const p1 = allPts[i];
+        const ratio = i / (allPts.length - 1);
+        const outerWidth = Math.max(3, body.radius * 0.96 * ratio);
+        const innerWidth = Math.max(1.5, body.radius * 0.4 * ratio);
+
+        if (trailId === 'prism_ribbon') {
+          const hue = (this.elapsedTime * 240 + i * 24) % 360;
+          ctx.strokeStyle = `hsla(${hue}, 96%, 60%, ${ratio * 0.62})`;
+          ctx.lineWidth = outerWidth;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = `hsla(${(hue + 40) % 360}, 100%, 88%, ${ratio * 0.72})`;
+          ctx.lineWidth = innerWidth;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        } else if (palette) {
+          ctx.strokeStyle = `${palette.outer}${(ratio * 0.42).toFixed(3)})`;
+          ctx.lineWidth = outerWidth;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = `${palette.inner}${(ratio * 0.65).toFixed(3)})`;
+          ctx.lineWidth = innerWidth;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 2) High-contrast thematic trail elements along the wake
     for (let i = 0; i < pts.length; i++) {
       const pt = pts[i];
       const ratio = (i + 1) / pts.length;
-      const alpha = ratio * 0.55;
+      const alpha = Math.min(0.92, ratio * 0.84);
 
       if (trailId === 'neon_comet') {
-        ctx.fillStyle = `rgba(246, 201, 21, ${alpha})`;
+        ctx.fillStyle = `rgba(246, 201, 21, ${alpha * 0.72})`;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, body.radius * 0.55 * ratio, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, body.radius * 0.64 * ratio, 0, Math.PI * 2);
         ctx.fill();
+        if (i % 2 === 0) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.9})`;
+          this.drawStarPath(
+            ctx,
+            pt.x + Math.sin(this.elapsedTime * 8 + i) * 3,
+            pt.y + Math.cos(this.elapsedTime * 8 + i) * 3,
+            4,
+            Math.max(2.5, body.radius * 0.34 * ratio),
+            Math.max(1.2, body.radius * 0.14 * ratio)
+          );
+          ctx.fill();
+        }
       } else if (trailId === 'blaze_fire') {
-        const color =
-          ratio > 0.6 ? `rgba(255, 209, 102, ${alpha})` : `rgba(255, 42, 109, ${alpha})`;
-        ctx.fillStyle = color;
+        const flickerX = Math.sin(this.elapsedTime * 22 + i * 2.1) * 3.5;
+        const flickerY = Math.cos(this.elapsedTime * 19 + i * 1.7) * 3.5;
+        ctx.fillStyle =
+          ratio > 0.55
+            ? `rgba(255, 214, 102, ${alpha})`
+            : `rgba(255, 42, 109, ${alpha * 0.92})`;
         ctx.beginPath();
-        ctx.arc(
-          pt.x + (Math.random() - 0.5) * 3,
-          pt.y + (Math.random() - 0.5) * 3,
-          body.radius * 0.52 * ratio,
-          0,
-          Math.PI * 2
-        );
+        ctx.arc(pt.x + flickerX, pt.y + flickerY, body.radius * 0.66 * ratio, 0, Math.PI * 2);
         ctx.fill();
+        if (ratio > 0.4) {
+          ctx.fillStyle = `rgba(255, 255, 240, ${alpha * 0.78})`;
+          ctx.beginPath();
+          ctx.arc(pt.x + flickerX * 0.4, pt.y + flickerY * 0.4, body.radius * 0.28 * ratio, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (trailId === 'prism_ribbon') {
-        const hue = (this.elapsedTime * 220 + i * 32) % 360;
-        ctx.fillStyle = `hsla(${hue}, 95%, 64%, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, body.radius * 0.52 * ratio, 0, Math.PI * 2);
-        ctx.fill();
+        if (i % 2 === 0) {
+          const hue = (this.elapsedTime * 240 + i * 28) % 360;
+          ctx.fillStyle = `hsla(${hue}, 100%, 72%, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, body.radius * 0.46 * ratio, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (trailId === 'glitch_pixels') {
-        ctx.fillStyle = i % 2 === 0 ? `rgba(56, 189, 248, ${alpha})` : `rgba(246, 201, 21, ${alpha})`;
-        const sz = Math.max(3, body.radius * 0.45 * ratio);
-        ctx.fillRect(pt.x - sz / 2, pt.y - sz / 2, sz, sz);
+        const jitterX = (i % 2 === 0 ? 1 : -1) * (1 - ratio) * 4.5;
+        const jitterY = (i % 3 === 0 ? -1 : 1) * (1 - ratio) * 3.5;
+        const sz = Math.max(4.5, body.radius * 0.68 * ratio);
+        ctx.fillStyle =
+          i % 3 === 0
+            ? `rgba(56, 189, 248, ${alpha})`
+            : i % 3 === 1
+              ? `rgba(246, 201, 21, ${alpha})`
+              : `rgba(255, 42, 109, ${alpha * 0.9})`;
+        ctx.fillRect(pt.x + jitterX - sz / 2, pt.y + jitterY - sz / 2, sz, sz);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.65})`;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pt.x + jitterX - sz / 2, pt.y + jitterY - sz / 2, sz, sz);
       } else if (trailId === 'royal_stardust') {
-        ctx.fillStyle = `rgba(255, 209, 102, ${alpha + 0.15})`;
-        this.drawStarPath(ctx, pt.x, pt.y, 4, body.radius * 0.44 * ratio, body.radius * 0.18 * ratio);
+        const outerR = Math.max(3.5, body.radius * 0.64 * ratio);
+        const innerR = outerR * 0.4;
+        ctx.fillStyle = `rgba(255, 215, 64, ${alpha})`;
+        this.drawStarPath(ctx, pt.x, pt.y, 4, outerR, innerR);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.9})`;
+        this.drawStarPath(ctx, pt.x, pt.y, 4, outerR * 0.48, innerR * 0.48);
         ctx.fill();
       } else if (trailId === 'bubble_pop') {
-        const br = Math.max(2.5, body.radius * 0.46 * ratio);
-        ctx.fillStyle = `rgba(103, 232, 249, ${alpha * 0.35})`;
-        ctx.strokeStyle = `rgba(165, 243, 252, ${alpha + 0.2})`;
-        ctx.lineWidth = 1.4;
+        const br = Math.max(3.8, body.radius * 0.62 * ratio);
+        ctx.fillStyle = `rgba(103, 232, 249, ${alpha * 0.42})`;
+        ctx.strokeStyle = `rgba(207, 250, 254, ${Math.min(1, alpha + 0.15)})`;
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, br, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        // Specular glint dot on bubble
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.92})`;
+        ctx.beginPath();
+        ctx.arc(pt.x - br * 0.32, pt.y - br * 0.32, Math.max(1.2, br * 0.22), 0, Math.PI * 2);
+        ctx.fill();
       } else if (trailId === 'cherry_petals') {
         ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.rotate(this.elapsedTime * 3 + i * 0.7);
-        ctx.fillStyle = i % 2 === 0 ? `rgba(249, 168, 212, ${alpha + 0.15})` : `rgba(244, 114, 182, ${alpha + 0.1})`;
+        ctx.translate(
+          pt.x + Math.sin(this.elapsedTime * 5 + i) * 3.5,
+          pt.y + Math.cos(this.elapsedTime * 5 + i) * 2.5
+        );
+        ctx.rotate(this.elapsedTime * 3.2 + i * 0.75);
+        ctx.fillStyle =
+          i % 2 === 0
+            ? `rgba(249, 168, 212, ${alpha})`
+            : `rgba(244, 114, 182, ${alpha * 0.95})`;
         ctx.beginPath();
-        ctx.ellipse(0, 0, body.radius * 0.44 * ratio, body.radius * 0.24 * ratio, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, body.radius * 0.6 * ratio, body.radius * 0.33 * ratio, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = `rgba(255, 241, 242, ${alpha * 0.7})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
         ctx.restore();
       } else if (trailId === 'frost_crystals') {
-        const dr = Math.max(3, body.radius * 0.46 * ratio);
-        ctx.fillStyle = `rgba(186, 230, 253, ${alpha + 0.12})`;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${alpha + 0.2})`;
-        ctx.lineWidth = 1;
+        const dr = Math.max(4, body.radius * 0.64 * ratio);
+        ctx.fillStyle = `rgba(186, 230, 253, ${alpha * 0.85})`;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(pt.x, pt.y - dr);
         ctx.lineTo(pt.x + dr * 0.78, pt.y);
@@ -2440,38 +2567,101 @@ export class PhysicsArenaEngine {
         ctx.fill();
         ctx.stroke();
       } else if (trailId === 'toxic_slime') {
-        ctx.fillStyle = i % 2 === 0 ? `rgba(132, 204, 22, ${alpha + 0.12})` : `rgba(163, 230, 53, ${alpha})`;
+        const ox = Math.sin(i * 1.9 + this.elapsedTime * 4) * 3.4;
+        const oy = Math.cos(i * 1.9 + this.elapsedTime * 4) * 3.4;
+        const sr = body.radius * 0.64 * ratio;
+        ctx.fillStyle =
+          i % 2 === 0 ? `rgba(132, 204, 22, ${alpha})` : `rgba(190, 242, 100, ${alpha * 0.95})`;
         ctx.beginPath();
-        ctx.arc(
-          pt.x + Math.sin(i * 1.9) * 2.2,
-          pt.y + Math.cos(i * 1.9) * 2.2,
-          body.radius * 0.48 * ratio,
-          0,
-          Math.PI * 2
-        );
+        ctx.arc(pt.x + ox, pt.y + oy, sr, 0, Math.PI * 2);
         ctx.fill();
-      } else if (trailId === 'electric_arcs') {
-        if (i > 0) {
-          const prev = pts[i - 1];
-          const midX = (prev.x + pt.x) / 2 + (Math.random() - 0.5) * 6;
-          const midY = (prev.y + pt.y) / 2 + (Math.random() - 0.5) * 6;
-          ctx.strokeStyle = `rgba(96, 165, 250, ${alpha + 0.35})`;
-          ctx.lineWidth = Math.max(1.5, 3.2 * ratio);
+        ctx.fillStyle = `rgba(236, 252, 203, ${alpha * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(pt.x + ox - sr * 0.25, pt.y + oy - sr * 0.25, sr * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (trailId === 'fart_cloud') {
+        // Billowing green gas puffs that gently expand and float upward as they dissipate
+        const age = 1 - ratio;
+        const puffDriftX = Math.sin(i * 2.3 + this.elapsedTime * 3.1) * (3 + age * 9);
+        const puffDriftY = Math.cos(i * 1.8 + this.elapsedTime * 2.6) * (2.5 + age * 6) - age * 7;
+        const cx = pt.x + puffDriftX;
+        const cy = pt.y + puffDriftY;
+        const baseR = Math.max(4.5, body.radius * (0.34 + 0.34 * Math.sin(ratio * Math.PI * 0.82)));
+        const puffAlpha = Math.min(0.86, ratio * 0.88);
+
+        // Soft mossy outer cloud lobe
+        ctx.fillStyle = `rgba(77, 124, 15, ${(puffAlpha * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx - baseR * 0.38, cy + baseR * 0.14, baseR * 0.76, 0, Math.PI * 2);
+        ctx.arc(cx + baseR * 0.42, cy + baseR * 0.1, baseR * 0.68, 0, Math.PI * 2);
+        ctx.arc(cx, cy - baseR * 0.18, baseR * 0.88, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Brighter chartreuse inner puff
+        ctx.fillStyle = `rgba(132, 204, 22, ${(puffAlpha * 0.82).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx - baseR * 0.16, cy - baseR * 0.08, baseR * 0.64, 0, Math.PI * 2);
+        ctx.arc(cx + baseR * 0.24, cy + baseR * 0.02, baseR * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pale lime highlight bubble inside the puff
+        ctx.fillStyle = `rgba(217, 249, 157, ${(puffAlpha * 0.65).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx - baseR * 0.18, cy - baseR * 0.24, Math.max(1.8, baseR * 0.28), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Detached mini-puff & little wavy stink-line on spaced points
+        if (i % 3 === 1) {
+          const miniX = cx + Math.cos(i * 4.1) * baseR * 1.15;
+          const miniY = cy + Math.sin(i * 4.1) * baseR * 0.95;
+          ctx.fillStyle = `rgba(163, 230, 53, ${(puffAlpha * 0.78).toFixed(3)})`;
           ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
+          ctx.arc(miniX, miniY, Math.max(2.2, baseR * 0.34), 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cute rising green stink wisp
+          const waveShift = Math.sin(this.elapsedTime * 7 + i) * 2.2;
+          ctx.strokeStyle = `rgba(190, 242, 100, ${(puffAlpha * 0.72).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.3, baseR * 0.14);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - baseR * 0.7);
+          ctx.quadraticCurveTo(cx - 3 + waveShift, cy - baseR * 1.18, cx + 2 - waveShift, cy - baseR * 1.65);
+          ctx.stroke();
+        }
+      } else if (trailId === 'electric_arcs') {
+        const nextPt = allPts[i + 1];
+        if (nextPt) {
+          const midX = (pt.x + nextPt.x) / 2 + Math.sin(this.elapsedTime * 35 + i * 3.1) * 7.5;
+          const midY = (pt.y + nextPt.y) / 2 + Math.cos(this.elapsedTime * 32 + i * 2.7) * 7.5;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
           ctx.lineTo(midX, midY);
-          ctx.lineTo(pt.x, pt.y);
+          ctx.lineTo(nextPt.x, nextPt.y);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${Math.min(1, alpha + 0.1)})`;
+          ctx.lineWidth = Math.max(2.6, 5.4 * ratio);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.lineWidth = Math.max(1.2, 2.0 * ratio);
           ctx.stroke();
         }
       } else if (trailId === 'galaxy_nebula') {
-        ctx.fillStyle = i % 2 === 0 ? `rgba(168, 85, 247, ${alpha * 0.85})` : `rgba(192, 132, 252, ${alpha * 0.7})`;
+        ctx.fillStyle =
+          i % 2 === 0
+            ? `rgba(168, 85, 247, ${alpha * 0.78})`
+            : `rgba(232, 121, 249, ${alpha * 0.68})`;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, body.radius * 0.58 * ratio, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, body.radius * 0.72 * ratio, 0, Math.PI * 2);
         ctx.fill();
         if (i % 2 === 1) {
-          ctx.fillStyle = `rgba(255, 255, 255, ${alpha + 0.25})`;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, Math.max(1.4, body.radius * 0.14 * ratio), 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha + 0.15)})`;
+          this.drawStarPath(
+            ctx,
+            pt.x,
+            pt.y,
+            4,
+            Math.max(2.4, body.radius * 0.34 * ratio),
+            Math.max(1, body.radius * 0.14 * ratio)
+          );
           ctx.fill();
         }
       }
@@ -3047,6 +3237,383 @@ export class PhysicsArenaEngine {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+        break;
+      }
+
+      case 'propeller_cap': {
+        // Multi-panel dome
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 1.2;
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(0, r * 0.18, r * 0.72, Math.PI, Math.PI * 1.5);
+        ctx.lineTo(0, r * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#3B82F6';
+        ctx.beginPath();
+        ctx.arc(0, r * 0.18, r * 0.72, Math.PI * 1.5, 0);
+        ctx.lineTo(0, r * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.18, r * 0.32, r * 0.7, 0, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Spinning stem + blades
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = Math.max(1.8, r * 0.1);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.54);
+        ctx.lineTo(0, -r * 0.8);
+        ctx.stroke();
+        const spinFactor = Math.max(0.24, Math.abs(Math.cos(this.elapsedTime * 16)));
+        const bladeSpan = r * 0.44 * spinFactor;
+        ctx.fillStyle = '#22C55E';
+        ctx.strokeStyle = '#064E3B';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(-bladeSpan, -r * 0.8, bladeSpan, Math.max(2, r * 0.12), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#78350F';
+        ctx.beginPath();
+        ctx.ellipse(bladeSpan, -r * 0.8, bladeSpan, Math.max(2, r * 0.12), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.8, Math.max(2, r * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'frog_hat': {
+        ctx.fillStyle = '#22C55E';
+        ctx.strokeStyle = '#14532D';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, r * 0.24, r * 0.78, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Twin bulging frog eyes on top
+        const eyeOffsets = [-r * 0.44, r * 0.44];
+        for (const ex of eyeOffsets) {
+          ctx.fillStyle = '#22C55E';
+          ctx.strokeStyle = '#14532D';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(ex, -r * 0.42, r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(ex, -r * 0.42, r * 0.17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath();
+          ctx.arc(ex + (ex < 0 ? r * 0.04 : -r * 0.04), -r * 0.42, r * 0.09, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Rosy cheeks
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.88)';
+        ctx.beginPath();
+        ctx.arc(-r * 0.56, r * 0.08, Math.max(1.8, r * 0.1), 0, Math.PI * 2);
+        ctx.arc(r * 0.56, r * 0.08, Math.max(1.8, r * 0.1), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'santa_hat': {
+        ctx.fillStyle = '#DC2626';
+        ctx.strokeStyle = '#7F1D1D';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.74, r * 0.12);
+        ctx.bezierCurveTo(-r * 0.7, -r * 0.62, r * 0.1, -r * 0.86, r * 0.76, -r * 0.34);
+        ctx.quadraticCurveTo(r * 0.96, -r * 0.14, r * 0.88, r * 0.04);
+        ctx.quadraticCurveTo(r * 0.54, -r * 0.24, r * 0.68, r * 0.12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Fluffy white fur cuff
+        ctx.fillStyle = '#F8FAFC';
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(-r * 0.84, r * 0.02, r * 1.62, r * 0.28, 5);
+        ctx.fill();
+        ctx.stroke();
+        // Pom-pom
+        ctx.beginPath();
+        ctx.arc(r * 0.92, -r * 0.04, Math.max(2.6, r * 0.2), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'bucket_hat': {
+        ctx.fillStyle = '#F59E0B';
+        ctx.strokeStyle = '#78350F';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.6, r * 0.02);
+        ctx.lineTo(-r * 0.46, -r * 0.5);
+        ctx.quadraticCurveTo(0, -r * 0.6, r * 0.46, -r * 0.5);
+        ctx.lineTo(r * 0.6, r * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0EA5E9';
+        ctx.fillRect(-r * 0.55, -r * 0.16, r * 1.1, r * 0.16);
+        ctx.fillStyle = '#FBBF24';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.96, r * 0.24);
+        ctx.quadraticCurveTo(0, -r * 0.02, r * 0.96, r * 0.24);
+        ctx.lineTo(r * 0.64, r * 0.0);
+        ctx.quadraticCurveTo(0, -r * 0.1, -r * 0.64, r * 0.0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'grad_cap': {
+        ctx.fillStyle = '#1E1B4B';
+        ctx.strokeStyle = '#6366F1';
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(-r * 0.52, -r * 0.12, r * 1.04, r * 0.3);
+        ctx.strokeRect(-r * 0.52, -r * 0.12, r * 1.04, r * 0.3);
+        // Mortarboard diamond
+        ctx.fillStyle = '#312E81';
+        ctx.strokeStyle = '#A5B4FC';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.96, -r * 0.3);
+        ctx.lineTo(0, r * 0.08);
+        ctx.lineTo(-r * 0.96, -r * 0.3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Gold tassel
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = Math.max(1.8, r * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.3);
+        ctx.lineTo(r * 0.78, -r * 0.14);
+        ctx.lineTo(r * 0.78, r * 0.34);
+        ctx.stroke();
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(r * 0.78, r * 0.38, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'jester_hat': {
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 1.2;
+        // Left prong
+        ctx.fillStyle = '#9333EA';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.54, r * 0.14);
+        ctx.quadraticCurveTo(-r * 1.08, -r * 0.24, -r * 0.96, -r * 0.68);
+        ctx.quadraticCurveTo(-r * 0.56, -r * 0.46, -r * 0.18, -r * 0.16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Right prong
+        ctx.fillStyle = '#EC4899';
+        ctx.beginPath();
+        ctx.moveTo(r * 0.54, r * 0.14);
+        ctx.quadraticCurveTo(r * 1.08, -r * 0.24, r * 0.96, -r * 0.68);
+        ctx.quadraticCurveTo(r * 0.56, -r * 0.46, r * 0.18, -r * 0.16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Center prong
+        ctx.fillStyle = '#06B6D4';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.34, r * 0.1);
+        ctx.quadraticCurveTo(-r * 0.04, -r * 0.88, r * 0.32, -r * 0.64);
+        ctx.quadraticCurveTo(r * 0.18, -r * 0.3, r * 0.34, r * 0.1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Golden bells
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#78350F';
+        ctx.lineWidth = 0.9;
+        for (const [bx, by] of [
+          [-r * 0.96, -r * 0.68],
+          [r * 0.32, -r * 0.64],
+          [r * 0.96, -r * 0.68],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(2.2, r * 0.14), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'sombrero': {
+        ctx.fillStyle = '#FBBF24';
+        ctx.strokeStyle = '#9A3412';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.44, 0);
+        ctx.quadraticCurveTo(0, -r * 0.86, r * 0.44, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Wide sombrero brim
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.1, r * 1.12, r * 0.26, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Festive zigzag embroidery
+        ctx.strokeStyle = '#EF4444';
+        ctx.lineWidth = Math.max(1.5, r * 0.08);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.84, r * 0.1);
+        ctx.lineTo(-r * 0.56, 0);
+        ctx.lineTo(-r * 0.28, r * 0.18);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(r * 0.28, r * 0.18);
+        ctx.lineTo(r * 0.56, 0);
+        ctx.lineTo(r * 0.84, r * 0.1);
+        ctx.stroke();
+        break;
+      }
+
+      case 'detective_hat': {
+        ctx.fillStyle = '#A16207';
+        ctx.strokeStyle = '#451A03';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(0, r * 0.14, r * 0.66, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Front & back visors
+        ctx.fillStyle = '#78350F';
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.02, r * 0.18);
+        ctx.quadraticCurveTo(-r * 0.72, -r * 0.02, -r * 0.48, r * 0.12);
+        ctx.quadraticCurveTo(-r * 0.72, r * 0.3, -r * 1.02, r * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 1.02, r * 0.18);
+        ctx.quadraticCurveTo(r * 0.72, -r * 0.02, r * 0.48, r * 0.12);
+        ctx.quadraticCurveTo(r * 0.72, r * 0.3, r * 1.02, r * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Plaid stitching lines
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.5);
+        ctx.lineTo(0, r * 0.14);
+        ctx.moveTo(-r * 0.32, -r * 0.4);
+        ctx.lineTo(-r * 0.32, r * 0.14);
+        ctx.moveTo(r * 0.32, -r * 0.4);
+        ctx.lineTo(r * 0.32, r * 0.14);
+        ctx.stroke();
+        // Top button
+        ctx.fillStyle = '#451A03';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.52, Math.max(1.8, r * 0.1), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'flower_crown': {
+        // Leafy vine arch
+        ctx.strokeStyle = '#22C55E';
+        ctx.lineWidth = Math.max(3, r * 0.18);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.82, r * 0.14);
+        ctx.quadraticCurveTo(0, -r * 0.18, r * 0.82, r * 0.14);
+        ctx.stroke();
+        const flowers: Array<{ x: number; y: number; rad: number; petal: string; center: string }> = [
+          { x: -r * 0.62, y: r * 0.04, rad: r * 0.21, petal: '#FB7185', center: '#FEF08A' },
+          { x: -r * 0.3, y: -r * 0.04, rad: r * 0.16, petal: '#38BDF8', center: '#FFFFFF' },
+          { x: 0, y: -r * 0.08, rad: r * 0.24, petal: '#FACC15', center: '#F97316' },
+          { x: r * 0.3, y: -r * 0.04, rad: r * 0.16, petal: '#F472B6', center: '#FEF08A' },
+          { x: r * 0.62, y: r * 0.04, rad: r * 0.21, petal: '#C084FC', center: '#FEF08A' },
+        ];
+        for (const f of flowers) {
+          ctx.fillStyle = f.petal;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, Math.max(2.4, f.rad), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = f.center;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, Math.max(1.2, f.rad * 0.38), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+
+      case 'pharaoh_nemes': {
+        ctx.fillStyle = '#F6C915';
+        ctx.strokeStyle = '#78350F';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.94, r * 0.64);
+        ctx.lineTo(-r * 0.72, -r * 0.34);
+        ctx.quadraticCurveTo(0, -r * 0.62, r * 0.72, -r * 0.34);
+        ctx.lineTo(r * 0.94, r * 0.64);
+        ctx.lineTo(r * 0.64, r * 0.64);
+        ctx.lineTo(r * 0.58, r * 0.12);
+        ctx.quadraticCurveTo(0, -r * 0.04, -r * 0.58, r * 0.12);
+        ctx.lineTo(-r * 0.64, r * 0.64);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Royal lapis stripes
+        ctx.strokeStyle = '#1D4ED8';
+        ctx.lineWidth = Math.max(1.6, r * 0.1);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.66, -r * 0.12);
+        ctx.lineTo(r * 0.66, -r * 0.12);
+        ctx.moveTo(-r * 0.76, r * 0.14);
+        ctx.lineTo(-r * 0.58, r * 0.14);
+        ctx.moveTo(r * 0.58, r * 0.14);
+        ctx.lineTo(r * 0.76, r * 0.14);
+        ctx.moveTo(-r * 0.84, r * 0.38);
+        ctx.lineTo(-r * 0.62, r * 0.38);
+        ctx.moveTo(r * 0.62, r * 0.38);
+        ctx.lineTo(r * 0.84, r * 0.38);
+        ctx.stroke();
+        // Cobra uraeus crest
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#92400E';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.12);
+        ctx.lineTo(-r * 0.13, -r * 0.48);
+        ctx.quadraticCurveTo(0, -r * 0.64, r * 0.13, -r * 0.48);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.42, Math.max(1.4, r * 0.06), 0, Math.PI * 2);
+        ctx.fill();
         break;
       }
 

@@ -356,6 +356,105 @@ function readStoreWithMigration(): InteractiveAllTimeStore {
     }
   }
 
+  // Also backfill Short Fuse's legacy wbr_hof_v1 Hall of Fame
+  try {
+    const rawWbrHof = window.localStorage.getItem('wbr_hof_v1');
+    if (rawWbrHof) {
+      const parsed = JSON.parse(rawWbrHof) as Array<{
+        id?: string;
+        username?: string;
+        avatarUrl?: string;
+        wins?: number;
+        lastWonAt?: number;
+      }>;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const targetMap: Record<string, InteractiveAllTimePlayerRecord> = {
+          ...(store.games.wbr || {}),
+        };
+        let wbrDirty = false;
+        for (const item of parsed) {
+          if (!item || !item.username) continue;
+          const key = normalizeAllTimePlayerKey(item.username);
+          const wins = Math.max(0, Math.floor(Number(item.wins) || 0));
+          if (!key || wins <= 0) continue;
+          const existing = targetMap[key];
+          if (!existing || existing.wins < wins) {
+            targetMap[key] = {
+              key,
+              name: existing?.name || cleanAllTimeDisplayName(item.username),
+              avatarUrl: resolveBestAvatar(item.avatarUrl, existing?.avatarUrl),
+              wins: Math.max(existing?.wins || 0, wins),
+              points: existing?.points || 0,
+              bestScore: existing?.bestScore || 0,
+              roundsScored: Math.max(existing?.roundsScored || 0, wins),
+              lastActiveAt: Math.max(existing?.lastActiveAt || 0, Number(item.lastWonAt) || Date.now()),
+            };
+            wbrDirty = true;
+          }
+        }
+        if (wbrDirty) {
+          store.games.wbr = pruneGameMap(targetMap);
+          dirty = true;
+        }
+      }
+    }
+  } catch {
+    // ignore malformed wbr_hof_v1
+  }
+
+  // Also backfill Pointless Live's legacy pointlessint_live_hof_v1 Hall of Fame
+  try {
+    const rawPlHof = window.localStorage.getItem('pointlessint_live_hof_v1');
+    if (rawPlHof) {
+      const parsed = JSON.parse(rawPlHof) as Array<{
+        key?: string;
+        name?: string;
+        avatarUrl?: string;
+        trophies?: number;
+        totalJackpotWon?: number;
+        gamesPlayed?: number;
+        lastPlayed?: number;
+      }>;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const targetMap: Record<string, InteractiveAllTimePlayerRecord> = {
+          ...(store.games.pointlessint || {}),
+        };
+        let plDirty = false;
+        for (const item of parsed) {
+          if (!item || !item.name) continue;
+          const key = normalizeAllTimePlayerKey(item.key || item.name);
+          const wins = Math.max(0, Math.floor(Number(item.trophies) || 0));
+          const points = Math.max(0, Math.floor(Number(item.totalJackpotWon) || 0));
+          if (!key || (wins <= 0 && points <= 0)) continue;
+          const existing = targetMap[key];
+          if (!existing || existing.wins < wins || existing.points < points) {
+            targetMap[key] = {
+              key,
+              name: existing?.name || cleanAllTimeDisplayName(item.name),
+              avatarUrl: resolveBestAvatar(item.avatarUrl, existing?.avatarUrl),
+              wins: Math.max(existing?.wins || 0, wins),
+              points: Math.max(existing?.points || 0, points),
+              bestScore: Math.max(existing?.bestScore || 0, points),
+              roundsScored: Math.max(
+                existing?.roundsScored || 0,
+                Math.floor(Number(item.gamesPlayed) || 0),
+                wins
+              ),
+              lastActiveAt: Math.max(existing?.lastActiveAt || 0, Number(item.lastPlayed) || Date.now()),
+            };
+            plDirty = true;
+          }
+        }
+        if (plDirty) {
+          store.games.pointlessint = pruneGameMap(targetMap);
+          dirty = true;
+        }
+      }
+    }
+  } catch {
+    // ignore malformed pointlessint_live_hof_v1
+  }
+
   if (dirty) {
     store.updatedAt = Date.now();
     writeStore(store, false);
@@ -757,6 +856,103 @@ export async function hydrateInteractiveAllTimeFromMysql(
   }
 
   if (changed) {
+    store.updatedAt = Date.now();
+    writeStore(store, false);
+  }
+  return changed;
+}
+
+export interface OverlayAllTimeSyncEntry {
+  key: string;
+  name: string;
+  wins: number;
+  points: number;
+  avatarUrl?: string;
+}
+
+/**
+ * Returns a compact top-6 HOF payload for embedding inside host-to-overlay sync packets.
+ */
+export function getOverlayAllTimeTopEntries(gameId: string): OverlayAllTimeSyncEntry[] {
+  if (!VALID_GAME_ID_SET.has(gameId)) return [];
+  const slug = gameId as InteractiveGameSlug;
+  const meta = getInteractiveGameMeta(slug);
+  const store = readStoreWithMigration();
+  const entries = Object.values(store.games[slug] || {}).filter(
+    (rec) => rec.wins > 0 || rec.points > 0
+  );
+  if (entries.length === 0) return [];
+  const hasAnyPoints = entries.some((e) => e.points > 0);
+  const effectiveSort = meta.defaultSort === 'points' && !hasAnyPoints ? 'wins' : meta.defaultSort;
+  entries.sort((a, b) => {
+    if (effectiveSort === 'wins') {
+      return b.wins - a.wins || b.points - a.points || b.lastActiveAt - a.lastActiveAt;
+    }
+    return b.points - a.points || b.wins - a.wins || b.lastActiveAt - a.lastActiveAt;
+  });
+  return entries.slice(0, 6).map((e) => ({
+    key: e.key,
+    name: e.name,
+    wins: e.wins,
+    points: e.points,
+    ...(sanitizeAvatarForCloud(e.avatarUrl) ? { avatarUrl: sanitizeAvatarForCloud(e.avatarUrl) } : {}),
+  }));
+}
+
+/**
+ * Merges top HOF entries delivered live from the host via Socket.IO / overlay state sync
+ * so clean OBS/TikTok LIVE Studio overlays always render current All-Time rankings.
+ */
+export function mergeRemoteInteractiveAllTimeEntries(
+  gameId: string,
+  entries: OverlayAllTimeSyncEntry[]
+): boolean {
+  if (typeof window === 'undefined' || !VALID_GAME_ID_SET.has(gameId)) return false;
+  if (!Array.isArray(entries) || entries.length === 0) return false;
+
+  const slug = gameId as InteractiveGameSlug;
+  const store = readStoreWithMigration();
+  const localMap: Record<string, InteractiveAllTimePlayerRecord> = {
+    ...(store.games[slug] || {}),
+  };
+  let changed = false;
+
+  for (const item of entries.slice(0, 10)) {
+    if (!item || (!item.key && !item.name)) continue;
+    const key = normalizeAllTimePlayerKey(item.key || item.name);
+    if (!key) continue;
+    const wins = Math.max(0, Math.floor(Number(item.wins) || 0));
+    const points = Math.max(0, Math.floor(Number(item.points) || 0));
+    if (wins <= 0 && points <= 0) continue;
+
+    const existing = localMap[key];
+    const nextWins = Math.max(existing?.wins || 0, wins);
+    const nextPoints = Math.max(existing?.points || 0, points);
+    const nextAvatar = resolveBestAvatar(item.avatarUrl, existing?.avatarUrl);
+    const nextName = existing?.name || cleanAllTimeDisplayName(item.name || key);
+
+    if (
+      !existing ||
+      existing.wins !== nextWins ||
+      existing.points !== nextPoints ||
+      existing.avatarUrl !== nextAvatar
+    ) {
+      localMap[key] = {
+        key,
+        name: nextName,
+        avatarUrl: nextAvatar,
+        wins: nextWins,
+        points: nextPoints,
+        bestScore: Math.max(existing?.bestScore || 0, nextPoints),
+        roundsScored: Math.max(existing?.roundsScored || 0, nextWins, 1),
+        lastActiveAt: existing?.lastActiveAt || Date.now(),
+      };
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    store.games[slug] = pruneGameMap(localMap);
     store.updatedAt = Date.now();
     writeStore(store, false);
   }

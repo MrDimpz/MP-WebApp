@@ -268,7 +268,19 @@ export default function CollabCrosswordApp() {
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const [resetBusy, setResetBusy] = useState<boolean>(false);
   const [restoreBusy, setRestoreBusy] = useState<boolean>(false);
+  const [solvedBursts, setSolvedBursts] = useState<
+    Array<{
+      id: string;
+      wordId: string;
+      cells: Array<{ row: number; col: number }>;
+      centerRow: number;
+      centerCol: number;
+      colorHex: string;
+      createdAt: number;
+    }>
+  >([]);
 
+  const prevSolvedWordIdsRef = useRef<Set<string> | null>(null);
   const lastReadChatCountRef = useRef<number>(0);
   const didAutoPromptPaletteRef = useRef<boolean>(false);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
@@ -309,6 +321,63 @@ export default function CollabCrosswordApp() {
     }
     return { solvedWordIds: solved, lockedCells: locked };
   }, [puzzle.words, collabCells]);
+
+  // Trigger a crisp celebratory visual burst over newly solved words (both local and remote solves)
+  useEffect(() => {
+    const prev = prevSolvedWordIdsRef.current;
+    prevSolvedWordIdsRef.current = new Set(solvedWordIds);
+    if (prev === null) {
+      // Initial mount/hydration — do not burst already-solved clues
+      return;
+    }
+
+    const newlySolved: PlacedWord[] = [];
+    for (const wordId of solvedWordIds) {
+      if (!prev.has(wordId)) {
+        const w = puzzle.wordMap[wordId];
+        if (w) newlySolved.push(w);
+      }
+    }
+
+    // Ignore large bulk hydration/restore jumps (> 4 words at once)
+    if (newlySolved.length === 0 || newlySolved.length > 4) return;
+
+    const now = Date.now();
+    const createdBursts = newlySolved.map((w) => {
+      const dr = w.direction === 'down' ? 1 : 0;
+      const dc = w.direction === 'across' ? 1 : 0;
+      const cells: Array<{ row: number; col: number }> = [];
+      let colorHex = '#F6C915';
+      for (let i = 0; i < w.length; i++) {
+        const r = w.row + dr * i;
+        const c = w.col + dc * i;
+        cells.push({ row: r, col: c });
+        const cellEntry = collabCells[`${r},${c}`];
+        if (cellEntry?.colorHex) {
+          colorHex = cellEntry.colorHex;
+        }
+      }
+      return {
+        id: `${w.id}_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        wordId: w.id,
+        cells,
+        centerRow: w.row + (dr * (w.length - 1)) / 2,
+        centerCol: w.col + (dc * (w.length - 1)) / 2,
+        colorHex,
+        createdAt: now,
+      };
+    });
+
+    setSolvedBursts((existing) => [...existing, ...createdBursts].slice(-8));
+
+    const timer = window.setTimeout(() => {
+      const removeIds = new Set(createdBursts.map((b) => b.id));
+      setSolvedBursts((existing) => existing.filter((b) => !removeIds.has(b.id)));
+    }, 1050);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solvedWordIds, puzzle.wordMap]);
 
   // Active word & sector
   const activeWord: PlacedWord | null = useMemo(() => {
@@ -981,8 +1050,26 @@ export default function CollabCrosswordApp() {
       const total = puzzle.words.length;
       if (total === 0) return;
       const idx = activeWord ? puzzle.words.findIndex((w) => w.id === activeWord.id) : -1;
+      // First pass: skip completed/correct words AND clues currently locked by another player
       for (let step = 1; step <= total; step++) {
-        const nextIdx = idx === -1 ? (step - 1) % total : (idx + delta * step + total * 2) % total;
+        const nextIdx =
+          idx === -1
+            ? delta > 0
+              ? (step - 1) % total
+              : (total - step) % total
+            : (idx + delta * step + total * 2) % total;
+        const candidate = puzzle.words[nextIdx];
+        if (!solvedWordIds.has(candidate.id) && !lockedClueOwners.has(candidate.id)) {
+          handleSelectWord(candidate);
+          return;
+        }
+      }
+      // Fallback if all clues are solved: move to any unlocked clue
+      for (let step = 1; step <= total; step++) {
+        const nextIdx =
+          idx === -1
+            ? (step - 1) % total
+            : (idx + delta * step + total * 2) % total;
         const candidate = puzzle.words[nextIdx];
         if (!lockedClueOwners.has(candidate.id)) {
           handleSelectWord(candidate);
@@ -990,7 +1077,7 @@ export default function CollabCrosswordApp() {
         }
       }
     },
-    [puzzle.words, activeWord, lockedClueOwners, handleSelectWord]
+    [puzzle.words, activeWord, solvedWordIds, lockedClueOwners, handleSelectWord]
   );
 
   const handleFindUnsolved = useCallback(() => {
@@ -1826,6 +1913,7 @@ export default function CollabCrosswordApp() {
               currentUserId={currentUser?.uid || null}
               remotePlayers={remotePlayers}
               lockedClueOwners={lockedClueOwners}
+              solvedBursts={solvedBursts}
               panTarget={panTarget}
               onSelectCell={handleSelectCell}
               onZoomChange={setCellSize}

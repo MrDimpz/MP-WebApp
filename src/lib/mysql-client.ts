@@ -438,15 +438,30 @@ export interface MysqlInteractiveAllTimeRecord {
   lastActiveAt: number;
 }
 
+let allTimeFetchBackoffUntil = 0;
+let allTimeFetchBackoffMs = 0;
+
 export async function mysqlGetInteractiveAllTime(
   gameId?: string,
 ): Promise<Record<string, Record<string, MysqlInteractiveAllTimeRecord>> | null> {
+  if (Date.now() < allTimeFetchBackoffUntil) return null;
   try {
     const url = gameId
       ? `/api/db/interactive-all-time?gameId=${encodeURIComponent(gameId)}`
       : "/api/db/interactive-all-time";
     const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return null;
+    const ct = res.headers.get("content-type") || "";
+    if (!res.ok || !ct.includes("application/json")) {
+      if (res.status === 403 || res.status === 429 || !ct.includes("application/json")) {
+        allTimeFetchBackoffMs = allTimeFetchBackoffMs
+          ? Math.min(300_000, allTimeFetchBackoffMs * 2)
+          : 60_000;
+        allTimeFetchBackoffUntil = Date.now() + allTimeFetchBackoffMs;
+      }
+      return null;
+    }
+    allTimeFetchBackoffMs = 0;
+    allTimeFetchBackoffUntil = 0;
     const data = await res.json();
     return data?.games && typeof data.games === "object" ? data.games : {};
   } catch {
@@ -576,7 +591,11 @@ export async function mysqlGetMyWallet(): Promise<MysqlViewerWalletSnapshot | nu
   }
 }
 
+let walletClaimBackoffUntil = 0;
+let walletClaimBackoffMs = 0;
+
 export async function mysqlClaimMyWallet(): Promise<MysqlViewerWalletSnapshot | null> {
+  if (Date.now() < walletClaimBackoffUntil) return null;
   const headers = await getFirebaseAuthHeaders();
   if (!headers) return null;
   try {
@@ -585,9 +604,26 @@ export async function mysqlClaimMyWallet(): Promise<MysqlViewerWalletSnapshot | 
       headers,
       body: JSON.stringify({}),
     });
-    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type") || "";
+    if (!res.ok || !contentType.includes("application/json")) {
+      if (
+        res.status === 403 ||
+        res.status === 429 ||
+        res.status >= 500 ||
+        !contentType.includes("application/json")
+      ) {
+        walletClaimBackoffMs =
+          walletClaimBackoffMs > 0
+            ? Math.min(600_000, walletClaimBackoffMs * 2)
+            : 120_000;
+        walletClaimBackoffUntil = Date.now() + walletClaimBackoffMs;
+      }
+      return null;
+    }
     const data = await res.json();
     if (!data?.ok) return null;
+    walletClaimBackoffMs = 0;
+    walletClaimBackoffUntil = 0;
     return {
       linkedTikTokHandle: String(data.linkedTikTokHandle || ""),
       totalPoints: Number(data.totalPoints) || 0,

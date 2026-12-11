@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collection,
   doc,
@@ -69,6 +69,16 @@ export const VALID_HAT_IDS: ReadonlySet<HatCosmeticId> = new Set([
   'cowboy_hat',
   'astro_helmet',
   'samurai_kabuto',
+  'propeller_cap',
+  'frog_hat',
+  'santa_hat',
+  'bucket_hat',
+  'grad_cap',
+  'jester_hat',
+  'sombrero',
+  'detective_hat',
+  'flower_crown',
+  'pharaoh_nemes',
 ]);
 
 export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
@@ -82,6 +92,7 @@ export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
   'cherry_petals',
   'frost_crystals',
   'toxic_slime',
+  'fart_cloud',
   'electric_arcs',
   'galaxy_nebula',
 ]);
@@ -825,16 +836,20 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     };
   }, [uid]);
 
-  const syncEarnedCoins = useCallback(async (): Promise<number> => {
-    if (!user?.uid) return 0;
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  const syncEarnedCoins = useCallback(async (force = false): Promise<number> => {
+    const currentUser = userRef.current;
+    if (!currentUser?.uid) return 0;
     setSyncingCoins(true);
     try {
-      const res = await syncAndClaimViewerWalletForCurrentUser();
+      const res = await syncAndClaimViewerWalletForCurrentUser({ force });
       if (res.claimedCoins > 0) {
         const current = loadShortFuseCosmetics(uid);
         const nextCoins = Math.max(0, Math.floor(current.coins + res.claimedCoins));
         const next = saveShortFuseCosmetics(
-          user,
+          currentUser,
           {
             ...current,
             coins: nextCoins,
@@ -852,27 +867,26 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     } finally {
       setSyncingCoins(false);
     }
-  }, [uid, user]);
+  }, [uid]);
 
   // Automatically claim any Short Fuse LIVE coins earned under this user's linked @handle
+  // (globally throttled per-user; only force-runs when a user links/changes their @handle)
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!uid) return;
     let active = true;
-    const runSync = () => {
+    const runSync = (force = false) => {
       if (!active) return;
-      void syncEarnedCoins();
+      void syncEarnedCoins(force);
     };
-    runSync();
+    runSync(false);
     if (typeof window === 'undefined') return;
-    const onFocus = () => runSync();
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('mp-tiktok-link-updated', onFocus);
+    const onLinkUpdated = () => runSync(true);
+    window.addEventListener('mp-tiktok-link-updated', onLinkUpdated);
     return () => {
       active = false;
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('mp-tiktok-link-updated', onFocus);
+      window.removeEventListener('mp-tiktok-link-updated', onLinkUpdated);
     };
-  }, [user?.uid, linkedHandle, syncEarnedCoins]);
+  }, [uid, linkedHandle, syncEarnedCoins]);
 
   // Keep public loadout registry synced when signed-in user links/updates their TikTok handle
   useEffect(() => {

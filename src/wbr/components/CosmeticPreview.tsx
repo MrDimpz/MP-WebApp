@@ -138,6 +138,98 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
             <path d="M24 15 L14 6 L20 15 L24 11 L28 15 L34 6 L24 15 Z" fill="#F6C915" stroke="#78350F" strokeWidth="0.9" strokeLinejoin="round" />
           </g>
         )}
+        {item.id === 'propeller_cap' && (
+          <g>
+            <path d="M13 21 A11 10 0 0 1 24 11 L24 21 Z" fill="#EF4444" stroke="#1E293B" strokeWidth="1.1" />
+            <path d="M24 11 A11 10 0 0 1 35 21 L24 21 Z" fill="#3B82F6" stroke="#1E293B" strokeWidth="1.1" />
+            <path d="M19 21 A5.5 9.5 0 0 1 29 21 Z" fill="#FACC15" stroke="#1E293B" strokeWidth="1.1" />
+            <line x1="24" y1="11" x2="24" y2="7" stroke="#94A3B8" strokeWidth="1.8" />
+            <ellipse cx="18.5" cy="7" rx="5.5" ry="1.8" fill="#22C55E" stroke="#064E3B" strokeWidth="0.9" />
+            <ellipse cx="29.5" cy="7" rx="5.5" ry="1.8" fill="#FACC15" stroke="#78350F" strokeWidth="0.9" />
+            <circle cx="24" cy="7" r="1.7" fill="#EF4444" />
+          </g>
+        )}
+        {item.id === 'frog_hat' && (
+          <g>
+            <path d="M12 22 A12 10 0 0 1 36 22 Z" fill="#22C55E" stroke="#14532D" strokeWidth="1.3" />
+            <circle cx="17" cy="12" r="4.2" fill="#22C55E" stroke="#14532D" strokeWidth="1.2" />
+            <circle cx="31" cy="12" r="4.2" fill="#22C55E" stroke="#14532D" strokeWidth="1.2" />
+            <circle cx="17" cy="12" r="2.6" fill="#FFFFFF" />
+            <circle cx="31" cy="12" r="2.6" fill="#FFFFFF" />
+            <circle cx="17.6" cy="12" r="1.3" fill="#0F172A" />
+            <circle cx="30.4" cy="12" r="1.3" fill="#0F172A" />
+            <circle cx="15" cy="19.5" r="1.5" fill="#FB7185" opacity="0.85" />
+            <circle cx="33" cy="19.5" r="1.5" fill="#FB7185" opacity="0.85" />
+          </g>
+        )}
+        {item.id === 'santa_hat' && (
+          <g>
+            <path d="M13 20 C14 9 25 6 35 12 C37 14 38 17 37 18 C32 14 29 16 34 20 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1.2" strokeLinejoin="round" />
+            <rect x="11" y="18.5" width="25" height="4.2" rx="2.1" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1" />
+            <circle cx="38" cy="16.5" r="3" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1" />
+          </g>
+        )}
+        {item.id === 'bucket_hat' && (
+          <g>
+            <path d="M15 19 L17.5 11.5 Q24 10 30.5 11.5 L33 19 Z" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" strokeLinejoin="round" />
+            <rect x="15.5" y="16" width="17" height="2.6" fill="#0EA5E9" />
+            <path d="M9.5 22 Q24 18 38.5 22 L34 18.5 Q24 17 14 18.5 Z" fill="#FBBF24" stroke="#78350F" strokeWidth="1.2" strokeLinejoin="round" />
+          </g>
+        )}
+        {item.id === 'grad_cap' && (
+          <g>
+            <rect x="16" y="16" width="16" height="5" rx="1" fill="#1E1B4B" stroke="#6366F1" strokeWidth="1.1" />
+            <polygon points="24,8 39,14.5 24,20 9,14.5" fill="#312E81" stroke="#A5B4FC" strokeWidth="1.2" strokeLinejoin="round" />
+            <path d="M24 14.5 L36 16.5 L36 24" fill="none" stroke="#FACC15" strokeWidth="1.6" strokeLinecap="round" />
+            <circle cx="36" cy="24.5" r="2" fill="#FACC15" />
+          </g>
+        )}
+        {item.id === 'jester_hat' && (
+          <g>
+            <path d="M16 20 Q8 14 9 8 Q15 11 21 15 Z" fill="#9333EA" stroke="#FDE047" strokeWidth="1.1" strokeLinejoin="round" />
+            <path d="M32 20 Q40 14 39 8 Q33 11 27 15 Z" fill="#EC4899" stroke="#FDE047" strokeWidth="1.1" strokeLinejoin="round" />
+            <path d="M18 19 Q24 5 29 9 Q27 14 30 19 Z" fill="#06B6D4" stroke="#FDE047" strokeWidth="1.1" strokeLinejoin="round" />
+            <circle cx="9" cy="8" r="2.2" fill="#FACC15" />
+            <circle cx="29" cy="8.5" r="2.2" fill="#FACC15" />
+            <circle cx="39" cy="8" r="2.2" fill="#FACC15" />
+          </g>
+        )}
+        {item.id === 'sombrero' && (
+          <g>
+            <path d="M17 18 Q24 5 31 18 Z" fill="#FBBF24" stroke="#9A3412" strokeWidth="1.2" />
+            <ellipse cx="24" cy="19.5" rx="16.5" ry="4.2" fill="#F59E0B" stroke="#9A3412" strokeWidth="1.3" />
+            <path d="M11 19.5 L15 18 L19 20.5 L24 18 L29 20.5 L33 18 L37 19.5" fill="none" stroke="#EF4444" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        )}
+        {item.id === 'detective_hat' && (
+          <g>
+            <path d="M14 20 A10 9 0 0 1 34 20 Z" fill="#A16207" stroke="#451A03" strokeWidth="1.2" />
+            <path d="M9 21 Q13 18.5 17 20 Q13 22.5 9 21 Z" fill="#78350F" stroke="#451A03" strokeWidth="1" />
+            <path d="M39 21 Q35 18.5 31 20 Q35 22.5 39 21 Z" fill="#78350F" stroke="#451A03" strokeWidth="1" />
+            <path d="M24 11 L24 20 M19 13 L19 20 M29 13 L29 20" stroke="#FDE68A" strokeWidth="0.8" opacity="0.6" />
+            <circle cx="24" cy="11" r="1.6" fill="#451A03" />
+          </g>
+        )}
+        {item.id === 'flower_crown' && (
+          <g>
+            <path d="M12 20 Q24 15.5 36 20" fill="none" stroke="#22C55E" strokeWidth="3.5" strokeLinecap="round" />
+            <circle cx="15" cy="18.5" r="3.2" fill="#FB7185" />
+            <circle cx="15" cy="18.5" r="1.1" fill="#FEF08A" />
+            <circle cx="24" cy="16.5" r="3.8" fill="#FACC15" />
+            <circle cx="24" cy="16.5" r="1.3" fill="#F97316" />
+            <circle cx="33" cy="18.5" r="3.2" fill="#C084FC" />
+            <circle cx="33" cy="18.5" r="1.1" fill="#FEF08A" />
+            <circle cx="19.5" cy="17.2" r="2.2" fill="#38BDF8" />
+            <circle cx="28.5" cy="17.2" r="2.2" fill="#F472B6" />
+          </g>
+        )}
+        {item.id === 'pharaoh_nemes' && (
+          <g>
+            <path d="M11 26 L14 12 Q24 8 34 12 L37 26 L32 26 L31 18 Q24 16 17 18 L16 26 Z" fill="#F6C915" stroke="#78350F" strokeWidth="1.2" strokeLinejoin="round" />
+            <path d="M14 15 H34 M13 19 H17 M31 19 H35 M12.5 23 H16.5 M31.5 23 H35.5" stroke="#1D4ED8" strokeWidth="1.8" />
+            <path d="M24 14 L22.5 9.5 Q24 7 25.5 9.5 Z" fill="#FACC15" stroke="#92400E" strokeWidth="0.9" />
+          </g>
+        )}
       </svg>
     );
   }
@@ -179,6 +271,24 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
             <polygon points="12,27 16,31 12,35 8,31" fill="#7DD3FC" opacity="0.45" />
             <polygon points="21,21 26,26 21,31 16,26" fill="#BAE6FD" opacity="0.75" />
             <polygon points="33,12 40,19 33,26 26,19" fill="#E0F2FE" stroke="#38BDF8" strokeWidth="1.4" />
+          </g>
+        ) : item.id === 'fart_cloud' ? (
+          <g>
+            {/* Small trailing green puff */}
+            <circle cx="9.5" cy="34" r="3" fill="#65A30D" opacity="0.55" />
+            <circle cx="12.5" cy="33" r="2.6" fill="#84CC16" opacity="0.65" />
+            {/* Mid green cloud puff */}
+            <circle cx="18" cy="28" r="4.2" fill="#65A30D" opacity="0.78" />
+            <circle cx="22" cy="26.5" r="4.4" fill="#84CC16" opacity="0.82" />
+            <circle cx="20" cy="24.5" r="3.6" fill="#A3E635" opacity="0.85" />
+            {/* Main billowing green puff */}
+            <circle cx="29" cy="21" r="6" fill="#4D7C0F" stroke="#1A2E05" strokeWidth="1" />
+            <circle cx="35.5" cy="21.5" r="5" fill="#65A30D" />
+            <circle cx="32.5" cy="17" r="5.4" fill="#84CC16" />
+            <circle cx="31" cy="16.5" r="2.6" fill="#BEF264" opacity="0.85" />
+            {/* Little stink wisps */}
+            <path d="M28 11 Q26.5 8.5 28.5 6.5" fill="none" stroke="#A3E635" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M34.5 10 Q36 7.5 34 5.5" fill="none" stroke="#84CC16" strokeWidth="1.5" strokeLinecap="round" />
           </g>
         ) : item.id === 'toxic_slime' ? (
           <g>
@@ -328,6 +438,8 @@ export function getTrailRingAccent(
       return { ringColor: '#7DD3FC', glowColor: 'rgba(125, 211, 252, 0.62)' };
     case 'toxic_slime':
       return { ringColor: '#84CC16', glowColor: 'rgba(132, 204, 22, 0.6)' };
+    case 'fart_cloud':
+      return { ringColor: '#65A30D', glowColor: 'rgba(132, 204, 22, 0.68)' };
     case 'electric_arcs':
       return { ringColor: '#60A5FA', glowColor: 'rgba(96, 165, 250, 0.68)' };
     case 'galaxy_nebula':
@@ -700,6 +812,159 @@ export function AvatarHatOverlay({
             strokeWidth="3"
             strokeLinejoin="round"
           />
+        </g>
+      )}
+
+      {hat === 'propeller_cap' && (
+        <g>
+          <path d="M14 14 A36 32 0 0 1 50 -18 L50 14 Z" fill="#EF4444" stroke="#1E293B" strokeWidth="3.5" strokeLinejoin="round" />
+          <path d="M50 -18 A36 32 0 0 1 86 14 L50 14 Z" fill="#3B82F6" stroke="#1E293B" strokeWidth="3.5" strokeLinejoin="round" />
+          <path d="M32 14 A18 32 0 0 1 68 14 Z" fill="#FACC15" stroke="#1E293B" strokeWidth="3.2" strokeLinejoin="round" />
+          <line x1="50" y1="-18" x2="50" y2="-32" stroke="#CBD5E1" strokeWidth="5" strokeLinecap="round" />
+          <ellipse cx="32" cy="-32" rx="18" ry="5.5" fill="#22C55E" stroke="#064E3B" strokeWidth="2.8" />
+          <ellipse cx="68" cy="-32" rx="18" ry="5.5" fill="#FACC15" stroke="#78350F" strokeWidth="2.8" />
+          <circle cx="50" cy="-32" r="5.5" fill="#EF4444" stroke="#FFFFFF" strokeWidth="2" />
+        </g>
+      )}
+
+      {hat === 'frog_hat' && (
+        <g>
+          <path d="M12 18 A38 32 0 0 1 88 18 Z" fill="#22C55E" stroke="#14532D" strokeWidth="4" strokeLinejoin="round" />
+          <circle cx="28" cy="-16" r="14" fill="#22C55E" stroke="#14532D" strokeWidth="3.5" />
+          <circle cx="72" cy="-16" r="14" fill="#22C55E" stroke="#14532D" strokeWidth="3.5" />
+          <circle cx="28" cy="-16" r="8.5" fill="#FFFFFF" />
+          <circle cx="72" cy="-16" r="8.5" fill="#FFFFFF" />
+          <circle cx="30" cy="-16" r="4.5" fill="#0F172A" />
+          <circle cx="70" cy="-16" r="4.5" fill="#0F172A" />
+          <circle cx="22" cy="8" r="5" fill="#FB7185" opacity="0.85" />
+          <circle cx="78" cy="8" r="5" fill="#FB7185" opacity="0.85" />
+        </g>
+      )}
+
+      {hat === 'santa_hat' && (
+        <g>
+          <path
+            d="M14 12 C16 -24 54 -34 86 -12 C94 -6 96 4 92 8 C76 -6 66 2 84 12 Z"
+            fill="#DC2626"
+            stroke="#7F1D1D"
+            strokeWidth="3.8"
+            strokeLinejoin="round"
+          />
+          <rect x="8" y="6" width="80" height="15" rx="7.5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="3" />
+          <circle cx="94" cy="4" r="10" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="3" />
+        </g>
+      )}
+
+      {hat === 'bucket_hat' && (
+        <g>
+          <path
+            d="M20 8 L28 -18 Q50 -23 72 -18 L80 8 Z"
+            fill="#F59E0B"
+            stroke="#78350F"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <rect x="22" y="-3" width="56" height="9" fill="#0EA5E9" />
+          <path
+            d="M2 18 Q50 4 98 18 L82 6 Q50 1 18 6 Z"
+            fill="#FBBF24"
+            stroke="#78350F"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {hat === 'grad_cap' && (
+        <g>
+          <rect x="24" y="-2" width="52" height="16" rx="3" fill="#1E1B4B" stroke="#6366F1" strokeWidth="3" />
+          <polygon
+            points="50,-32 98,-12 50,8 2,-12"
+            fill="#312E81"
+            stroke="#A5B4FC"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <path d="M50 -12 L88 -4 L88 22" fill="none" stroke="#FACC15" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="88" cy="24" r="6" fill="#FACC15" stroke="#78350F" strokeWidth="2" />
+        </g>
+      )}
+
+      {hat === 'jester_hat' && (
+        <g>
+          <path d="M24 12 Q-4 -8 2 -28 Q22 -18 40 -4 Z" fill="#9333EA" stroke="#FDE047" strokeWidth="3.5" strokeLinejoin="round" />
+          <path d="M76 12 Q104 -8 98 -28 Q78 -18 60 -4 Z" fill="#EC4899" stroke="#FDE047" strokeWidth="3.5" strokeLinejoin="round" />
+          <path d="M32 10 Q48 -38 66 -26 Q58 -10 68 10 Z" fill="#06B6D4" stroke="#FDE047" strokeWidth="3.5" strokeLinejoin="round" />
+          <circle cx="2" cy="-28" r="7" fill="#FACC15" stroke="#78350F" strokeWidth="2" />
+          <circle cx="66" cy="-26" r="7" fill="#FACC15" stroke="#78350F" strokeWidth="2" />
+          <circle cx="98" cy="-28" r="7" fill="#FACC15" stroke="#78350F" strokeWidth="2" />
+        </g>
+      )}
+
+      {hat === 'sombrero' && (
+        <g>
+          <path d="M28 6 Q50 -36 72 6 Z" fill="#FBBF24" stroke="#9A3412" strokeWidth="3.5" strokeLinejoin="round" />
+          <ellipse cx="50" cy="10" rx="54" ry="13" fill="#F59E0B" stroke="#9A3412" strokeWidth="3.8" />
+          <path
+            d="M8 10 L20 5 L34 14 L50 5 L66 14 L80 5 L92 10"
+            fill="none"
+            stroke="#EF4444"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="20" cy="21" r="3.5" fill="#10B981" />
+          <circle cx="50" cy="24" r="3.5" fill="#EF4444" />
+          <circle cx="80" cy="21" r="3.5" fill="#3B82F6" />
+        </g>
+      )}
+
+      {hat === 'detective_hat' && (
+        <g>
+          <path d="M18 12 A32 28 0 0 1 82 12 Z" fill="#A16207" stroke="#451A03" strokeWidth="3.8" />
+          <path d="M0 14 Q14 5 26 11 Q14 20 0 14 Z" fill="#78350F" stroke="#451A03" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M100 14 Q86 5 74 11 Q86 20 100 14 Z" fill="#78350F" stroke="#451A03" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M50 -16 L50 12 M34 -11 L34 12 M66 -11 L66 12 M22 0 H78" stroke="#FDE68A" strokeWidth="2.2" opacity="0.55" />
+          <circle cx="50" cy="-16" r="5" fill="#451A03" />
+        </g>
+      )}
+
+      {hat === 'flower_crown' && (
+        <g>
+          <path d="M10 12 Q50 -4 90 12" fill="none" stroke="#22C55E" strokeWidth="10" strokeLinecap="round" />
+          <circle cx="20" cy="8" r="10.5" fill="#FB7185" stroke="#881337" strokeWidth="2.2" />
+          <circle cx="20" cy="8" r="3.8" fill="#FEF08A" />
+          <circle cx="50" cy="1" r="12" fill="#FACC15" stroke="#854D0E" strokeWidth="2.2" />
+          <circle cx="50" cy="1" r="4.2" fill="#F97316" />
+          <circle cx="80" cy="8" r="10.5" fill="#C084FC" stroke="#581C87" strokeWidth="2.2" />
+          <circle cx="80" cy="8" r="3.8" fill="#FEF08A" />
+          <circle cx="35" cy="4" r="7.5" fill="#38BDF8" stroke="#0C4A6E" strokeWidth="2" />
+          <circle cx="65" cy="4" r="7.5" fill="#F472B6" stroke="#831843" strokeWidth="2" />
+        </g>
+      )}
+
+      {hat === 'pharaoh_nemes' && (
+        <g>
+          <path
+            d="M4 36 L16 -12 Q50 -26 84 -12 L96 36 L80 36 L78 10 Q50 2 22 10 L20 36 Z"
+            fill="#F6C915"
+            stroke="#78350F"
+            strokeWidth="3.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M18 -2 H82 M14 10 H24 M76 10 H86 M10 22 H21 M79 22 H90"
+            stroke="#1D4ED8"
+            strokeWidth="5.5"
+          />
+          <path
+            d="M50 -2 L44 -20 Q50 -28 56 -20 Z"
+            fill="#FACC15"
+            stroke="#92400E"
+            strokeWidth="2.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="50" cy="-16" r="2.6" fill="#EF4444" />
         </g>
       )}
     </svg>

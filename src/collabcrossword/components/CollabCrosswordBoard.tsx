@@ -5,6 +5,16 @@ import type { Direction, PlacedWord } from '../../mpcolossal/utils/crosswordGene
 import type { CollabCellEntry } from '../lib/collabSync';
 import type { LiveCollabPresence } from '../../../server/collabcrossword/mountCollabCrossword';
 
+export interface CollabSolvedBurst {
+  id: string;
+  wordId: string;
+  cells: Array<{ row: number; col: number }>;
+  centerRow: number;
+  centerCol: number;
+  colorHex: string;
+  createdAt: number;
+}
+
 interface CollabCrosswordBoardProps {
   puzzle: CollabCrosswordPuzzle;
   collabCells: Record<string, CollabCellEntry>;
@@ -20,6 +30,7 @@ interface CollabCrosswordBoardProps {
   currentUserId?: string | null;
   remotePlayers: LiveCollabPresence[];
   lockedClueOwners: Map<string, LiveCollabPresence>;
+  solvedBursts?: CollabSolvedBurst[];
   panTarget: { row: number; col: number; timestamp: number } | null;
   onSelectCell: (row: number, col: number) => void;
   onZoomChange?: (nextCellSize: number) => void;
@@ -53,6 +64,7 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
   currentUserId,
   remotePlayers,
   lockedClueOwners,
+  solvedBursts = [],
   panTarget,
   onSelectCell,
   onZoomChange,
@@ -407,6 +419,17 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
     return map;
   }, [lockedClueOwners, puzzle.wordMap]);
 
+  // Index cells currently playing a solved-word burst animation
+  const burstingCellKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const burst of solvedBursts) {
+      for (const pt of burst.cells) {
+        set.add(`${pt.row},${pt.col}`);
+      }
+    }
+    return set;
+  }, [solvedBursts]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const el = containerRef.current;
@@ -535,7 +558,9 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
             borderBottomThick ? 'border-b-2 border-b-[#D4A437]' : ''
           } flex items-center justify-center ${
             isCellFullyLockedByOther ? 'cursor-not-allowed' : 'cursor-pointer'
-          } select-none transition-colors duration-75`}
+          } select-none transition-colors duration-75 ${
+            burstingCellKeys.has(key) ? 'collab-cell-burst z-10' : ''
+          }`}
         >
           {cell.number !== undefined && (
             <span
@@ -625,6 +650,47 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
           className="relative shrink-0"
         >
           {renderedCells}
+
+          {/* Celebratory solved-word starburst indicators */}
+          {solvedBursts.map((burst) => {
+            const cx = (burst.centerCol + 0.5) * effectiveCellSize;
+            const cy = (burst.centerRow + 0.5) * effectiveCellSize;
+            const ringSize = Math.max(44, effectiveCellSize * 1.45);
+            const sparkDist = Math.max(28, effectiveCellSize * 1.2);
+            const sparkAngles = [0, 45, 90, 135, 180, 225, 270, 315];
+            return (
+              <div
+                key={burst.id}
+                aria-hidden="true"
+                style={{ left: cx, top: cy }}
+                className="pointer-events-none absolute z-30"
+              >
+                <span
+                  style={{
+                    width: ringSize,
+                    height: ringSize,
+                    borderColor: '#F6C915',
+                    boxShadow: `0 0 18px ${burst.colorHex}, inset 0 0 12px rgba(246, 201, 21, 0.7)`,
+                  }}
+                  className="collab-burst-ring-el absolute left-0 top-0 rounded-full border-[3px]"
+                />
+                {sparkAngles.map((deg, idx) => (
+                  <span
+                    key={deg}
+                    style={
+                      {
+                        '--burst-angle': `${deg}deg`,
+                        '--burst-dist': `${sparkDist + (idx % 2 === 0 ? 8 : -2)}px`,
+                        backgroundColor: idx % 2 === 0 ? '#F6C915' : burst.colorHex,
+                        boxShadow: `0 0 8px ${idx % 2 === 0 ? '#F6C915' : burst.colorHex}`,
+                      } as React.CSSProperties
+                    }
+                    className="collab-burst-spark-el absolute left-0 top-0 w-2 h-2 rounded-full"
+                  />
+                ))}
+              </div>
+            );
+          })}
         </div>
       </div>
 
