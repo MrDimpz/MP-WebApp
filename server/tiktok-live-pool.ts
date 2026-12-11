@@ -1,11 +1,25 @@
-import {
-  ControlEvent,
-  SignConfig,
-  SignatureRateLimitError,
-  TikTokLiveConnection,
-  UserOfflineError,
-  WebcastEvent,
-} from "tiktok-live-connector";
+import * as tiktokLiveConnector from "tiktok-live-connector";
+import type { TikTokLiveConnection as TikTokLiveConnectionInstance } from "tiktok-live-connector";
+
+const tlc = tiktokLiveConnector as unknown as Record<string, any>;
+const TikTokLiveConnectionCtor = (tlc.TikTokLiveConnection ??
+  tlc.WebcastPushConnection) as typeof import("tiktok-live-connector").TikTokLiveConnection;
+const WebcastEvent = (tlc.WebcastEvent ?? {
+  CHAT: "chat",
+  LIKE: "like",
+  GIFT: "gift",
+  ROOM_USER: "roomUser",
+  STREAM_END: "streamEnd",
+}) as typeof import("tiktok-live-connector").WebcastEvent;
+const ControlEvent = (tlc.ControlEvent ?? {
+  DISCONNECTED: "disconnected",
+  ERROR: "error",
+}) as typeof import("tiktok-live-connector").ControlEvent;
+const SignConfig = tlc.SignConfig as Record<string, any> | undefined;
+const SignatureRateLimitErrorCtor =
+  typeof tlc.SignatureRateLimitError === "function" ? tlc.SignatureRateLimitError : null;
+const UserOfflineErrorCtor =
+  typeof tlc.UserOfflineError === "function" ? tlc.UserOfflineError : null;
 
 export type TikTokErrorKind =
   | "none"
@@ -87,7 +101,7 @@ export interface UpstreamRoomSubscriber {
 interface UpstreamRoom {
   key: string; // lowercase username
   displayUsername: string;
-  conn: TikTokLiveConnection | null;
+  conn: TikTokLiveConnectionInstance | null;
   connectingPromise: Promise<UpstreamStatusSnapshot> | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   lingerTimer: ReturnType<typeof setTimeout> | null;
@@ -167,14 +181,14 @@ export function resolveTikTokSignConfig(): TikTokSignConfigInfo {
       process.env.SIGN_API_URL ||
       process.env.EULER_API_URL ||
       process.env.TIKTOK_SIGN_SERVER_URL ||
-      SignConfig.basePath ||
+      SignConfig?.basePath ||
       "https://api.eulerstream.com"
     ).trim();
 
-  if (apiKey && SignConfig.apiKey !== apiKey) {
+  if (SignConfig && apiKey && SignConfig.apiKey !== apiKey) {
     SignConfig.apiKey = apiKey;
   }
-  if (signServerUrl && SignConfig.basePath !== signServerUrl) {
+  if (SignConfig && signServerUrl && SignConfig.basePath !== signServerUrl) {
     SignConfig.basePath = signServerUrl;
   }
 
@@ -192,7 +206,7 @@ export function resolveTikTokSignConfig(): TikTokSignConfigInfo {
 
 export function createConfiguredTikTokConnection(
   cleanUsername: string,
-): TikTokLiveConnection {
+): TikTokLiveConnectionInstance {
   const cfg = resolveTikTokSignConfig();
   const options: Record<string, unknown> = {
     processInitialData: false,
@@ -210,7 +224,7 @@ export function createConfiguredTikTokConnection(
       },
     };
   }
-  return new TikTokLiveConnection(cleanUsername, options as any);
+  return new TikTokLiveConnectionCtor(cleanUsername, options as any);
 }
 
 export function classifyTikTokConnectError(
@@ -229,7 +243,7 @@ export function classifyTikTokConnectError(
   const lower = rawMessage.toLowerCase();
 
   const isRateLimited =
-    err instanceof SignatureRateLimitError ||
+    (SignatureRateLimitErrorCtor && err instanceof SignatureRateLimitErrorCtor) ||
     lower.includes("rate limit") ||
     lower.includes("rate_limit") ||
     lower.includes("too many connections") ||
@@ -259,7 +273,7 @@ export function classifyTikTokConnectError(
   }
 
   const isOffline =
-    err instanceof UserOfflineError ||
+    (UserOfflineErrorCtor && err instanceof UserOfflineErrorCtor) ||
     lower.includes("isn't online") ||
     lower.includes("is not online") ||
     lower.includes("user offline") ||
@@ -394,7 +408,7 @@ class SharedTikTokLivePool {
     room.directConnected = false;
   }
 
-  private attachListeners(room: UpstreamRoom, activeConn: TikTokLiveConnection) {
+  private attachListeners(room: UpstreamRoom, activeConn: TikTokLiveConnectionInstance) {
     activeConn.on(WebcastEvent.CHAT, (data: any) => {
       if (room.conn !== activeConn) return;
       const userObj =

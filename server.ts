@@ -5,9 +5,7 @@ import { Server } from "socket.io";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import {
-  TikTokLiveConnection,
-} from "tiktok-live-connector";
+import * as tiktokLiveConnector from "tiktok-live-connector";
 import {
   tiktokLivePool,
   type UpstreamStatusSnapshot,
@@ -45,7 +43,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Export WebcastPushConnection alias for compatibility
-export const WebcastPushConnection = TikTokLiveConnection;
+const tlcRoot = tiktokLiveConnector as unknown as Record<string, any>;
+export const WebcastPushConnection =
+  tlcRoot.TikTokLiveConnection ?? tlcRoot.WebcastPushConnection;
 
 function cleanUrl(val: unknown): string {
   if (!val || typeof val !== "string") return "";

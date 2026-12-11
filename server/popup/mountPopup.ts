@@ -2,18 +2,36 @@ import type express from 'express';
 import fs from 'fs';
 import path from 'path';
 import type { Namespace, Server as SocketIOServer, Socket } from 'socket.io';
-import {
-  ControlEvent,
-  PremiumFeatureError,
-  SignAPIError,
-  SignConfig,
-  SignatureRateLimitError,
-  TikTokLiveConnection,
-  UserOfflineError,
-  WebcastEvent,
-  createEulerClient,
-} from 'tiktok-live-connector';
+import * as tiktokLiveConnector from 'tiktok-live-connector';
+import type { TikTokLiveConnection as TikTokLiveConnectionInstance } from 'tiktok-live-connector';
 import { resolveTikTokSignConfig } from '../tiktok-live-pool.ts';
+
+const tlc = tiktokLiveConnector as unknown as Record<string, any>;
+const TikTokLiveConnectionCtor = (tlc.TikTokLiveConnection ??
+  tlc.WebcastPushConnection) as typeof import('tiktok-live-connector').TikTokLiveConnection;
+const WebcastEvent = (tlc.WebcastEvent ?? {
+  CHAT: 'chat',
+  GIFT: 'gift',
+  ROOM_USER: 'roomUser',
+  STREAM_END: 'streamEnd',
+}) as typeof import('tiktok-live-connector').WebcastEvent;
+const ControlEvent = (tlc.ControlEvent ?? {
+  DISCONNECTED: 'disconnected',
+  ERROR: 'error',
+}) as typeof import('tiktok-live-connector').ControlEvent;
+const SignConfig = tlc.SignConfig as Record<string, any> | undefined;
+const createEulerClientFn =
+  typeof tlc.createEulerClient === 'function'
+    ? (tlc.createEulerClient as () => any)
+    : null;
+const UserOfflineErrorCtor =
+  typeof tlc.UserOfflineError === 'function' ? tlc.UserOfflineError : null;
+const SignatureRateLimitErrorCtor =
+  typeof tlc.SignatureRateLimitError === 'function' ? tlc.SignatureRateLimitError : null;
+const PremiumFeatureErrorCtor =
+  typeof tlc.PremiumFeatureError === 'function' ? tlc.PremiumFeatureError : null;
+const SignAPIErrorCtor =
+  typeof tlc.SignAPIError === 'function' ? tlc.SignAPIError : null;
 import { DEFAULT_OVERLAY_SETTINGS, DEFAULT_RULES } from '../../src/popup/data/presets.ts';
 import { KeywordEngine } from '../../src/popup/lib/keywordEngine.ts';
 import type {
@@ -125,13 +143,18 @@ function resolveKeypopEulerConfig(): KeypopEulerConfig {
 }
 
 let cachedKeypopEulerSignature = '';
-let cachedKeypopEulerClient: ReturnType<typeof createEulerClient> | undefined;
+let cachedKeypopEulerClient: any = undefined;
 
 /**
  * Builds an isolated EulerStream client dedicated to Keypop with its own deep-cloned
  * baseOptions/headers so buildConfig() never mutates the main site's SignConfig headers.
+ * Returns undefined gracefully on older tiktok-live-connector versions without createEulerClient.
  */
-function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig) {
+function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig): any {
+  if (!createEulerClientFn || !SignConfig) {
+    return undefined;
+  }
+
   const signature = `${cfg.apiKey ?? ''}|${cfg.basePath}`;
   if (cachedKeypopEulerClient && cachedKeypopEulerSignature === signature) {
     return cachedKeypopEulerClient;
@@ -155,7 +178,7 @@ function getIsolatedKeypopEulerClient(cfg: KeypopEulerConfig) {
       headers: baseHeaders,
     };
     SignConfig.cachedInstance = undefined;
-    cachedKeypopEulerClient = createEulerClient();
+    cachedKeypopEulerClient = createEulerClientFn();
     cachedKeypopEulerSignature = signature;
     return cachedKeypopEulerClient;
   } finally {
@@ -376,7 +399,7 @@ class PopupTikTokBridgeService {
   private chatStatus: ChatConnectionStatus = 'disconnected';
   private chatStatusDetail = 'Enter a live TikTok @username to start monitoring chat.';
   private viewerCount = 0;
-  private tiktokConnection: TikTokLiveConnection | null = null;
+  private tiktokConnection: TikTokLiveConnectionInstance | null = null;
   private clients = new Set<Socket>();
   private ignoreNextFileWatch = false;
   private watcherDebounce: NodeJS.Timeout | null = null;
@@ -787,12 +810,21 @@ class PopupTikTokBridgeService {
     try {
       const eulerCfg = resolveKeypopEulerConfig();
       const eulerApiInstance = getIsolatedKeypopEulerClient(eulerCfg);
-      const connection = new TikTokLiveConnection(rawHandle, {
+      const connectionOptions: Record<string, any> = {
         processInitialData: false,
         enableExtendedGiftInfo: false,
         fetchRoomInfoOnConnect: true,
-        eulerApiInstance,
-      });
+      };
+      if (eulerApiInstance) {
+        connectionOptions.eulerApiInstance = eulerApiInstance;
+      } else if (eulerCfg.apiKey) {
+        connectionOptions.signApiKey = eulerCfg.apiKey;
+        if (SignConfig) {
+          SignConfig.apiKey = eulerCfg.apiKey;
+          if (eulerCfg.basePath) SignConfig.basePath = eulerCfg.basePath;
+        }
+      }
+      const connection = new TikTokLiveConnectionCtor(rawHandle, connectionOptions);
       this.tiktokConnection = connection;
 
       connection.on(WebcastEvent.CHAT, (event) => {
@@ -909,10 +941,13 @@ class PopupTikTokBridgeService {
       );
 
       let friendly = `Could not connect to @${rawHandle}. Make sure the creator is currently LIVE on TikTok.`;
-      if (err instanceof UserOfflineError || /offline|not live|isn't online|room id/i.test(rawMessage)) {
+      if (
+        (UserOfflineErrorCtor && err instanceof UserOfflineErrorCtor) ||
+        /offline|not live|isn't online|room id/i.test(rawMessage)
+      ) {
         friendly = `@${rawHandle} does not appear to be LIVE right now.`;
       } else if (
-        err instanceof SignatureRateLimitError ||
+        (SignatureRateLimitErrorCtor && err instanceof SignatureRateLimitErrorCtor) ||
         /rate[\s_-]?limit|429|too many connections/i.test(rawMessage)
       ) {
         if (eulerCfg.apiKey) {
@@ -921,9 +956,12 @@ class PopupTikTokBridgeService {
           friendly =
             'TikTok LIVE signing rate limit reached. Add KEYPOP_EULERSTREAM_API_KEY in server environment variables or retry shortly.';
         }
-      } else if (err instanceof PremiumFeatureError) {
+      } else if (PremiumFeatureErrorCtor && err instanceof PremiumFeatureErrorCtor) {
         friendly = `EulerStream plan limit (${eulerCfg.keySource}): ${cleanDetail}`;
-      } else if (err instanceof SignAPIError || /sign|euler|401|403|unauthorized|forbidden|captcha/i.test(rawMessage)) {
+      } else if (
+        (SignAPIErrorCtor && err instanceof SignAPIErrorCtor) ||
+        /sign|euler|401|403|unauthorized|forbidden|captcha/i.test(rawMessage)
+      ) {
         if (eulerCfg.apiKey) {
           friendly = `EulerStream signing error (${eulerCfg.keySource}): ${cleanDetail}`;
         } else {
@@ -957,14 +995,32 @@ export function mountPopup(app: express.Express, io: SocketIOServer) {
     const eulerCfg = resolveKeypopEulerConfig();
     const client = getIsolatedKeypopEulerClient(eulerCfg);
     try {
-      const rl = await client.accounts.getRateLimits();
+      if (client?.accounts?.getRateLimits) {
+        const rl = await client.accounts.getRateLimits();
+        res.json({
+          keySource: eulerCfg.keySource,
+          dedicated: eulerCfg.dedicated,
+          keyConfigured: Boolean(eulerCfg.apiKey),
+          basePath: eulerCfg.basePath,
+          httpStatus: rl.status,
+          data: rl.data,
+        });
+        return;
+      }
+
+      const headers: Record<string, string> = {};
+      if (eulerCfg.apiKey) headers['x-api-key'] = eulerCfg.apiKey;
+      const resp = await fetch(`${eulerCfg.basePath.replace(/\/+$/, '')}/webcast/rate_limits`, {
+        headers,
+      });
+      const data = await resp.json().catch(() => null);
       res.json({
         keySource: eulerCfg.keySource,
         dedicated: eulerCfg.dedicated,
         keyConfigured: Boolean(eulerCfg.apiKey),
         basePath: eulerCfg.basePath,
-        httpStatus: rl.status,
-        data: rl.data,
+        httpStatus: resp.status,
+        data,
       });
     } catch (err) {
       res.json({
