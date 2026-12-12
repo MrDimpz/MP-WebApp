@@ -37,6 +37,7 @@ import {
   isPlaceholderAvatarUrl,
   useUnifiedAuth,
 } from '@/lib/unified-game-auth';
+import { refreshWbrCosmeticsBucketFromCloud } from '@/lib/cloud-progress';
 import {
   refreshRegisteredUserLoadouts,
   resolvePlayerAvatarUrlForViewer,
@@ -164,6 +165,7 @@ export default function App() {
 
   // Core Game State Machine
   const [phase, setPhase] = useState<GamePhase>('LOBBY');
+  const [lobbySyncNonce, setLobbySyncNonce] = useState(0);
   const [wave, setWave] = useState<number>(1);
   const [customRules, setCustomRules] = useState<CustomGameRules>(() => {
     try {
@@ -335,17 +337,15 @@ export default function App() {
           (myNameId !== '' && p.id === myNameId);
         const resolvedLoadout = isMe
           ? playerLoadoutRef.current
-          : resolvePlayerLoadoutForViewer(p.tiktokHandle, p.username);
+          : resolvePlayerLoadoutForViewer(p.tiktokHandle, p.username) || DEFAULT_LOADOUT;
         const resolvedAvatar =
           (isMe ? ownProfileAvatar : null) ||
           resolvePlayerAvatarUrlForViewer(p.tiktokHandle, p.username);
 
-        const loadoutChanged = Boolean(
-          resolvedLoadout &&
-            (p.loadout.hat !== resolvedLoadout.hat ||
-              p.loadout.trail !== resolvedLoadout.trail ||
-              p.loadout.elimEffect !== resolvedLoadout.elimEffect)
-        );
+        const loadoutChanged =
+          p.loadout.hat !== resolvedLoadout.hat ||
+          p.loadout.trail !== resolvedLoadout.trail ||
+          p.loadout.elimEffect !== resolvedLoadout.elimEffect;
         const avatarChanged = Boolean(resolvedAvatar && resolvedAvatar !== p.avatarUrl);
 
         if (!loadoutChanged && !avatarChanged) {
@@ -354,7 +354,7 @@ export default function App() {
         changed = true;
         return {
           ...p,
-          loadout: loadoutChanged && resolvedLoadout ? { ...resolvedLoadout } : p.loadout,
+          loadout: loadoutChanged ? { ...resolvedLoadout } : p.loadout,
           avatarUrl: avatarChanged && resolvedAvatar ? resolvedAvatar : p.avatarUrl,
         };
       });
@@ -367,21 +367,30 @@ export default function App() {
   }, []);
 
   const syncViewerLoadouts = useCallback(async () => {
-    await refreshRegisteredUserLoadouts(true);
+    await Promise.allSettled([
+      refreshRegisteredUserLoadouts(true),
+      refreshWbrCosmeticsBucketFromCloud({ force: true }),
+    ]);
     applyLatestViewerDecorations();
   }, [applyLatestViewerDecorations]);
 
-  // Refresh public equipped loadouts & profile avatars frequently during LOBBY (and periodically while live)
+  // Check for updated player decorations at the start of every LOBBY (for any streamer)
+  // and gently re-check mid-lobby so players joining or editing gear mid-lobby update cleanly.
   useEffect(() => {
     if (isOverlay) return;
     let cancelled = false;
     const runSync = async () => {
-      await refreshRegisteredUserLoadouts(true);
+      await Promise.allSettled([
+        refreshRegisteredUserLoadouts(true),
+        refreshWbrCosmeticsBucketFromCloud({ force: true }),
+      ]);
       if (cancelled) return;
       applyLatestViewerDecorations();
     };
 
-    void runSync();
+    if (phase === 'LOBBY') {
+      void runSync();
+    }
 
     const handleLocalCosmeticsUpdate = () => {
       if (!cancelled) applyLatestViewerDecorations();
@@ -389,7 +398,7 @@ export default function App() {
     window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, handleLocalCosmeticsUpdate);
     window.addEventListener('storage', handleLocalCosmeticsUpdate);
 
-    const pollIntervalMs = phase === 'LOBBY' ? 4_000 : isLiveConnected ? 45_000 : 0;
+    const pollIntervalMs = phase === 'LOBBY' ? 15_000 : 0;
     const interval =
       pollIntervalMs > 0
         ? window.setInterval(() => {
@@ -405,7 +414,7 @@ export default function App() {
         window.clearInterval(interval);
       }
     };
-  }, [isOverlay, isLiveConnected, phase, applyLatestViewerDecorations]);
+  }, [isOverlay, phase, lobbySyncNonce, applyLatestViewerDecorations]);
 
   useEffect(() => {
     if (isOverlay) return;
@@ -1091,6 +1100,7 @@ export default function App() {
     setWaitingForStart(false);
     setWave(1);
     setPhase('LOBBY');
+    setLobbySyncNonce((n) => n + 1);
     setTotalPhaseDuration(dur);
     setTimeRemaining(dur);
     lastTickSecRef.current = 99;
@@ -1112,6 +1122,7 @@ export default function App() {
     setWipeoutMessage(null);
     setWave(1);
     setPhase('LOBBY');
+    setLobbySyncNonce((n) => n + 1);
     setTotalPhaseDuration(dur);
     setTimeRemaining(dur);
     setIsPaused(true);
@@ -1123,6 +1134,8 @@ export default function App() {
     (nextWave: number, introDuration: number = WAVE_INTRO_DURATION) => {
       if (nextWave === 1) {
         roundStartedRef.current = true;
+        // One final decoration sync as Wave 1 starts so mid-lobby changes are applied
+        void syncViewerLoadouts();
       }
       clearBotTimers();
       clearAllWordFlashes();
@@ -1163,7 +1176,7 @@ export default function App() {
       setTimeRemaining(introDuration);
       lastTickSecRef.current = 99;
     },
-    [clearBotTimers, clearAllWordFlashes]
+    [clearBotTimers, clearAllWordFlashes, syncViewerLoadouts]
   );
 
   const startActiveWavePhase = useCallback(() => {

@@ -342,14 +342,57 @@ export async function getMysqlRegisteredUsersForAdmin(): Promise<
   if (!pool) return null;
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
-      `SELECT user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json, created_at, updated_at
-       FROM registered_users
-       ORDER BY updated_at DESC
+      `SELECT ru.user_id,
+              ru.display_name,
+              ru.tiktok_connected,
+              ru.linked_tiktok_handle,
+              ru.avatar_url,
+              ru.auth_provider,
+              ru.short_fuse_loadout_json,
+              ru.created_at,
+              ru.updated_at,
+              up.payload_json AS cosmetics_payload_json,
+              up.updated_at AS cosmetics_updated_at
+       FROM registered_users ru
+       LEFT JOIN user_progress up
+         ON up.user_id = ru.user_id AND up.bucket_id = 'wbr_cosmetics'
+       ORDER BY ru.updated_at DESC
        LIMIT 1000`,
     );
     return rows.map((r) => {
       const handle = sanitizeTikTokHandle(r.linked_tiktok_handle);
-      const shortFuseLoadout = sanitizeShortFuseLoadout(r.short_fuse_loadout_json);
+      const ruLoadout = sanitizeShortFuseLoadout(r.short_fuse_loadout_json);
+      let progressLoadout: MysqlShortFuseLoadout | null = null;
+      let progressPayloadUpdatedAt = 0;
+      if (r.cosmetics_payload_json) {
+        try {
+          const parsed =
+            typeof r.cosmetics_payload_json === "string"
+              ? JSON.parse(r.cosmetics_payload_json)
+              : r.cosmetics_payload_json;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            progressLoadout = sanitizeShortFuseLoadout(
+              (parsed as Record<string, unknown>).loadout,
+            );
+            const rawUpd = Number((parsed as Record<string, unknown>).updatedAt || 0);
+            if (Number.isFinite(rawUpd) && rawUpd > 0) {
+              progressPayloadUpdatedAt = rawUpd;
+            }
+          }
+        } catch {
+          progressLoadout = null;
+        }
+      }
+      const ruUpdatedAt = Number(r.updated_at) || 0;
+      const cosmeticsUpdatedAt = Math.max(
+        Number(r.cosmetics_updated_at) || 0,
+        progressPayloadUpdatedAt,
+      );
+      const shortFuseLoadout =
+        progressLoadout && (!ruLoadout || cosmeticsUpdatedAt >= ruUpdatedAt)
+          ? progressLoadout
+          : ruLoadout || progressLoadout;
+
       return {
         uid: String(r.user_id),
         displayName: sanitizeDisplayName(r.display_name),
@@ -362,7 +405,7 @@ export async function getMysqlRegisteredUsersForAdmin(): Promise<
           | "site",
         ...(shortFuseLoadout ? { shortFuseLoadout } : {}),
         createdAt: Number(r.created_at) || Date.now(),
-        updatedAt: Number(r.updated_at) || Date.now(),
+        updatedAt: Math.max(ruUpdatedAt, cosmeticsUpdatedAt) || Date.now(),
       };
     });
   } catch {
@@ -1001,6 +1044,7 @@ export function registerMysqlRoutes(app: Express): void {
     }
     try {
       const users = await getMysqlRegisteredUsersForAdmin();
+      res.setHeader("Cache-Control", "no-store");
       res.json({ ok: true, users: users || [] });
     } catch (err) {
       console.error("[MySQL] GET /api/db/registered-users error:", err);

@@ -517,7 +517,15 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
     if (await shouldUseMysqlBackend()) {
       const mysqlUsers = await mysqlGetRegisteredUsers();
       if (mysqlUsers) {
-        let count = 0;
+        // Rebuild public maps cleanly from the authoritative server list so
+        // removed decorations or re-linked handles never leave stale entries behind.
+        publicLoadoutByUid.clear();
+        publicLoadoutByHandle.clear();
+        publicLoadoutByName.clear();
+        publicAvatarByUid.clear();
+        publicAvatarByHandle.clear();
+        publicAvatarByName.clear();
+
         for (const u of mysqlUsers) {
           const uid = String(u.uid || '').trim();
           const handleKey = normalizeLookupKey(u.linkedTikTokHandle);
@@ -530,7 +538,6 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
             if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
             if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
             if (validNameKey) publicLoadoutByName.set(validNameKey, cleanLoadout);
-            count += 1;
           }
 
           const cleanAvatar = sanitizePublicAvatarUrl(u.avatarUrl);
@@ -538,20 +545,23 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
             if (uid) publicAvatarByUid.set(uid, cleanAvatar);
             if (handleKey) publicAvatarByHandle.set(handleKey, cleanAvatar);
             if (validNameKey) publicAvatarByName.set(validNameKey, cleanAvatar);
-            count += 1;
           }
         }
         persistPublicLoadoutsToStorage();
-        if (count > 0) {
-          dispatchCosmeticsUpdated();
-        }
+        dispatchCosmeticsUpdated();
         return;
       }
     }
 
     try {
       const snap = await getDocs(collection(db, 'registeredUsers'));
-      let count = 0;
+      publicLoadoutByUid.clear();
+      publicLoadoutByHandle.clear();
+      publicLoadoutByName.clear();
+      publicAvatarByUid.clear();
+      publicAvatarByHandle.clear();
+      publicAvatarByName.clear();
+
       snap.forEach((docSnap) => {
         const data = docSnap.data();
         if (!data) return;
@@ -566,7 +576,6 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
           if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
           if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
           if (validNameKey) publicLoadoutByName.set(validNameKey, cleanLoadout);
-          count += 1;
         }
 
         const cleanAvatar = sanitizePublicAvatarUrl(data.avatarUrl || data.photoURL);
@@ -574,13 +583,10 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
           if (uid) publicAvatarByUid.set(uid, cleanAvatar);
           if (handleKey) publicAvatarByHandle.set(handleKey, cleanAvatar);
           if (validNameKey) publicAvatarByName.set(validNameKey, cleanAvatar);
-          count += 1;
         }
       });
       persistPublicLoadoutsToStorage();
-      if (count > 0) {
-        dispatchCosmeticsUpdated();
-      }
+      dispatchCosmeticsUpdated();
     } catch (err) {
       if (isFirestoreQuotaError(err)) {
         markFirestoreQuotaExhausted(err);
