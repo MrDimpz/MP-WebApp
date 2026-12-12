@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { io, type Socket } from 'socket.io-client';
 import {
+  Archive,
   ArrowLeft,
   ArrowLeftRight,
   BookOpen,
@@ -23,7 +24,9 @@ import {
   PanelRightOpen,
   RotateCcw,
   Search,
+  Sparkles,
   Sun,
+  Trophy,
   UploadCloud,
   User as UserIcon,
   Users,
@@ -36,6 +39,7 @@ import {
 import {
   generateCollabCrossword,
   type CollabCrosswordPuzzle,
+  type CollabEditionId,
 } from './utils/collabGenerator';
 import type { Direction, PlacedWord } from '../mpcolossal/utils/crosswordGenerator';
 import { sound } from '../mpcolossal/utils/sound';
@@ -44,14 +48,17 @@ import {
   adminResetCollabBoard,
   adminRestoreCollabFromFirestore,
   claimCollabColorSeat,
+  fetchCollabEditionStatus,
   fetchCollabState,
   sendCollabChatMessage,
   updateCollabSeatStats,
   writeCollabSectorCells,
   type CollabCellEntry,
   type CollabChatMessage,
+  type CollabEditionStatus,
   type CollabPlayerSeat,
 } from './lib/collabSync';
+import colossalCoopV2Thumb from '../assets/images/colossal_coop_v2_graffiti_1797036956922.jpg';
 import { CollabCrosswordBoard } from './components/CollabCrosswordBoard';
 import { ColorPaletteModal } from './components/ColorPaletteModal';
 import { CollabSidebar, type CollabSidebarTab } from './components/CollabSidebar';
@@ -132,11 +139,177 @@ const StreamClueText: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
+interface CollabWorkspaceProps {
+  viewingEdition: CollabEditionId;
+  v1Completed: boolean;
+  isReadOnlyArchive: boolean;
+  onOpenArchive: () => void;
+  onOpenLiveV2: () => void;
+  onEditionStatusUpdate: (status: CollabEditionStatus, triggeredLiveCompletion: boolean) => void;
+}
+
 export default function CollabCrosswordApp() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [statusLoaded, setStatusLoaded] = useState(false);
+  const [editionStatus, setEditionStatus] = useState<CollabEditionStatus>({
+    activeEdition: 'v1',
+    v1Completed: false,
+    v1CompletedAtMs: null,
+    v1TotalWords: 4535,
+    v1TotalWhiteCells: 22849,
+    v1SolvedWhiteCells: 0,
+  });
+  const [showV2UnlockModal, setShowV2UnlockModal] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchCollabEditionStatus()
+      .then((status) => {
+        if (!active) return;
+        setEditionStatus(status);
+        setStatusLoaded(true);
+      })
+      .catch(() => {
+        if (active) setStatusLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const wantsArchive = searchParams.get('edition') === 'archive';
+  const viewingEdition: CollabEditionId =
+    editionStatus.v1Completed && !wantsArchive ? 'v2' : 'v1';
+  const isReadOnlyArchive = editionStatus.v1Completed && viewingEdition === 'v1';
+
+  const handleOpenArchive = useCallback(() => {
+    setShowV2UnlockModal(false);
+    setSearchParams({ edition: 'archive' });
+  }, [setSearchParams]);
+
+  const handleOpenLiveV2 = useCallback(() => {
+    setShowV2UnlockModal(false);
+    setSearchParams({});
+  }, [setSearchParams]);
+
+  const handleEditionStatusUpdate = useCallback(
+    (nextStatus: CollabEditionStatus, triggeredLiveCompletion: boolean) => {
+      setEditionStatus((prev) => {
+        if (!prev.v1Completed && nextStatus.v1Completed && triggeredLiveCompletion) {
+          // Keep the player admiring their finished Vol. 1 board behind the celebratory modal
+          setSearchParams({ edition: 'archive' }, { replace: true });
+          setShowV2UnlockModal(true);
+        }
+        return nextStatus;
+      });
+    },
+    [setSearchParams]
+  );
+
+  if (!statusLoaded) {
+    return (
+      <div className="min-h-screen w-full bg-[#11031A] text-[#F5F3F7] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <img
+          src="/assets/aistudio/3d_logo_944e5372.png"
+          alt="Colossal Co-Op"
+          referrerPolicy="no-referrer"
+          className="w-20 h-20 object-contain drop-shadow-[0_12px_28px_rgba(246,201,21,0.35)]"
+        />
+        <div className="space-y-1">
+          <h1 className="text-xl font-extrabold tracking-tight text-[#F6C915]">
+            Loading Colossal Co-Op...
+          </h1>
+          <p className="text-sm text-purple-200/80">
+            Syncing the live collaborative crossword atlas, ink colour palette, and team chat.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <CollabCrosswordWorkspace
+        key={viewingEdition}
+        viewingEdition={viewingEdition}
+        v1Completed={editionStatus.v1Completed}
+        isReadOnlyArchive={isReadOnlyArchive}
+        onOpenArchive={handleOpenArchive}
+        onOpenLiveV2={handleOpenLiveV2}
+        onEditionStatusUpdate={handleEditionStatusUpdate}
+      />
+
+      {showV2UnlockModal && editionStatus.v1Completed && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Volume 1 Complete — All-New Colossal Co-Op Edition 2 Unlocked"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border-2 border-[#F6C915] bg-[#190529] text-white shadow-2xl">
+            <div className="relative aspect-video w-full overflow-hidden bg-[#11031A]">
+              <img
+                src={colossalCoopV2Thumb}
+                alt="All new, bigger and better — Colossal Co-Op Edition 2"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-300">
+                <Trophy className="w-4 h-4 text-[#F6C915]" />
+                <span>Volume 1 Completed &amp; Archived!</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                Colossal <span className="text-[#F6C915]">Co-Op Edition 2</span> Is Live!
+              </h2>
+              <p className="text-sm text-purple-100/90 leading-relaxed">
+                Every single square of the original 4,535-clue Volume 1 atlas has been solved and
+                preserved in the Archive. Jump straight into the all-new, bigger and better{' '}
+                <strong className="text-[#F6C915]">344×344 · 64-Sector · 10,173-Clue</strong>{' '}
+                collaborative crossword with 100% brand-new clues!
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleOpenLiveV2}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] text-sm font-extrabold cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Play New 10,173-Clue Atlas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenArchive}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-purple-400/40 text-purple-100 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Archive className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Stay on Vol. 1 Archive</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function CollabCrosswordWorkspace({
+  viewingEdition,
+  v1Completed,
+  isReadOnlyArchive,
+  onOpenArchive,
+  onOpenLiveV2,
+  onEditionStatusUpdate,
+}: CollabWorkspaceProps) {
   const { user: currentUser } = useUnifiedAuth();
 
-  // Deterministic ~4,500-clue Pop-Culture & Cryptic prioritized puzzle
-  const puzzle: CollabCrosswordPuzzle = useMemo(() => generateCollabCrossword(), []);
+  // Deterministic Pop-Culture & Cryptic prioritized puzzle for the active edition
+  const puzzle: CollabCrosswordPuzzle = useMemo(
+    () => generateCollabCrossword(viewingEdition),
+    [viewingEdition]
+  );
 
   // Theme & view mode
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -501,7 +674,7 @@ export default function CollabCrosswordApp() {
   // Hydrate authoritative board state from Hostinger MySQL / server API (live deltas arrive via Socket.IO)
   useEffect(() => {
     let active = true;
-    fetchCollabState()
+    fetchCollabState(viewingEdition)
       .then((snap) => {
         if (!active) return;
         if (snap) {
@@ -518,7 +691,7 @@ export default function CollabCrosswordApp() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [viewingEdition]);
 
   // Track unread chat messages when chat tab/drawer is not currently visible
   const isChatVisible =
@@ -536,6 +709,7 @@ export default function CollabCrosswordApp() {
 
   // Gently prompt signed-in users without a claimed ink color to pick one once seats finish loading
   useEffect(() => {
+    if (isReadOnlyArchive) return;
     if (!currentUser) {
       didAutoPromptPaletteRef.current = false;
       return;
@@ -554,17 +728,20 @@ export default function CollabCrosswordApp() {
       }, 350);
       return () => window.clearTimeout(timer);
     }
-  }, [currentUser, mySeat, seatsLoaded]);
+  }, [currentUser, mySeat, seatsLoaded, isReadOnlyArchive]);
 
   // Socket.IO connection for live online presence, remote cursors, and instant cell relay
   useEffect(() => {
     const socket = io('/collab-crossword', {
+      query: { edition: viewingEdition },
       transports: ['websocket', 'polling'],
       reconnection: true,
     });
     socketRef.current = socket;
 
     socket.on('connect', () => {
+      socket.emit('edition:switch', { edition: viewingEdition });
+      if (isReadOnlyArchive) return;
       const user = currentUserRef.current;
       const seat = mySeatRef.current;
       const palette = seat ? getCollabColor(seat.colorId) : null;
@@ -587,7 +764,20 @@ export default function CollabCrosswordApp() {
       }
     });
 
-    socket.on('presence:snapshot', (payload: { players?: LiveCollabPresence[] }) => {
+    socket.on('collab:edition-status', (status: CollabEditionStatus) => {
+      if (status && typeof status.v1Completed === 'boolean') {
+        onEditionStatusUpdate(status, false);
+      }
+    });
+
+    socket.on('collab:v1-completed', (status: CollabEditionStatus) => {
+      if (status && status.v1Completed) {
+        onEditionStatusUpdate(status, true);
+      }
+    });
+
+    socket.on('presence:snapshot', (payload: { edition?: CollabEditionId; players?: LiveCollabPresence[] }) => {
+      if (payload?.edition && payload.edition !== viewingEdition) return;
       if (Array.isArray(payload?.players)) {
         setRemotePlayers(payload.players);
       }
@@ -595,6 +785,7 @@ export default function CollabCrosswordApp() {
 
     socket.on('presence:cursor-update', (updated: LiveCollabPresence) => {
       if (!updated || !updated.userId) return;
+      if (updated.edition && updated.edition !== viewingEdition) return;
       setRemotePlayers((prev) => {
         const idx = prev.findIndex((p) => p.userId === updated.userId);
         if (idx === -1) return [...prev, updated];
@@ -637,6 +828,7 @@ export default function CollabCrosswordApp() {
     socket.on(
       'cell:remote',
       (payload: {
+        edition?: CollabEditionId;
         row: number;
         col: number;
         letter: string;
@@ -645,6 +837,7 @@ export default function CollabCrosswordApp() {
         colorId: string;
         colorHex: string;
       }) => {
+        if (payload?.edition && payload.edition !== viewingEdition) return;
         if (!payload || typeof payload.row !== 'number' || typeof payload.col !== 'number') return;
         const key = `${payload.row},${payload.col}`;
         setOptimisticCells((prev) => ({
@@ -665,7 +858,8 @@ export default function CollabCrosswordApp() {
       }
     );
 
-    socket.on('collab:seats', (payload: { seats?: CollabPlayerSeat[] }) => {
+    socket.on('collab:seats', (payload: { edition?: CollabEditionId; seats?: CollabPlayerSeat[] }) => {
+      if (payload?.edition && payload.edition !== viewingEdition) return;
       if (Array.isArray(payload?.seats)) {
         setRelaySeats(payload.seats);
       }
@@ -673,7 +867,8 @@ export default function CollabCrosswordApp() {
 
     socket.on(
       'collab:cells-patch',
-      (payload: { patch?: Record<string, CollabCellEntry | null> }) => {
+      (payload: { edition?: CollabEditionId; patch?: Record<string, CollabCellEntry | null> }) => {
+        if (payload?.edition && payload.edition !== viewingEdition) return;
         if (!payload?.patch || typeof payload.patch !== 'object') return;
         setRelayCells((prev) => {
           const next = { ...prev };
@@ -686,7 +881,8 @@ export default function CollabCrosswordApp() {
       }
     );
 
-    socket.on('collab:chat-message', (payload: { message?: CollabChatMessage }) => {
+    socket.on('collab:chat-message', (payload: { edition?: CollabEditionId; message?: CollabChatMessage }) => {
+      if (payload?.edition && payload.edition !== viewingEdition) return;
       if (!payload?.message || !payload.message.messageId) return;
       setRelayChat((prev) => {
         if (prev.some((m) => m.messageId === payload.message!.messageId)) return prev;
@@ -696,7 +892,8 @@ export default function CollabCrosswordApp() {
 
     socket.on(
       'collab:chat-recolor',
-      (payload: { userId?: string; colorId?: string; colorHex?: string }) => {
+      (payload: { edition?: CollabEditionId; userId?: string; colorId?: string; colorHex?: string }) => {
+        if (payload?.edition && payload.edition !== viewingEdition) return;
         if (!payload?.userId || !payload.colorId || !payload.colorHex) return;
         setRelayChat((prev) =>
           prev.map((m) =>
@@ -708,13 +905,15 @@ export default function CollabCrosswordApp() {
       }
     );
 
-    socket.on('collab:board-reset', () => {
+    socket.on('collab:board-reset', (payload?: { edition?: CollabEditionId }) => {
+      if (payload?.edition && payload.edition !== viewingEdition) return;
       setRelayCells({});
       setOptimisticCells({});
     });
 
     socket.io.on('reconnect', () => {
-      fetchCollabState()
+      socket.emit('edition:switch', { edition: viewingEdition });
+      fetchCollabState(viewingEdition)
         .then((snap) => {
           if (!snap) return;
           setRelaySeats(snap.seats);
@@ -728,13 +927,13 @@ export default function CollabCrosswordApp() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [puzzle.wordMap, showClueLockedNotice]);
+  }, [puzzle.wordMap, showClueLockedNotice, viewingEdition, isReadOnlyArchive, onEditionStatusUpdate]);
 
   // Announce presence whenever signed-in player claims or switches ink color
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
-    if (currentUser && mySeat && myPalette) {
+    if (!isReadOnlyArchive && currentUser && mySeat && myPalette) {
       const currentWordId = activeWord?.id || null;
       const safeWordId =
         currentWordId && !lockedClueOwnersRef.current.has(currentWordId) ? currentWordId : null;
@@ -754,12 +953,12 @@ export default function CollabCrosswordApp() {
       socket.emit('presence:leave');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.uid, mySeat?.colorId]);
+  }, [currentUser?.uid, mySeat?.colorId, isReadOnlyArchive]);
 
   // Emit cursor movement smoothly via Socket.IO (never emit a clue already locked by someone else)
   useEffect(() => {
     const socket = socketRef.current;
-    if (!socket || !currentUser || !mySeat) return;
+    if (!socket || isReadOnlyArchive || !currentUser || !mySeat) return;
     if (activeWord?.id && lockedClueOwners.has(activeWord.id)) return;
     socket.emit('presence:cursor', {
       row: selectedCell.row,
@@ -775,10 +974,12 @@ export default function CollabCrosswordApp() {
     currentUser,
     mySeat,
     lockedClueOwners,
+    isReadOnlyArchive,
   ]);
 
-  // Flush queued Firestore sector cell writes in batches
+  // Flush queued sector cell writes in batches
   const flushPendingWrites = useCallback(async () => {
+    if (isReadOnlyArchive) return;
     const user = currentUserRef.current;
     const seat = mySeatRef.current;
     if (!user || !seat) return;
@@ -800,7 +1001,8 @@ export default function CollabCrosswordApp() {
           batch.edits,
           user,
           seat.colorId,
-          activeWordRef.current?.id || null
+          activeWordRef.current?.id || null,
+          viewingEdition
         );
       } catch {
         setSyncNotice('Could not save a letter edit — please check your connection.');
@@ -812,10 +1014,11 @@ export default function CollabCrosswordApp() {
         user,
         seat.colorId,
         seat.lettersPlaced + totalLettersAdded,
-        seat.wordsSolved
+        seat.wordsSolved,
+        viewingEdition
       ).catch(() => {});
     }
-  }, []);
+  }, [viewingEdition, isReadOnlyArchive]);
 
   const scheduleSectorCellWrite = useCallback(
     (row: number, col: number, letter: string) => {
@@ -886,6 +1089,7 @@ export default function CollabCrosswordApp() {
 
   // Require sign-in, claimed color, and an unlocked clue before editing cells
   const ensureCanType = useCallback((): boolean => {
+    if (isReadOnlyArchive) return false;
     if (!currentUser) {
       setAuthModalOpen(true);
       return false;
@@ -902,7 +1106,7 @@ export default function CollabCrosswordApp() {
       }
     }
     return true;
-  }, [currentUser, mySeat, activeWord, lockedClueOwners, showClueLockedNotice]);
+  }, [isReadOnlyArchive, currentUser, mySeat, activeWord, lockedClueOwners, showClueLockedNotice]);
 
   const handleSelectCell = useCallback(
     (row: number, col: number) => {
@@ -1129,7 +1333,8 @@ export default function CollabCrosswordApp() {
                 currentUser,
                 mySeat.colorId,
                 mySeat.lettersPlaced + 1,
-                mySeat.wordsSolved + 1
+                mySeat.wordsSolved + 1,
+                viewingEdition
               ).catch(() => {});
             }
           }
@@ -1168,6 +1373,7 @@ export default function CollabCrosswordApp() {
       solvedWordIds,
       currentUser,
       mySeat,
+      viewingEdition,
     ]
   );
 
@@ -1327,11 +1533,14 @@ export default function CollabCrosswordApp() {
   // Color seat actions (initial claim & one-time colour change with instant board recoloring)
   const handleClaimColor = useCallback(
     async (colorId: string) => {
+      if (isReadOnlyArchive) {
+        return { ok: false, message: 'Volume 1 is complete and archived in read-only mode.' };
+      }
       if (!currentUser) {
         setAuthModalOpen(true);
         return { ok: false, message: 'Sign in required.' };
       }
-      const res = await claimCollabColorSeat(currentUser, colorId, mySeat?.colorId);
+      const res = await claimCollabColorSeat(currentUser, colorId, mySeat?.colorId, viewingEdition);
       if (!res.ok) {
         if (res.reason === 'AUTH_REQUIRED') {
           setAuthModalOpen(true);
@@ -1395,21 +1604,27 @@ export default function CollabCrosswordApp() {
 
       return { ok: true };
     },
-    [currentUser, mySeat?.colorId]
+    [currentUser, mySeat?.colorId, viewingEdition, isReadOnlyArchive]
   );
 
   const handleSendChat = useCallback(
     async (text: string) => {
+      if (isReadOnlyArchive) return;
       if (!currentUser) {
         setAuthModalOpen(true);
         return;
       }
-      const sent = await sendCollabChatMessage(currentUser, mySeat?.colorId || '', text);
+      const sent = await sendCollabChatMessage(
+        currentUser,
+        mySeat?.colorId || '',
+        text,
+        viewingEdition
+      );
       if (!sent) {
         setAuthModalOpen(true);
       }
     },
-    [currentUser, mySeat?.colorId]
+    [currentUser, mySeat?.colorId, viewingEdition, isReadOnlyArchive]
   );
 
   const isAdminUser =
@@ -1419,7 +1634,7 @@ export default function CollabCrosswordApp() {
     if (!isAdminUser || resetBusy) return;
     setResetBusy(true);
     try {
-      await adminResetCollabBoard();
+      await adminResetCollabBoard(viewingEdition);
       setOptimisticCells({});
       setSyncNotice('Shared board has been reset.');
     } catch {
@@ -1434,7 +1649,7 @@ export default function CollabCrosswordApp() {
     setRestoreBusy(true);
     setSyncNotice('Reading previous Colossal Co-Op progress from Firestore...');
     try {
-      const res = await adminRestoreCollabFromFirestore();
+      const res = await adminRestoreCollabFromFirestore(viewingEdition);
       if (res.state) {
         setRelaySeats(res.state.seats);
         setRelayCells(res.state.cells);
@@ -1523,11 +1738,17 @@ export default function CollabCrosswordApp() {
               <img
                 src="/assets/aistudio/3d_logo_944e5372.png"
                 alt="Colossal Co-Op"
+                referrerPolicy="no-referrer"
                 className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-contain drop-shadow"
               />
               <div className="leading-tight">
                 <div className="text-sm sm:text-base font-extrabold tracking-tight text-[#3b0d47] dark:text-white whitespace-nowrap">
                   Colossal <span className="text-amber-500 dark:text-[#F6C915]">Co-Op</span>
+                  {v1Completed && (
+                    <span className="ml-1.5 text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-700 dark:text-[#F6C915] border border-amber-400/40 align-middle">
+                      {isReadOnlyArchive ? 'Vol. 1 Archive' : 'Edition 2'}
+                    </span>
+                  )}
                 </div>
                 <div className="hidden md:block text-[10px] font-mono text-slate-500 dark:text-purple-300/80 truncate max-w-[190px]">
                   {currentSector?.name}
@@ -1563,6 +1784,32 @@ export default function CollabCrosswordApp() {
 
           {/* Right Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* Archive / Edition Switcher (only shown once Volume 1 is complete) */}
+            {v1Completed && (
+              isReadOnlyArchive ? (
+                <button
+                  type="button"
+                  onClick={onOpenLiveV2}
+                  title="Jump to the all-new 10,173-clue Edition 2 board"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border border-[#D4A437] bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Play Edition 2</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenArchive}
+                  title="View the completed 4,535-clue Volume 1 Archive"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#4a1259] dark:text-amber-200 bg-amber-50 dark:bg-[#2a0c42] hover:bg-amber-100 dark:hover:bg-purple-900/70 border border-amber-300/80 dark:border-[#D4A437]/60 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Archive className="w-3.5 h-3.5 text-amber-600 dark:text-[#F6C915]" />
+                  <span className="hidden sm:inline">Archive (Vol. 1)</span>
+                  <span className="sm:hidden">Vol. 1</span>
+                </button>
+              )
+            )}
+
             {/* Full Atlas / Stream Mode Switcher */}
             <button
               type="button"
@@ -1574,53 +1821,55 @@ export default function CollabCrosswordApp() {
               <span className="hidden sm:inline">Stream 12×12</span>
             </button>
 
-            {/* Exclusive Ink Color Seat & One-Time Change Button */}
-            {mySeat ? (
-              <div className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPaletteModalOpen(true)}
-                  title={
-                    mySeat.colorChanged
-                      ? `Your Ink: ${myPalette?.name || mySeat.colorId} (Colour locked)`
-                      : `Your Ink: ${myPalette?.name || mySeat.colorId} — Click to use your one-time colour change`
-                  }
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border bg-white dark:bg-[#240938] text-[#2B0938] dark:text-white border-[#D4A437] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span
-                    style={{ backgroundColor: mySeat.colorHex }}
-                    className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
-                  />
-                  <span className="hidden md:inline max-w-[96px] truncate">
-                    {myPalette?.name || 'My Ink'}
-                  </span>
-                  {mySeat.colorChanged && (
-                    <Lock className="w-3 h-3 text-slate-400 dark:text-purple-300 shrink-0" />
-                  )}
-                </button>
-                {!mySeat.colorChanged && (
+            {/* Exclusive Ink Color Seat & One-Time Change Button (hidden in Read-Only Archive) */}
+            {!isReadOnlyArchive && (
+              mySeat ? (
+                <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setPaletteModalOpen(true)}
-                    title="Use your one-time colour change and recolour all of your answers"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border border-[#D4A437] bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] transition-colors cursor-pointer whitespace-nowrap"
+                    title={
+                      mySeat.colorChanged
+                        ? `Your Ink: ${myPalette?.name || mySeat.colorId} (Colour locked)`
+                        : `Your Ink: ${myPalette?.name || mySeat.colorId} — Click to use your one-time colour change`
+                    }
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border bg-white dark:bg-[#240938] text-[#2B0938] dark:text-white border-[#D4A437] transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Palette className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden sm:inline">Change Colour</span>
-                    <span className="sm:hidden">Swap</span>
+                    <span
+                      style={{ backgroundColor: mySeat.colorHex }}
+                      className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
+                    />
+                    <span className="hidden md:inline max-w-[96px] truncate">
+                      {myPalette?.name || 'My Ink'}
+                    </span>
+                    {mySeat.colorChanged && (
+                      <Lock className="w-3 h-3 text-slate-400 dark:text-purple-300 shrink-0" />
+                    )}
                   </button>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setPaletteModalOpen(true)}
-                title="Pick your exclusive font colour"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border-[#D4A437] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Palette className="w-3.5 h-3.5 shrink-0" />
-                <span>Pick Colour</span>
-              </button>
+                  {!mySeat.colorChanged && (
+                    <button
+                      type="button"
+                      onClick={() => setPaletteModalOpen(true)}
+                      title="Use your one-time colour change and recolour all of your answers"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border border-[#D4A437] bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Palette className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden sm:inline">Change Colour</span>
+                      <span className="sm:hidden">Swap</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPaletteModalOpen(true)}
+                  title="Pick your exclusive font colour"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-extrabold rounded-lg border bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border-[#D4A437] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Palette className="w-3.5 h-3.5 shrink-0" />
+                  <span>Pick Colour</span>
+                </button>
+              )
             )}
 
             {/* Zoom Controls */}
@@ -1758,6 +2007,26 @@ export default function CollabCrosswordApp() {
             </button>
           </div>
         </header>
+      )}
+
+      {/* VOLUME 1 READ-ONLY ARCHIVE BANNER */}
+      {isReadOnlyArchive && (
+        <div className="px-3 sm:px-4 py-2 bg-gradient-to-r from-[#23063A] via-[#370B58] to-[#23063A] border-b border-[#D4A437]/80 text-white flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold min-w-0">
+            <Trophy className="w-4 h-4 text-[#F6C915] shrink-0" />
+            <span className="truncate">
+              Volume 1 Archive · Completed 4,535-Clue Trophy Board (Read-Only)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenLiveV2}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Play New 10,173-Clue Edition 2</span>
+          </button>
+        </div>
       )}
 
       {/* MAIN WORKSPACE */}
@@ -2064,23 +2333,49 @@ export default function CollabCrosswordApp() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowStreamMenu(false);
-                        setPaletteModalOpen(true);
-                      }}
-                      className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#1D0830] bg-[#F6C915] hover:bg-[#FFE047] rounded-xl cursor-pointer"
-                    >
-                      <Palette className="w-4 h-4 shrink-0" />
-                      <span className="truncate">
-                        {!mySeat
-                          ? 'Pick Font Colour'
-                          : mySeat.colorChanged
-                          ? `Ink: ${myPalette?.name}`
-                          : 'Change Colour (1 Left)'}
-                      </span>
-                    </button>
+                    {!isReadOnlyArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowStreamMenu(false);
+                          setPaletteModalOpen(true);
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#1D0830] bg-[#F6C915] hover:bg-[#FFE047] rounded-xl cursor-pointer"
+                      >
+                        <Palette className="w-4 h-4 shrink-0" />
+                        <span className="truncate">
+                          {!mySeat
+                            ? 'Pick Font Colour'
+                            : mySeat.colorChanged
+                            ? `Ink: ${myPalette?.name}`
+                            : 'Change Colour (1 Left)'}
+                        </span>
+                      </button>
+                    )}
+
+                    {v1Completed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowStreamMenu(false);
+                          if (isReadOnlyArchive) onOpenLiveV2();
+                          else onOpenArchive();
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#4a1259] dark:text-amber-200 bg-amber-50 dark:bg-[#2a0c42] border border-amber-300/80 dark:border-[#D4A437]/60 rounded-xl cursor-pointer"
+                      >
+                        {isReadOnlyArchive ? (
+                          <>
+                            <Sparkles className="w-4 h-4 text-amber-500 dark:text-[#F6C915] shrink-0" />
+                            <span>Play Edition 2</span>
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="w-4 h-4 text-amber-500 dark:text-[#F6C915] shrink-0" />
+                            <span>Archive (Vol. 1)</span>
+                          </>
+                        )}
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -2112,7 +2407,7 @@ export default function CollabCrosswordApp() {
                       className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] border border-purple-200 dark:border-purple-800/70 rounded-xl cursor-pointer"
                     >
                       <BookOpen className="w-4 h-4 text-amber-500 dark:text-[#F6C915] shrink-0" />
-                      <span>4,535 Clues</span>
+                      <span>{puzzle.words.length.toLocaleString()} Clues</span>
                     </button>
 
                     <button
@@ -2255,25 +2550,29 @@ export default function CollabCrosswordApp() {
                   </>
                 )}
 
-                <button
-                  type="button"
-                  onClick={handleHintEdgeLetter}
-                  disabled={!activeWord || lockedClueOwners.has(activeWord.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
-                  <span>{streamLayout ? 'Edge' : 'Edge Letter'}</span>
-                </button>
+                {!isReadOnlyArchive && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleHintEdgeLetter}
+                      disabled={!activeWord || lockedClueOwners.has(activeWord.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915]" />
+                      <span>{streamLayout ? 'Edge' : 'Edge Letter'}</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={handleHintRevealSquare}
-                  disabled={!activeWord || lockedClueOwners.has(activeWord.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
-                >
-                  <Compass className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>{streamLayout ? 'Square' : 'Reveal Square'}</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={handleHintRevealSquare}
+                      disabled={!activeWord || lockedClueOwners.has(activeWord.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4a1259] dark:text-purple-100 bg-purple-50 dark:bg-[#240938] hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 rounded-lg cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>{streamLayout ? 'Square' : 'Reveal Square'}</span>
+                    </button>
+                  </>
+                )}
 
                 <button
                   type="button"
@@ -2356,6 +2655,7 @@ export default function CollabCrosswordApp() {
           onToggleDesktop={() => setIsDesktopSidebarOpen((prev) => !prev)}
           isOpenOnMobile={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          readOnlyArchive={isReadOnlyArchive}
         />
       </div>
 

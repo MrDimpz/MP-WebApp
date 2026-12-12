@@ -1,12 +1,14 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, LogIn, LogOut, Trees, Trophy } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowUpRight, CheckCircle2, LogIn, LogOut, Trees, Trophy } from 'lucide-react';
 import {
   getCleanDisplayName,
   logoutUser,
   useUnifiedAuth,
   type SoloGameId,
 } from '@/lib/unified-game-auth';
+import { fetchCollabEditionStatus } from '@/collabcrossword/lib/collabSync';
+import colossalCoopV2Thumb from '@/assets/images/colossal_coop_v2_graffiti_1797036956922.jpg';
 import { UserProfileIcon } from '../user-profile-icon';
 import { GorillaShackTile } from '../gorilla-shack-tile';
 import { SeoGuideSection } from '../seo-guide-section';
@@ -22,6 +24,19 @@ export function SoloGameList() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'account' | 'leaderboards'>('leaderboards');
   const [activeLeaderboardGame, setActiveLeaderboardGame] = useState<SoloGameId>('crossword');
+  const [collabV1Completed, setCollabV1Completed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchCollabEditionStatus()
+      .then((status) => {
+        if (active) setCollabV1Completed(Boolean(status.v1Completed));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openModal = (
     gameId: SoloGameId = 'crossword',
@@ -400,52 +415,71 @@ export function SoloGameList() {
         <article className="game-card is-featured">
           <div className="card-top">
             <span className="category-label">
-              <span className="status-dot" /> LIVE CO-OP · 30-PLAYER SHARED 210×210 ATLAS
+              <span className="status-dot" />{' '}
+              {collabV1Completed
+                ? 'ALL NEW EDITION 2 · 48-PLAYER SHARED 344×344 ATLAS'
+                : 'LIVE CO-OP · 48-PLAYER SHARED 210×210 ATLAS'}
             </span>
-            <span className="card-number">CO-OP /</span>
+            <span className="card-number">{collabV1Completed ? 'CO-OP II /' : 'CO-OP /'}</span>
           </div>
           <div className="featured-layout">
             <Link
               to="/solo-games/colossal-coop"
               className="game-art game-art-thumb"
-              aria-label="Open Colossal Co-Op 30-Player Collaborative Crossword Atlas"
+              aria-label={
+                collabV1Completed
+                  ? 'Open Colossal Co-Op Edition 2 — All New, Bigger and Better 10,173-Clue Collaborative Crossword Atlas'
+                  : 'Open Colossal Co-Op Collaborative Crossword Atlas'
+              }
             >
               <img
                 className="game-thumbnail"
                 loading="lazy"
                 decoding="async"
-                src="/colossal-coop-website-thumbnail.svg"
-                alt="Colossal Co-Op — 30-Player Collaborative Pop Culture and Cryptic Crossword thumbnail"
+                src={collabV1Completed ? colossalCoopV2Thumb : '/colossal-coop-website-thumbnail.svg'}
+                alt={
+                  collabV1Completed
+                    ? 'Colossal Co-Op Edition 2 — All new, bigger and better 10,173-clue collaborative crossword thumbnail'
+                    : 'Colossal Co-Op — Collaborative Pop Culture and Cryptic Crossword thumbnail'
+                }
                 referrerPolicy="no-referrer"
               />
             </Link>
             <div className="featured-body">
               <h3>
-                Colossal <span className="text-[#F6C915]">Co-Op</span> — Live Shared Atlas
+                Colossal <span className="text-[#F6C915]">Co-Op</span> —{' '}
+                {collabV1Completed ? 'All New 10,173-Clue Atlas' : 'Live Shared Atlas'}
               </h3>
               <p>
-                Team up on the same giant 210×210 interlocking crossword with up to 30 signed-in
-                players solving simultaneously across 4,535 unique clues—prioritizing Pop Culture
-                and Cryptic clues alongside a classic mix. Claim an exclusive ink color from the
-                30-color palette so every solver&apos;s letters stand out, switch freely between
-                Full Atlas and 12×12 Stream Mode, and coordinate in persistent real-time team chat.
+                {collabV1Completed
+                  ? "Volume 1 is complete and archived! Welcome to the all-new, bigger and better 344×344 interlocking Colossal Co-Op with 10,173 brand-new unique clues across 64 themed sectors—prioritizing Pop Culture and Cryptic clues alongside a classic mix. Claim an exclusive ink color from the 48-color palette, switch freely between Full Atlas and 12×12 Stream Mode, and team up in persistent real-time chat."
+                  : "Team up on the same giant 210×210 interlocking crossword with up to 48 signed-in players solving simultaneously across 4,535 unique clues—prioritizing Pop Culture and Cryptic clues alongside a classic mix. Claim an exclusive ink color from the 48-color palette so every solver's letters stand out, switch freely between Full Atlas and 12×12 Stream Mode, and coordinate in persistent real-time team chat."}
               </p>
               <div className="featured-meta">
-                <span>4,535 Unique Clues</span>
+                <span>{collabV1Completed ? '10,173 Brand-New Clues' : '4,535 Unique Clues'}</span>
                 <span aria-hidden="true">·</span>
-                <span>Pop Culture &amp; Cryptic</span>
+                <span>{collabV1Completed ? '64 Themed Sectors' : 'Pop Culture & Cryptic'}</span>
                 <span aria-hidden="true">·</span>
-                <span>30 Exclusive Ink Colors</span>
+                <span>48 Exclusive Ink Colors</span>
                 <span aria-hidden="true">·</span>
                 <span>Live Team Chat</span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
                 <Link className="game-link flex-1" to="/solo-games/colossal-coop">
-                  Join Colossal Co-Op Atlas{' '}
+                  {collabV1Completed ? 'Play All-New Colossal Co-Op' : 'Join Colossal Co-Op Atlas'}{' '}
                   <span>
                     <ArrowUpRight size={22} />
                   </span>
                 </Link>
+                {collabV1Completed && (
+                  <Link
+                    to="/solo-games/colossal-coop?edition=archive"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#2B0938] text-[#F6C915] border border-[#D4A437]/70 hover:opacity-90 text-xs font-extrabold transition-opacity mt-3 whitespace-nowrap"
+                  >
+                    <Archive size={14} />
+                    <span>Archive (Vol. 1)</span>
+                  </Link>
+                )}
               </div>
             </div>
           </div>

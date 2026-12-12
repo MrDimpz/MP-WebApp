@@ -21,11 +21,20 @@ import {
   replaceTrailingEnumeration,
 } from '../../lib/crossword-enumeration';
 
-export const COLLAB_GRID_SIZE = 210; // 6x6 = 36 sectors of 35x35 cells (~4,500 strictly unique clues)
+export type CollabEditionId = 'v1' | 'v2';
+
+// Edition 1 (Original Atlas) — DO NOT alter dimensions or seed so existing saved cells match 1:1
+export const COLLAB_GRID_SIZE = 210; // 6x6 = 36 sectors of 35x35 cells (4,535 strictly unique clues)
 export const COLLAB_SECTORS_PER_SIDE = 6;
 export const COLLAB_SECTOR_COUNT = COLLAB_SECTORS_PER_SIDE * COLLAB_SECTORS_PER_SIDE; // 36
 
+// Edition 2 (All New, Bigger & Better) — ~10,000 brand-new strictly unique clues, zero overlap with Edition 1
+export const COLLAB_V2_GRID_SIZE = 344; // 8x8 = 64 sectors of 43x43 cells (~10,174 strictly unique new clues)
+export const COLLAB_V2_SECTORS_PER_SIDE = 8;
+export const COLLAB_V2_SECTOR_COUNT = COLLAB_V2_SECTORS_PER_SIDE * COLLAB_V2_SECTORS_PER_SIDE; // 64
+
 export interface CollabCrosswordPuzzle extends CrosswordPuzzle {
+  edition: CollabEditionId;
   sectorsPerSide: number;
   popCultureCount: number;
   crypticCount: number;
@@ -54,8 +63,23 @@ interface TaggedVocabEntry extends VocabEntry {
   isPopCulture: boolean;
 }
 
-function buildCollabSectors(): SectorInfo[] {
-  // Combine all 15 Pop Culture sectors + 21 classic & colossal2 sectors for 36 vibrant districts
+function buildCollabSectors(edition: CollabEditionId): SectorInfo[] {
+  if (edition === 'v2') {
+    // Combine all 15 Pop Culture + all 25 Classic + all 24 Colossal2 sectors = 64 distinct themed districts
+    const rawList: SectorInfo[] = [
+      ...COLOSSAL2_POP_CULTURE_SECTORS,
+      ...SECTORS,
+      ...COLOSSAL2_EXTRA_SECTORS,
+    ].slice(0, COLLAB_V2_SECTOR_COUNT);
+
+    return rawList.map((sec, idx) => ({
+      ...sec,
+      id: idx,
+      name: `${idx + 1}. ${sec.name.replace(/^\d+\.\s*/, '')}`,
+    }));
+  }
+
+  // Edition 1: 15 Pop Culture sectors + 21 classic & colossal2 sectors for 36 vibrant districts
   const rawList: SectorInfo[] = [
     ...COLOSSAL2_POP_CULTURE_SECTORS,
     ...SECTORS.slice(0, 15),
@@ -95,30 +119,14 @@ function buildCollabClue(
   };
 }
 
-let CACHED_COLLAB_PUZZLE: CollabCrosswordPuzzle | null = null;
-
-/**
- * Generates the deterministic ~4,500-clue collaborative crossword based on the
- * REALLY Colossal interlocking engine, prioritizing Pop Culture and Cryptic clues
- * alongside a rich mix of general, science, history, literature, and geography entries.
- */
-export function generateCollabCrossword(): CollabCrosswordPuzzle {
-  if (CACHED_COLLAB_PUZZLE) {
-    return CACHED_COLLAB_PUZZLE;
-  }
-
-  const size = COLLAB_GRID_SIZE;
-  const sectorsPerSide = COLLAB_SECTORS_PER_SIDE;
-  const sectorSpan = size / sectorsPerSide; // 36
-  const rng = createRng(20264507);
-
-  // 1. Assemble unified strictly-unique vocabulary with Pop Culture & Cryptic upgrades
+function assembleUnifiedVocab(excludedWords?: ReadonlySet<string>): TaggedVocabEntry[] {
   const entryByWord = new Map<string, TaggedVocabEntry>();
 
   const ingest = (list: VocabEntry[], forcePopCulture: boolean) => {
     for (const raw of list) {
       const clean = raw.word.toUpperCase().replace(/[^A-Z]/g, '');
       if (clean.length < 3 || clean.length > 15) continue;
+      if (excludedWords && excludedWords.has(clean)) continue;
       const upgradedCryptic = raw.crypticClue || CRYPTIC_CLUE_UPGRADES[clean];
       const existing = entryByWord.get(clean);
       const popFlag = forcePopCulture || isPopCultureCategory(raw.category);
@@ -132,7 +140,6 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
           isPopCulture: popFlag,
         });
       } else {
-        // Upgrade existing entry if we gain a cryptic clue or Pop Culture source
         if (forcePopCulture && !existing.isPopCulture) {
           entryByWord.set(clean, {
             word: clean,
@@ -154,7 +161,40 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
   ingest(EXPANDED_VOCAB_BANK, false);
   ingest(COLOSSAL2_EXTRA_VOCAB, false);
 
-  const allEntries = Array.from(entryByWord.values());
+  return Array.from(entryByWord.values());
+}
+
+const CACHED_COLLAB_PUZZLES: Partial<Record<CollabEditionId, CollabCrosswordPuzzle>> = {};
+
+interface BuildEngineConfig {
+  edition: CollabEditionId;
+  size: number;
+  sectorsPerSide: number;
+  sectorCount: number;
+  seed: number;
+  frontierMaxChecks: number;
+  sweepMaxChecks: number;
+  compactEveryCommits: number;
+  excludedWords?: ReadonlySet<string>;
+}
+
+function buildCollabPuzzleInternal(cfg: BuildEngineConfig): CollabCrosswordPuzzle {
+  const {
+    edition,
+    size,
+    sectorsPerSide,
+    sectorCount,
+    seed,
+    frontierMaxChecks,
+    sweepMaxChecks,
+    compactEveryCommits,
+    excludedWords,
+  } = cfg;
+  const sectorSpan = size / sectorsPerSide;
+  const rng = createRng(seed);
+
+  // 1. Assemble unified strictly-unique vocabulary with Pop Culture & Cryptic upgrades
+  const allEntries = assembleUnifiedVocab(excludedWords);
 
   // Deterministic Fisher-Yates shuffle within priority tiers so Pop Culture & Cryptic are
   // densely interleaved at the top of every letter index, followed by a balanced mix of others
@@ -225,6 +265,13 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
   }> = [];
   const frontier: Array<{ r: number; c: number }> = [];
 
+  function compactCandidateIndex() {
+    for (let chCode = 65; chCode <= 90; chCode++) {
+      const ch = String.fromCharCode(chCode);
+      wordsByChar[ch] = wordsByChar[ch].filter((item) => !usedWords.has(item.entry.word));
+    }
+  }
+
   function canPlaceWord(
     word: string,
     row: number,
@@ -273,6 +320,8 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
     return intersections;
   }
 
+  let commitsSinceCompact = 0;
+
   function commitWord(entry: TaggedVocabEntry, row: number, col: number, direction: Direction) {
     const word = entry.word;
     const dr = direction === 'down' ? 1 : 0;
@@ -294,6 +343,11 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
 
     usedWords.add(word);
     placements.push({ entry, row, col, direction });
+
+    if (compactEveryCommits > 0 && ++commitsSinceCompact >= compactEveryCommits) {
+      compactCandidateIndex();
+      commitsSinceCompact = 0;
+    }
   }
 
   function pickBestCandidate(
@@ -367,7 +421,7 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
           ? Math.floor(rng() * priorityWindow)
           : Math.floor(rng() * candidates.length);
 
-      const best = pickBestCandidate(r, c, targetDir, startOffset, 64);
+      const best = pickBestCandidate(r, c, targetDir, startOffset, frontierMaxChecks);
       if (best) {
         commitWord(best.entry, best.startR, best.startC, targetDir);
       }
@@ -385,6 +439,10 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
   commitWord(centerSeed, centerR, centerC, 'across');
 
   let frontierHead = expandFrontier(0);
+  if (compactEveryCommits > 0) {
+    compactCandidateIndex();
+    commitsSinceCompact = 0;
+  }
 
   // Step 4: Density sweeps to fill every sector cleanly without creating disconnected islands
   for (let pass = 0; pass < 3; pass++) {
@@ -402,12 +460,16 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
         if (!candidates || candidates.length === 0) continue;
 
         const startOffset = (r * 41 + c * 23 + pass * 137) % candidates.length;
-        const best = pickBestCandidate(r, c, targetDir, startOffset, 44);
+        const best = pickBestCandidate(r, c, targetDir, startOffset, sweepMaxChecks);
         if (best) {
           commitWord(best.entry, best.startR, best.startC, targetDir);
           added++;
         }
       }
+    }
+    if (compactEveryCommits > 0) {
+      compactCandidateIndex();
+      commitsSinceCompact = 0;
     }
     frontierHead = expandFrontier(frontierHead);
     if (added === 0) break;
@@ -511,10 +573,10 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
     }
   }
 
-  // Step 6: Build 36 Sectors & Community Quests
-  const sectors = buildCollabSectors();
+  // Step 6: Build Sectors & Community Quests
+  const sectors = buildCollabSectors(edition);
   const quests: QuestData[] = [];
-  for (let sId = 0; sId < COLLAB_SECTOR_COUNT; sId++) {
+  for (let sId = 0; sId < sectorCount; sId++) {
     const sectorWords = words.filter((w) => w.sectorId === sId && w.length >= 6);
     const stepCount = Math.min(8, Math.max(5, Math.floor(sectorWords.length / 8)));
     const chosenWords: string[] = [];
@@ -550,7 +612,8 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
     (w) => !w.isCryptic && !isPopCultureCategory(w.category)
   ).length;
 
-  CACHED_COLLAB_PUZZLE = {
+  return {
+    edition,
     scale: 'colossal2',
     size,
     rows: size,
@@ -567,6 +630,50 @@ export function generateCollabCrossword(): CollabCrosswordPuzzle {
     crypticCount,
     otherCount,
   };
+}
 
-  return CACHED_COLLAB_PUZZLE;
+/**
+ * Generates a deterministic collaborative crossword:
+ * - `'v1'`: The original 210×210 (36-sector, 4,535-clue) atlas — strictly preserved bit-for-bit.
+ * - `'v2'`: The all-new 344×344 (64-sector, ~10,174-clue) atlas built exclusively from unused words
+ *           (zero overlap with Edition 1) following all of the exact same crossword rules.
+ */
+export function generateCollabCrossword(edition: CollabEditionId = 'v1'): CollabCrosswordPuzzle {
+  const cached = CACHED_COLLAB_PUZZLES[edition];
+  if (cached) {
+    return cached;
+  }
+
+  if (edition === 'v1') {
+    const v1 = buildCollabPuzzleInternal({
+      edition: 'v1',
+      size: COLLAB_GRID_SIZE,
+      sectorsPerSide: COLLAB_SECTORS_PER_SIDE,
+      sectorCount: COLLAB_SECTOR_COUNT,
+      seed: 20264507,
+      frontierMaxChecks: 64,
+      sweepMaxChecks: 44,
+      compactEveryCommits: 0, // Must stay 0 to preserve exact Edition 1 RNG & cell coordinates
+    });
+    CACHED_COLLAB_PUZZLES.v1 = v1;
+    return v1;
+  }
+
+  // Ensure Edition 1 is generated first so Edition 2 strictly excludes every word used in Edition 1
+  const v1 = generateCollabCrossword('v1');
+  const v1Words = new Set<string>(v1.words.map((w) => w.word));
+
+  const v2 = buildCollabPuzzleInternal({
+    edition: 'v2',
+    size: COLLAB_V2_GRID_SIZE,
+    sectorsPerSide: COLLAB_V2_SECTORS_PER_SIDE,
+    sectorCount: COLLAB_V2_SECTOR_COUNT,
+    seed: 202610007,
+    frontierMaxChecks: 48,
+    sweepMaxChecks: 40,
+    compactEveryCommits: 1200,
+    excludedWords: v1Words,
+  });
+  CACHED_COLLAB_PUZZLES.v2 = v2;
+  return v2;
 }

@@ -10,6 +10,7 @@ export default function ColossalCoopRoute() {
           <img
             src="/assets/aistudio/3d_logo_944e5372.png"
             alt="Colossal Co-Op"
+            referrerPolicy="no-referrer"
             className="w-20 h-20 object-contain drop-shadow-[0_12px_28px_rgba(246,201,21,0.35)]"
           />
           <div className="space-y-1">
@@ -17,7 +18,7 @@ export default function ColossalCoopRoute() {
               Loading Colossal Co-Op...
             </h1>
             <p className="text-sm text-purple-200/80">
-              Syncing the 4,535-clue collaborative grid, 30-color palette, and live team chat.
+              Syncing the live collaborative crossword atlas, ink colour palette, and team chat.
             </p>
           </div>
         </div>

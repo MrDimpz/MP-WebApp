@@ -102,6 +102,16 @@ const ALLOWED_SHORT_FUSE_HATS = new Set([
   "cowboy_hat",
   "astro_helmet",
   "samurai_kabuto",
+  "propeller_cap",
+  "frog_hat",
+  "santa_hat",
+  "bucket_hat",
+  "grad_cap",
+  "jester_hat",
+  "sombrero",
+  "detective_hat",
+  "flower_crown",
+  "pharaoh_nemes",
 ]);
 
 const ALLOWED_SHORT_FUSE_TRAILS = new Set([
@@ -115,6 +125,7 @@ const ALLOWED_SHORT_FUSE_TRAILS = new Set([
   "cherry_petals",
   "frost_crystals",
   "toxic_slime",
+  "fart_cloud",
   "electric_arcs",
   "galaxy_nebula",
 ]);
@@ -568,6 +579,57 @@ export function registerMysqlRoutes(app: Express): void {
     }
   });
 
+  app.get("/api/db/me/progress/:bucketId", async (req, res) => {
+    const pool = getMysqlPool();
+    if (!pool) {
+      res.status(503).json({ ok: false, error: "MySQL backend not configured." });
+      return;
+    }
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+
+    const bucketId = String(req.params.bucketId || "").trim();
+    if (!ALLOWED_PROGRESS_BUCKETS.has(bucketId)) {
+      res.status(400).json({ ok: false, error: "Invalid progress bucket ID." });
+      return;
+    }
+
+    try {
+      const [rows] = await pool.execute<RowDataPacket[]>(
+        `SELECT payload_json, updated_at
+         FROM user_progress
+         WHERE user_id = ? AND bucket_id = ?
+         LIMIT 1`,
+        [authUser.uid, bucketId],
+      );
+      if (rows.length === 0) {
+        res.json({ ok: true, bucketId, payload: null, updatedAt: null });
+        return;
+      }
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        const raw =
+          typeof rows[0].payload_json === "string"
+            ? JSON.parse(rows[0].payload_json)
+            : rows[0].payload_json;
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          parsed = raw as Record<string, unknown>;
+        }
+      } catch {
+        parsed = null;
+      }
+      res.json({
+        ok: true,
+        bucketId,
+        payload: parsed,
+        updatedAt: Number(rows[0].updated_at) || null,
+      });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/me/progress/:bucketId error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load saved progress bucket." });
+    }
+  });
+
   app.put("/api/db/me/progress/:bucketId", async (req, res) => {
     const pool = getMysqlPool();
     if (!pool) {
@@ -621,6 +683,21 @@ export function registerMysqlRoutes(app: Express): void {
            updated_at = VALUES(updated_at)`,
         [authUser.uid, bucketId, serialized, now, now],
       );
+
+      // Keep the public Short Fuse loadout in registered_users aligned with wbr_cosmetics
+      if (bucketId === "wbr_cosmetics") {
+        const cleanLoadout = sanitizeShortFuseLoadout(
+          (payload as Record<string, unknown>).loadout,
+        );
+        if (cleanLoadout) {
+          await pool.execute(
+            `UPDATE registered_users
+             SET short_fuse_loadout_json = ?, updated_at = ?
+             WHERE user_id = ?`,
+            [JSON.stringify(cleanLoadout), now, authUser.uid],
+          );
+        }
+      }
 
       res.json({ ok: true, bucketId, updatedAt: now });
     } catch (err) {
@@ -1909,7 +1986,31 @@ export function registerMysqlRoutes(app: Express): void {
         normalizeTikTokHandle(uRows[0]?.linked_tiktok_handle) ||
         normalizeTikTokHandle(rRows[0]?.linked_tiktok_handle);
 
+      const readCosmeticsRow = async (): Promise<Record<string, unknown> | null> => {
+        const [pRows] = await conn.query<RowDataPacket[]>(
+          `SELECT payload_json
+             FROM user_progress
+            WHERE user_id = ? AND bucket_id = 'wbr_cosmetics'
+            LIMIT 1
+            FOR UPDATE`,
+          [user.uid],
+        );
+        if (pRows.length === 0) return null;
+        try {
+          const parsed =
+            typeof pRows[0].payload_json === "string"
+              ? JSON.parse(pRows[0].payload_json)
+              : pRows[0].payload_json;
+          return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : null;
+        } catch {
+          return null;
+        }
+      };
+
       if (!handle) {
+        const cosmetics = await readCosmeticsRow();
         await conn.commit();
         res.json({
           ok: true,
@@ -1919,6 +2020,7 @@ export function registerMysqlRoutes(app: Express): void {
           earnedFuseCoins: 0,
           games: {},
           recentEvents: [],
+          cosmetics,
         });
         return;
       }
@@ -1932,6 +2034,7 @@ export function registerMysqlRoutes(app: Express): void {
       );
 
       if (cRows.length === 0) {
+        const cosmetics = await readCosmeticsRow();
         await conn.commit();
         res.json({
           ok: true,
@@ -1941,6 +2044,7 @@ export function registerMysqlRoutes(app: Express): void {
           earnedFuseCoins: 0,
           games: {},
           recentEvents: [],
+          cosmetics,
         });
         return;
       }
@@ -1949,14 +2053,72 @@ export function registerMysqlRoutes(app: Express): void {
       const earnedCoins = Math.max(0, Number(row.earned_fuse_coins) || 0);
       const prevClaimed = Math.max(0, Number(row.claimed_fuse_coins) || 0);
       const deltaCoins = Math.max(0, earnedCoins - prevClaimed);
+      const now = Date.now();
 
       if (deltaCoins > 0 || String(row.claimed_by_uid || "") !== user.uid) {
         await conn.execute(
           `UPDATE interactive_viewer_credits
               SET claimed_fuse_coins = ?, claimed_by_uid = ?, updated_at = ?
             WHERE tiktok_handle = ?`,
-          [earnedCoins, user.uid, Date.now(), handle],
+          [earnedCoins, user.uid, now, handle],
         );
+      }
+
+      // Atomically credit claimed LIVE coins straight into user_progress.wbr_cosmetics
+      // inside this same transaction so coins can never be lost or added to a stale device cache.
+      let cosmeticsPayload = await readCosmeticsRow();
+      if (deltaCoins > 0) {
+        const fallbackName = sanitizeDisplayName(
+          user.name ?? user.email?.split("@")[0],
+        );
+        await conn.execute(
+          `INSERT IGNORE INTO users (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
+           VALUES (?, ?, ?, 'en', 1, ?, ?)`,
+          [user.uid, fallbackName, handle, now, now],
+        );
+
+        const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+        const existingCoinsRaw = Number(cosmeticsPayload?.coins);
+        const existingCoins =
+          Number.isFinite(existingCoinsRaw) && existingCoinsRaw >= 0
+            ? Math.floor(existingCoinsRaw)
+            : 450;
+        const existingUnlocked = Array.isArray(cosmeticsPayload?.unlockedCosmetics)
+          ? cosmeticsPayload!.unlockedCosmetics.filter(
+              (k): k is string => typeof k === "string" && k.length > 0,
+            )
+          : [];
+        const cleanLoadout =
+          sanitizeShortFuseLoadout(cosmeticsPayload?.loadout) || {
+            hat: "none",
+            trail: "none",
+            elimEffect: "classic_sparks",
+          };
+        const prevUpdated = Number(cosmeticsPayload?.updatedAt || 0);
+        const nextCosmetics: Record<string, unknown> = {
+          coins: Math.min(10_000_000, existingCoins + deltaCoins),
+          unlockedCosmetics: Array.from(
+            new Set([
+              ...baseUnlocked,
+              ...existingUnlocked,
+              `hat:${cleanLoadout.hat}`,
+              `trail:${cleanLoadout.trail}`,
+              `elimEffect:${cleanLoadout.elimEffect}`,
+            ]),
+          ),
+          loadout: cleanLoadout,
+          updatedAt: Math.max(now, prevUpdated + 1),
+        };
+
+        await conn.execute(
+          `INSERT INTO user_progress (user_id, bucket_id, payload_json, created_at, updated_at)
+           VALUES (?, 'wbr_cosmetics', ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             payload_json = VALUES(payload_json),
+             updated_at = VALUES(updated_at)`,
+          [user.uid, JSON.stringify(nextCosmetics), now, now],
+        );
+        cosmeticsPayload = nextCosmetics;
       }
 
       await conn.commit();
@@ -1982,6 +2144,7 @@ export function registerMysqlRoutes(app: Express): void {
         earnedFuseCoins: earnedCoins,
         games,
         recentEvents,
+        cosmetics: cosmeticsPayload,
       });
     } catch (err) {
       await conn.rollback();

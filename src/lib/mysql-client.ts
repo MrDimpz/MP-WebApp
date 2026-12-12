@@ -178,6 +178,30 @@ export async function mysqlGetAllProgress(): Promise<
   }
 }
 
+export async function mysqlGetProgressBucket(
+  bucketId: string,
+): Promise<{ found: boolean; payload: Record<string, unknown> | null } | null> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return null;
+  try {
+    const res = await fetch(`/api/db/me/progress/${encodeURIComponent(bucketId)}`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.ok) return null;
+    const payload =
+      data.payload && typeof data.payload === "object" && !Array.isArray(data.payload)
+        ? (data.payload as Record<string, unknown>)
+        : null;
+    return { found: payload !== null, payload };
+  } catch {
+    return null;
+  }
+}
+
 export async function mysqlUpsertProgressBucket(
   bucketId: string,
   payload: Record<string, unknown>,
@@ -563,6 +587,7 @@ export interface MysqlViewerWalletSnapshot {
     timestamp: number;
     note?: string;
   }>;
+  cosmetics?: Record<string, unknown> | null;
 }
 
 export async function mysqlGetMyWallet(): Promise<MysqlViewerWalletSnapshot | null> {
@@ -633,6 +658,10 @@ export async function mysqlClaimMyWallet(): Promise<MysqlViewerWalletSnapshot | 
       claimedCoins: Number(data.claimedCoins) || 0,
       games: data.games && typeof data.games === "object" ? data.games : {},
       recentEvents: Array.isArray(data.recentEvents) ? data.recentEvents : [],
+      cosmetics:
+        data.cosmetics && typeof data.cosmetics === "object" && !Array.isArray(data.cosmetics)
+          ? (data.cosmetics as Record<string, unknown>)
+          : null,
     };
   } catch {
     return null;

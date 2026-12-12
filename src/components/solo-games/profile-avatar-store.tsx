@@ -161,7 +161,7 @@ export function ProfileAvatarStore({
                 type="button"
                 disabled={syncingCoins}
                 onClick={async () => {
-                  const claimed = await syncEarnedCoins();
+                  const claimed = await syncEarnedCoins(true);
                   if (claimed > 0) {
                     setFeedback({
                       text: `Synced +${claimed.toLocaleString()} Fuse Coins earned from Short Fuse LIVE!`,
@@ -169,7 +169,7 @@ export function ProfileAvatarStore({
                     });
                   } else {
                     setFeedback({
-                      text: 'Your Fuse Coin balance is already up to date.',
+                      text: 'Your Fuse Coins & avatar decorations are synced.',
                       tone: 'success',
                     });
                   }

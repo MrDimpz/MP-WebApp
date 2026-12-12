@@ -12,6 +12,18 @@ import { auth, db } from '../../firebase';
 import { isTestAuthBypassActive } from '../../lib/test-auth-bypass';
 import { getCleanDisplayName, type UnifiedPlayerUser } from '../../lib/unified-game-auth';
 import { getCollabColor } from '../data/colorPalette';
+import type { CollabEditionId } from '../utils/collabGenerator';
+
+export type { CollabEditionId };
+
+export interface CollabEditionStatus {
+  activeEdition: CollabEditionId;
+  v1Completed: boolean;
+  v1CompletedAtMs: number | null;
+  v1TotalWords: number;
+  v1TotalWhiteCells: number;
+  v1SolvedWhiteCells: number;
+}
 
 export interface CollabPlayerSeat {
   colorId: string;
@@ -46,6 +58,9 @@ export interface CollabChatMessage {
 }
 
 export interface CollabServerSnapshot {
+  edition?: CollabEditionId;
+  v1Completed?: boolean;
+  readOnly?: boolean;
   seats: CollabPlayerSeat[];
   cells: Record<string, CollabCellEntry>;
   chat: CollabChatMessage[];
@@ -145,19 +160,70 @@ async function postCollabApiWithRetry(
 }
 
 /**
+ * Fetch authoritative Edition 1 completion & active edition status.
+ * Never reveals Edition 2 metadata while Edition 1 is still active.
+ */
+export async function fetchCollabEditionStatus(): Promise<CollabEditionStatus> {
+  const fallback: CollabEditionStatus = {
+    activeEdition: 'v1',
+    v1Completed: false,
+    v1CompletedAtMs: null,
+    v1TotalWords: 4535,
+    v1TotalWhiteCells: 22849,
+    v1SolvedWhiteCells: 0,
+  };
+  try {
+    const res = await fetch('/api/collab-crossword/status', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) return fallback;
+    const data = (await res.json()) as Partial<CollabEditionStatus>;
+    const v1Completed = Boolean(data.v1Completed);
+    return {
+      activeEdition: v1Completed ? 'v2' : 'v1',
+      v1Completed,
+      v1CompletedAtMs:
+        v1Completed && typeof data.v1CompletedAtMs === 'number' ? data.v1CompletedAtMs : null,
+      v1TotalWords: Number(data.v1TotalWords) || 4535,
+      v1TotalWhiteCells: Number(data.v1TotalWhiteCells) || 22849,
+      v1SolvedWhiteCells: Number(data.v1SolvedWhiteCells) || 0,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
  * Fetch authoritative Colossal Co-Op state snapshot from the server
  * (backed by Hostinger MySQL on production, or server relay in local/preview).
  * Never uses Firestore.
  */
-export async function fetchCollabState(): Promise<CollabServerSnapshot | null> {
+export async function fetchCollabState(
+  edition?: CollabEditionId
+): Promise<CollabServerSnapshot | null> {
   try {
-    const res = await fetch('/api/collab-crossword/state', {
+    const qs = edition ? `?edition=${encodeURIComponent(edition)}` : '';
+    const headers: Record<string, string> = {};
+    if (edition === 'v2' && auth.currentUser && !auth.currentUser.isAnonymous) {
+      try {
+        const token = await auth.currentUser.getIdToken(false);
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // ignore token error
+      }
+    }
+    const res = await fetch(`/api/collab-crossword/state${qs}`, {
+      headers,
       credentials: 'same-origin',
       cache: 'no-store',
     });
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<CollabServerSnapshot>;
     return {
+      edition: data.edition === 'v2' ? 'v2' : data.edition === 'v1' ? 'v1' : edition,
+      v1Completed: Boolean(data.v1Completed),
+      readOnly: Boolean(data.readOnly),
       seats: Array.isArray(data.seats) ? data.seats : [],
       cells: data.cells && typeof data.cells === 'object' ? data.cells : {},
       chat: Array.isArray(data.chat) ? data.chat : [],
@@ -177,7 +243,8 @@ export const fetchPreviewRelayState = fetchCollabState;
 export async function claimCollabColorSeat(
   user: UnifiedPlayerUser,
   targetColorId: string,
-  previousColorId?: string | null
+  previousColorId?: string | null,
+  edition?: CollabEditionId
 ): Promise<
   | {
       ok: true;
@@ -188,7 +255,7 @@ export async function claimCollabColorSeat(
     }
   | {
       ok: false;
-      reason: 'TAKEN' | 'CHANGE_USED' | 'AUTH_REQUIRED' | 'ERROR';
+      reason: 'TAKEN' | 'CHANGE_USED' | 'AUTH_REQUIRED' | 'EDITION_LOCKED' | 'EDITION_ARCHIVED' | 'ERROR';
       message: string;
     }
 > {
@@ -215,6 +282,7 @@ export async function claimCollabColorSeat(
 
   try {
     const res = await postCollabApiWithRetry('/api/collab-crossword/claim-color', {
+      edition,
       userId: user.uid,
       displayName,
       avatarUrl,
@@ -229,7 +297,7 @@ export async function claimCollabColorSeat(
       changedColor?: boolean;
       recoloredCellsCount?: number;
       recoloredPatch?: Record<string, CollabCellEntry>;
-      reason?: 'TAKEN' | 'CHANGE_USED' | 'AUTH_REQUIRED' | 'ERROR';
+      reason?: 'TAKEN' | 'CHANGE_USED' | 'AUTH_REQUIRED' | 'EDITION_LOCKED' | 'EDITION_ARCHIVED' | 'ERROR';
       message?: string;
     } = {};
     try {
@@ -252,7 +320,9 @@ export async function claimCollabColorSeat(
     const mappedReason =
       data.reason === 'TAKEN' ||
       data.reason === 'CHANGE_USED' ||
-      data.reason === 'AUTH_REQUIRED'
+      data.reason === 'AUTH_REQUIRED' ||
+      data.reason === 'EDITION_LOCKED' ||
+      data.reason === 'EDITION_ARCHIVED'
         ? data.reason
         : res.status === 401
         ? 'AUTH_REQUIRED'
@@ -280,12 +350,14 @@ export async function claimCollabColorSeat(
  */
 export async function releaseCollabColorSeat(
   user: UnifiedPlayerUser | null | undefined,
-  colorId: string
+  colorId: string,
+  edition?: CollabEditionId
 ): Promise<void> {
   if (!user) return;
   await waitForFirebaseAuthReady();
   if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return;
   await postCollabApiWithRetry('/api/collab-crossword/release-color', {
+    edition,
     userId: user.uid,
     colorId,
   });
@@ -298,7 +370,8 @@ export async function updateCollabSeatStats(
   user: UnifiedPlayerUser,
   colorId: string,
   lettersPlaced: number,
-  wordsSolved: number
+  wordsSolved: number,
+  edition?: CollabEditionId
 ): Promise<void> {
   const palette = getCollabColor(colorId);
   if (!palette) return;
@@ -310,6 +383,7 @@ export async function updateCollabSeatStats(
   const safeWords = Math.max(0, Math.min(100000, Math.floor(wordsSolved)));
 
   await postCollabApiWithRetry('/api/collab-crossword/seat-stats', {
+    edition,
     userId: user.uid,
     colorId,
     displayName: sanitizeDisplayName(user),
@@ -327,16 +401,18 @@ export async function writeCollabSectorCells(
   edits: Array<{ row: number; col: number; letter: string }>,
   user: UnifiedPlayerUser,
   colorId: string,
-  activeWordId?: string | null
-): Promise<void> {
-  if (edits.length === 0) return;
+  activeWordId?: string | null,
+  edition?: CollabEditionId
+): Promise<{ v1JustCompleted?: boolean }> {
+  if (edits.length === 0) return {};
   await waitForFirebaseAuthReady();
-  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return;
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return {};
 
   const palette = getCollabColor(colorId);
-  if (!palette) return;
+  if (!palette) return {};
 
   const res = await postCollabApiWithRetry('/api/collab-crossword/cells', {
+    edition,
     userId: user.uid,
     displayName: sanitizeDisplayName(user),
     colorId,
@@ -347,6 +423,8 @@ export async function writeCollabSectorCells(
   if (!res.ok) {
     throw new Error(`Cell write failed (${res.status})`);
   }
+  const data = (await res.json().catch(() => ({}))) as { v1JustCompleted?: boolean };
+  return { v1JustCompleted: Boolean(data.v1JustCompleted) };
 }
 
 /**
@@ -355,7 +433,8 @@ export async function writeCollabSectorCells(
 export async function sendCollabChatMessage(
   user: UnifiedPlayerUser,
   colorId: string,
-  text: string
+  text: string,
+  edition?: CollabEditionId
 ): Promise<boolean> {
   const cleanText = text.trim().slice(0, 400);
   if (!cleanText) return false;
@@ -364,6 +443,7 @@ export async function sendCollabChatMessage(
 
   const palette = getCollabColor(colorId);
   const res = await postCollabApiWithRetry('/api/collab-crossword/chat', {
+    edition,
     userId: user.uid,
     displayName: sanitizeDisplayName(user),
     avatarUrl: sanitizeAvatarUrl(user.photoURL),
@@ -375,14 +455,53 @@ export async function sendCollabChatMessage(
 }
 
 /**
- * Admin-only utility to reset the entire collaborative board in Hostinger MySQL / server relay.
+ * Admin-only utility to reset all placed letters on a specific edition board.
  */
-export async function adminResetCollabBoard(): Promise<void> {
+export async function adminResetCollabBoard(edition?: CollabEditionId): Promise<void> {
   await waitForFirebaseAuthReady();
-  const res = await postCollabApiWithRetry('/api/collab-crossword/admin-reset', {});
+  const res = await postCollabApiWithRetry('/api/collab-crossword/admin-reset', { edition });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { message?: string };
     throw new Error(data.message || `Board reset failed (${res.status})`);
+  }
+}
+
+/**
+ * Admin-only utility to toggle/manage Volume 1 Archive -> Edition 2 Live transition.
+ */
+export async function adminSetCollabEditionStatus(v1Completed: boolean): Promise<{
+  ok: boolean;
+  status?: CollabEditionStatus;
+  message: string;
+}> {
+  await waitForFirebaseAuthReady();
+  try {
+    const res = await postCollabApiWithRetry('/api/collab-crossword/admin-edition-status', {
+      v1Completed,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      status?: CollabEditionStatus;
+      message?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        message: data.message || `Failed to update edition status (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      ok: true,
+      status: data.status,
+      message: v1Completed
+        ? 'Volume 1 moved to Archive and Edition 2 (10,173 clues) is now LIVE!'
+        : 'Reverted to Volume 1 as the active board (Edition 2 hidden again).',
+    };
+  } catch {
+    return {
+      ok: false,
+      message: 'Could not reach the server to update edition status.',
+    };
   }
 }
 
@@ -406,7 +525,9 @@ function parseFirestoreMillis(raw: unknown, fallback: number): number {
  * Firestore, re-disables Firestore network immediately, and imports everything into
  * Hostinger MySQL (or preview server state) while broadcasting live to all connected players.
  */
-export async function adminRestoreCollabFromFirestore(): Promise<{
+export async function adminRestoreCollabFromFirestore(
+  edition: CollabEditionId = 'v1'
+): Promise<{
   ok: boolean;
   imported: { seats: number; cells: number; chat: number };
   state?: CollabServerSnapshot;
@@ -515,6 +636,7 @@ export async function adminRestoreCollabFromFirestore(): Promise<{
 
   try {
     const res = await postCollabApiWithRetry('/api/collab-crossword/admin-import', {
+      edition,
       seats,
       cells,
       chat,
@@ -553,6 +675,7 @@ export async function adminRestoreCollabFromFirestore(): Promise<{
  * (seats, placed letters, and chat messages) into Hostinger MySQL / server state.
  */
 export async function adminImportCollabBackup(backup: {
+  edition?: CollabEditionId;
   seats?: unknown[];
   cells?: Record<string, unknown>;
   chat?: unknown[];
@@ -569,6 +692,7 @@ export async function adminImportCollabBackup(backup: {
       ? backup.cells
       : {};
   const chat = Array.isArray(backup?.chat) ? backup.chat : [];
+  const edition: CollabEditionId = backup?.edition === 'v2' ? 'v2' : 'v1';
 
   if (seats.length === 0 && Object.keys(cells).length === 0 && chat.length === 0) {
     return {
@@ -580,6 +704,7 @@ export async function adminImportCollabBackup(backup: {
 
   try {
     const res = await postCollabApiWithRetry('/api/collab-crossword/admin-import', {
+      edition,
       seats,
       cells,
       chat,
@@ -606,7 +731,7 @@ export async function adminImportCollabBackup(backup: {
       ok: true,
       imported: imp,
       state: data.state,
-      message: `Restored ${imp.seats} players, ${imp.cells.toLocaleString()} letters, and ${imp.chat} chat messages from backup!`,
+      message: `Restored ${imp.seats} players, ${imp.cells.toLocaleString()} letters, and ${imp.chat} chat messages into ${edition === 'v2' ? 'Edition 2' : 'Volume 1'}!`,
     };
   } catch {
     return {

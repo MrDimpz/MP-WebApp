@@ -26,6 +26,7 @@ import {
 } from "./firestore-quota";
 import {
   mysqlGetAllProgress,
+  mysqlGetProgressBucket,
   mysqlGetProfile,
   mysqlUpsertProfile,
   mysqlUpsertProgressBucket,
@@ -489,6 +490,18 @@ export async function saveUserProfilePreferences(params: {
 const pendingBucketTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const lastWrittenHashes = new Map<string, string>();
 const hydratedUids = new Set<string>();
+
+export function isUserCloudHydrated(uid?: string | null): boolean {
+  const cleanUid = typeof uid === "string" ? uid.trim() : "";
+  return Boolean(cleanUid && hydratedUids.has(cleanUid));
+}
+
+export async function waitForUserCloudHydration(fbUser?: User | null): Promise<void> {
+  const target = fbUser ?? auth.currentUser;
+  if (!target?.uid) return;
+  if (hydratedUids.has(target.uid)) return;
+  await hydrateAllUserProgressFromCloud(target);
+}
 
 function mergePositiveMin(a: unknown, b: unknown): number | null {
   const na = typeof a === "number" && Number.isFinite(a) && a > 0 ? a : null;
@@ -1525,17 +1538,19 @@ export function mergeCloudBucketPayloads(
 
     case "wbr_cosmetics": {
       const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
-      const unlockedCosmetics = Array.from(
-        new Set([
-          ...baseUnlocked,
-          ...(Array.isArray(existing.unlockedCosmetics) ? existing.unlockedCosmetics : []),
-          ...(Array.isArray(incoming.unlockedCosmetics) ? incoming.unlockedCosmetics : []),
-        ]),
-      ).filter((k): k is string => typeof k === "string" && k.length > 0);
+      const unlockedSet = new Set<string>([
+        ...baseUnlocked,
+        ...(Array.isArray(existing.unlockedCosmetics) ? existing.unlockedCosmetics : []),
+        ...(Array.isArray(incoming.unlockedCosmetics) ? incoming.unlockedCosmetics : []),
+      ]);
 
       const eUpdated = Number(existing.updatedAt || 0);
       const iUpdated = Number(incoming.updatedAt || 0);
-      const preferIncoming = iUpdated >= eUpdated;
+      const eHasLoadout = isPlainObject(existing.loadout);
+      const iHasLoadout = isPlainObject(incoming.loadout);
+      const preferIncoming =
+        iUpdated > eUpdated ||
+        (iUpdated === eUpdated && !eHasLoadout && iHasLoadout);
 
       const eCoins = Number(existing.coins);
       const iCoins = Number(incoming.coins);
@@ -1553,22 +1568,36 @@ export function mergeCloudBucketPayloads(
       }
 
       const loadout = preferIncoming
-        ? isPlainObject(incoming.loadout)
+        ? iHasLoadout
           ? incoming.loadout
-          : isPlainObject(existing.loadout)
+          : eHasLoadout
             ? existing.loadout
             : { hat: "none", trail: "none", elimEffect: "classic_sparks" }
-        : isPlainObject(existing.loadout)
+        : eHasLoadout
           ? existing.loadout
-          : isPlainObject(incoming.loadout)
+          : iHasLoadout
             ? incoming.loadout
             : { hat: "none", trail: "none", elimEffect: "classic_sparks" };
 
+      if (isPlainObject(loadout)) {
+        if (typeof loadout.hat === "string" && loadout.hat) unlockedSet.add(`hat:${loadout.hat}`);
+        if (typeof loadout.trail === "string" && loadout.trail) unlockedSet.add(`trail:${loadout.trail}`);
+        if (typeof loadout.elimEffect === "string" && loadout.elimEffect) {
+          unlockedSet.add(`elimEffect:${loadout.elimEffect}`);
+        }
+      }
+
+      const unlockedCosmetics = Array.from(unlockedSet).filter(
+        (k): k is string => typeof k === "string" && k.length > 0,
+      );
+
+      // Preserve the real modification timestamp instead of stamping Date.now()
+      // so stale devices never masquerade as newer than the server.
       return {
         coins,
         unlockedCosmetics,
         loadout,
-        updatedAt: Math.max(eUpdated, iUpdated, Date.now()),
+        updatedAt: Math.max(eUpdated, iUpdated),
       };
     }
 
@@ -1667,11 +1696,19 @@ async function writeProgressBucketNow(
   if (useMysql) {
     updateSyncStatus({ status: "syncing", lastError: null });
     try {
-      const existingAll = await mysqlGetAllProgress();
-      const existingPayload =
-        existingAll && isPlainObject(existingAll[bucketId])
-          ? existingAll[bucketId]
+      const existingSingle = await mysqlGetProgressBucket(bucketId);
+      let existingPayload: Record<string, unknown> | null = null;
+      if (existingSingle) {
+        existingPayload = isPlainObject(existingSingle.payload)
+          ? existingSingle.payload
           : null;
+      } else {
+        const existingAll = await mysqlGetAllProgress();
+        existingPayload =
+          existingAll && isPlainObject(existingAll[bucketId])
+            ? existingAll[bucketId]
+            : null;
+      }
       const payloadToSave = existingPayload
         ? capPayloadKeys(
             sanitizeForFirestore(
@@ -1698,6 +1735,15 @@ async function writeProgressBucketNow(
           });
           return false;
         }
+      }
+
+      // If the server held newer wbr_cosmetics data (e.g. from another device),
+      // write the merged result back into localStorage so this device converges immediately.
+      if (bucketId === "wbr_cosmetics" && finalSignature !== signature) {
+        persistWbrCosmeticsLocally(uid, payloadToSave);
+        window.dispatchEvent(
+          new CustomEvent("mp-wbr-cosmetics-updated", { detail: { uid } }),
+        );
       }
 
       lastWrittenHashes.set(cacheKey, finalSignature);
@@ -2994,11 +3040,15 @@ function mergeBucketWithLocal(
 
     case "wbr_cosmetics": {
       const localKey = `mp_wbr_cosmetics_v1_${userPrefix}`;
+      const remoteData = isPlainObject(cloudPayload) ? cloudPayload : null;
       let localData = readJsonLocal<Record<string, any>>(localKey);
+      let migratedFromGuestOrLegacy = false;
+
       if (!localData) {
         const guestData = readJsonLocal<Record<string, any>>("mp_wbr_cosmetics_v1_guest");
         if (guestData && isPlainObject(guestData)) {
           localData = guestData;
+          migratedFromGuestOrLegacy = true;
         } else if (typeof window !== "undefined") {
           try {
             const rawCoins = window.localStorage.getItem("wbr_coins_v1");
@@ -3007,35 +3057,56 @@ function mergeBucketWithLocal(
             if (rawCoins || rawUnlocked || rawLoadout) {
               localData = {
                 coins: rawCoins ? Number(rawCoins) : 450,
-                unlockedCosmetics: rawUnlocked ? JSON.parse(rawUnlocked) : ["hat:none", "trail:none", "elimEffect:classic_sparks"],
-                loadout: rawLoadout ? JSON.parse(rawLoadout) : { hat: "none", trail: "none", elimEffect: "classic_sparks" },
-                updatedAt: Date.now(),
+                unlockedCosmetics: rawUnlocked
+                  ? JSON.parse(rawUnlocked)
+                  : ["hat:none", "trail:none", "elimEffect:classic_sparks"],
+                loadout: rawLoadout
+                  ? JSON.parse(rawLoadout)
+                  : { hat: "none", trail: "none", elimEffect: "classic_sparks" },
+                updatedAt: 1,
               };
+              migratedFromGuestOrLegacy = true;
             }
           } catch {}
         }
       }
-      const remoteData = isPlainObject(cloudPayload) ? cloudPayload : null;
+
       if (!localData && !remoteData) {
         return { merged: null, shouldPushToCloud: false };
       }
 
+      // If this device had no per-user cosmetics yet and cloud data already exists,
+      // never let guest/legacy data override the cloud coin balance or equipped outfit;
+      // only carry over any extra unlocked items.
+      const incomingForMerge =
+        migratedFromGuestOrLegacy && remoteData && localData
+          ? {
+              unlockedCosmetics: Array.isArray(localData.unlockedCosmetics)
+                ? localData.unlockedCosmetics
+                : [],
+              updatedAt: 0,
+            }
+          : localData || {};
+
       const mergedPayload = mergeCloudBucketPayloads(
         "wbr_cosmetics",
         remoteData || {},
-        localData || {},
+        incomingForMerge,
       );
-      writeJsonLocal(localKey, mergedPayload);
+      persistWbrCosmeticsLocally(uid, mergedPayload);
       const rUnlockedCount = Array.isArray(remoteData?.unlockedCosmetics)
         ? remoteData!.unlockedCosmetics.length
         : 0;
       const mUnlockedCount = Array.isArray(mergedPayload.unlockedCosmetics)
         ? (mergedPayload.unlockedCosmetics as unknown[]).length
         : 0;
+      const effectiveLocalUpdated = migratedFromGuestOrLegacy
+        ? 0
+        : Number(localData?.updatedAt || 0);
       const localHadExtra =
         !remoteData ||
         mUnlockedCount > rUnlockedCount ||
-        Number(localData?.updatedAt || 0) > Number(remoteData?.updatedAt || 0);
+        effectiveLocalUpdated > Number(remoteData?.updatedAt || 0);
       return { merged: mergedPayload, shouldPushToCloud: localHadExtra };
     }
 
@@ -3214,6 +3285,135 @@ export async function hydrateAllUserProgressFromCloud(
 
   hydrationInFlight.set(uid, task);
   return task;
+}
+
+function persistWbrCosmeticsLocally(
+  uid: string,
+  payload: Record<string, unknown>,
+): void {
+  if (typeof window === "undefined") return;
+  const localKey = `mp_wbr_cosmetics_v1_u_${uid}`;
+  writeJsonLocal(localKey, payload);
+  try {
+    if (typeof payload.coins === "number" && Number.isFinite(payload.coins)) {
+      window.localStorage.setItem("wbr_coins_v1", String(Math.max(0, Math.floor(payload.coins))));
+    }
+    if (Array.isArray(payload.unlockedCosmetics)) {
+      window.localStorage.setItem("wbr_unlocked_v1", JSON.stringify(payload.unlockedCosmetics));
+    }
+    if (isPlainObject(payload.loadout)) {
+      window.localStorage.setItem("wbr_loadout_v1", JSON.stringify(payload.loadout));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function recordServerWbrCosmeticsSnapshot(
+  uid: string,
+  serverPayload: Record<string, unknown>,
+): Record<string, unknown> {
+  const cleanUid = String(uid || "").trim();
+  if (!cleanUid || !isPlainObject(serverPayload)) return serverPayload;
+  const localKey = `mp_wbr_cosmetics_v1_u_${cleanUid}`;
+  const localData = readJsonLocal<Record<string, unknown>>(localKey);
+  // Server payload is authoritative for coin balance and loadout when newer or equal,
+  // while preserving any extra unlocked items locally.
+  const merged = mergeCloudBucketPayloads(
+    "wbr_cosmetics",
+    serverPayload,
+    localData || {},
+  );
+  persistWbrCosmeticsLocally(cleanUid, merged);
+  try {
+    lastWrittenHashes.set(`${cleanUid}:wbr_cosmetics`, JSON.stringify(serverPayload));
+  } catch {}
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("mp-wbr-cosmetics-updated", { detail: { uid: cleanUid } }),
+    );
+  }
+  return merged;
+}
+
+let lastWbrCosmeticsRefreshAt = 0;
+let inFlightWbrCosmeticsRefresh: Promise<Record<string, unknown> | null> | null = null;
+
+export async function refreshWbrCosmeticsBucketFromCloud(options?: {
+  force?: boolean;
+}): Promise<Record<string, unknown> | null> {
+  if (typeof window === "undefined") return null;
+  const fbUser = auth.currentUser;
+  const uid = String(fbUser?.uid || "").trim();
+  if (!uid || !ID_REGEX.test(uid)) return null;
+
+  const force = Boolean(options?.force);
+  const now = Date.now();
+  if (!force && now - lastWbrCosmeticsRefreshAt < 12_000) {
+    return null;
+  }
+  if (inFlightWbrCosmeticsRefresh) {
+    return inFlightWbrCosmeticsRefresh;
+  }
+
+  lastWbrCosmeticsRefreshAt = now;
+
+  const task = (async (): Promise<Record<string, unknown> | null> => {
+    try {
+      const useMysql = await shouldUseMysqlBackend();
+      let remotePayload: Record<string, unknown> | null = null;
+
+      if (useMysql) {
+        const res = await mysqlGetProgressBucket("wbr_cosmetics");
+        if (!res) return null;
+        remotePayload = isPlainObject(res.payload) ? res.payload : null;
+      } else if (!isFirestoreWritePaused()) {
+        const docRef = doc(db, "users", uid, "progress", "wbr_cosmetics");
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const d = snap.data();
+          if (isPlainObject(d?.payload)) {
+            remotePayload = d.payload as Record<string, unknown>;
+          }
+        }
+      } else {
+        return null;
+      }
+
+      if (remotePayload) {
+        try {
+          lastWrittenHashes.set(`${uid}:wbr_cosmetics`, JSON.stringify(remotePayload));
+        } catch {}
+      }
+
+      const { merged, shouldPushToCloud } = mergeBucketWithLocal(
+        uid,
+        "wbr_cosmetics",
+        remotePayload,
+      );
+
+      if (merged && shouldPushToCloud && (useMysql || !isFirestoreWritePaused())) {
+        await writeProgressBucketNow(uid, "wbr_cosmetics", merged, {
+          skipHydrationWait: true,
+        });
+      }
+
+      if (merged) {
+        window.dispatchEvent(
+          new CustomEvent("mp-wbr-cosmetics-updated", { detail: { uid } }),
+        );
+      }
+
+      return merged;
+    } catch {
+      return null;
+    }
+  })();
+
+  inFlightWbrCosmeticsRefresh = task.finally(() => {
+    inFlightWbrCosmeticsRefresh = null;
+  });
+  return inFlightWbrCosmeticsRefresh;
 }
 
 export { encodeCrosswordGrid };

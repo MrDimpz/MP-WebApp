@@ -2127,8 +2127,10 @@ export function creditInteractiveScoreByTikTokHandle(params: {
 const WALLET_CLAIM_COOLDOWN_MS = 120_000;
 let walletClaimInFlight: Promise<{
   claimedCoins: number;
+  localOnlyClaimedCoins: number;
   totalPoints: number;
   linkedTikTokHandle: string;
+  serverCosmetics: Record<string, unknown> | null;
 }> | null = null;
 let walletClaimLastUid = "";
 let walletClaimLastHandle = "";
@@ -2143,11 +2145,19 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
   force?: boolean;
 }): Promise<{
   claimedCoins: number;
+  localOnlyClaimedCoins: number;
   totalPoints: number;
   linkedTikTokHandle: string;
+  serverCosmetics: Record<string, unknown> | null;
 }> {
   if (typeof window === "undefined") {
-    return { claimedCoins: 0, totalPoints: 0, linkedTikTokHandle: "" };
+    return {
+      claimedCoins: 0,
+      localOnlyClaimedCoins: 0,
+      totalPoints: 0,
+      linkedTikTokHandle: "",
+      serverCosmetics: null,
+    };
   }
   const fbUser = auth.currentUser;
   const uid = fbUser?.uid || "";
@@ -2156,7 +2166,13 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
   const force = Boolean(options?.force);
 
   if (!uid) {
-    return { claimedCoins: 0, totalPoints: 0, linkedTikTokHandle: "" };
+    return {
+      claimedCoins: 0,
+      localOnlyClaimedCoins: 0,
+      totalPoints: 0,
+      linkedTikTokHandle: "",
+      serverCosmetics: null,
+    };
   }
 
   // Deduplicate concurrent calls across mounted hooks/modals
@@ -2171,15 +2187,19 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
   if (!force && sameScope && now - walletClaimLastAt < WALLET_CLAIM_COOLDOWN_MS) {
     return {
       claimedCoins: 0,
+      localOnlyClaimedCoins: 0,
       totalPoints: 0,
       linkedTikTokHandle: normalizedHandle,
+      serverCosmetics: null,
     };
   }
 
   const run = (async () => {
     let claimedCoins = 0;
+    let localOnlyClaimedCoins = 0;
     let totalPoints = 0;
     let resolvedHandle = normalizedHandle;
+    let serverCosmetics: Record<string, unknown> | null = null;
 
     walletClaimLastUid = uid;
     walletClaimLastHandle = normalizedHandle;
@@ -2197,7 +2217,14 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
     ) {
       const claimed = await mysqlClaimMyWallet();
       if (claimed) {
-        claimedCoins += Math.max(0, Number(claimed.claimedCoins) || 0);
+        const mysqlDelta = Math.max(0, Number(claimed.claimedCoins) || 0);
+        claimedCoins += mysqlDelta;
+        if (claimed.cosmetics && typeof claimed.cosmetics === "object") {
+          serverCosmetics = claimed.cosmetics;
+        } else if (mysqlDelta > 0) {
+          // Legacy server fallback if cosmetics wasn't returned
+          localOnlyClaimedCoins += mysqlDelta;
+        }
         totalPoints = Math.max(totalPoints, Number(claimed.totalPoints) || 0);
         if (claimed.linkedTikTokHandle) {
           resolvedHandle =
@@ -2277,6 +2304,7 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
           // Avoid double-claiming if MySQL already gave us the coins for the same handle
           if (claimedCoins === 0) {
             claimedCoins += localUnclaimed;
+            localOnlyClaimedCoins += localUnclaimed;
           }
           pending.claimedFuseCoins = pending.earnedFuseCoins;
           pending.updatedAt = Date.now();
@@ -2289,8 +2317,10 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
 
     return {
       claimedCoins,
+      localOnlyClaimedCoins,
       totalPoints,
       linkedTikTokHandle: resolvedHandle,
+      serverCosmetics,
     };
   })();
 

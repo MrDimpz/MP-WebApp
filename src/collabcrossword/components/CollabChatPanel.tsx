@@ -18,6 +18,7 @@ interface CollabChatPanelProps {
   onJumpToClueRef: (clueNumber: number, dir?: 'across' | 'down') => void;
   onOpenSignIn: () => void;
   onClose?: () => void;
+  readOnlyArchive?: boolean;
 }
 
 const CLUE_REF_RE = /(\b\d{1,4}\s*[AD]\b|\b\d{1,4}\s*(?:across|down)\b)/gi;
@@ -43,6 +44,7 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
   onJumpToClueRef,
   onOpenSignIn,
   onClose,
+  readOnlyArchive = false,
 }) => {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -68,7 +70,7 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = draft.trim();
-    if (!trimmed || sending || !isSignedIn) return;
+    if (!trimmed || sending || !isSignedIn || readOnlyArchive) return;
     setSendError(null);
     setSending(true);
     try {
@@ -209,51 +211,59 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
 
       {/* Composer */}
       <div className="p-2.5 border-t border-purple-200/80 dark:border-purple-900/60 bg-purple-50/60 dark:bg-[#140420] shrink-0">
-        {sendError && (
-          <div className="mb-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
-            {sendError}
+        {readOnlyArchive ? (
+          <div className="w-full px-3 py-2 rounded-lg bg-amber-50/80 dark:bg-[#240938] border border-amber-300/60 dark:border-[#D4A437]/40 text-[11px] font-semibold text-[#4a1259] dark:text-amber-200 text-center">
+            Volume 1 Archive · Read-Only History (Click any clue tag to inspect)
           </div>
-        )}
+        ) : (
+          <>
+            {sendError && (
+              <div className="mb-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
+                {sendError}
+              </div>
+            )}
 
-        {isSignedIn ? (
-          <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-1.5">
-            {activeWord && (
+            {isSignedIn ? (
+              <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-1.5">
+                {activeWord && (
+                  <button
+                    type="button"
+                    onClick={insertActiveClueRef}
+                    title={`Insert ${activeWord.number}${activeWord.direction === 'across' ? 'A' : 'D'} link into message`}
+                    className="p-2 rounded-lg text-amber-700 dark:text-[#F6C915] bg-white dark:bg-[#240938] hover:bg-amber-50 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 cursor-pointer shrink-0"
+                  >
+                    <Hash className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <input
+                  type="text"
+                  value={draft}
+                  maxLength={400}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  placeholder="Chat with solvers (e.g. 'Check 42A')..."
+                  className="flex-1 min-w-0 px-2.5 py-2 text-xs rounded-lg bg-white dark:bg-[#1f0633] border border-purple-300 dark:border-purple-700/70 text-[#2B0938] dark:text-white placeholder-slate-400 dark:placeholder-purple-400/70 focus:outline-none focus:border-[#F6C915]"
+                />
+                <button
+                  type="submit"
+                  disabled={sending || !draft.trim()}
+                  aria-label="Send chat message"
+                  className="p-2 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : (
               <button
                 type="button"
-                onClick={insertActiveClueRef}
-                title={`Insert ${activeWord.number}${activeWord.direction === 'across' ? 'A' : 'D'} link into message`}
-                className="p-2 rounded-lg text-amber-700 dark:text-[#F6C915] bg-white dark:bg-[#240938] hover:bg-amber-50 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/70 cursor-pointer shrink-0"
+                onClick={onOpenSignIn}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] hover:bg-[#3e0e4d] text-[#F6C915] border border-[#D4A437]/60 text-xs font-bold cursor-pointer transition-colors"
               >
-                <Hash className="w-3.5 h-3.5" />
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign in to join Team Chat</span>
               </button>
             )}
-            <input
-              type="text"
-              value={draft}
-              maxLength={400}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.stopPropagation()}
-              placeholder="Chat with solvers (e.g. 'Check 42A')..."
-              className="flex-1 min-w-0 px-2.5 py-2 text-xs rounded-lg bg-white dark:bg-[#1f0633] border border-purple-300 dark:border-purple-700/70 text-[#2B0938] dark:text-white placeholder-slate-400 dark:placeholder-purple-400/70 focus:outline-none focus:border-[#F6C915]"
-            />
-            <button
-              type="submit"
-              disabled={sending || !draft.trim()}
-              aria-label="Send chat message"
-              className="p-2 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenSignIn}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] hover:bg-[#3e0e4d] text-[#F6C915] border border-[#D4A437]/60 text-xs font-bold cursor-pointer transition-colors"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            <span>Sign in to join Team Chat</span>
-          </button>
+          </>
         )}
       </div>
     </div>

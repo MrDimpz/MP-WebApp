@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   Database,
   Download,
@@ -11,6 +12,7 @@ import {
   LogIn,
   RefreshCw,
   Server,
+  Sparkles,
   Upload,
   UploadCloud,
 } from 'lucide-react';
@@ -20,7 +22,11 @@ import { signInWithGooglePopup } from '@/lib/unified-game-auth';
 import {
   adminImportCollabBackup,
   adminRestoreCollabFromFirestore,
+  adminSetCollabEditionStatus,
+  fetchCollabEditionStatus,
   fetchCollabState,
+  type CollabEditionId,
+  type CollabEditionStatus,
   type CollabServerSnapshot,
 } from '@/collabcrossword/lib/collabSync';
 import {
@@ -44,11 +50,15 @@ export function CollabCoopAdminCard({
   enabled?: boolean;
   onDatabaseMutated?: () => void;
 }) {
+  const [selectedEdition, setSelectedEdition] = useState<CollabEditionId>('v1');
+  const [editionStatus, setEditionStatus] = useState<CollabEditionStatus | null>(null);
   const [collabState, setCollabState] = useState<CollabServerSnapshot | null>(null);
   const [loadingCollab, setLoadingCollab] = useState(false);
   const [restoringFirestore, setRestoringFirestore] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [restoringFile, setRestoringFile] = useState(false);
+  const [togglingEdition, setTogglingEdition] = useState(false);
+  const [confirmToggle, setConfirmToggle] = useState(false);
   const [fbSigningIn, setFbSigningIn] = useState(false);
   const [fbAdminEmail, setFbAdminEmail] = useState<string | null>(() =>
     isSignedInAsFirebaseAdmin() ? auth.currentUser?.email || null : null,
@@ -57,20 +67,27 @@ export function CollabCoopAdminCard({
   const [statusError, setStatusError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const refreshCollabState = useCallback(async () => {
-    setLoadingCollab(true);
-    try {
-      const snap = await fetchCollabState();
-      setCollabState(snap);
-    } finally {
-      setLoadingCollab(false);
-    }
-  }, []);
+  const refreshCollabState = useCallback(
+    async (targetEdition: CollabEditionId = selectedEdition) => {
+      setLoadingCollab(true);
+      try {
+        const [edStatus, snap] = await Promise.all([
+          fetchCollabEditionStatus(),
+          fetchCollabState(targetEdition),
+        ]);
+        setEditionStatus(edStatus);
+        setCollabState(snap);
+      } finally {
+        setLoadingCollab(false);
+      }
+    },
+    [selectedEdition],
+  );
 
   useEffect(() => {
     if (!enabled) return;
-    void refreshCollabState();
-  }, [enabled, refreshCollabState]);
+    void refreshCollabState(selectedEdition);
+  }, [enabled, selectedEdition, refreshCollabState]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, () => {
@@ -86,7 +103,8 @@ export function CollabCoopAdminCard({
       await signInWithGooglePopup();
       if (isSignedInAsFirebaseAdmin()) {
         setFbAdminEmail(auth.currentUser?.email || null);
-        setStatusSuccess('Verified as Firebase Admin. Colossal Co-Op restore unlocked.');
+        setStatusSuccess('Verified as Firebase Admin. Colossal Co-Op controls unlocked.');
+        void refreshCollabState(selectedEdition);
       } else {
         setStatusError(
           `Signed in as ${auth.currentUser?.email || 'user'}, which is not the verified admin account (Phreakfrog@gmail.com).`,
@@ -104,9 +122,13 @@ export function CollabCoopAdminCard({
     setStatusSuccess(null);
     setBackingUp(true);
     try {
-      const snap = await fetchCollabState();
+      const snap = await fetchCollabState(selectedEdition);
       if (!snap) {
-        setStatusError('Could not read live Colossal Co-Op state right now.');
+        setStatusError(
+          selectedEdition === 'v2' && !editionStatus?.v1Completed && !fbAdminEmail
+            ? 'Sign in as Firebase Admin to read hidden Edition 2 state.'
+            : 'Could not read live Colossal Co-Op state right now.',
+        );
         return;
       }
       setCollabState(snap);
@@ -114,7 +136,8 @@ export function CollabCoopAdminCard({
       const dateStamp = `${now.toISOString().slice(0, 10)}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
       const backupPayload = {
         type: 'colossal-coop-backup',
-        version: 1,
+        version: 2,
+        edition: selectedEdition,
         exportedAt: now.toISOString(),
         counts: {
           seats: snap.seats.length,
@@ -126,12 +149,12 @@ export function CollabCoopAdminCard({
         chat: snap.chat,
       };
       triggerTextFileDownload(
-        `colossal-coop-backup-${dateStamp}.json`,
+        `colossal-coop-${selectedEdition}-backup-${dateStamp}.json`,
         JSON.stringify(backupPayload, null, 2),
         'application/json;charset=utf-8',
       );
       setStatusSuccess(
-        `Downloaded Colossal Co-Op backup (${snap.seats.length} players, ${Object.keys(snap.cells).length.toLocaleString()} letters, ${snap.chat.length} chat messages).`,
+        `Downloaded ${selectedEdition === 'v2' ? 'Edition 2' : 'Volume 1'} backup (${snap.seats.length} players, ${Object.keys(snap.cells).length.toLocaleString()} letters, ${snap.chat.length} chat messages).`,
       );
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Backup failed.');
@@ -145,11 +168,11 @@ export function CollabCoopAdminCard({
     setStatusSuccess(null);
     setRestoringFirestore(true);
     try {
-      const res = await adminRestoreCollabFromFirestore();
-      if (res.state) {
+      const res = await adminRestoreCollabFromFirestore('v1');
+      if (res.state && selectedEdition === 'v1') {
         setCollabState(res.state);
       } else {
-        void refreshCollabState();
+        void refreshCollabState(selectedEdition);
       }
       if (!res.ok) {
         setStatusError(res.message);
@@ -175,6 +198,7 @@ export function CollabCoopAdminCard({
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as {
+        edition?: CollabEditionId;
         seats?: unknown[];
         cells?: Record<string, unknown>;
         chat?: unknown[];
@@ -208,15 +232,19 @@ export function CollabCoopAdminCard({
           ? parsed.collabChat
           : [];
 
+      const targetEdition: CollabEditionId =
+        parsed?.edition === 'v2' ? 'v2' : parsed?.edition === 'v1' ? 'v1' : selectedEdition;
+
       const res = await adminImportCollabBackup({
+        edition: targetEdition,
         seats: seatsList,
         cells: cellsObj,
         chat: chatList,
       });
-      if (res.state) {
+      if (res.state && targetEdition === selectedEdition) {
         setCollabState(res.state);
       } else {
-        void refreshCollabState();
+        void refreshCollabState(selectedEdition);
       }
       if (!res.ok) {
         setStatusError(res.message);
@@ -235,10 +263,37 @@ export function CollabCoopAdminCard({
     }
   };
 
+  const handleToggleEditionTransition = async () => {
+    const nextV1Completed = !Boolean(editionStatus?.v1Completed);
+    setStatusError(null);
+    setStatusSuccess(null);
+    setTogglingEdition(true);
+    try {
+      const res = await adminSetCollabEditionStatus(nextV1Completed);
+      if (!res.ok) {
+        setStatusError(res.message);
+      } else {
+        if (res.status) setEditionStatus(res.status);
+        setStatusSuccess(res.message);
+        setConfirmToggle(false);
+        const nextView: CollabEditionId = nextV1Completed ? 'v2' : 'v1';
+        setSelectedEdition(nextView);
+        void refreshCollabState(nextView);
+        onDatabaseMutated?.();
+      }
+    } finally {
+      setTogglingEdition(false);
+    }
+  };
+
   const seatCount = collabState?.seats.length ?? 0;
   const cellCount = collabState ? Object.keys(collabState.cells).length : 0;
   const chatCount = collabState?.chat.length ?? 0;
-  const isBusy = restoringFirestore || backingUp || restoringFile;
+  const v1Completed = Boolean(editionStatus?.v1Completed);
+  const v1TotalWhite = editionStatus?.v1TotalWhiteCells ?? 22849;
+  const v1SolvedWhite = editionStatus?.v1SolvedWhiteCells ?? 0;
+  const v1Percent = v1TotalWhite > 0 ? Math.min(100, (v1SolvedWhite / v1TotalWhite) * 100) : 0;
+  const isBusy = restoringFirestore || backingUp || restoringFile || togglingEdition;
 
   return (
     <div className="rounded-xl border border-emerald-400/25 bg-[#0b0c12] p-4 text-slate-100">
@@ -257,24 +312,75 @@ export function CollabCoopAdminCard({
           </div>
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-              Colossal Co-Op · Backup &amp; Progress Recovery
+              Colossal Co-Op · Editions, Backup &amp; Progress Recovery
             </div>
             <div className="mt-0.5 text-xs text-slate-400">
-              Download a full board backup or restore players, colours, placed letters, and chat
-              straight into your Hostinger database.
+              Edition 2 (10,173 new clues) unlocks automatically when Volume 1 is 100% solved, moving
+              Volume 1 behind an Archive button.
             </div>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => void refreshCollabState()}
+          onClick={() => void refreshCollabState(selectedEdition)}
           disabled={loadingCollab || isBusy}
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 disabled:opacity-50"
         >
           <RefreshCw size={13} className={loadingCollab ? 'animate-spin' : ''} />
           Refresh Counts
         </button>
+      </div>
+
+      {/* Edition Release Status Bar */}
+      <div className="mt-3 rounded-lg border border-purple-400/25 bg-[#12101d] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            {v1Completed ? (
+              <span className="inline-flex items-center gap-1.5 text-amber-300">
+                <Sparkles size={14} />
+                Edition 2 LIVE (10,173 clues) · Volume 1 Archived
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                <Archive size={14} />
+                Volume 1 Active · Edition 2 Hidden Until Complete
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] font-mono text-slate-300">
+            Vol. 1 Progress: {v1SolvedWhite.toLocaleString()} / {v1TotalWhite.toLocaleString()} cells ({v1Percent.toFixed(1)}%)
+          </div>
+        </div>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all"
+            style={{ width: `${v1Percent}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Edition Selector Tabs for Backup / Restore Inspection */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'v1' as const, label: v1Completed ? 'Volume 1 (Archived · 4,535 clues)' : 'Volume 1 (Live · 4,535 clues)' },
+            { id: 'v2' as const, label: v1Completed ? 'Edition 2 (Live · 10,173 clues)' : 'Edition 2 (Hidden · 10,173 clues)' },
+          ]
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setSelectedEdition(tab.id)}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+              selectedEdition === tab.id
+                ? 'border-amber-400/70 bg-amber-400/15 text-amber-200'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10 hover:text-slate-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
@@ -296,19 +402,21 @@ export function CollabCoopAdminCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => void handleRestoreFromFirestore()}
-          disabled={isBusy}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:opacity-50"
-        >
-          {restoringFirestore ? (
-            <Loader2 size={14} className="animate-spin" />
-          ) : (
-            <UploadCloud size={14} />
-          )}
-          {restoringFirestore ? 'Restoring from Firestore...' : 'Restore Colossal Co-Op'}
-        </button>
+        {selectedEdition === 'v1' && (
+          <button
+            type="button"
+            onClick={() => void handleRestoreFromFirestore()}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:opacity-50"
+          >
+            {restoringFirestore ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <UploadCloud size={14} />
+            )}
+            {restoringFirestore ? 'Restoring from Firestore...' : 'Restore Vol. 1 from Firestore'}
+          </button>
+        )}
 
         <button
           type="button"
@@ -317,7 +425,9 @@ export function CollabCoopAdminCard({
           className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:brightness-105 disabled:opacity-50"
         >
           {backingUp ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          {backingUp ? 'Preparing Backup...' : 'Backup Colossal Co-Op'}
+          {backingUp
+            ? 'Preparing Backup...'
+            : `Backup ${selectedEdition === 'v2' ? 'Edition 2' : 'Volume 1'}`}
         </button>
 
         <button
@@ -329,6 +439,40 @@ export function CollabCoopAdminCard({
           {restoringFile ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
           {restoringFile ? 'Importing Backup...' : 'Restore Backup (.json)'}
         </button>
+
+        {!confirmToggle ? (
+          <button
+            type="button"
+            onClick={() => setConfirmToggle(true)}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/40 bg-purple-500/15 px-3 py-2 text-xs font-bold text-purple-200 hover:bg-purple-500/25 disabled:opacity-50"
+          >
+            <Archive size={13} />
+            {v1Completed ? 'Admin: Revert to Vol. 1' : 'Admin: Archive Vol. 1 & Launch Ed. 2'}
+          </button>
+        ) : (
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-400/10 px-2.5 py-1.5 text-xs">
+            <span className="font-bold text-amber-200">
+              {v1Completed ? 'Re-hide Edition 2 & resume Vol. 1?' : 'Archive Vol. 1 & unlock Edition 2 now?'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleToggleEditionTransition()}
+              disabled={togglingEdition}
+              className="rounded bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+            >
+              {togglingEdition ? 'Saving...' : 'Confirm'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmToggle(false)}
+              disabled={togglingEdition}
+              className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-200 hover:bg-white/20"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         {!fbAdminEmail && (
           <button

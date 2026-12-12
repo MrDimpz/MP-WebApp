@@ -56,6 +56,7 @@ interface CollabSidebarProps {
   onToggleDesktop?: () => void;
   isOpenOnMobile: boolean;
   onCloseMobile?: () => void;
+  readOnlyArchive?: boolean;
 }
 
 export const CollabSidebar: React.FC<CollabSidebarProps> = ({
@@ -85,6 +86,7 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
   onToggleDesktop,
   isOpenOnMobile,
   onCloseMobile,
+  readOnlyArchive = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -362,6 +364,7 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                 if (onCloseMobile) onCloseMobile();
               }}
               onOpenSignIn={onOpenSignIn}
+              readOnlyArchive={readOnlyArchive}
             />
           </div>
         )}
@@ -391,7 +394,7 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                 className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#11031A] border border-purple-300 dark:border-purple-700/70 rounded-lg text-[#2B0938] dark:text-white focus:outline-none focus:border-[#F6C915] cursor-pointer"
               >
                 <option value="all">
-                  All 36 Sectors ({puzzle.words.length.toLocaleString()} Clues)
+                  All {puzzle.sectors.length} Sectors ({puzzle.words.length.toLocaleString()} Clues)
                 </option>
                 {puzzle.sectors.map((sec) => (
                   <option key={sec.id} value={sec.id}>
@@ -535,27 +538,29 @@ export const CollabSidebar: React.FC<CollabSidebarProps> = ({
                   {remotePlayers.length} active online now
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onOpenColorPicker}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0 ${
-                  mySeat?.colorChanged
-                    ? 'bg-purple-100 dark:bg-[#2a0c42] text-[#4a1259] dark:text-purple-200 border border-purple-300 dark:border-purple-700/70'
-                    : 'bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830]'
-                }`}
-              >
-                {mySeat?.colorChanged ? (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Colour Locked</span>
-                  </>
-                ) : (
-                  <>
-                    <Palette className="w-3.5 h-3.5" />
-                    <span>{mySeat ? 'Change Colour (1 Left)' : 'Pick Colour'}</span>
-                  </>
-                )}
-              </button>
+              {!readOnlyArchive && (
+                <button
+                  type="button"
+                  onClick={onOpenColorPicker}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0 ${
+                    mySeat?.colorChanged
+                      ? 'bg-purple-100 dark:bg-[#2a0c42] text-[#4a1259] dark:text-purple-200 border border-purple-300 dark:border-purple-700/70'
+                      : 'bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830]'
+                  }`}
+                >
+                  {mySeat?.colorChanged ? (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Colour Locked</span>
+                    </>
+                  ) : (
+                    <>
+                      <Palette className="w-3.5 h-3.5" />
+                      <span>{mySeat ? 'Change Colour (1 Left)' : 'Pick Colour'}</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-purple-200/60 dark:divide-purple-900/50">

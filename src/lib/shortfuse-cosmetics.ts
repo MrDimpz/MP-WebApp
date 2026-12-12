@@ -10,7 +10,11 @@ import {
 import { auth, db } from '../firebase';
 import {
   CLOUD_HYDRATED_EVENT,
+  isUserCloudHydrated,
+  recordServerWbrCosmeticsSnapshot,
+  refreshWbrCosmeticsBucketFromCloud,
   scheduleCloudProgressSync,
+  waitForUserCloudHydration,
 } from './cloud-progress';
 import { handleFirestoreError, OperationType } from './firestore-errors';
 import {
@@ -203,7 +207,7 @@ function readLegacyWbrCosmetics(): ShortFuseCosmeticsState | null {
       coins,
       unlockedCosmetics,
       loadout,
-      updatedAt: Date.now(),
+      updatedAt: 1,
     });
   } catch {
     return null;
@@ -710,6 +714,13 @@ export function usePlayerAvatarLoadout(params: {
     const sync = () => {
       setLoadout(compute());
     };
+    const onVisibility = () => {
+      if (document.hidden) return;
+      if (currentAuthUser?.uid && isUserCloudHydrated(currentAuthUser.uid)) {
+        void refreshWbrCosmeticsBucketFromCloud({ force: false });
+      }
+      sync();
+    };
     sync();
     window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
     window.addEventListener(CLOUD_HYDRATED_EVENT, sync);
@@ -717,6 +728,7 @@ export function usePlayerAvatarLoadout(params: {
     window.addEventListener('mp-tiktok-link-updated', sync);
     window.addEventListener('mp-site-auth-updated', sync);
     window.addEventListener('storage', sync);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
       window.removeEventListener(CLOUD_HYDRATED_EVENT, sync);
@@ -724,8 +736,9 @@ export function usePlayerAvatarLoadout(params: {
       window.removeEventListener('mp-tiktok-link-updated', sync);
       window.removeEventListener('mp-site-auth-updated', sync);
       window.removeEventListener('storage', sync);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [compute, hideCosmetics]);
+  }, [compute, hideCosmetics, currentAuthUser?.uid]);
 
   return loadout;
 }
@@ -739,12 +752,30 @@ export function saveShortFuseCosmetics(
   nextRaw: ShortFuseCosmeticsState,
   options?: { syncLoadoutToPublic?: boolean; immediateCloud?: boolean },
 ): ShortFuseCosmeticsState {
-  const clean = sanitizeCosmeticsState({
-    ...nextRaw,
-    updatedAt: Date.now(),
-  });
   const uid = user?.uid || null;
   const key = getShortFuseCosmeticsStorageKey(uid);
+  let prevUpdatedAt = 0;
+  if (typeof window !== 'undefined') {
+    try {
+      const existingRaw = window.localStorage.getItem(key);
+      if (existingRaw) {
+        const parsed = JSON.parse(existingRaw);
+        const n = Number(parsed?.updatedAt || 0);
+        if (Number.isFinite(n) && n > 0) prevUpdatedAt = Math.floor(n);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const nextUpdatedAt = Math.max(
+    Date.now(),
+    prevUpdatedAt + 1,
+    Number(nextRaw.updatedAt || 0),
+  );
+  const clean = sanitizeCosmeticsState({
+    ...nextRaw,
+    updatedAt: nextUpdatedAt,
+  });
 
   if (typeof window !== 'undefined') {
     try {
@@ -815,6 +846,7 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
   const [state, setState] = useState<ShortFuseCosmeticsState>(() =>
     loadShortFuseCosmetics(uid),
   );
+  const [hydratedTick, setHydratedTick] = useState(0);
   const [syncingCoins, setSyncingCoins] = useState(false);
   const [lastClaimedCoins, setLastClaimedCoins] = useState(0);
 
@@ -823,15 +855,19 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     const refresh = () => {
       setState(loadShortFuseCosmetics(uid));
     };
+    const onHydrated = () => {
+      refresh();
+      setHydratedTick((t) => t + 1);
+    };
     refresh();
 
     if (typeof window === 'undefined') return;
     window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, refresh);
-    window.addEventListener(CLOUD_HYDRATED_EVENT, refresh);
+    window.addEventListener(CLOUD_HYDRATED_EVENT, onHydrated);
     window.addEventListener('storage', refresh);
     return () => {
       window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, refresh);
-      window.removeEventListener(CLOUD_HYDRATED_EVENT, refresh);
+      window.removeEventListener(CLOUD_HYDRATED_EVENT, onHydrated);
       window.removeEventListener('storage', refresh);
     };
   }, [uid]);
@@ -844,10 +880,24 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     if (!currentUser?.uid) return 0;
     setSyncingCoins(true);
     try {
+      // Ensure initial cloud hydration finishes before claiming or merging coins
+      await waitForUserCloudHydration();
+
       const res = await syncAndClaimViewerWalletForCurrentUser({ force });
-      if (res.claimedCoins > 0) {
+      if (res.serverCosmetics) {
+        // MySQL atomically credited any claimed LIVE coins into user_progress.wbr_cosmetics
+        recordServerWbrCosmeticsSnapshot(currentUser.uid, res.serverCosmetics);
+        setState(loadShortFuseCosmetics(uid));
+      } else if (force) {
+        // Manual sync pulls latest cosmetics/coins from cloud even if no LIVE coins were pending
+        await refreshWbrCosmeticsBucketFromCloud({ force: true });
+        setState(loadShortFuseCosmetics(uid));
+      }
+
+      if (res.localOnlyClaimedCoins > 0) {
+        // Offline / Firestore-fallback path where server did not already credit user_progress
         const current = loadShortFuseCosmetics(uid);
-        const nextCoins = Math.max(0, Math.floor(current.coins + res.claimedCoins));
+        const nextCoins = Math.max(0, Math.floor(current.coins + res.localOnlyClaimedCoins));
         const next = saveShortFuseCosmetics(
           currentUser,
           {
@@ -858,6 +908,9 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
           { immediateCloud: true },
         );
         setState(next);
+      }
+
+      if (res.claimedCoins > 0) {
         setLastClaimedCoins(res.claimedCoins);
         return res.claimedCoins;
       }
@@ -888,7 +941,36 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     };
   }, [uid, linkedHandle, syncEarnedCoins]);
 
-  // Keep public loadout registry synced when signed-in user links/updates their TikTok handle
+  // Keep coins & equipped avatar decorations in sync across PC and mobile when
+  // opening the store or returning to an already-open tab (throttled to 12s).
+  useEffect(() => {
+    if (!uid || typeof window === 'undefined') return;
+    let active = true;
+
+    const pullLatest = () => {
+      if (!active || document.hidden) return;
+      if (!isUserCloudHydrated(uid)) return;
+      void refreshWbrCosmeticsBucketFromCloud({ force: false }).then(() => {
+        if (active) setState(loadShortFuseCosmetics(uid));
+      });
+    };
+
+    pullLatest();
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) pullLatest();
+    };
+    window.addEventListener('focus', pullLatest);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', pullLatest);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [uid, hydratedTick]);
+
+  // Keep public loadout registry synced ONLY after initial cloud hydration finishes
+  // so a stale device never overwrites the server's public outfit on boot.
   useEffect(() => {
     if (!user?.uid) return;
     recordLocalPublicLoadout({
@@ -897,6 +979,7 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
       displayName,
       loadout: state.loadout,
     });
+    if (!isUserCloudHydrated(user.uid)) return;
     const hasCustomLoadout =
       state.loadout.hat !== DEFAULT_LOADOUT.hat ||
       state.loadout.trail !== DEFAULT_LOADOUT.trail ||
@@ -904,7 +987,7 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     if (hasCustomLoadout) {
       void syncPublicShortFuseLoadoutToCloud(user, state.loadout);
     }
-  }, [user, linkedHandle, displayName, state.loadout]);
+  }, [user, linkedHandle, displayName, state.loadout, hydratedTick]);
 
   const unlockedSet = new Set(state.unlockedCosmetics);
 
@@ -963,7 +1046,7 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
           } as PlayerLoadout,
           updatedAt: Date.now(),
         },
-        { syncLoadoutToPublic: true },
+        { syncLoadoutToPublic: true, immediateCloud: true },
       );
       setState(next);
       return { ok: true, action: 'equipped' };

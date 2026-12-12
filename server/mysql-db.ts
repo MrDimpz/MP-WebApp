@@ -319,6 +319,52 @@ const SCHEMA_STATEMENTS = [
     PRIMARY KEY (message_id),
     KEY idx_collab_chat_created (created_at_ms)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_meta (
+    meta_key VARCHAR(32) NOT NULL,
+    active_edition VARCHAR(8) NOT NULL DEFAULT 'v1',
+    v1_completed TINYINT(1) NOT NULL DEFAULT 0,
+    v1_completed_at_ms BIGINT NULL,
+    updated_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (meta_key)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_v2_seats (
+    color_id VARCHAR(16) NOT NULL,
+    color_hex VARCHAR(16) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    letters_placed INT NOT NULL DEFAULT 0,
+    words_solved INT NOT NULL DEFAULT 0,
+    color_changed TINYINT(1) NOT NULL DEFAULT 0,
+    last_active_ms BIGINT NOT NULL,
+    created_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (color_id),
+    UNIQUE KEY uq_collab_v2_seat_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_v2_cells (
+    cell_key VARCHAR(24) NOT NULL,
+    letter CHAR(1) NOT NULL,
+    color_id VARCHAR(16) NOT NULL,
+    color_hex VARCHAR(16) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    updated_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (cell_key),
+    KEY idx_collab_v2_cells_updated (updated_at_ms),
+    KEY idx_collab_v2_cells_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS collab_crossword_v2_chat (
+    message_id VARCHAR(64) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    display_name VARCHAR(64) NOT NULL DEFAULT 'Player',
+    avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+    color_id VARCHAR(16) NOT NULL DEFAULT '',
+    color_hex VARCHAR(16) NOT NULL DEFAULT '#6D28D9',
+    text VARCHAR(420) NOT NULL,
+    created_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (message_id),
+    KEY idx_collab_v2_chat_created (created_at_ms)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   `CREATE TABLE IF NOT EXISTS overlay_sessions (
     doc_id VARCHAR(160) NOT NULL,
     game_id VARCHAR(64) NOT NULL,
