@@ -1,12 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Coins,
   Database,
   Eye,
   EyeOff,
+  Gift,
   Grid2x2,
   KeyRound,
+  Loader2,
   Lock,
+  LogIn,
   LogOut,
   RefreshCw,
   Search,
@@ -15,17 +19,26 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '@/firebase';
 import {
   AdminMysqlMigrationPanel,
   CollabCoopAdminCard,
 } from '@/components/admin-mysql-migration-panel';
+import { recordServerWbrCosmeticsSnapshot } from '@/lib/cloud-progress';
+import { isSignedInAsFirebaseAdmin } from '@/lib/firestore-mysql-export';
 import {
   logoutInteractiveAdmin,
   useInteractiveAuthStore,
   verifyInteractiveAdminLogin,
 } from '@/lib/interactive-key-auth';
 import {
+  mysqlAdminAwardCoins,
+  mysqlAdminGetUserCoins,
+} from '@/lib/mysql-client';
+import {
   normalizeTikTokHandle,
+  signInWithGooglePopup,
   useRegisteredUsersDirectory,
   type RegisteredUserRecord,
 } from '@/lib/unified-game-auth';
@@ -62,11 +75,154 @@ function formatRelativeDate(ts: number): string {
   }
 }
 
+const COIN_AWARD_PRESETS = [100, 250, 500, 1000, 2500] as const;
+
 export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boolean }) {
   const { users, loading, refresh } = useRegisteredUsersDirectory(enabled);
   const { users: streamKeyUsers } = useInteractiveAuthStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<DirectoryFilter>('all');
+
+  // Fuse Coins Admin Award state
+  const [isFbAdmin, setIsFbAdmin] = useState<boolean>(() => isSignedInAsFirebaseAdmin());
+  const [fbSigningIn, setFbSigningIn] = useState(false);
+  const [coinBalances, setCoinBalances] = useState<Record<string, number>>({});
+  const [awardTargetUid, setAwardTargetUid] = useState<string | null>(null);
+  const [awardAmountInput, setAwardAmountInput] = useState<string>('500');
+  const [awardNoteInput, setAwardNoteInput] = useState<string>('');
+  const [awardBusy, setAwardBusy] = useState(false);
+  const [showHandleAwardBar, setShowHandleAwardBar] = useState(false);
+  const [customHandleInput, setCustomHandleInput] = useState('');
+  const [awardFeedback, setAwardFeedback] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const loadCoinBalances = useCallback(async () => {
+    if (!enabled || !isSignedInAsFirebaseAdmin()) return;
+    const balances = await mysqlAdminGetUserCoins();
+    if (balances) {
+      setCoinBalances(balances);
+    }
+  }, [enabled]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, () => {
+      const ok = isSignedInAsFirebaseAdmin();
+      setIsFbAdmin(ok);
+      if (ok && enabled) {
+        void loadCoinBalances();
+      }
+    });
+    return () => unsub();
+  }, [enabled, loadCoinBalances]);
+
+  useEffect(() => {
+    if (enabled && isFbAdmin) {
+      void loadCoinBalances();
+    }
+  }, [enabled, isFbAdmin, loadCoinBalances]);
+
+  const handleAdminGoogleSignIn = async () => {
+    setAwardFeedback(null);
+    setFbSigningIn(true);
+    try {
+      await signInWithGooglePopup();
+      if (isSignedInAsFirebaseAdmin()) {
+        setIsFbAdmin(true);
+        setAwardFeedback({
+          tone: 'success',
+          message: 'Verified as Firebase Admin. You can now award Avatar Store Fuse Coins to any user.',
+        });
+        void loadCoinBalances();
+      } else {
+        setAwardFeedback({
+          tone: 'error',
+          message: `Signed in as ${auth.currentUser?.email || 'user'}, which is not the verified admin account (Phreakfrog@gmail.com).`,
+        });
+      }
+    } catch (err) {
+      setAwardFeedback({
+        tone: 'error',
+        message: err instanceof Error ? err.message : 'Google sign-in failed.',
+      });
+    } finally {
+      setFbSigningIn(false);
+    }
+  };
+
+  const handleAwardCoinsSubmit = async (target: {
+    targetUserId?: string;
+    tiktokHandle?: string;
+    displayName?: string;
+  }) => {
+    setAwardFeedback(null);
+    const parsedAmount = Math.floor(Number(awardAmountInput));
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 1 || parsedAmount > 1_000_000) {
+      setAwardFeedback({
+        tone: 'error',
+        message: 'Enter a whole number of Fuse Coins between 1 and 1,000,000.',
+      });
+      return;
+    }
+
+    setAwardBusy(true);
+    try {
+      const res = await mysqlAdminAwardCoins({
+        targetUserId: target.targetUserId,
+        tiktokHandle: target.tiktokHandle,
+        displayName: target.displayName,
+        amount: parsedAmount,
+        note: awardNoteInput.trim() || undefined,
+      });
+      if (!res.ok) {
+        setAwardFeedback({
+          tone: 'error',
+          message: res.error || 'Could not award Fuse Coins.',
+        });
+        return;
+      }
+
+      if (res.targetUserId && typeof res.newCoins === 'number') {
+        setCoinBalances((prev) => ({
+          ...prev,
+          [res.targetUserId!]: res.newCoins!,
+        }));
+      }
+
+      // If admin awarded coins to the account currently signed in on this browser,
+      // sync the local Avatar Store balance immediately.
+      if (
+        res.targetUserId &&
+        res.cosmetics &&
+        auth.currentUser?.uid === res.targetUserId
+      ) {
+        recordServerWbrCosmeticsSnapshot(res.targetUserId, res.cosmetics);
+      }
+
+      const recipientLabel =
+        res.tiktokHandle || res.displayName || target.displayName || target.tiktokHandle || 'user';
+
+      if (res.mode === 'pending_tiktok_handle') {
+        setAwardFeedback({
+          tone: 'success',
+          message: `Queued +${parsedAmount.toLocaleString()} Fuse Coins for ${recipientLabel}. They will automatically receive them in the Avatar Store once they link that @TikTok handle.`,
+        });
+      } else {
+        setAwardFeedback({
+          tone: 'success',
+          message: `Awarded +${parsedAmount.toLocaleString()} Fuse Coins to ${recipientLabel} (new Avatar Store balance: ${(res.newCoins ?? parsedAmount).toLocaleString()} coins).`,
+        });
+      }
+
+      setAwardTargetUid(null);
+      setAwardNoteInput('');
+      setCustomHandleInput('');
+      setShowHandleAwardBar(false);
+    } finally {
+      setAwardBusy(false);
+    }
+  };
 
   const combinedUsers = useMemo<CombinedRegisteredUser[]>(() => {
     const keyByHandle = new Map<string, { key: string; label?: string; createdAt: number }>();
@@ -303,9 +459,42 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
 
           <button
             type="button"
-            onClick={() => void refresh()}
+            onClick={() => {
+              setShowHandleAwardBar((v) => !v);
+              setAwardTargetUid(null);
+              setAwardFeedback(null);
+            }}
+            title="Award Avatar Store Fuse Coins to any @TikTok handle"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.42rem 0.72rem',
+              borderRadius: '8px',
+              border: showHandleAwardBar
+                ? '1px solid rgba(243, 179, 64, 0.7)'
+                : '1px solid rgba(243, 179, 64, 0.35)',
+              backgroundColor: showHandleAwardBar
+                ? 'rgba(243, 179, 64, 0.22)'
+                : 'rgba(243, 179, 64, 0.1)',
+              color: '#fcd34d',
+              fontSize: '0.73rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <Gift size={13} />
+            Award by @Handle
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              void refresh();
+              void loadCoinBalances();
+            }}
             disabled={loading}
-            title="Refresh all registered users"
+            title="Refresh all registered users and coin balances"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -326,6 +515,207 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
           </button>
         </div>
       </div>
+
+      {/* Award Coins Feedback Banner */}
+      {awardFeedback && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+            padding: '0.65rem 0.85rem',
+            borderRadius: '10px',
+            backgroundColor:
+              awardFeedback.tone === 'success'
+                ? 'rgba(16, 185, 129, 0.14)'
+                : 'rgba(239, 68, 68, 0.14)',
+            border:
+              awardFeedback.tone === 'success'
+                ? '1px solid rgba(16, 185, 129, 0.42)'
+                : '1px solid rgba(239, 68, 68, 0.42)',
+            color: awardFeedback.tone === 'success' ? '#6ee7b7' : '#fca5a5',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+          }}
+        >
+          <span>{awardFeedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setAwardFeedback(null)}
+            aria-label="Dismiss message"
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              padding: '0.15rem',
+              flexShrink: 0,
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Optional Award by @TikTok Handle Drawer */}
+      {showHandleAwardBar && (
+        <div
+          style={{
+            padding: '0.85rem 0.95rem',
+            borderRadius: '12px',
+            border: '1px solid rgba(243, 179, 64, 0.42)',
+            backgroundColor: 'rgba(243, 179, 64, 0.07)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.65rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#fcd34d', fontSize: '0.8rem', fontWeight: 800 }}>
+              <Coins size={15} />
+              <span>Award Avatar Store Fuse Coins by @TikTok Handle</span>
+            </div>
+            {!isFbAdmin && (
+              <button
+                type="button"
+                onClick={() => void handleAdminGoogleSignIn()}
+                disabled={fbSigningIn}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  padding: '0.35rem 0.65rem',
+                  borderRadius: '7px',
+                  border: '1px solid rgba(243, 179, 64, 0.5)',
+                  backgroundColor: 'rgba(243, 179, 64, 0.18)',
+                  color: '#fde68a',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: fbSigningIn ? 'wait' : 'pointer',
+                }}
+              >
+                {fbSigningIn ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />}
+                Verify Admin Google Account
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+            <input
+              type="text"
+              value={customHandleInput}
+              onChange={(e) => setCustomHandleInput(e.target.value)}
+              placeholder="@username"
+              style={{
+                flex: '1 1 150px',
+                minWidth: '130px',
+                padding: '0.48rem 0.7rem',
+                borderRadius: '8px',
+                border: '1px solid rgba(255,255,255,0.16)',
+                backgroundColor: '#0b0c12',
+                color: '#ffffff',
+                fontSize: '0.8rem',
+                outline: 'none',
+              }}
+            />
+            <input
+              type="number"
+              min={1}
+              max={1000000}
+              step={10}
+              value={awardAmountInput}
+              onChange={(e) => setAwardAmountInput(e.target.value)}
+              placeholder="Coins"
+              style={{
+                width: '105px',
+                padding: '0.48rem 0.65rem',
+                borderRadius: '8px',
+                border: '1px solid rgba(243, 179, 64, 0.4)',
+                backgroundColor: '#0b0c12',
+                color: '#fde68a',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                outline: 'none',
+              }}
+            />
+            <input
+              type="text"
+              value={awardNoteInput}
+              onChange={(e) => setAwardNoteInput(e.target.value)}
+              placeholder="Optional note (e.g. Giveaway)"
+              maxLength={120}
+              style={{
+                flex: '1 1 160px',
+                minWidth: '140px',
+                padding: '0.48rem 0.7rem',
+                borderRadius: '8px',
+                border: '1px solid rgba(255,255,255,0.14)',
+                backgroundColor: '#0b0c12',
+                color: '#e2e8f0',
+                fontSize: '0.78rem',
+                outline: 'none',
+              }}
+            />
+            <button
+              type="button"
+              disabled={awardBusy || !customHandleInput.trim()}
+              onClick={() =>
+                void handleAwardCoinsSubmit({
+                  tiktokHandle: normalizeTikTokHandle(customHandleInput),
+                  displayName: customHandleInput.trim(),
+                })
+              }
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.5rem 0.85rem',
+                borderRadius: '8px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #f3b340, #d99b26)',
+                color: '#111218',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: awardBusy || !customHandleInput.trim() ? 'not-allowed' : 'pointer',
+                opacity: awardBusy || !customHandleInput.trim() ? 0.55 : 1,
+              }}
+            >
+              {awardBusy ? <Loader2 size={13} className="animate-spin" /> : <Coins size={13} />}
+              Award Coins
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700 }}>Quick add:</span>
+            {COIN_AWARD_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setAwardAmountInput(String(preset))}
+                style={{
+                  padding: '0.2rem 0.5rem',
+                  borderRadius: '6px',
+                  border:
+                    awardAmountInput === String(preset)
+                      ? '1px solid rgba(243, 179, 64, 0.75)'
+                      : '1px solid rgba(255,255,255,0.14)',
+                  backgroundColor:
+                    awardAmountInput === String(preset)
+                      ? 'rgba(243, 179, 64, 0.22)'
+                      : 'rgba(255,255,255,0.04)',
+                  color: awardAmountInput === String(preset) ? '#fde68a' : '#cbd5e1',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                +{preset.toLocaleString()}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Users Directory List */}
       <div
@@ -374,161 +764,385 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
           <div style={{ maxHeight: '380px', overflowY: 'auto' }}>
             {filteredUsers.map((user, idx) => {
               const initial = (user.displayName || 'P').charAt(0).toUpperCase();
+              const isStreamKeyOnly = user.uid.startsWith('streamkey_');
+              const knownCoins = !isStreamKeyOnly ? coinBalances[user.uid] : undefined;
+              const isAwardOpen = awardTargetUid === user.uid;
               return (
                 <div
                   key={user.uid}
                   style={{
                     display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.75rem',
+                    flexDirection: 'column',
+                    gap: '0.65rem',
                     padding: '0.8rem 0.95rem',
                     borderBottom:
                       idx < filteredUsers.length - 1
                         ? '1px solid rgba(255,255,255,0.06)'
                         : 'none',
+                    backgroundColor: isAwardOpen ? 'rgba(243, 179, 64, 0.04)' : 'transparent',
                   }}
                 >
-                  {/* Display Name + Provider + Joined */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: '180px', flex: '1 1 200px' }}>
-                    <UserProfileIcon
-                      user={{
-                        uid: user.uid,
-                        photoURL: user.avatarUrl || null,
-                        linkedTikTokHandle: user.linkedTikTokHandle || null,
-                      }}
-                      imgClassName="w-[34px] h-[34px] rounded-[9px] object-cover border border-emerald-400/50 shrink-0"
-                      fallback={
-                        <div
-                          style={{
-                            width: '34px',
-                            height: '34px',
-                            borderRadius: '9px',
-                            backgroundColor: user.tiktokConnected
-                              ? 'rgba(16, 185, 129, 0.16)'
-                              : 'rgba(56, 189, 248, 0.14)',
-                            border: user.tiktokConnected
-                              ? '1px solid rgba(16, 185, 129, 0.4)'
-                              : '1px solid rgba(56, 189, 248, 0.35)',
-                            color: user.tiktokConnected ? '#34d399' : '#38bdf8',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 800,
-                            fontSize: '0.84rem',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {initial}
-                        </div>
-                      }
-                    />
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: '0.88rem',
-                          fontWeight: 700,
-                          color: '#ffffff',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {user.displayName}
-                      </div>
-                      <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                        {providerLabel(user.authProvider)} · Joined {formatRelativeDate(user.createdAt)}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Badges: TikTok Connection Status + Stream Key Status */}
                   <div
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
                       flexWrap: 'wrap',
-                      justifyContent: 'flex-end',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
                     }}
                   >
-                    {user.tiktokConnected ? (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          padding: '0.24rem 0.58rem',
-                          borderRadius: '999px',
-                          backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                          border: '1px solid rgba(16, 185, 129, 0.38)',
-                          color: '#34d399',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
+                    {/* Display Name + Provider + Joined */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: '180px', flex: '1 1 200px' }}>
+                      <UserProfileIcon
+                        user={{
+                          uid: user.uid,
+                          photoURL: user.avatarUrl || null,
+                          linkedTikTokHandle: user.linkedTikTokHandle || null,
                         }}
-                      >
-                        <CheckCircle2 size={12} />
-                        {user.linkedTikTokHandle || 'Connected'}
-                      </span>
-                    ) : (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          padding: '0.24rem 0.58rem',
-                          borderRadius: '999px',
-                          backgroundColor: 'rgba(148, 163, 184, 0.1)',
-                          border: '1px solid rgba(148, 163, 184, 0.25)',
-                          color: '#94a3b8',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        <XCircle size={12} />
-                        No TikTok Linked
-                      </span>
-                    )}
+                        imgClassName="w-[34px] h-[34px] rounded-[9px] object-cover border border-emerald-400/50 shrink-0"
+                        fallback={
+                          <div
+                            style={{
+                              width: '34px',
+                              height: '34px',
+                              borderRadius: '9px',
+                              backgroundColor: user.tiktokConnected
+                                ? 'rgba(16, 185, 129, 0.16)'
+                                : 'rgba(56, 189, 248, 0.14)',
+                              border: user.tiktokConnected
+                                ? '1px solid rgba(16, 185, 129, 0.4)'
+                                : '1px solid rgba(56, 189, 248, 0.35)',
+                              color: user.tiktokConnected ? '#34d399' : '#38bdf8',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 800,
+                              fontSize: '0.84rem',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {initial}
+                          </div>
+                        }
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: '0.88rem',
+                            fontWeight: 700,
+                            color: '#ffffff',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {user.displayName}
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                          {providerLabel(user.authProvider)} · Joined {formatRelativeDate(user.createdAt)}
+                        </div>
+                      </div>
+                    </div>
 
-                    {user.streamKey ? (
-                      <span
+                    {/* Badges: Fuse Coins + Award Coins + TikTok Status + Stream Key Status */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        flexWrap: 'wrap',
+                        justifyContent: 'flex-end',
+                      }}
+                    >
+                      {typeof knownCoins === 'number' && (
+                        <span
+                          title="Current Avatar Store Fuse Coins balance"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.28rem',
+                            padding: '0.24rem 0.55rem',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(243, 179, 64, 0.12)',
+                            border: '1px solid rgba(243, 179, 64, 0.32)',
+                            color: '#fde68a',
+                            fontSize: '0.71rem',
+                            fontWeight: 800,
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          <Coins size={11} />
+                          {knownCoins.toLocaleString()}
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAwardTargetUid((prev) => (prev === user.uid ? null : user.uid));
+                          setShowHandleAwardBar(false);
+                          setAwardFeedback(null);
+                        }}
+                        title="Award Fuse Coins for the Avatar Store"
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '0.3rem',
-                          padding: '0.24rem 0.58rem',
-                          borderRadius: '999px',
-                          backgroundColor: 'rgba(243, 179, 64, 0.15)',
-                          border: '1px solid rgba(243, 179, 64, 0.42)',
+                          padding: '0.26rem 0.6rem',
+                          borderRadius: '8px',
+                          border: isAwardOpen
+                            ? '1px solid rgba(243, 179, 64, 0.78)'
+                            : '1px solid rgba(243, 179, 64, 0.38)',
+                          backgroundColor: isAwardOpen
+                            ? 'rgba(243, 179, 64, 0.24)'
+                            : 'rgba(243, 179, 64, 0.11)',
                           color: '#f3b340',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                        }}
-                      >
-                        <KeyRound size={11} />
-                        {user.streamKey}
-                      </span>
-                    ) : (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          padding: '0.24rem 0.58rem',
-                          borderRadius: '999px',
-                          backgroundColor: 'rgba(56, 189, 248, 0.11)',
-                          border: '1px solid rgba(56, 189, 248, 0.3)',
-                          color: '#7dd3fc',
                           fontSize: '0.71rem',
-                          fontWeight: 700,
+                          fontWeight: 800,
+                          cursor: 'pointer',
                         }}
                       >
-                        Website Member · No Stream Key
-                      </span>
-                    )}
+                        <Gift size={11} />
+                        {isAwardOpen ? 'Close' : 'Award Coins'}
+                      </button>
+
+                      {user.tiktokConnected ? (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            padding: '0.24rem 0.58rem',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                            border: '1px solid rgba(16, 185, 129, 0.38)',
+                            color: '#34d399',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                          }}
+                        >
+                          <CheckCircle2 size={12} />
+                          {user.linkedTikTokHandle || 'Connected'}
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            padding: '0.24rem 0.58rem',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(148, 163, 184, 0.1)',
+                            border: '1px solid rgba(148, 163, 184, 0.25)',
+                            color: '#94a3b8',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <XCircle size={12} />
+                          No TikTok Linked
+                        </span>
+                      )}
+
+                      {user.streamKey ? (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            padding: '0.24rem 0.58rem',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(243, 179, 64, 0.15)',
+                            border: '1px solid rgba(243, 179, 64, 0.42)',
+                            color: '#f3b340',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          }}
+                        >
+                          <KeyRound size={11} />
+                          {user.streamKey}
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            padding: '0.24rem 0.58rem',
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(56, 189, 248, 0.11)',
+                            border: '1px solid rgba(56, 189, 248, 0.3)',
+                            color: '#7dd3fc',
+                            fontSize: '0.71rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          Website Member · No Stream Key
+                        </span>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Inline Award Coins Drawer for this user */}
+                  {isAwardOpen && (
+                    <div
+                      style={{
+                        padding: '0.7rem 0.8rem',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(243, 179, 64, 0.36)',
+                        backgroundColor: 'rgba(18, 19, 26, 0.92)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.55rem',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.5rem',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#fde68a' }}>
+                          Award Fuse Coins to <strong>{user.displayName}</strong>
+                          {typeof knownCoins === 'number' && (
+                            <span style={{ color: '#94a3b8', fontWeight: 600 }}>
+                              {' '}
+                              (current: {knownCoins.toLocaleString()} coins)
+                            </span>
+                          )}
+                        </div>
+                        {!isFbAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => void handleAdminGoogleSignIn()}
+                            disabled={fbSigningIn}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.3rem 0.6rem',
+                              borderRadius: '7px',
+                              border: '1px solid rgba(243, 179, 64, 0.5)',
+                              backgroundColor: 'rgba(243, 179, 64, 0.18)',
+                              color: '#fde68a',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              cursor: fbSigningIn ? 'wait' : 'pointer',
+                            }}
+                          >
+                            {fbSigningIn ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <LogIn size={12} />
+                            )}
+                            Verify Admin Google
+                          </button>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+                        {COIN_AWARD_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setAwardAmountInput(String(preset))}
+                            style={{
+                              padding: '0.32rem 0.55rem',
+                              borderRadius: '7px',
+                              border:
+                                awardAmountInput === String(preset)
+                                  ? '1px solid rgba(243, 179, 64, 0.78)'
+                                  : '1px solid rgba(255,255,255,0.14)',
+                              backgroundColor:
+                                awardAmountInput === String(preset)
+                                  ? 'rgba(243, 179, 64, 0.24)'
+                                  : 'rgba(255,255,255,0.04)',
+                              color: awardAmountInput === String(preset) ? '#fde68a' : '#cbd5e1',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            +{preset.toLocaleString()}
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min={1}
+                          max={1000000}
+                          step={10}
+                          value={awardAmountInput}
+                          onChange={(e) => setAwardAmountInput(e.target.value)}
+                          aria-label="Custom Fuse Coin amount"
+                          style={{
+                            width: '105px',
+                            padding: '0.36rem 0.6rem',
+                            borderRadius: '7px',
+                            border: '1px solid rgba(243, 179, 64, 0.42)',
+                            backgroundColor: '#0b0c12',
+                            color: '#fde68a',
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                            outline: 'none',
+                          }}
+                        />
+                        <input
+                          type="text"
+                          value={awardNoteInput}
+                          onChange={(e) => setAwardNoteInput(e.target.value)}
+                          placeholder="Optional note"
+                          maxLength={120}
+                          style={{
+                            flex: '1 1 130px',
+                            minWidth: '110px',
+                            padding: '0.36rem 0.6rem',
+                            borderRadius: '7px',
+                            border: '1px solid rgba(255,255,255,0.14)',
+                            backgroundColor: '#0b0c12',
+                            color: '#e2e8f0',
+                            fontSize: '0.76rem',
+                            outline: 'none',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={awardBusy}
+                          onClick={() =>
+                            void handleAwardCoinsSubmit({
+                              targetUserId: isStreamKeyOnly ? undefined : user.uid,
+                              tiktokHandle: user.linkedTikTokHandle || undefined,
+                              displayName: user.displayName,
+                            })
+                          }
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            padding: '0.4rem 0.8rem',
+                            borderRadius: '8px',
+                            border: 'none',
+                            background: 'linear-gradient(135deg, #f3b340, #d99b26)',
+                            color: '#111218',
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            cursor: awardBusy ? 'wait' : 'pointer',
+                            opacity: awardBusy ? 0.65 : 1,
+                          }}
+                        >
+                          {awardBusy ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Coins size={13} />
+                          )}
+                          Send +{Math.max(0, Math.floor(Number(awardAmountInput) || 0)).toLocaleString()} Coins
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

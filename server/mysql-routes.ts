@@ -1528,6 +1528,349 @@ export function registerMysqlRoutes(app: Express): void {
     }
   });
 
+  // 7b) Admin-Only Fuse Coin Balances & Award Coins (Avatar Store)
+  app.get("/api/db/admin/user-coins", async (req, res) => {
+    const pool = getMysqlPool();
+    if (!pool) {
+      res.status(503).json({
+        ok: false,
+        error: "Hostinger MySQL is not connected yet.",
+      });
+      return;
+    }
+
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    if (!isVerifiedAdminUser(authUser)) {
+      res.status(403).json({
+        ok: false,
+        error: "Verified Firebase Admin account required.",
+      });
+      return;
+    }
+
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT user_id, payload_json
+           FROM user_progress
+          WHERE bucket_id = 'wbr_cosmetics'`,
+      );
+      const balances: Record<string, number> = {};
+      for (const r of rows) {
+        const uid = String(r.user_id || "").trim();
+        if (!uid) continue;
+        try {
+          const parsed =
+            typeof r.payload_json === "string"
+              ? JSON.parse(r.payload_json)
+              : r.payload_json;
+          const rawCoins = Number(parsed?.coins);
+          if (Number.isFinite(rawCoins) && rawCoins >= 0) {
+            balances[uid] = Math.floor(rawCoins);
+          }
+        } catch {
+          // Ignore malformed row
+        }
+      }
+      res.json({ ok: true, balances });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/admin/user-coins error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load user coin balances." });
+    }
+  });
+
+  app.post("/api/db/admin/award-coins", async (req, res) => {
+    const pool = getMysqlPool();
+    if (!pool) {
+      res.status(503).json({
+        ok: false,
+        error: "Hostinger MySQL is not connected yet.",
+      });
+      return;
+    }
+
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    if (!isVerifiedAdminUser(authUser)) {
+      res.status(403).json({
+        ok: false,
+        error: "Verified Firebase Admin account required to award Fuse Coins.",
+      });
+      return;
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const rawAmount = Number(body.amount);
+    if (
+      !Number.isFinite(rawAmount) ||
+      !Number.isInteger(rawAmount) ||
+      rawAmount < 1 ||
+      rawAmount > 1_000_000
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: "Amount must be a whole number between 1 and 1,000,000.",
+      });
+      return;
+    }
+    const amount = rawAmount;
+
+    const rawUid = typeof body.targetUserId === "string" ? body.targetUserId.trim() : "";
+    const explicitUid =
+      rawUid && !rawUid.startsWith("streamkey_") && isValidId(rawUid, 128) ? rawUid : "";
+    const cleanHandle = sanitizeTikTokHandle(body.tiktokHandle);
+    const note =
+      typeof body.note === "string"
+        ? body.note.trim().slice(0, 120)
+        : "";
+
+    if (!explicitUid && !cleanHandle) {
+      res.status(400).json({
+        ok: false,
+        error: "A valid registered user or @TikTok handle is required.",
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      let resolvedUid = explicitUid;
+      let resolvedName =
+        typeof body.displayName === "string" && body.displayName.trim()
+          ? sanitizeDisplayName(body.displayName)
+          : "";
+      let resolvedHandle = cleanHandle;
+
+      if (resolvedUid) {
+        const [uRows] = await conn.query<RowDataPacket[]>(
+          `SELECT display_name, linked_tiktok_handle
+             FROM users
+            WHERE user_id = ?
+            LIMIT 1`,
+          [resolvedUid],
+        );
+        const [rRows] = await conn.query<RowDataPacket[]>(
+          `SELECT display_name, linked_tiktok_handle
+             FROM registered_users
+            WHERE user_id = ?
+            LIMIT 1`,
+          [resolvedUid],
+        );
+        if (uRows.length === 0 && rRows.length === 0 && !resolvedName) {
+          resolvedName = "Player";
+        } else {
+          resolvedName =
+            sanitizeDisplayName(
+              rRows[0]?.display_name || uRows[0]?.display_name || resolvedName,
+            );
+          resolvedHandle =
+            sanitizeTikTokHandle(
+              rRows[0]?.linked_tiktok_handle || uRows[0]?.linked_tiktok_handle || resolvedHandle,
+            );
+        }
+      } else if (cleanHandle) {
+        const [uRows] = await conn.query<RowDataPacket[]>(
+          `SELECT user_id, display_name, linked_tiktok_handle
+             FROM users
+            WHERE LOWER(linked_tiktok_handle) = ?
+            LIMIT 1`,
+          [cleanHandle.toLowerCase()],
+        );
+        const [rRows] = await conn.query<RowDataPacket[]>(
+          `SELECT user_id, display_name, linked_tiktok_handle
+             FROM registered_users
+            WHERE LOWER(linked_tiktok_handle) = ?
+            LIMIT 1`,
+          [cleanHandle.toLowerCase()],
+        );
+        const matched = uRows[0] || rRows[0];
+        if (matched && isValidId(matched.user_id, 128)) {
+          resolvedUid = String(matched.user_id);
+          resolvedName = sanitizeDisplayName(matched.display_name || cleanHandle.replace(/^@+/, ""));
+          resolvedHandle = sanitizeTikTokHandle(matched.linked_tiktok_handle || cleanHandle);
+        }
+      }
+
+      if (resolvedUid) {
+        await conn.execute(
+          `INSERT IGNORE INTO users (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
+           VALUES (?, ?, ?, 'en', 1, ?, ?)`,
+          [resolvedUid, resolvedName || "Player", resolvedHandle, now, now],
+        );
+
+        const [pRows] = await conn.query<RowDataPacket[]>(
+          `SELECT payload_json
+             FROM user_progress
+            WHERE user_id = ? AND bucket_id = 'wbr_cosmetics'
+            LIMIT 1
+            FOR UPDATE`,
+          [resolvedUid],
+        );
+
+        let existingPayload: Record<string, unknown> | null = null;
+        if (pRows.length > 0) {
+          try {
+            const parsed =
+              typeof pRows[0].payload_json === "string"
+                ? JSON.parse(pRows[0].payload_json)
+                : pRows[0].payload_json;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              existingPayload = parsed as Record<string, unknown>;
+            }
+          } catch {
+            existingPayload = null;
+          }
+        }
+
+        const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+        const prevCoinsRaw = Number(existingPayload?.coins);
+        const previousCoins =
+          Number.isFinite(prevCoinsRaw) && prevCoinsRaw >= 0
+            ? Math.floor(prevCoinsRaw)
+            : 450;
+        const newCoins = Math.min(10_000_000, previousCoins + amount);
+        const existingUnlocked = Array.isArray(existingPayload?.unlockedCosmetics)
+          ? existingPayload!.unlockedCosmetics.filter(
+              (k): k is string => typeof k === "string" && k.length > 0,
+            )
+          : [];
+        const cleanLoadout =
+          sanitizeShortFuseLoadout(existingPayload?.loadout) || {
+            hat: "none",
+            trail: "none",
+            elimEffect: "classic_sparks",
+          };
+        const prevUpdated = Number(existingPayload?.updatedAt || 0);
+        const nextUpdatedAt = Math.max(now, prevUpdated + 1);
+        const nextCosmetics: Record<string, unknown> = {
+          coins: newCoins,
+          unlockedCosmetics: Array.from(
+            new Set([
+              ...baseUnlocked,
+              ...existingUnlocked,
+              `hat:${cleanLoadout.hat}`,
+              `trail:${cleanLoadout.trail}`,
+              `elimEffect:${cleanLoadout.elimEffect}`,
+            ]),
+          ),
+          loadout: cleanLoadout,
+          updatedAt: nextUpdatedAt,
+        };
+
+        await conn.execute(
+          `INSERT INTO user_progress (user_id, bucket_id, payload_json, created_at, updated_at)
+           VALUES (?, 'wbr_cosmetics', ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             payload_json = VALUES(payload_json),
+             updated_at = VALUES(updated_at)`,
+          [resolvedUid, JSON.stringify(nextCosmetics), now, now],
+        );
+
+        await conn.commit();
+        res.json({
+          ok: true,
+          mode: "user_wallet",
+          targetUserId: resolvedUid,
+          displayName: resolvedName || "Player",
+          tiktokHandle: resolvedHandle,
+          previousCoins,
+          newCoins,
+          awardedAmount: amount,
+          updatedAt: nextUpdatedAt,
+          cosmetics: nextCosmetics,
+        });
+        return;
+      }
+
+      // Fallback for a @TikTok handle that hasn't linked a website account yet:
+      // credit interactive_viewer_credits so coins auto-claim once they link their handle.
+      const handleLower = cleanHandle.toLowerCase();
+      const [cRows] = await conn.query<RowDataPacket[]>(
+        `SELECT total_points, games_json, earned_fuse_coins, claimed_fuse_coins, recent_events_json, display_name
+           FROM interactive_viewer_credits
+          WHERE tiktok_handle = ?
+          FOR UPDATE`,
+        [handleLower],
+      );
+
+      let prevEarned = 0;
+      let prevClaimed = 0;
+      let totalPoints = 0;
+      let gamesJson = "{}";
+      let recentEvents: Array<Record<string, unknown>> = [];
+      let creditName = cleanHandle.replace(/^@+/, "");
+
+      if (cRows.length > 0) {
+        prevEarned = Math.max(0, Number(cRows[0].earned_fuse_coins) || 0);
+        prevClaimed = Math.max(0, Number(cRows[0].claimed_fuse_coins) || 0);
+        totalPoints = Math.max(0, Number(cRows[0].total_points) || 0);
+        gamesJson = String(cRows[0].games_json || "{}");
+        creditName = sanitizeDisplayName(cRows[0].display_name || creditName);
+        try {
+          const parsedEvents = JSON.parse(String(cRows[0].recent_events_json || "[]"));
+          if (Array.isArray(parsedEvents)) recentEvents = parsedEvents;
+        } catch {
+          recentEvents = [];
+        }
+      }
+
+      const nextEarned = Math.min(10_000_000, prevEarned + amount);
+      const nextUnclaimed = Math.max(0, nextEarned - prevClaimed);
+      recentEvents.unshift({
+        gameId: "wbr",
+        points: 0,
+        coins: amount,
+        timestamp: now,
+        note: note || "Admin Coin Award",
+      });
+      const trimmedEvents = recentEvents.slice(0, 25);
+
+      await conn.execute(
+        `INSERT INTO interactive_viewer_credits
+           (tiktok_handle, display_name, avatar_url, total_points, games_json, earned_fuse_coins, claimed_fuse_coins, claimed_by_uid, recent_events_json, created_at, updated_at)
+         VALUES (?, ?, '', ?, ?, ?, ?, '', ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           earned_fuse_coins = VALUES(earned_fuse_coins),
+           recent_events_json = VALUES(recent_events_json),
+           updated_at = VALUES(updated_at)`,
+        [
+          handleLower,
+          creditName,
+          totalPoints,
+          gamesJson,
+          nextEarned,
+          prevClaimed,
+          JSON.stringify(trimmedEvents),
+          now,
+          now,
+        ],
+      );
+
+      await conn.commit();
+      res.json({
+        ok: true,
+        mode: "pending_tiktok_handle",
+        targetUserId: null,
+        displayName: creditName,
+        tiktokHandle: cleanHandle,
+        previousCoins: Math.max(0, prevEarned - prevClaimed),
+        newCoins: nextUnclaimed,
+        awardedAmount: amount,
+        updatedAt: now,
+        cosmetics: null,
+      });
+    } catch (err) {
+      await conn.rollback();
+      console.error("[MySQL] POST /api/db/admin/award-coins error:", err);
+      res.status(500).json({ ok: false, error: "Failed to award Fuse Coins." });
+    } finally {
+      conn.release();
+    }
+  });
+
   // ---------------------------------------------------------------------------
   // Global Interactive All-Time Scoreboards (Hostinger MySQL)
   // ---------------------------------------------------------------------------

@@ -451,6 +451,91 @@ export async function mysqlAdminImportSnapshot(snapshot: {
   }
 }
 
+export async function mysqlAdminGetUserCoins(): Promise<Record<string, number> | null> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return null;
+  try {
+    const res = await fetch("/api/db/admin/user-coins", {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data?.ok || !data.balances || typeof data.balances !== "object") return null;
+    return data.balances as Record<string, number>;
+  } catch {
+    return null;
+  }
+}
+
+export interface MysqlAdminAwardCoinsResult {
+  ok: boolean;
+  mode?: "user_wallet" | "pending_tiktok_handle";
+  targetUserId?: string | null;
+  displayName?: string;
+  tiktokHandle?: string;
+  previousCoins?: number;
+  newCoins?: number;
+  awardedAmount?: number;
+  updatedAt?: number;
+  cosmetics?: Record<string, unknown> | null;
+  error?: string;
+}
+
+export async function mysqlAdminAwardCoins(payload: {
+  targetUserId?: string;
+  tiktokHandle?: string;
+  displayName?: string;
+  amount: number;
+  note?: string;
+}): Promise<MysqlAdminAwardCoinsResult> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) {
+    return {
+      ok: false,
+      error: "Please sign in with the verified Firebase Admin Google account (Phreakfrog@gmail.com) first.",
+    };
+  }
+  try {
+    const res = await fetch("/api/db/admin/award-coins", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      return {
+        ok: false,
+        error:
+          typeof data?.error === "string"
+            ? data.error
+            : `Could not award coins (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      ok: true,
+      mode: data.mode,
+      targetUserId: typeof data.targetUserId === "string" ? data.targetUserId : null,
+      displayName: typeof data.displayName === "string" ? data.displayName : undefined,
+      tiktokHandle: typeof data.tiktokHandle === "string" ? data.tiktokHandle : undefined,
+      previousCoins: typeof data.previousCoins === "number" ? data.previousCoins : undefined,
+      newCoins: typeof data.newCoins === "number" ? data.newCoins : undefined,
+      awardedAmount: typeof data.awardedAmount === "number" ? data.awardedAmount : payload.amount,
+      updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : undefined,
+      cosmetics:
+        data.cosmetics && typeof data.cosmetics === "object" && !Array.isArray(data.cosmetics)
+          ? (data.cosmetics as Record<string, unknown>)
+          : null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Network error while awarding coins.",
+    };
+  }
+}
+
 export interface MysqlInteractiveAllTimeRecord {
   key: string;
   name: string;
