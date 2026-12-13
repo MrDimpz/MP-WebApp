@@ -8,6 +8,8 @@ interface GuessMarqueeProps {
   items: GuessFeedItem[];
   /** Render seamlessly inside the main game panel without an outer card frame */
   embedded?: boolean;
+  /** Compact outer spacing for the 715x760 stream overlay */
+  overlayMode?: boolean;
 }
 
 const LANE_CONFIGS = [
@@ -23,9 +25,9 @@ function PlayerAvatar({ item }: { item: GuessFeedItem }) {
       handle={item.tiktokHandle}
       displayName={item.playerName}
       alt={item.playerName}
-      sizeClass="h-5 w-5"
+      sizeClass="h-6 w-6"
       borderClass="border border-[#F6C915]/55 bg-[#140321]"
-      fallbackClass="bg-gradient-to-br from-[#F6C915] to-[#B57B10] border-[#FFE46B]/70 text-[#1D0830] text-[8px] font-black leading-none"
+      fallbackClass="bg-gradient-to-br from-[#F6C915] to-[#B57B10] border-[#FFE46B]/70 text-[#1D0830] text-[9px] font-black leading-none"
       hatScale={1.15}
     />
   );
@@ -37,7 +39,7 @@ function GuessChipContent({ item }: { item: GuessFeedItem }) {
 
   return (
     <div
-      className={`h-7 px-2.5 rounded-lg border inline-flex items-center gap-1.5 shrink-0 select-none ${
+      className={`h-8 px-2.5 rounded-lg border inline-flex items-center gap-1.5 shrink-0 select-none ${
         isDuplicate
           ? 'border-amber-400/60 bg-amber-50 dark:bg-amber-950/40'
           : isSolved
@@ -47,12 +49,12 @@ function GuessChipContent({ item }: { item: GuessFeedItem }) {
     >
       <PlayerAvatar item={item} />
 
-      <span className="text-[11px] font-bold text-[#2B0938] dark:text-white max-w-[110px] truncate leading-none">
+      <span className="text-xs font-bold text-[#2B0938] dark:text-white max-w-[110px] truncate leading-none">
         {item.playerName}
       </span>
 
       <span
-        className={`font-mono text-[11px] font-black tracking-[0.08em] uppercase px-1.5 py-[1px] rounded border leading-tight whitespace-nowrap shrink-0 ${
+        className={`font-mono text-base font-black tracking-[0.06em] uppercase px-2 py-[1px] rounded border leading-none whitespace-nowrap shrink-0 ${
           isDuplicate
             ? 'border-amber-400/50 bg-amber-100/80 dark:bg-[#12031E] text-amber-800 dark:text-amber-200/90 line-through decoration-amber-600 dark:decoration-amber-400/75'
             : isSolved
@@ -84,7 +86,11 @@ function GuessChipContent({ item }: { item: GuessFeedItem }) {
  * ordering: new guesses smoothly append onto the right end of their assigned
  * lane without shifting existing chips or resetting scroll position.
  */
-export function GuessMarquee({ items, embedded = false }: GuessMarqueeProps) {
+export function GuessMarquee({
+  items,
+  embedded = false,
+  overlayMode = false,
+}: GuessMarqueeProps) {
   const laneAssignmentRef = useRef<Map<string, number>>(new Map());
   const nextLaneSlotRef = useRef<number>(0);
 
@@ -125,15 +131,21 @@ export function GuessMarquee({ items, embedded = false }: GuessMarqueeProps) {
     <div
       aria-label="Recent player guesses marquee"
       className={
-        embedded
+        overlayMode
+          ? 'bg-[#180528]/85 px-2 py-1 shrink-0'
+          : embedded
           ? 'border-t border-[#E6D9F5] dark:border-white/10 bg-[#F8F3FD]/90 dark:bg-[#180528]/85 px-3.5 sm:px-4 py-2 shrink-0'
           : 'rounded-2xl border border-[#D7C4EC] dark:border-[#D4A437]/35 bg-white/95 dark:bg-[#210736]/95 px-3 py-2 shadow-xl shrink-0'
       }
     >
-      <div className="relative h-32 w-full overflow-hidden flex flex-col justify-between py-1">
+      <div
+        className={`relative w-full overflow-hidden flex flex-col justify-between ${
+          overlayMode ? 'h-[112px] py-0.5' : 'h-32 py-1'
+        }`}
+      >
         {items.length === 0 ? (
           <div className="h-full w-full flex items-center justify-center text-center px-3 rounded-lg border border-dashed border-[#D7C4EC] dark:border-[#D4A437]/25 bg-white/80 dark:bg-[#12031E]/70">
-            <p className="text-[11px] font-medium text-[#6B4A8A] dark:text-[#B8A0D6] truncate">
+            <p className="text-xs font-medium text-[#6B4A8A] dark:text-[#B8A0D6] truncate">
               Player pictures, names, guesses &amp; duplicate alerts scroll here live.
             </p>
           </div>

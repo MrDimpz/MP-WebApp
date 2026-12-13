@@ -864,8 +864,11 @@ a {
 }
 
 .fw-avatar-wrap {
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -1825,117 +1828,229 @@ a {
 }
 
 &.wikirec-overlay {
-  --app-width: min(691px, 100%);
+  --app-width: min(695px, 100%);
+  width: 100%;
+  max-width: 715px;
+  margin: 0 auto;
   min-height: 0;
-  height: auto;
+  height: min(760px, 100vh);
+  max-height: 100vh;
+  overflow: hidden;
   justify-content: flex-start;
   align-items: center;
-  padding: 6px 12px;
+  padding: 6px 10px;
+  gap: 0;
 }
 
 &.wikirec-overlay.wikirec-overlay-transparent {
   background: transparent !important;
   background-image: none !important;
   min-height: 0;
-  height: auto;
-  padding: 6px 12px;
+  height: min(760px, 100vh);
+  max-height: 100vh;
+  overflow: hidden;
+  padding: 6px 10px;
 }
 
 &.wikirec-overlay .app-stage {
-  justify-content: center;
-  align-items: flex-start;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
   width: 100%;
   max-width: 695px;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
 }
 
 &.wikirec-overlay .game-center-col {
+  gap: 5px;
+  height: 100%;
+  min-height: 0;
+  justify-content: space-between;
+}
+
+&.wikirec-overlay .topbar {
+  padding: 4px 10px;
   gap: 6px;
 }
 
+&.wikirec-overlay .logo-text {
+  font-size: 1.12rem;
+  line-height: 1.1;
+}
+
+&.wikirec-overlay .counts {
+  gap: 6px;
+}
+
+&.wikirec-overlay .count {
+  font-size: 0.82rem;
+}
+
+&.wikirec-overlay .count .badge {
+  width: 20px;
+  height: 20px;
+  font-size: 0.72rem;
+}
+
 &.wikirec-overlay .layout {
-  gap: 6px 14px;
+  gap: 4px 12px;
+  align-items: stretch;
+}
+
+&.wikirec-overlay .left-col {
+  gap: 3px;
+  max-height: 174px;
+}
+
+&.wikirec-overlay .title-eyebrow {
+  font-size: 0.58rem;
+  margin-bottom: 2px;
 }
 
 &.wikirec-overlay .title-chips {
-  font-size: 1.12rem;
-  gap: 5px;
+  font-size: 0.96rem;
+  line-height: 1.15;
+  gap: 4px;
+  max-height: 52px;
+  overflow: hidden;
 }
 
 &.wikirec-overlay .title-chip.hidden-word {
-  font-size: 0.88rem;
-  padding: 2px 8px;
+  font-size: 0.76rem;
+  padding: 1px 6px;
+}
+
+&.wikirec-overlay .title-tier-status {
+  font-size: 0.62rem;
+  margin-top: 1px;
+  min-height: 0.9em;
+}
+
+&.wikirec-overlay .players-row {
+  gap: 5px;
+  margin-top: 2px;
 }
 
 &.wikirec-overlay .player-card {
-  padding: 7px 6px 5px;
+  padding: 6px 4px 4px;
+  gap: 1px;
 }
 
 &.wikirec-overlay .player-card .pfp {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
 }
 
 &.wikirec-overlay .player-card .pname {
-  font-size: 0.74rem;
+  font-size: 0.68rem;
 }
 
 &.wikirec-overlay .player-card .pscore {
-  font-size: 0.8rem;
+  font-size: 0.74rem;
+}
+
+&.wikirec-overlay #target-cards {
+  gap: 3px;
 }
 
 &.wikirec-overlay .tcard {
-  height: 36px;
+  height: 32px;
 }
 
 &.wikirec-overlay .tlabel,
 &.wikirec-overlay .tfinder {
-  height: 27px;
+  height: 24px;
 }
 
 &.wikirec-overlay .tword {
-  font-size: 1rem;
+  font-size: 0.92rem;
+}
+
+&.wikirec-overlay .tpfp {
+  width: 17px;
+  height: 17px;
 }
 
 &.wikirec-overlay .tname {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
 }
 
-&.wikirec-overlay .found-words-card {
-  height: 94px;
-  min-height: 94px;
-}
-
-&.wikirec-overlay .fw-marquee-lane {
-  height: 28px;
-}
-
-&.wikirec-overlay .found-word-item {
-  height: 28px;
-}
-
-&.wikirec-overlay .fw-word {
-  font-size: 0.94rem;
-}
-
-&.wikirec-overlay .fw-finder {
-  font-size: 0.78rem;
+&.wikirec-overlay .grid-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 &.wikirec-overlay .grid {
-  max-width: 632px;
+  width: 100%;
+  max-width: min(664px, calc((100vh - 372px) * 1.8));
   gap: 5px;
   padding: 6px;
 }
 
 &.wikirec-overlay .cell {
-  font-size: clamp(1.85rem, 3.6vw, 2.35rem);
+  font-size: clamp(1.65rem, 3.4vw, 2.2rem);
+}
+
+&.wikirec-overlay .found-words-card {
+  height: 88px;
+  min-height: 88px;
+}
+
+&.wikirec-overlay .fw-marquee-stage {
+  padding: 3px 0;
+}
+
+&.wikirec-overlay .fw-marquee-lane {
+  height: 26px;
+}
+
+&.wikirec-overlay .found-word-item {
+  height: 24px;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
+}
+
+&.wikirec-overlay .fw-avatar-wrap {
+  width: 18px;
+  height: 18px;
+}
+
+&.wikirec-overlay .fw-word {
+  font-size: 0.84rem;
+}
+
+&.wikirec-overlay .fw-finder {
+  font-size: 0.72rem;
+}
+
+&.wikirec-overlay .fw-pts {
+  font-size: 0.72rem;
+}
+
+&.wikirec-overlay .win-strip {
+  padding: 4px 12px;
+  gap: 10px;
+}
+
+&.wikirec-overlay .win-strip .count {
+  font-size: 0.78rem;
+}
+
+&.wikirec-overlay .win-strip .badge {
+  width: 18px;
+  height: 18px;
+  font-size: 0.68rem;
 }
 
 &.wikirec-overlay.wikirec-overlay-transparent .topbar {
   background: #240630;
   border: 1.5px solid rgba(250, 204, 21, 0.45);
   border-radius: 12px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
@@ -1943,13 +2058,13 @@ a {
   background: #240630;
   border: 1.5px solid rgba(250, 204, 21, 0.45);
   border-radius: 10px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 &.wikirec-overlay.wikirec-overlay-transparent .title-block,
 &.wikirec-overlay.wikirec-overlay-transparent .player-card,
-&.wikirec-overlay.wikirec-overlay-transparent .boggle-grid-wrap,
+&.wikirec-overlay.wikirec-overlay-transparent .grid,
 &.wikirec-overlay.wikirec-overlay-transparent .found-words-card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
 }

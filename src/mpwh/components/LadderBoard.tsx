@@ -42,6 +42,8 @@ function BracketWordRow({
   density,
   emptyLabel,
   subLabel,
+  overlayMode = false,
+  splitCompact = false,
 }: {
   entry: GuessEntry | null;
   direction: 'above' | 'below' | 'between';
@@ -49,28 +51,62 @@ function BracketWordRow({
   density: 'quad' | 'dual' | 'classic';
   emptyLabel: string;
   subLabel?: string;
+  overlayMode?: boolean;
+  splitCompact?: boolean;
 }) {
   const ArrowIcon = direction === 'below' ? ArrowUp : ArrowDown;
-  const heightClass =
-    density === 'quad'
-      ? 'h-8 px-2.5'
+  const heightClass = overlayMode
+    ? density === 'quad'
+      ? 'h-10 px-2.5'
       : density === 'dual'
-      ? 'h-9 px-3'
-      : 'h-11 px-4';
+      ? 'h-12 px-3'
+      : 'h-[76px] px-4'
+    : density === 'quad'
+    ? 'h-9 px-2.5'
+    : density === 'dual'
+    ? 'h-11 px-3'
+    : 'h-12 sm:h-14 px-4';
+
+  const wordTextClass = overlayMode
+    ? density === 'quad'
+      ? 'text-lg tracking-[0.06em]'
+      : density === 'dual'
+      ? splitCompact
+        ? 'text-lg sm:text-xl tracking-[0.05em]'
+        : 'text-2xl tracking-[0.08em]'
+      : 'text-3xl sm:text-4xl tracking-[0.1em]'
+    : density === 'quad'
+    ? 'text-sm sm:text-base tracking-[0.06em]'
+    : density === 'dual'
+    ? splitCompact
+      ? 'text-sm sm:text-base tracking-[0.05em]'
+      : 'text-base sm:text-lg tracking-[0.08em]'
+    : 'text-xl sm:text-2xl tracking-[0.1em]';
+
+  const arrowSizeClass =
+    density === 'classic'
+      ? overlayMode
+        ? 'h-5 w-5'
+        : 'h-4 w-4'
+      : 'h-3.5 w-3.5';
 
   if (!entry) {
     return (
       <div
-        className={`flex items-center justify-between gap-2 rounded-xl border border-dashed border-[#D7C4EC] dark:border-[#D4A437]/25 bg-[#F8F3FD]/85 dark:bg-[#12031E]/80 overflow-hidden ${heightClass}`}
+        className={`flex items-center justify-between gap-2 rounded-xl border border-dashed border-[#D7C4EC] dark:border-[#D4A437]/25 bg-[#F8F3FD]/85 dark:bg-[#12031E]/80 overflow-hidden shrink-0 ${heightClass}`}
       >
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6C4B8C] dark:text-[#B8A0D6] min-w-0 truncate">
+        <span
+          className={`inline-flex items-center gap-1.5 font-medium text-[#6C4B8C] dark:text-[#B8A0D6] min-w-0 truncate ${
+            overlayMode && density === 'classic' ? 'text-sm' : 'text-xs'
+          }`}
+        >
           <ArrowIcon
-            className="h-3.5 w-3.5 text-[#A57A10] dark:text-[#D4A437]/70 shrink-0"
+            className={`${arrowSizeClass} text-[#A57A10] dark:text-[#D4A437]/70 shrink-0`}
             aria-hidden="true"
           />
           <span className="truncate">{emptyLabel}</span>
         </span>
-        <span className="font-mono text-[11px] uppercase tracking-wider text-[#8C6CA8] dark:text-[#957AB8] shrink-0">
+        <span className="font-mono text-xs uppercase tracking-wider text-[#8C6CA8] dark:text-[#957AB8] shrink-0">
           {direction === 'above' ? 'A' : direction === 'below' ? 'Z' : 'A–Z'}
         </span>
       </div>
@@ -79,7 +115,7 @@ function BracketWordRow({
 
   return (
     <div
-      className={`flex items-center justify-between gap-2 rounded-xl border transition-colors overflow-hidden ${heightClass} ${
+      className={`flex items-center justify-between gap-2 rounded-xl border transition-colors overflow-hidden shrink-0 ${heightClass} ${
         entry.isHint
           ? 'border-[#C99A14]/65 dark:border-[#F6C915]/70 bg-amber-50 dark:bg-[#F6C915]/18 text-[#7A5200] dark:text-[#FFF3B0]'
           : isLatest
@@ -89,23 +125,17 @@ function BracketWordRow({
     >
       <div className="flex items-center gap-2 min-w-0">
         <ArrowIcon
-          className={`h-3.5 w-3.5 shrink-0 ${
+          className={`${arrowSizeClass} shrink-0 ${
             entry.isHint ? 'text-[#B58100] dark:text-[#F6C915]' : 'text-[#A57A10] dark:text-[#D4A437]'
           }`}
           aria-hidden="true"
         />
         <span
-          className={`font-mono font-extrabold tracking-[0.12em] uppercase truncate ${
-            density === 'quad'
-              ? 'text-xs'
-              : density === 'dual'
-              ? 'text-sm'
-              : 'text-base sm:text-lg'
-          }`}
+          className={`font-mono font-black uppercase leading-none truncate ${wordTextClass}`}
         >
           {entry.word}
         </span>
-        {subLabel && density !== 'quad' && (
+        {subLabel && density !== 'quad' && !splitCompact && (
           <span className="hidden sm:inline text-[11px] font-semibold text-[#6C4B8C] dark:text-[#C8B2E4] whitespace-nowrap shrink-0">
             {subLabel}
           </span>
@@ -120,7 +150,7 @@ function BracketWordRow({
         ) : (
           <>
             {entry.guessedBy && density === 'classic' && (
-              <span className="max-w-[110px] truncate font-semibold text-[#4C266D] dark:text-[#E5D7F7]">
+              <span className="max-w-[120px] truncate font-semibold text-[#4C266D] dark:text-[#E5D7F7]">
                 {entry.guessedBy}
               </span>
             )}
@@ -185,7 +215,13 @@ function TargetWordCard({
   return (
     <div
       className={`rounded-2xl border transition-colors ${
-        isQuad
+        overlayMode
+          ? isQuad
+            ? 'flex-1 min-h-0 flex flex-col justify-between px-2 py-1.5'
+            : isDual
+            ? 'flex-1 min-h-0 flex flex-col justify-between px-3 py-2'
+            : 'flex-1 min-h-0 flex flex-col justify-between px-4 py-3'
+          : isQuad
           ? 'px-2.5 py-2'
           : isDual
           ? 'px-3.5 py-2.5'
@@ -200,8 +236,18 @@ function TargetWordCard({
     >
       {/* Fixed-Height Target Header Line */}
       <div
-        className={`flex items-center justify-between gap-2 h-5 ${
-          isQuad ? 'mb-1.5' : isDual ? 'mb-2' : 'mb-2.5'
+        className={`flex items-center justify-between gap-2 shrink-0 ${
+          overlayMode
+            ? isQuad
+              ? 'h-4 mb-1'
+              : isDual
+              ? 'h-5 mb-1'
+              : 'h-6 mb-1.5'
+            : isQuad
+            ? 'h-5 mb-1.5'
+            : isDual
+            ? 'h-5 mb-2'
+            : 'h-5 mb-2.5'
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
@@ -213,7 +259,7 @@ function TargetWordCard({
           ) : null}
           <span
             className={`font-extrabold uppercase tracking-wider truncate ${
-              isQuad ? 'text-[10px]' : 'text-xs'
+              isQuad ? 'text-[10px]' : overlayMode && !isDual ? 'text-sm' : 'text-xs'
             } ${
               target.solved
                 ? 'text-emerald-700 dark:text-emerald-300'
@@ -236,7 +282,7 @@ function TargetWordCard({
 
         <div
           className={`flex items-center gap-1.5 shrink-0 font-mono tabular-nums ${
-            isQuad ? 'text-[10px]' : 'text-xs'
+            isQuad ? 'text-[10px]' : overlayMode && !isDual ? 'text-sm' : 'text-xs'
           }`}
         >
           {target.solved && target.winners.length > 0 ? (
@@ -255,11 +301,11 @@ function TargetWordCard({
         </div>
       </div>
 
-      {/* High-Contrast 3D Sculpted Letter Tiles (Fixed Height, Responsive Width in Quad) */}
+      {/* High-Contrast 3D Sculpted Letter Tiles (Fixed Height, Responsive Width) */}
       <div
         className={`flex items-center justify-center flex-nowrap ${
-          isQuad ? 'gap-1' : isDual ? 'gap-1.5' : 'gap-2 sm:gap-2.5'
-        }`}
+          overlayMode ? 'my-auto ' : ''
+        }${isQuad ? 'gap-1' : isDual ? 'gap-1.5' : 'gap-2 sm:gap-2.5'}`}
         aria-label={
           isRevealed && target.word
             ? `Word ${target.word.toUpperCase()}`
@@ -274,10 +320,16 @@ function TargetWordCard({
             <div
               key={i}
               className={`relative flex items-center justify-center rounded-xl font-black uppercase select-none transition-all duration-200 ${
-                isQuad
-                  ? 'h-9 flex-1 max-w-[34px] min-w-0 text-sm'
+                overlayMode
+                  ? isQuad
+                    ? 'h-11 flex-1 max-w-[38px] min-w-0 text-lg'
+                    : isDual
+                    ? 'h-14 flex-1 max-w-[58px] min-w-0 text-2xl'
+                    : 'h-20 flex-1 max-w-[74px] min-w-0 text-3xl sm:text-4xl'
+                  : isQuad
+                  ? 'h-9 flex-1 max-w-[34px] min-w-0 text-sm sm:text-base'
                   : isDual
-                  ? 'h-10 w-8 sm:h-11 sm:w-9 text-base'
+                  ? 'h-10 w-8 sm:h-11 sm:w-9 text-base sm:text-lg'
                   : 'h-12 w-10 sm:h-14 sm:w-12 text-xl sm:text-2xl'
               } ${
                 isSolvedTile
@@ -299,8 +351,16 @@ function TargetWordCard({
 
       {/* Always-Rendered Fixed-Height Footer Slot */}
       <div
-        className={`border-t border-[#E6D9F5] dark:border-white/12 flex items-center justify-between gap-2 ${
-          isQuad ? 'mt-1.5 pt-1.5 h-6' : 'mt-2 pt-2 h-7'
+        className={`border-t border-[#E6D9F5] dark:border-white/12 flex items-center justify-between gap-2 shrink-0 ${
+          overlayMode
+            ? isQuad
+              ? 'mt-1 pt-1 h-5'
+              : isDual
+              ? 'mt-1.5 pt-1.5 h-6'
+              : 'mt-2 pt-2 h-7'
+            : isQuad
+            ? 'mt-1.5 pt-1.5 h-6'
+            : 'mt-2 pt-2 h-7'
         }`}
       >
         {target.solved ? (
@@ -430,11 +490,21 @@ export function LadderBoard({
       onClick={isQuad && onSelectBoard ? onSelectBoard : undefined}
       className={
         embedded
-          ? isDual
-            ? 'relative p-3.5 sm:p-4 transition-all flex flex-col'
+          ? overlayMode
+            ? isDual
+              ? 'relative h-full p-1 transition-all flex flex-col min-h-0'
+              : 'relative h-full p-1.5 transition-all flex flex-col min-h-0'
+            : isDual
+            ? 'relative p-3 sm:p-3.5 transition-all flex flex-col'
             : 'relative p-4 sm:p-5 transition-all flex flex-col'
           : `relative overflow-hidden rounded-2xl border bg-white/95 dark:bg-[#210736]/80 transition-all flex flex-col shadow-xl ${
-              isQuad
+              overlayMode
+                ? isQuad
+                  ? 'h-full min-h-0 p-2 cursor-pointer'
+                  : isDual
+                  ? 'h-full min-h-0 p-2'
+                  : 'h-full min-h-0 p-2.5'
+                : isQuad
                 ? 'p-2.5 cursor-pointer'
                 : isDual
                 ? 'p-3.5'
@@ -450,8 +520,16 @@ export function LadderBoard({
     >
       {/* Fixed-Height Board Header */}
       <div
-        className={`flex items-center justify-between gap-2 border-b border-[#E6D9F5] dark:border-white/10 ${
-          isQuad ? 'pb-1.5 mb-1.5' : isDual ? 'pb-2 mb-2' : 'pb-2.5 mb-2.5'
+        className={`flex items-center justify-between gap-2 border-b border-[#E6D9F5] dark:border-white/10 shrink-0 ${
+          overlayMode
+            ? isQuad
+              ? 'pb-1 mb-1'
+              : 'pb-1 mb-1.5'
+            : isQuad
+            ? 'pb-1.5 mb-1.5'
+            : isDual
+            ? 'pb-2 mb-2'
+            : 'pb-2.5 mb-2.5'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -475,8 +553,14 @@ export function LadderBoard({
 
       {/* Closest-Only Alphabetical Ladder */}
       <div
-        className={`flex-1 flex flex-col justify-center ${
-          isQuad ? 'space-y-1.5' : isDual ? 'space-y-2' : 'space-y-2.5'
+        className={`flex-1 min-h-0 flex flex-col ${
+          overlayMode
+            ? isQuad
+              ? 'justify-between gap-1.5'
+              : isDual
+              ? 'justify-between gap-1.5'
+              : 'justify-between gap-2.5'
+            : `justify-center ${isQuad ? 'space-y-1.5' : isDual ? 'space-y-2' : 'space-y-2.5'}`
         }`}
       >
         <BracketWordRow
@@ -487,6 +571,7 @@ export function LadderBoard({
           )}
           density={density}
           emptyLabel="No word above yet"
+          overlayMode={overlayMode}
         />
 
         <TargetWordCard
@@ -504,7 +589,7 @@ export function LadderBoard({
         {isDual && t1 ? (
           <>
             {/* Fixed single-row middle bracket slot */}
-            <div className="h-9">
+            <div className={overlayMode ? 'h-12 shrink-0' : 'h-11 shrink-0'}>
               {middleSameWord ? (
                 <BracketWordRow
                   entry={t0.closestAfter}
@@ -515,9 +600,14 @@ export function LadderBoard({
                   density="dual"
                   emptyLabel="No word between yet"
                   subLabel="Between #1 & #2"
+                  overlayMode={overlayMode}
                 />
               ) : bothDistinctMiddle ? (
-                <div className="grid grid-cols-2 gap-2 h-9">
+                <div
+                  className={`grid grid-cols-2 gap-1.5 ${
+                    overlayMode ? 'h-12' : 'h-11'
+                  }`}
+                >
                   <BracketWordRow
                     entry={t0.closestAfter}
                     direction="below"
@@ -526,6 +616,8 @@ export function LadderBoard({
                     )}
                     density="dual"
                     emptyLabel="After #1"
+                    overlayMode={overlayMode}
+                    splitCompact
                   />
                   <BracketWordRow
                     entry={t1.closestBefore}
@@ -535,6 +627,8 @@ export function LadderBoard({
                     )}
                     density="dual"
                     emptyLabel="Before #2"
+                    overlayMode={overlayMode}
+                    splitCompact
                   />
                 </div>
               ) : t0.closestAfter ? (
@@ -545,6 +639,7 @@ export function LadderBoard({
                   density="dual"
                   emptyLabel="No word after #1 yet"
                   subLabel="After #1"
+                  overlayMode={overlayMode}
                 />
               ) : t1.closestBefore ? (
                 <BracketWordRow
@@ -554,6 +649,7 @@ export function LadderBoard({
                   density="dual"
                   emptyLabel="No word before #2 yet"
                   subLabel="Before #2"
+                  overlayMode={overlayMode}
                 />
               ) : (
                 <BracketWordRow
@@ -562,6 +658,7 @@ export function LadderBoard({
                   isLatest={false}
                   density="dual"
                   emptyLabel="No word between #1 & #2 yet"
+                  overlayMode={overlayMode}
                 />
               )}
             </div>
@@ -586,6 +683,7 @@ export function LadderBoard({
               )}
               density="dual"
               emptyLabel="No word below yet"
+              overlayMode={overlayMode}
             />
           </>
         ) : (
@@ -597,6 +695,7 @@ export function LadderBoard({
             )}
             density={density}
             emptyLabel="No word below yet"
+            overlayMode={overlayMode}
           />
         )}
       </div>

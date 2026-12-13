@@ -135,6 +135,15 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
   const isOverlay = isSoloRoute ? false : rawIsOverlay;
   const hasReceivedHostSyncRef = useRef(false);
 
+  useEffect(() => {
+    if (!isOverlay || typeof document === 'undefined') return;
+    const html = document.documentElement;
+    html.classList.add('wikirec-overlay-lock');
+    return () => {
+      html.classList.remove('wikirec-overlay-lock');
+    };
+  }, [isOverlay]);
+
   const [mode, setMode] = useState<GameMode>(() => {
     if (isSoloRoute) {
       return 'daily-solo';
@@ -2405,8 +2414,8 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
                     getItemKey={(entry) => entry.uid}
                     speedPxPerSec={laneCfg.speed}
                     initialOffsetPx={laneCfg.offset}
-                    gapPx={14}
-                    heightClassName="h-[36px]"
+                    gapPx={isOverlay ? 10 : 14}
+                    heightClassName={isOverlay ? 'h-[26px]' : 'h-[36px]'}
                     order="oldest-first"
                     fadeMask={false}
                     ariaLabel={`Submitted answers row ${laneIdx + 1}`}

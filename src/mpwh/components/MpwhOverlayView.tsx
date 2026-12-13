@@ -27,16 +27,16 @@ export function MpwhOverlayView({
 
   return (
     <div
-      className={`dark w-full max-w-[715px] h-[760px] max-h-screen mx-auto ${bgClass} text-white p-2 flex flex-col overflow-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
+      className={`dark w-full max-w-[715px] h-[760px] max-h-screen mx-auto ${bgClass} text-white p-1 flex flex-col overflow-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
     >
       <div className="w-full flex-1 min-h-0 rounded-2xl border border-[#F6C915]/55 bg-[#1B052E]/95 shadow-2xl overflow-hidden flex flex-col">
-        {/* Fixed-Height Overlay Brand Bar */}
-        <div className="h-11 px-4 border-b border-[#D4A437]/30 bg-[#140321]/90 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Compact Overlay Brand Bar */}
+        <div className="h-10 px-3 border-b border-[#D4A437]/30 bg-[#140321]/90 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
             <img
               src="/assets/aistudio/3d_logo_944e5372.png"
               alt="The Missing Piece"
-              className="h-7 w-7 rounded-full object-contain shrink-0"
+              className="h-6 w-6 rounded-full object-contain shrink-0"
             />
             <div className="min-w-0 flex items-center gap-2">
               <span className="text-sm font-black tracking-tight text-white truncate">
@@ -63,8 +63,8 @@ export function MpwhOverlayView({
           </div>
         </div>
 
-        {/* Fixed-Height Body */}
-        <div className="relative flex-1 min-h-0 overflow-hidden p-2.5 flex flex-col gap-1.5">
+        {/* Full-Bleed Overlay Body */}
+        <div className="relative flex-1 min-h-0 overflow-hidden p-1.5 flex flex-col gap-1.5">
           {/* Missing Piece Emblem Watermark (25% opacity, 90% size of main board section) */}
           <div
             aria-hidden="true"
@@ -78,9 +78,9 @@ export function MpwhOverlayView({
           </div>
 
           <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-1.5">
-            {/* Always-Rendered Fixed-Height Status / Winner Strip */}
+            {/* Compact Status / Winner Strip */}
             <div
-              className={`h-9 shrink-0 rounded-xl border px-3.5 flex items-center justify-between gap-2 ${
+              className={`h-8 shrink-0 rounded-xl border px-3 flex items-center justify-between gap-2 ${
                 isWon
                   ? 'border-[#F6C915]/60 bg-[#F6C915]/15'
                   : isGaveUp
@@ -145,10 +145,10 @@ export function MpwhOverlayView({
               )}
             </div>
 
-            {/* Fixed-Height Game Field Stage */}
-            <div className="relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden">
+            {/* Full-Height Game Field Stage (Zero Dead Space) */}
+            <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
               {!hasBoards || !state ? (
-                <div className="text-center px-6 py-8 space-y-2">
+                <div className="my-auto text-center px-6 py-8 space-y-2">
                   <p className="text-lg font-black text-white">
                     Word Hunt Extreme Ready
                   </p>
@@ -161,8 +161,8 @@ export function MpwhOverlayView({
                 <div
                   className={
                     state.mode === 'quad'
-                      ? 'grid grid-cols-2 grid-rows-2 gap-2.5 h-full items-stretch'
-                      : 'w-full'
+                      ? 'grid grid-cols-2 grid-rows-2 gap-1.5 h-full min-h-0 items-stretch'
+                      : 'w-full h-full min-h-0 flex-1 flex flex-col'
                   }
                 >
                   {state.boards.map((board) => (
@@ -170,6 +170,7 @@ export function MpwhOverlayView({
                       key={board.boardIndex}
                       board={board}
                       isQuad={state.mode === 'quad'}
+                      embedded={state.mode !== 'quad'}
                       canUseHints={false}
                       hintsRemaining={0}
                       onUseHint={() => {}}
@@ -196,9 +197,9 @@ export function MpwhOverlayView({
               )}
             </div>
 
-            {/* Always-Rendered Fixed-Height Sideways Guess Marquee */}
+            {/* Always-Rendered Tight Sideways Guess Marquee */}
             <div className="rounded-xl overflow-hidden border border-[#D4A437]/25 shrink-0">
-              <GuessMarquee items={state?.guessFeed ?? []} embedded />
+              <GuessMarquee items={state?.guessFeed ?? []} embedded overlayMode />
             </div>
           </div>
         </div>

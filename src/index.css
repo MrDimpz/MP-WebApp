@@ -1006,7 +1006,10 @@ html.mpwh-hide-scrollbar body::-webkit-scrollbar,
 
 html.mpwh-overlay-lock,
 html.mpwh-overlay-lock body,
-html.mpwh-overlay-lock #root {
+html.mpwh-overlay-lock #root,
+html.wikirec-overlay-lock,
+html.wikirec-overlay-lock body,
+html.wikirec-overlay-lock #root {
   overflow: hidden !important;
   height: 100vh !important;
   max-height: 100vh !important;
@@ -1016,7 +1019,10 @@ html.mpwh-overlay-lock #root {
 
 html.mpwh-overlay-lock::-webkit-scrollbar,
 html.mpwh-overlay-lock body::-webkit-scrollbar,
-html.mpwh-overlay-lock #root::-webkit-scrollbar {
+html.mpwh-overlay-lock #root::-webkit-scrollbar,
+html.wikirec-overlay-lock::-webkit-scrollbar,
+html.wikirec-overlay-lock body::-webkit-scrollbar,
+html.wikirec-overlay-lock #root::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
