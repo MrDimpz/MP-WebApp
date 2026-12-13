@@ -971,15 +971,17 @@ export default function GrandWheelApp() {
         darkMode ? 'gw-stage-dark' : 'gw-stage-light'
       }`}
     >
-      {/* Mobile Floating Menu Button (< 768px) — maximizes screen real estate */}
-      <button
-        type="button"
-        onClick={() => setMobileMenuOpen(true)}
-        aria-label="Open menu"
-        className="md:hidden fixed top-2 right-2 z-40 inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#F6C915]/65 bg-[#1B052C]/90 text-[#F6C915] shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
-      >
-        <Menu className="w-4 h-4" />
-      </button>
+      {/* Mobile Floating Menu Button (< 768px, Start screen only — docked inline in top bar during gameplay) */}
+      {screen !== 'GAME' && (
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-label="Open menu"
+          className="md:hidden fixed top-2 right-2 z-40 inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#F6C915]/65 bg-[#1B052C]/90 text-[#F6C915] shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
+        >
+          <Menu className="w-4 h-4" />
+        </button>
+      )}
 
       {/* Top Missing Piece Studio Header (Desktop/Tablet only — moved to Mobile Menu Drawer on < 768px) */}
       <header
@@ -1298,10 +1300,10 @@ export default function GrandWheelApp() {
         />
       ) : isCompactMobile ? (
         /* MOBILE / PORTRAIT ALL-AT-ONCE ZERO-SCROLL COCKPIT */
-        <main className="flex-1 min-h-0 w-full max-w-[640px] mx-auto px-2 pt-1.5 pb-1.5 flex flex-col justify-between gap-1.5 overflow-hidden">
-          {/* Row 1: Ultra-compact Top Status Strip (padded right on <md to clear Menu button) */}
+        <main className="flex-1 min-h-0 w-full max-w-[640px] mx-auto px-2 pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))] flex flex-col justify-between gap-1.5 overflow-hidden">
+          {/* Row 1: Ultra-compact Top Status Strip with inline mobile Menu button (never overlaps Row 0 of the board) */}
           <div
-            className={`shrink-0 rounded-xl border px-2.5 py-1.5 flex items-center justify-between gap-2 pr-11 md:pr-2.5 ${
+            className={`shrink-0 rounded-xl border px-2.5 py-1 flex items-center justify-between gap-2 ${
               darkMode
                 ? 'bg-[#1F0634]/95 border-[#D4A437]/50 text-[#FAF7FF]'
                 : 'bg-white/95 border-[#D4A437]/65 text-[#220636]'
@@ -1357,7 +1359,7 @@ export default function GrandWheelApp() {
                 </div>
               </>
             ) : (
-              <div className="flex items-center justify-between gap-2 w-full min-w-0">
+              <div className="flex items-center justify-between gap-1.5 flex-1 min-w-0">
                 {players.map((p, idx) => {
                   const isAct = idx === activePlayerIndex;
                   return (
@@ -1380,10 +1382,23 @@ export default function GrandWheelApp() {
                 })}
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className={`md:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg border shrink-0 cursor-pointer active:scale-95 transition-transform ${
+                darkMode
+                  ? 'border-[#F6C915]/55 bg-[#2B0944] text-[#F6C915]'
+                  : 'border-[#D4A437]/70 bg-[#2B0938] text-[#F6C915]'
+              }`}
+            >
+              <Menu className="w-4 h-4" />
+            </button>
           </div>
 
-          {/* Row 2: Compact 4x14 Phrase Board + Slim Category Banner */}
-          <div className="shrink-0">
+          {/* Row 2: Compact 4x14 Phrase Board + Slim Category Banner (width-capped so height always fits 1 screen) */}
+          <div className="shrink-0 w-full max-w-[440px] mx-auto">
             <PuzzleBoard
               grid={boardLayout.grid}
               category={currentPuzzle.category}
@@ -1397,14 +1412,14 @@ export default function GrandWheelApp() {
           </div>
 
           {/* Row 3: Middle Cockpit — Interactive Wheel + Banner & Action Buttons side-by-side */}
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(144px,45%)_1fr] gap-2 items-center overflow-hidden">
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(124px,43%)_1fr] gap-2 items-center overflow-hidden">
             <div className="h-full min-h-0 flex items-center justify-center overflow-hidden">
               <SpinningWheel
                 ref={wheelRef}
                 canSpin={canSpin}
                 darkMode={darkMode}
-                minSize={132}
-                maxSize={196}
+                minSize={116}
+                maxSize={176}
                 onSpinStart={handleWheelSpinStart}
                 onSpinComplete={handleWheelSpinComplete}
               />
@@ -1414,13 +1429,13 @@ export default function GrandWheelApp() {
               {/* Compact Live Readout Banner */}
               <div
                 aria-live="polite"
-                className={`w-full rounded-xl border px-2.5 py-1.5 text-center transition-colors duration-200 ${bannerStyles[banner.tone].box}`}
+                className={`w-full rounded-xl border px-2 py-1 text-center transition-colors duration-200 ${bannerStyles[banner.tone].box}`}
               >
                 <div className="font-gw-display text-xs sm:text-sm font-bold tracking-wide uppercase leading-tight truncate">
                   {banner.headline}
                 </div>
                 <div
-                  className={`text-[10.5px] mt-0.5 leading-snug line-clamp-2 ${bannerStyles[banner.tone].detail}`}
+                  className={`text-[10px] mt-0.5 leading-snug line-clamp-2 ${bannerStyles[banner.tone].detail}`}
                 >
                   {banner.detail}
                 </div>

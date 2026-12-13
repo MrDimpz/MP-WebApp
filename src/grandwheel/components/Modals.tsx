@@ -533,13 +533,13 @@ export const RoundEndModal: React.FC<RoundEndModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#0D0216]/72 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#0D0216]/72 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded-2xl p-[2px] gw-gold-bezel shadow-[0_24px_64px_rgba(10,1,20,0.8)]">
+      <div className="my-auto w-full max-w-lg rounded-2xl p-[2px] gw-gold-bezel shadow-[0_24px_64px_rgba(10,1,20,0.8)]">
         <div
-          className={`rounded-[14px] p-6 text-center ${
+          className={`rounded-[14px] p-5 sm:p-6 text-center max-h-[90dvh] overflow-y-auto ${
             darkMode
               ? 'bg-gradient-to-b from-[#2B0944] to-[#160524] text-[#FAF7FF]'
               : 'bg-gradient-to-b from-[#FFFFFF] to-[#F7F0FC] text-[#220636]'
@@ -603,7 +603,7 @@ export const RoundEndModal: React.FC<RoundEndModalProps> = ({
             <div className="text-[11px] font-semibold text-[#D6CBE2] mb-1 uppercase tracking-wider">
               {category}
             </div>
-            <div className="font-gw-display text-xl sm:text-2xl font-bold tracking-wider text-[#FFE47A]">
+            <div className="font-gw-display text-lg sm:text-2xl font-bold tracking-wider text-[#FFE47A] break-words">
               {phrase}
             </div>
           </div>

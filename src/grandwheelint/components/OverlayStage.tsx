@@ -83,7 +83,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
   return (
     <div
-      className="grandwheel-root relative min-h-dvh w-full flex items-center justify-center overflow-hidden select-none p-2 bg-[#140322]"
+      className="grandwheel-root relative h-dvh w-full flex items-center justify-center overflow-hidden select-none p-1 bg-[#140322]"
       style={{
         backgroundImage:
           'radial-gradient(circle at 50% 18%, rgba(98, 22, 152, 0.72) 0%, rgba(33, 6, 56, 0.94) 55%, #11021D 100%)',
@@ -103,9 +103,9 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
       <ConfettiOverlay active={snapshot.phase === 'ROUND_WON'} />
 
-      {/* 715 × 760 Broadcast Container — tightly stacked with Missing Piece studio backdrop */}
+      {/* Broadcast Container — maximizes board area and eliminates dead space */}
       <div
-        className={`relative z-10 w-full max-w-[695px] flex flex-col justify-start px-2.5 py-2 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
+        className={`relative z-10 w-full max-w-[760px] h-full flex flex-col justify-between px-2 py-1.5 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
             ? 'bg-gradient-to-b from-[#260740]/95 via-[#1A052C]/96 to-[#12031E]/98'
             : 'bg-gradient-to-b from-[#260740] via-[#1A052C] to-[#12031E]'
@@ -202,8 +202,8 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
           )}
         </div>
 
-        {/* 2. 4x14 Studio Puzzle Board (width-capped to keep total height cleanly under 760px) */}
-        <div className="relative z-10 shrink-0 w-full max-w-[620px] mx-auto">
+        {/* 2. Maximized Studio Puzzle Board (no blank squares — tiles expand to fill full available area) */}
+        <div className="relative z-10 flex-1 min-h-[190px] w-full flex flex-col">
           <PuzzleBoard
             grid={grid}
             category={snapshot.category}
@@ -212,8 +212,10 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
             puzzleKey={`${snapshot.puzzleSeq ?? 0}-${snapshot.phrase}`}
             compact
             darkMode
+            expandTiles
+            fillHeight
           />
-          <div className="flex justify-center -mt-1">
+          <div className="shrink-0 flex justify-center -mt-1">
             <div className="px-4 py-0.5 rounded-b-lg bg-gradient-to-b from-[#340A54] to-[#1B052C] border-x border-b border-[#F6C915]/60 font-gw-display text-xs font-bold tracking-[0.16em] uppercase text-[#FFE47A] shadow-md">
               {snapshot.category}
             </div>

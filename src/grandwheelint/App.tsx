@@ -1835,19 +1835,6 @@ export default function GrandWheelInteractiveApp() {
     >
       <ConfettiOverlay active={phase === 'ROUND_WON'} />
 
-      {/* Mobile Floating Menu Button (< 768px) — tucked subtly in the top-right corner */}
-      <button
-        type="button"
-        onClick={() => setMobileMenuOpen(true)}
-        aria-label="Open menu"
-        className="md:hidden fixed top-2.5 right-2.5 z-40 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#160524]/75 border border-[#F6C915]/45 text-[#FFE47A] shadow-md backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
-      >
-        <Menu className="w-4 h-4" />
-        {(isLiveConnected || settings.autoMode) && (
-          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-[#160524]" />
-        )}
-      </button>
-
       {/* Host Studio Top Header (Desktop / Tablet only — moved to Mobile Menu Drawer on < 768px) */}
       <header
         data-mobile-header-custom="true"
@@ -2019,16 +2006,16 @@ export default function GrandWheelInteractiveApp() {
         </div>
       </header>
 
-      {/* Mobile Portrait Broadcast Stage (< 768px) — clean 9:16 studio layout */}
+      {/* Mobile Portrait Broadcast Stage (< 768px) — strictly fits on one screen (100dvh) */}
       <section
         aria-label="Grand Wheel Live Mobile Stage"
-        className="md:hidden w-full bg-[#11021C] px-2 pt-2 pb-1 text-white"
+        className="md:hidden w-full h-dvh min-h-[540px] max-h-dvh flex flex-col bg-[#11021C] px-1.5 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1.5 text-white overflow-hidden"
         style={{
           backgroundImage:
             'radial-gradient(circle at 50% 24%, rgba(96, 22, 152, 0.52) 0%, rgba(28, 5, 48, 0.95) 58%, #10021B 100%)',
         }}
       >
-        <div className="relative w-full rounded-2xl border border-[#F6C915]/35 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 px-2.5 pt-2.5 pb-3 flex flex-col gap-3 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.68)]">
+        <div className="relative flex-1 min-h-0 w-full rounded-2xl border border-[#F6C915]/35 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 px-1.5 pt-1.5 pb-1.5 flex flex-col gap-1.5 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.68)]">
           {/* Centered Missing Piece 3D Emblem Backdrop */}
           <div
             aria-hidden="true"
@@ -2041,8 +2028,40 @@ export default function GrandWheelInteractiveApp() {
             />
           </div>
 
-          {/* 1. 4x14 Dark Studio Puzzle Board + Category Tab */}
-          <div className="relative z-10">
+          {/* 0. Slim Inline Mobile Header Bar (keeps Menu cleanly above the board so long answers never get covered) */}
+          <div className="relative z-10 shrink-0 flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <img
+                src="/brand-logo.png"
+                alt="The Missing Piece"
+                className="w-5 h-5 rounded-md object-contain bg-[#2B0944] p-0.5 border border-[#F6C915]/45 shrink-0"
+              />
+              <span className="font-gw-display text-xs font-bold tracking-[0.12em] uppercase text-[#FFE47A] truncate">
+                GRAND WHEEL <span className="text-emerald-400">LIVE</span>
+              </span>
+              {isLiveConnected && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-extrabold uppercase text-emerald-300 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  LIVE
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="relative inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#160524]/85 border border-[#F6C915]/50 text-[#FFE47A] shadow-sm cursor-pointer active:scale-95 transition-transform shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+              {(isLiveConnected || settings.autoMode) && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-[#160524]" />
+              )}
+            </button>
+          </div>
+
+          {/* 1. Maximized Full-Bleed Puzzle Board (no blank squares — letter tiles expand to fill all available space) */}
+          <div className="relative z-10 flex-1 min-h-[165px] w-full flex flex-col">
             <PuzzleBoard
               grid={puzzleLayout.grid}
               category={currentPuzzle.category}
@@ -2052,16 +2071,18 @@ export default function GrandWheelInteractiveApp() {
               compact
               darkMode
               darkTiles
+              expandTiles
+              fillHeight
             />
-            <div className="flex justify-center -mt-1">
-              <div className="px-5 py-1 rounded-b-lg bg-[#1A042C] border-x border-b border-[#F6C915]/55 font-gw-display text-[13px] font-bold tracking-[0.18em] uppercase text-[#FFE47A] shadow-md">
+            <div className="shrink-0 flex justify-center -mt-1">
+              <div className="px-4 py-0.5 rounded-b-lg bg-[#1A042C] border-x border-b border-[#F6C915]/55 font-gw-display text-[11px] sm:text-xs font-bold tracking-[0.16em] uppercase text-[#FFE47A] shadow-md max-w-[85%] truncate">
                 {currentPuzzle.category}
               </div>
             </div>
           </div>
 
           {/* 2. Live Vote / Status Banner Pill */}
-          <div className="relative z-10">
+          <div className="relative z-10 shrink-0">
             <VoteTickerPill
               phase={phase}
               recentVotes={recentVotes}
@@ -2072,11 +2093,12 @@ export default function GrandWheelInteractiveApp() {
               bannerTone={bannerTone}
               lastActionViewer={lastActionViewer}
               darkMode
+              compact
             />
           </div>
 
-          {/* 3. Side-by-Side Circular Vote Timer & Top Letter Votes Panel */}
-          <div className="relative z-10 grid grid-cols-12 items-center gap-2.5 py-0.5">
+          {/* 3. Side-by-Side Circular Vote Timer & Top Letter Votes Panel (compact so board gets maximum space) */}
+          <div className="relative z-10 shrink-0 grid grid-cols-12 items-center gap-2">
             {/* Circular Countdown Clock (tap to pause/resume) */}
             <div className="col-span-5 flex items-center justify-center">
               <button
@@ -2087,10 +2109,8 @@ export default function GrandWheelInteractiveApp() {
                 className="relative flex items-center justify-center rounded-full cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6C915] disabled:cursor-default"
               >
                 <svg
-                  width="118"
-                  height="118"
                   viewBox="0 0 118 118"
-                  className="drop-shadow-[0_0_18px_rgba(246,201,21,0.2)]"
+                  className="w-[88px] h-[88px] min-[390px]:w-[98px] min-[390px]:h-[98px] drop-shadow-[0_0_18px_rgba(246,201,21,0.2)]"
                 >
                   <circle
                     cx="59"
@@ -2124,7 +2144,7 @@ export default function GrandWheelInteractiveApp() {
                 </svg>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#C8B2DE]">
+                  <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold uppercase tracking-[0.12em] text-[#C8B2DE]">
                     {timerPaused ? (
                       <>
                         <Pause className="w-2.5 h-2.5 text-amber-300" /> PAUSE
@@ -2136,7 +2156,7 @@ export default function GrandWheelInteractiveApp() {
                     )}
                   </span>
                   <span
-                    className={`font-gw-display text-[2.2rem] font-bold leading-none mt-0.5 tabular-nums ${
+                    className={`font-gw-display text-[1.7rem] min-[390px]:text-[1.9rem] font-bold leading-none mt-0.5 tabular-nums ${
                       isLowTime
                         ? 'text-rose-400 animate-pulse'
                         : isMidTime
@@ -2146,7 +2166,7 @@ export default function GrandWheelInteractiveApp() {
                   >
                     {Math.max(0, Math.ceil(voteTimeRemaining))}s
                   </span>
-                  <span className="mt-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                  <span className="mt-0.5 text-[9px] font-extrabold uppercase tracking-wider text-emerald-400">
                     {leadingVote ? `TOP: ${leadingVote.letter}` : 'TYPE A–Z'}
                   </span>
                 </div>
@@ -2154,10 +2174,10 @@ export default function GrandWheelInteractiveApp() {
             </div>
 
             {/* Top Letter Votes Box */}
-            <div className="col-span-7 rounded-2xl bg-[#130321]/90 border border-[#F6C915]/25 px-3 py-2.5 min-h-[124px] flex flex-col justify-between shadow-lg">
-              <div className="flex items-center justify-between gap-1 text-[10.5px] font-extrabold uppercase tracking-wider">
+            <div className="col-span-7 min-h-[88px] max-h-[106px] rounded-2xl bg-[#130321]/90 border border-[#F6C915]/25 px-2.5 py-1.5 flex flex-col justify-between shadow-lg overflow-hidden">
+              <div className="flex items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
                 <span className="inline-flex items-center gap-1 text-[#FFE47A] truncate">
-                  <Vote className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <Vote className="w-3 h-3 text-emerald-400 shrink-0" />
                   <span className="truncate">Top Letter Votes</span>
                 </span>
                 <span className="text-emerald-400 tabular-nums shrink-0">
@@ -2167,13 +2187,13 @@ export default function GrandWheelInteractiveApp() {
               </div>
 
               {voteSummary.tallies.length > 0 ? (
-                <div className="space-y-1.5 my-auto pt-1">
+                <div className="space-y-1 my-auto pt-0.5">
                   {voteSummary.tallies.slice(0, 3).map((item, idx) => (
                     <div key={item.letter} className="space-y-0.5">
-                      <div className="flex items-center justify-between text-[11px] font-extrabold">
-                        <span className="inline-flex items-center gap-1.5">
+                      <div className="flex items-center justify-between text-[10.5px] font-extrabold leading-none">
+                        <span className="inline-flex items-center gap-1">
                           <span
-                            className={`w-5 h-5 rounded flex items-center justify-center font-gw-display text-xs font-bold ${
+                            className={`w-4 h-4 rounded flex items-center justify-center font-gw-display text-[11px] font-bold ${
                               idx === 0
                                 ? 'bg-[#F6C915] text-[#1D0830]'
                                 : 'bg-[#340A54] text-[#FFE47A] border border-[#F6C915]/35'
@@ -2189,7 +2209,7 @@ export default function GrandWheelInteractiveApp() {
                           {item.count} ({item.pct}%)
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                      <div className="h-1 w-full rounded-full bg-black/50 overflow-hidden">
                         <div
                           className={`h-full transition-all duration-300 ${
                             idx === 0
@@ -2203,11 +2223,11 @@ export default function GrandWheelInteractiveApp() {
                   ))}
                 </div>
               ) : (
-                <div className="flex-1 flex flex-col items-center justify-center text-center py-2 space-y-1">
-                  <p className="text-xs font-semibold text-[#B39AC9]">
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-1 space-y-0.5">
+                  <p className="text-[11px] font-semibold text-[#B39AC9]">
                     Waiting for chat votes...
                   </p>
-                  <p className="text-xs font-extrabold text-[#FFE47A]">
+                  <p className="text-[11px] font-extrabold text-[#FFE47A]">
                     Most popular letter wins!
                   </p>
                 </div>
@@ -2217,22 +2237,22 @@ export default function GrandWheelInteractiveApp() {
 
           {/* 4. Likes-to-Free-Letter Progress Bar */}
           {settings.likeGoalForFreeLetter > 0 && (
-            <div className="relative z-10 px-3 py-2 rounded-xl bg-[#160426]/92 border border-pink-500/35 flex items-center gap-2.5">
-              <Heart className="w-4 h-4 text-pink-400 fill-pink-400 shrink-0" />
-              <div className="flex-1 h-2.5 rounded-full bg-black/55 overflow-hidden">
+            <div className="relative z-10 shrink-0 px-2.5 py-1.5 rounded-xl bg-[#160426]/92 border border-pink-500/35 flex items-center gap-2">
+              <Heart className="w-3.5 h-3.5 text-pink-400 fill-pink-400 shrink-0" />
+              <div className="flex-1 h-2 rounded-full bg-black/55 overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
                   style={{ width: `${likePct}%` }}
                 />
               </div>
-              <span className="text-[11px] font-extrabold tracking-wide text-white whitespace-nowrap tabular-nums">
+              <span className="text-[10.5px] font-extrabold tracking-wide text-white whitespace-nowrap tabular-nums">
                 {likeProgress}/{settings.likeGoalForFreeLetter} → FREE LETTER
               </span>
             </div>
           )}
 
           {/* 5. Compact 13x2 Interactive A-Z Letter Board (A-M / N-Z) */}
-          <div className="relative z-10 p-1.5 rounded-xl bg-[#140322]/92 border border-[#F6C915]/25">
+          <div className="relative z-10 shrink-0 p-1.5 rounded-xl bg-[#140322]/92 border border-[#F6C915]/25">
             <div className="grid grid-cols-13 gap-1">
               {ALPHABET.map((letter) => {
                 const used = guessedLetters.has(letter);
@@ -2254,7 +2274,7 @@ export default function GrandWheelInteractiveApp() {
                       });
                       revealLetterOnBoard(letter, [], { isHost: true });
                     }}
-                    className={`relative h-9 rounded-md font-gw-display text-[13px] font-bold flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:cursor-default ${
+                    className={`relative h-8 min-[390px]:h-9 rounded-md font-gw-display text-[12px] min-[390px]:text-[13px] font-bold flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:cursor-default ${
                       used
                         ? 'bg-[#1A082A]/70 text-white/25 line-through border border-white/5'
                         : isTop
@@ -2293,9 +2313,12 @@ export default function GrandWheelInteractiveApp() {
             onClose={() => setLeaderboardPopupPage(null)}
           />
         </div>
+      </section>
 
-        {/* Compact Mobile Quick Host Bar (sits cleanly below the broadcast frame) */}
-        <div className="mt-2 grid grid-cols-5 gap-1.5">
+      {/* Main Responsive Studio Stage (on mobile, sits cleanly below the 1-screen main game: Hint/Host Bar + Live Standings + Chat) */}
+      <div className="flex-1 w-full max-w-[1600px] mx-auto px-2 sm:px-3 py-1.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+        {/* Compact Mobile Quick Host Bar — moved below the one-screen game stage, right above Live Standings */}
+        <div className="md:hidden grid grid-cols-5 gap-1.5">
           <button
             type="button"
             disabled={isRoundEnded}
@@ -2341,22 +2364,23 @@ export default function GrandWheelInteractiveApp() {
             <SkipForward className="w-3.5 h-3.5 shrink-0" /> Next
           </button>
         </div>
-      </section>
 
-      {/* Main Responsive Studio Stage */}
-      <div className="flex-1 w-full max-w-[1500px] mx-auto px-2.5 sm:px-4 py-2 grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* LEFT / CENTER STAGE (9 cols on desktop; hidden on mobile since dedicated portrait broadcast stage renders above) */}
         <div className="relative hidden md:flex lg:col-span-9 flex-col gap-2 min-w-0">
-          {/* 1. Enlarged 4x14 3D Flipping Studio Puzzle Board */}
-          <PuzzleBoard
-            grid={puzzleLayout.grid}
-            category={currentPuzzle.category}
-            revealedPositions={revealedPositions}
-            highlightedPositions={highlightedPositions}
-            puzzleKey={`${puzzleSeq}-${currentPuzzle.id}`}
-            darkMode={darkMode}
-            large
-          />
+          {/* 1. Maximized Expanded Studio Puzzle Board (no blank squares — letter tiles fill full board space) */}
+          <div className="flex-1 min-h-[280px] lg:min-h-[340px] flex flex-col">
+            <PuzzleBoard
+              grid={puzzleLayout.grid}
+              category={currentPuzzle.category}
+              revealedPositions={revealedPositions}
+              highlightedPositions={highlightedPositions}
+              puzzleKey={`${puzzleSeq}-${currentPuzzle.id}`}
+              darkMode={darkMode}
+              large
+              expandTiles
+              fillHeight
+            />
+          </div>
 
           {/* 2. Live Scrolling Votes Pill, Most-Voted Right Pill & Vote Result Pop-Up + Likes Goal */}
           <div className="space-y-1.5">

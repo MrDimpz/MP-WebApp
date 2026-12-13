@@ -68,13 +68,13 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
     <div
       className={`${
         compact ? 'absolute' : 'fixed'
-      } inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#12031E]/82 backdrop-blur-sm`}
+      } inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#12031E]/82 backdrop-blur-sm overflow-y-auto`}
       role="dialog"
       aria-modal="true"
       aria-label="Puzzle Solved"
     >
       <div
-        className={`gw-vote-pop relative w-full ${
+        className={`gw-vote-pop relative my-auto w-full ${
           compact
             ? 'max-w-[440px]'
             : isMultiWinner
@@ -83,8 +83,8 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
         } rounded-2xl p-[3px] gw-gold-bezel shadow-[0_24px_70px_rgba(0,0,0,0.85)]`}
       >
         <div
-          className={`relative rounded-[13px] bg-gradient-to-b from-[#2E0B4A] via-[#1C0530] to-[#140322] text-center text-white ${
-            compact ? 'p-4 space-y-2.5' : 'p-5 sm:p-6 space-y-3.5'
+          className={`relative rounded-[13px] bg-gradient-to-b from-[#2E0B4A] via-[#1C0530] to-[#140322] text-center text-white max-h-[90dvh] overflow-y-auto ${
+            compact ? 'p-3.5 space-y-2' : 'p-4 sm:p-6 space-y-3'
           }`}
         >
           {!compact && onDismiss && (
@@ -216,8 +216,8 @@ export const SolvePopupModal: React.FC<SolvePopupModalProps> = ({
               {winner.category}
             </div>
             <div
-              className={`font-gw-display font-bold tracking-wider text-[#FFE47A] mt-0.5 ${
-                compact ? 'text-xl' : 'text-2xl'
+              className={`font-gw-display font-bold tracking-wider text-[#FFE47A] mt-0.5 break-words ${
+                compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
               }`}
             >
               {winner.phrase}

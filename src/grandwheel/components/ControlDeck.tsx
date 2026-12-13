@@ -153,7 +153,7 @@ export const LetterKeyboard: React.FC<LetterKeyboardProps> = ({
   if (compact) {
     return (
       <div
-        className={`w-full rounded-xl border p-2 transition-colors ${
+        className={`w-full rounded-xl border p-1.5 transition-colors ${
           darkMode
             ? 'bg-[#1A052B]/95 border-[#4B216E] shadow-[0_8px_20px_rgba(10,1,20,0.45)]'
             : 'bg-white/95 border-[#D9C6EC] shadow-[0_4px_14px_rgba(43,9,56,0.08)]'
@@ -199,7 +199,7 @@ export const LetterKeyboard: React.FC<LetterKeyboardProps> = ({
                 disabled={!isEnabled}
                 onClick={() => onSelectLetter(letter)}
                 aria-label={`Guess consonant ${letter}${isGuessed ? ' (already guessed)' : ''}`}
-                className={`font-gw-display h-8 rounded-md font-bold text-xs transition-all duration-150 touch-manipulation ${
+                className={`font-gw-display h-7 min-[390px]:h-8 rounded-md font-bold text-xs transition-all duration-150 touch-manipulation ${
                   isGuessed
                     ? darkMode
                       ? 'bg-[#12031F] text-[#513469] border border-[#2B1042] line-through cursor-not-allowed'
@@ -232,7 +232,7 @@ export const LetterKeyboard: React.FC<LetterKeyboardProps> = ({
                 disabled={!isEnabled}
                 onClick={() => onSelectLetter(letter)}
                 aria-label={`Buy vowel ${letter}${isGuessed ? ' (already guessed)' : ''}`}
-                className={`font-gw-display h-8 rounded-md font-bold text-xs transition-all duration-150 touch-manipulation ${
+                className={`font-gw-display h-7 min-[390px]:h-8 rounded-md font-bold text-xs transition-all duration-150 touch-manipulation ${
                   isGuessed
                     ? darkMode
                       ? 'bg-[#12031F] text-[#513469] border border-[#2B1042] line-through cursor-not-allowed'
