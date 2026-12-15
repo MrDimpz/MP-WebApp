@@ -2804,26 +2804,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
 
   // ===================== EXTRA NUMBER RULES (Tiers 1–3) =====================
   {
-    id: 't1_num_exact_4_len',
-    tier: 1,
-    type: 'EXACT_LENGTH',
-    categoryGroup: 'LENGTH',
-    label: 'EXACTLY 4 LETTERS',
-    sublabel: 'Must be a 4-letter word',
-    highlightToken: '4 LETTERS',
-    exactLength: 4,
-  },
-  {
-    id: 't1_num_exact_5_len',
-    tier: 1,
-    type: 'EXACT_LENGTH',
-    categoryGroup: 'LENGTH',
-    label: 'EXACTLY 5 LETTERS',
-    sublabel: 'Must be a 5-letter word',
-    highlightToken: '5 LETTERS',
-    exactLength: 5,
-  },
-  {
     id: 't1_num_exact_2_vowels',
     tier: 1,
     type: 'EXACT_VOWELS',
@@ -2832,17 +2812,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: '4+ letters with exactly 2 vowels (A,E,I,O,U)',
     highlightToken: '2 VOWELS',
     count: 2,
-    minLength: 4,
-  },
-  {
-    id: 't1_num_exact_3_consonants',
-    tier: 1,
-    type: 'EXACT_CONSONANTS',
-    categoryGroup: 'CONSONANTS',
-    label: 'EXACTLY 3 CONSONANTS',
-    sublabel: '4+ letters with exactly 3 consonants',
-    highlightToken: '3 CONSONANTS',
-    count: 3,
     minLength: 4,
   },
   {
@@ -2878,16 +2847,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     minLength: 3,
   },
   {
-    id: 't2_num_exact_6_len',
-    tier: 2,
-    type: 'EXACT_LENGTH',
-    categoryGroup: 'LENGTH',
-    label: 'EXACTLY 6 LETTERS',
-    sublabel: 'Must be a 6-letter word',
-    highlightToken: '6 LETTERS',
-    exactLength: 6,
-  },
-  {
     id: 't2_num_exact_7_len',
     tier: 2,
     type: 'EXACT_LENGTH',
@@ -2907,27 +2866,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '3 VOWELS',
     count: 3,
     minLength: 5,
-  },
-  {
-    id: 't2_num_exact_4_consonants',
-    tier: 2,
-    type: 'EXACT_CONSONANTS',
-    categoryGroup: 'CONSONANTS',
-    label: 'EXACTLY 4 CONSONANTS',
-    sublabel: '5+ letters with exactly 4 consonants',
-    highlightToken: '4 CONSONANTS',
-    count: 4,
-    minLength: 5,
-  },
-  {
-    id: 't2_num_min_5_consonants',
-    tier: 2,
-    type: 'MIN_CONSONANTS',
-    categoryGroup: 'CONSONANTS',
-    label: '5+ CONSONANTS',
-    sublabel: 'Must contain at least 5 consonants',
-    highlightToken: '5+ CONS',
-    count: 5,
   },
   {
     id: 't2_num_distinct_5',
@@ -2994,48 +2932,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     minLength: 5,
   },
   {
-    id: 't3_num_exact_8_len',
-    tier: 3,
-    type: 'EXACT_LENGTH',
-    categoryGroup: 'LENGTH',
-    label: 'EXACTLY 8 LETTERS',
-    sublabel: 'Must be an 8-letter word',
-    highlightToken: '8 LETTERS',
-    exactLength: 8,
-  },
-  {
-    id: 't3_num_min_8_len',
-    tier: 3,
-    type: 'MIN_LENGTH',
-    categoryGroup: 'LENGTH',
-    label: '8+ LETTERS LONG',
-    sublabel: 'Must be at least 8 letters long',
-    highlightToken: '8+ LETTERS',
-    minLength: 8,
-  },
-  {
-    id: 't3_num_exact_5_consonants',
-    tier: 3,
-    type: 'EXACT_CONSONANTS',
-    categoryGroup: 'CONSONANTS',
-    label: 'EXACTLY 5 CONSONANTS',
-    sublabel: '6+ letters with exactly 5 consonants',
-    highlightToken: '5 CONSONANTS',
-    count: 5,
-    minLength: 6,
-  },
-  {
-    id: 't3_num_exact_4_vowels',
-    tier: 3,
-    type: 'EXACT_VOWELS',
-    categoryGroup: 'VOWELS',
-    label: 'EXACTLY 4 VOWELS',
-    sublabel: '6+ letters with exactly 4 vowels',
-    highlightToken: '4 VOWELS',
-    count: 4,
-    minLength: 6,
-  },
-  {
     id: 't3_num_7l_5c',
     tier: 3,
     type: 'EXACT_LENGTH_CONSONANTS',
@@ -3045,17 +2941,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '7L · 5C',
     exactLength: 7,
     count: 5,
-  },
-  {
-    id: 't3_num_7l_3v',
-    tier: 3,
-    type: 'EXACT_LENGTH_VOWELS',
-    categoryGroup: 'COMPOUND',
-    label: '7 LETTERS · 3 VOWELS',
-    sublabel: 'Exactly 7 letters and exactly 3 vowels',
-    highlightToken: '7L · 3V',
-    exactLength: 7,
-    count: 3,
   },
   {
     id: 't3_num_distinct_6',
@@ -3398,6 +3283,590 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: '7+ letters using 4 different vowels (A,E,I,O,U)',
     highlightToken: '4 DIFF VOWELS',
     count: 4,
+    minLength: 7,
+  },
+  // ===================== TIER 4 VARIETY EXPANSION (Non-Length & Multi-Category) =====================
+  {
+    id: 't4_sub_ght',
+    tier: 4,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "GHT"',
+    sublabel: 'Must include the sequence G-H-T',
+    highlightToken: 'GHT',
+    param: 'GHT',
+  },
+  {
+    id: 't4_sub_nce',
+    tier: 4,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "NCE"',
+    sublabel: 'Must include the sequence N-C-E',
+    highlightToken: 'NCE',
+    param: 'NCE',
+  },
+  {
+    id: 't4_sub_que',
+    tier: 4,
+    type: 'CONTAINS',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "QUE"',
+    sublabel: 'Must include the sequence Q-U-E',
+    highlightToken: 'QUE',
+    param: 'QUE',
+  },
+  {
+    id: 't4_sub_str_7',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "STR" (7+ LETTERS)',
+    sublabel: '7+ letters containing S-T-R',
+    highlightToken: 'STR · 7+',
+    param: 'STR',
+    minLength: 7,
+  },
+  {
+    id: 't4_sub_tch_6',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "TCH" (6+ LETTERS)',
+    sublabel: '6+ letters containing T-C-H',
+    highlightToken: 'TCH · 6+',
+    param: 'TCH',
+    minLength: 6,
+  },
+  {
+    id: 't4_sub_ch_7',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "CH" (7+ LETTERS)',
+    sublabel: '7+ letters containing C-H',
+    highlightToken: 'CH · 7+',
+    param: 'CH',
+    minLength: 7,
+  },
+  {
+    id: 't4_sub_ph_6',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "PH" (6+ LETTERS)',
+    sublabel: '6+ letters containing P-H',
+    highlightToken: 'PH · 6+',
+    param: 'PH',
+    minLength: 6,
+  },
+  {
+    id: 't4_sub_qu_6',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'SUBSTRING',
+    label: 'CONTAINS "QU" (6+ LETTERS)',
+    sublabel: '6+ letters containing Q-U',
+    highlightToken: 'QU · 6+',
+    param: 'QU',
+    minLength: 6,
+  },
+  {
+    id: 't4_affix_starts_c_ends_n_6',
+    tier: 4,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "C" · ENDS "N" (6+)',
+    sublabel: '6+ letters starting with C and ending with N',
+    highlightToken: 'C ... N',
+    param: 'C',
+    param2: 'N',
+    minLength: 6,
+  },
+  {
+    id: 't4_affix_starts_s_ends_e_7',
+    tier: 4,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "S" · ENDS "E" (7+)',
+    sublabel: '7+ letters starting with S and ending with E',
+    highlightToken: 'S ... E',
+    param: 'S',
+    param2: 'E',
+    minLength: 7,
+  },
+  {
+    id: 't4_affix_starts_p_ends_r_6',
+    tier: 4,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "P" · ENDS "R" (6+)',
+    sublabel: '6+ letters starting with P and ending with R',
+    highlightToken: 'P ... R',
+    param: 'P',
+    param2: 'R',
+    minLength: 6,
+  },
+  {
+    id: 't4_affix_starts_b_ends_t_6',
+    tier: 4,
+    type: 'STARTS_AND_ENDS',
+    categoryGroup: 'AFFIX',
+    label: 'STARTS "B" · ENDS "T" (6+)',
+    sublabel: '6+ letters starting with B and ending with T',
+    highlightToken: 'B ... T',
+    param: 'B',
+    param2: 'T',
+    minLength: 6,
+  },
+  {
+    id: 't4_affix_ends_tion_7',
+    tier: 4,
+    type: 'ENDS_WITH_MIN_LENGTH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "TION" (7+)',
+    sublabel: '7+ letters ending in T-I-O-N',
+    highlightToken: '-TION · 7+',
+    param: 'TION',
+    minLength: 7,
+  },
+  {
+    id: 't4_affix_ends_ous_7',
+    tier: 4,
+    type: 'ENDS_WITH_MIN_LENGTH',
+    categoryGroup: 'AFFIX',
+    label: 'ENDS WITH "OUS" (7+)',
+    sublabel: '7+ letters ending in O-U-S',
+    highlightToken: '-OUS · 7+',
+    param: 'OUS',
+    minLength: 7,
+  },
+  {
+    id: 't4_rare_q_5',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "Q" (5+ LETTERS)',
+    sublabel: '5+ letters containing the letter Q',
+    highlightToken: 'Q · 5+',
+    param: 'Q',
+    minLength: 5,
+  },
+  {
+    id: 't4_rare_z_5',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "Z" (5+ LETTERS)',
+    sublabel: '5+ letters containing the letter Z',
+    highlightToken: 'Z · 5+',
+    param: 'Z',
+    minLength: 5,
+  },
+  {
+    id: 't4_rare_x_5',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "X" (5+ LETTERS)',
+    sublabel: '5+ letters containing the letter X',
+    highlightToken: 'X · 5+',
+    param: 'X',
+    minLength: 5,
+  },
+  {
+    id: 't4_rare_j_5',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "J" (5+ LETTERS)',
+    sublabel: '5+ letters containing the letter J',
+    highlightToken: 'J · 5+',
+    param: 'J',
+    minLength: 5,
+  },
+  {
+    id: 't4_rare_k_7',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "K" (7+ LETTERS)',
+    sublabel: '7+ letters containing the letter K',
+    highlightToken: 'K · 7+',
+    param: 'K',
+    minLength: 7,
+  },
+  {
+    id: 't4_rare_v_7',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "V" (7+ LETTERS)',
+    sublabel: '7+ letters containing the letter V',
+    highlightToken: 'V · 7+',
+    param: 'V',
+    minLength: 7,
+  },
+  {
+    id: 't4_rare_w_7',
+    tier: 4,
+    type: 'CONTAINS_MIN_LENGTH',
+    categoryGroup: 'RARE_LETTERS',
+    label: 'CONTAINS "W" (7+ LETTERS)',
+    sublabel: '7+ letters containing the letter W',
+    highlightToken: 'W · 7+',
+    param: 'W',
+    minLength: 7,
+  },
+  {
+    id: 't4_combo_c_r_t',
+    tier: 4,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "C", "R", & "T"',
+    sublabel: '6+ letters containing C, R, and T',
+    highlightToken: 'C · R · T',
+    param: 'C',
+    param2: 'R',
+    param3: 'T',
+    minLength: 6,
+  },
+  {
+    id: 't4_combo_p_r_s',
+    tier: 4,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "P", "R", & "S"',
+    sublabel: '6+ letters containing P, R, and S',
+    highlightToken: 'P · R · S',
+    param: 'P',
+    param2: 'R',
+    param3: 'S',
+    minLength: 6,
+  },
+  {
+    id: 't4_combo_m_n_t',
+    tier: 4,
+    type: 'CONTAINS_ALL_THREE',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'CONTAINS "M", "N", & "T"',
+    sublabel: '6+ letters containing M, N, and T',
+    highlightToken: 'M · N · T',
+    param: 'M',
+    param2: 'N',
+    param3: 'T',
+    minLength: 6,
+  },
+  {
+    id: 't4_combo_k_before_e',
+    tier: 4,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"K" BEFORE "E" (6+)',
+    sublabel: '6+ letters where K appears before E',
+    highlightToken: 'K -> E',
+    param: 'K',
+    param2: 'E',
+    minLength: 6,
+  },
+  {
+    id: 't4_combo_v_before_r',
+    tier: 4,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"V" BEFORE "R" (6+)',
+    sublabel: '6+ letters where V appears before R',
+    highlightToken: 'V -> R',
+    param: 'V',
+    param2: 'R',
+    minLength: 6,
+  },
+  {
+    id: 't4_combo_g_before_n',
+    tier: 4,
+    type: 'LETTER_BEFORE_LETTER',
+    categoryGroup: 'LETTER_COMBO',
+    label: '"G" BEFORE "N" (6+)',
+    sublabel: '6+ letters where G appears before N',
+    highlightToken: 'G -> N',
+    param: 'G',
+    param2: 'N',
+    minLength: 6,
+  },
+  {
+    id: 't4_combo_f_and_r_7',
+    tier: 4,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'BOTH "F" & "R" (7+)',
+    sublabel: '7+ letters containing both F and R',
+    highlightToken: 'F + R · 7+',
+    param: 'F',
+    param2: 'R',
+    minLength: 7,
+  },
+  {
+    id: 't4_combo_w_and_r_6',
+    tier: 4,
+    type: 'CONTAINS_BOTH',
+    categoryGroup: 'LETTER_COMBO',
+    label: 'BOTH "W" & "R" (6+)',
+    sublabel: '6+ letters containing both W and R',
+    highlightToken: 'W + R · 6+',
+    param: 'W',
+    param2: 'R',
+    minLength: 6,
+  },
+  {
+    id: 't4_forb_no_e_s_6',
+    tier: 4,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: '6+ LETTERS · NO "E" OR "S"',
+    sublabel: '6+ letters with zero E and zero S',
+    highlightToken: 'NO E/S · 6+',
+    param: 'E',
+    param2: 'S',
+    minLength: 6,
+  },
+  {
+    id: 't4_forb_no_e_r_6',
+    tier: 4,
+    type: 'NO_TWO_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: '6+ LETTERS · NO "E" OR "R"',
+    sublabel: '6+ letters with zero E and zero R',
+    highlightToken: 'NO E/R · 6+',
+    param: 'E',
+    param2: 'R',
+    minLength: 6,
+  },
+  {
+    id: 't4_forb_no_e_a_s_5',
+    tier: 4,
+    type: 'NO_THREE_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "E", "A", OR "S" (5+)',
+    sublabel: '5+ letters with zero E, A, or S',
+    highlightToken: 'NO E/A/S',
+    param: 'E',
+    param2: 'A',
+    param3: 'S',
+    minLength: 5,
+  },
+  {
+    id: 't4_forb_no_e_t_r_5',
+    tier: 4,
+    type: 'NO_THREE_LETTERS',
+    categoryGroup: 'FORBIDDEN',
+    label: 'NO "E", "T", OR "R" (5+)',
+    sublabel: '5+ letters with zero E, T, or R',
+    highlightToken: 'NO E/T/R',
+    param: 'E',
+    param2: 'T',
+    param3: 'R',
+    minLength: 5,
+  },
+  {
+    id: 't4_forb_starts_s_no_e_6',
+    tier: 4,
+    type: 'STARTS_WITH_NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: 'STARTS "S" · NO "E" (6+)',
+    sublabel: '6+ letters starting with S and zero E',
+    highlightToken: 'S · NO E',
+    param: 'S',
+    param2: 'E',
+    minLength: 6,
+  },
+  {
+    id: 't4_forb_starts_p_no_e_6',
+    tier: 4,
+    type: 'STARTS_WITH_NO_LETTER',
+    categoryGroup: 'FORBIDDEN',
+    label: 'STARTS "P" · NO "E" (6+)',
+    sublabel: '6+ letters starting with P and zero E',
+    highlightToken: 'P · NO E',
+    param: 'P',
+    param2: 'E',
+    minLength: 6,
+  },
+  {
+    id: 't4_spec_same_start_end_6',
+    tier: 4,
+    type: 'SAME_START_END',
+    categoryGroup: 'SPECIAL',
+    label: 'SAME START & END (6+)',
+    sublabel: '6+ letters starting and ending with the same letter',
+    highlightToken: 'A ... A',
+    minLength: 6,
+  },
+  {
+    id: 't4_spec_two_double_7',
+    tier: 4,
+    type: 'TWO_DOUBLE_LETTERS',
+    categoryGroup: 'SPECIAL',
+    label: 'TWO DOUBLE LETTERS (7+)',
+    sublabel: '7+ letters with 2 separate double-letter pairs',
+    highlightToken: 'AA + BB',
+    minLength: 7,
+  },
+  {
+    id: 't4_spec_first_half_6',
+    tier: 4,
+    type: 'FIRST_HALF_ALPHABET',
+    categoryGroup: 'SPECIAL',
+    label: 'ONLY LETTERS A–M (6+)',
+    sublabel: '6+ letters using only A through M',
+    highlightToken: 'A–M · 6+',
+    minLength: 6,
+  },
+  {
+    id: 't4_spec_second_half_5',
+    tier: 4,
+    type: 'SECOND_HALF_ALPHABET',
+    categoryGroup: 'SPECIAL',
+    label: 'ONLY LETTERS N–Z (5+)',
+    sublabel: '5+ letters using only N through Z',
+    highlightToken: 'N–Z · 5+',
+    minLength: 5,
+  },
+  {
+    id: 't4_vow_double_vowel_6',
+    tier: 4,
+    type: 'DOUBLE_VOWEL',
+    categoryGroup: 'VOWELS',
+    label: 'DOUBLE VOWEL (6+ LETTERS)',
+    sublabel: '6+ letters with AA, EE, II, OO, or UU',
+    highlightToken: 'EE / OO · 6+',
+    minLength: 6,
+  },
+  {
+    id: 't4_vow_starts_ends_vowel_6',
+    tier: 4,
+    type: 'STARTS_AND_ENDS_VOWEL',
+    categoryGroup: 'VOWELS',
+    label: 'STARTS & ENDS VOWEL (6+)',
+    sublabel: '6+ letters beginning and ending with a vowel',
+    highlightToken: 'V ... V · 6+',
+    minLength: 6,
+  },
+  {
+    id: 't4_vow_single_vowel_6',
+    tier: 4,
+    type: 'SINGLE_VOWEL_TYPE',
+    categoryGroup: 'VOWELS',
+    label: 'ONLY ONE VOWEL TYPE (6+)',
+    sublabel: '6+ letters using just one kind of vowel',
+    highlightToken: '1 VOWEL TYPE',
+    minLength: 6,
+  },
+  {
+    id: 't4_vow_no_consec_7',
+    tier: 4,
+    type: 'NO_CONSECUTIVE_VOWELS',
+    categoryGroup: 'VOWELS',
+    label: 'NO ADJACENT VOWELS (7+)',
+    sublabel: '7+ letters with no two vowels side by side',
+    highlightToken: 'NO VV · 7+',
+    minLength: 7,
+  },
+  {
+    id: 't4_cons_cluster_4',
+    tier: 4,
+    type: 'CONSONANT_CLUSTER',
+    categoryGroup: 'CONSONANTS',
+    label: '4 CONSONANTS IN A ROW',
+    sublabel: 'Must contain 4 consecutive consonants',
+    highlightToken: 'CCCC',
+    count: 4,
+  },
+  {
+    id: 't4_cons_alternating_6',
+    tier: 4,
+    type: 'ALTERNATING_VC',
+    categoryGroup: 'CONSONANTS',
+    label: 'ALTERNATING V/C (6+)',
+    sublabel: '6+ letters strictly alternating vowel & consonant',
+    highlightToken: 'CVCVCV',
+    minLength: 6,
+  },
+  {
+    id: 't4_struct_mid_a_7',
+    tier: 4,
+    type: 'MIDDLE_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'MIDDLE LETTER IS "A" (7+)',
+    sublabel: 'Odd-length 7+ word with A dead center',
+    highlightToken: 'MID = A',
+    param: 'A',
+    minLength: 7,
+  },
+  {
+    id: 't4_struct_mid_e_7',
+    tier: 4,
+    type: 'MIDDLE_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: 'MIDDLE LETTER IS "E" (7+)',
+    sublabel: 'Odd-length 7+ word with E dead center',
+    highlightToken: 'MID = E',
+    param: 'E',
+    minLength: 7,
+  },
+  {
+    id: 't4_struct_2nd_u_6',
+    tier: 4,
+    type: 'SECOND_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND LETTER IS "U" (6+)',
+    sublabel: '6+ letters with U as the 2nd letter',
+    highlightToken: '_U____',
+    param: 'U',
+    minLength: 6,
+  },
+  {
+    id: 't4_struct_penult_c_6',
+    tier: 4,
+    type: 'SECOND_TO_LAST_LETTER',
+    categoryGroup: 'STRUCTURE',
+    label: '2ND-TO-LAST LETTER "C" (6+)',
+    sublabel: '6+ letters with C right before the final letter',
+    highlightToken: '____C_',
+    param: 'C',
+    minLength: 6,
+  },
+  {
+    id: 't4_comp_7l_starts_s',
+    tier: 4,
+    type: 'EXACT_LENGTH_STARTS',
+    categoryGroup: 'COMPOUND',
+    label: '7 LETTERS · STARTS "S"',
+    sublabel: 'Exactly 7 letters starting with S',
+    highlightToken: '7L · S...',
+    exactLength: 7,
+    param: 'S',
+  },
+  {
+    id: 't4_comp_7l_ends_t',
+    tier: 4,
+    type: 'EXACT_LENGTH_ENDS',
+    categoryGroup: 'COMPOUND',
+    label: '7 LETTERS · ENDS "T"',
+    sublabel: 'Exactly 7 letters ending with T',
+    highlightToken: '7L · ...T',
+    exactLength: 7,
+    param: 'T',
+  },
+  {
+    id: 't4_comp_c_3v_7',
+    tier: 4,
+    type: 'CONTAINS_WITH_VOWELS',
+    categoryGroup: 'COMPOUND',
+    label: 'CONTAINS "C" · 3+ VOWELS (7+)',
+    sublabel: '7+ letters containing C and 3+ vowels',
+    highlightToken: 'C · 3+V · 7+',
+    param: 'C',
+    count: 3,
     minLength: 7,
   },
 ];
@@ -4099,7 +4568,7 @@ function isRuleCompatible(rule: PromptRule, customRules: CustomGameRules): boole
   return matches.length >= 12;
 }
 
-const NUMBER_RULE_TYPES = new Set<PromptRule['type']>([
+const LENGTH_FOCUSED_RULE_TYPES = new Set<PromptRule['type']>([
   'EXACT_LENGTH',
   'LENGTH_RANGE',
   'EVEN_LENGTH',
@@ -4110,6 +4579,7 @@ const NUMBER_RULE_TYPES = new Set<PromptRule['type']>([
   'MIN_LENGTH_STARTS',
   'MIN_LENGTH_VOWELS',
   'MIN_LENGTH_CONSONANTS',
+  'MIN_LENGTH_NO_LETTER',
   'EXACT_LENGTH_STARTS',
   'EXACT_LENGTH_ENDS',
   'EXACT_LENGTH_VOWELS',
@@ -4118,24 +4588,32 @@ const NUMBER_RULE_TYPES = new Set<PromptRule['type']>([
   'EXACT_LENGTH_DOUBLE',
   'EXACT_LENGTH_NO_LETTER',
   'EXACT_LENGTH_CONTAINS',
-  'MIN_VOWELS',
-  'EXACT_VOWELS',
-  'DISTINCT_VOWELS',
-  'MIN_CONSONANTS',
-  'EXACT_CONSONANTS',
-  'CONSONANTS_MINUS_VOWELS_MIN',
-  'EXACT_DISTINCT_LETTERS',
-  'MIN_DISTINCT_LETTERS',
-  'REPEATED_LETTER_MIN',
-  'EXACT_REPEATED_LETTERS',
-  'SCRABBLE_SCORE_MIN',
-  'SCRABBLE_SCORE_RANGE',
-  'CONTAINS_WITH_VOWELS',
-  'TWO_DOUBLE_LETTERS',
 ]);
 
-function isNumberRule(rule: PromptRule): boolean {
-  return NUMBER_RULE_TYPES.has(rule.type);
+function isEightLetterRule(rule: PromptRule): boolean {
+  return (
+    rule.exactLength === 8 ||
+    rule.minLength === 8 ||
+    (rule.type === 'MIN_DISTINCT_LETTERS' && rule.count === 8) ||
+    /\b8\+?\s*(LETTERS|L\b|UNIQUE)/i.test(rule.label)
+  );
+}
+
+function isLengthFocusedRule(rule: PromptRule): boolean {
+  return rule.categoryGroup === 'LENGTH' || LENGTH_FOCUSED_RULE_TYPES.has(rule.type);
+}
+
+function getRuleCooldownSignature(rule: PromptRule): string {
+  return [
+    rule.type,
+    rule.param ?? '',
+    rule.param2 ?? '',
+    rule.param3 ?? '',
+    rule.exactLength ?? '',
+    rule.minLength ?? '',
+    rule.maxLength ?? '',
+    rule.count ?? '',
+  ].join('|');
 }
 
 export function getTierForWave(wave: number): PromptTier {
@@ -4156,76 +4634,176 @@ export function getWaveDurationSec(wave: number, rules: CustomGameRules): number
 export function pickNextPromptRule(
   wave: number,
   customRules: CustomGameRules,
-  previousRuleId?: string
+  previousRuleId?: string,
+  recentRuleIds: string[] = []
 ): PromptRule {
   const tier = getTierForWave(wave);
-  const previousRule = previousRuleId
-    ? ALL_PROMPT_RULES.find((r) => r.id === previousRuleId)
-    : undefined;
 
-  let candidates = ALL_PROMPT_RULES.filter(
-    (r) => r.tier === tier && r.id !== previousRuleId && isRuleCompatible(r, customRules)
+  // Build ordered recency list (oldest -> newest)
+  const historyIds = recentRuleIds.slice();
+  if (previousRuleId && historyIds[historyIds.length - 1] !== previousRuleId) {
+    historyIds.push(previousRuleId);
+  }
+  const ruleById = new Map<string, PromptRule>();
+  for (const r of ALL_PROMPT_RULES) {
+    ruleById.set(r.id, r);
+  }
+  const historyRules = historyIds
+    .map((id) => ruleById.get(id))
+    .filter((r): r is PromptRule => Boolean(r));
+
+  const recentIdSlice = (n: number) => new Set(historyIds.slice(-n));
+  const recentSigSlice = (n: number) =>
+    new Set(historyRules.slice(-n).map(getRuleCooldownSignature));
+  const recentTypeSlice = (n: number) => new Set(historyRules.slice(-n).map((r) => r.type));
+  const recentGroupSlice = (n: number) =>
+    new Set(historyRules.slice(-n).map((r) => r.categoryGroup));
+
+  // Primary pool for current tier; compute broader fallback pools lazily only if needed
+  const compatibleTierPool = ALL_PROMPT_RULES.filter(
+    (r) => r.tier === tier && isRuleCompatible(r, customRules)
   );
+  let _upperPool: PromptRule[] | null = null;
+  const getCompatibleUpperPool = () => {
+    if (!_upperPool) {
+      _upperPool = ALL_PROMPT_RULES.filter(
+        (r) => r.tier >= Math.max(1, tier - 1) && isRuleCompatible(r, customRules)
+      );
+    }
+    return _upperPool;
+  };
+  let _allPool: PromptRule[] | null = null;
+  const getCompatibleAllPool = () => {
+    if (!_allPool) {
+      _allPool = ALL_PROMPT_RULES.filter((r) => isRuleCompatible(r, customRules));
+    }
+    return _allPool;
+  };
 
-  // For waves 8+, push into the toughest Tier 4 rules (high length / high points / multi-constraint)
-  if (wave >= 8 && candidates.length > 6) {
-    const overdriveCandidates = candidates.filter(
-      (r) =>
-        (r.exactLength ?? 0) >= 8 ||
-        (r.minLength ?? 0) >= 8 ||
-        (r.count ?? 0) >= 6 ||
-        r.categoryGroup === 'COMPOUND' ||
-        r.type === 'SCRABBLE_SCORE_MIN'
+  const filterUnseen = (pool: PromptRule[], windowSize: number): PromptRule[] => {
+    if (windowSize <= 0) return pool;
+    const blockedIds = recentIdSlice(windowSize);
+    const blockedSigs = recentSigSlice(windowSize);
+    return pool.filter(
+      (r) => !blockedIds.has(r.id) && !blockedSigs.has(getRuleCooldownSignature(r))
     );
-    if (overdriveCandidates.length >= 4) {
-      candidates = overdriveCandidates;
+  };
+
+  // Step 1: Strongly prevent repeating any rule (or equivalent rule signature) within recent rounds
+  let candidates = filterUnseen(compatibleTierPool, 20);
+  if (candidates.length < 6 && tier >= 4) {
+    const blended = filterUnseen(getCompatibleUpperPool(), 20);
+    if (blended.length > candidates.length) {
+      candidates = blended;
+    }
+  }
+  if (candidates.length === 0) {
+    for (const w of [12, 6, 3, 1]) {
+      candidates = filterUnseen(compatibleTierPool, w);
+      if (candidates.length > 0) break;
+    }
+  }
+  if (candidates.length === 0) {
+    for (const w of [12, 6, 3, 1]) {
+      candidates = filterUnseen(getCompatibleUpperPool(), w);
+      if (candidates.length > 0) break;
+    }
+  }
+  if (candidates.length === 0) {
+    for (const w of [6, 3, 1, 0]) {
+      candidates = filterUnseen(getCompatibleAllPool(), w);
+      if (candidates.length > 0) break;
     }
   }
 
-  // Fallback across nearby/all tiers if strict custom rules filtered out current tier
-  if (candidates.length === 0) {
-    candidates = ALL_PROMPT_RULES.filter(
-      (r) =>
-        r.tier >= Math.max(1, tier - 1) &&
-        r.id !== previousRuleId &&
-        isRuleCompatible(r, customRules)
-    );
-  }
-  if (candidates.length === 0) {
-    candidates = ALL_PROMPT_RULES.filter(
-      (r) => r.id !== previousRuleId && isRuleCompatible(r, customRules)
-    );
+  // Step 2: Enforce 8-letter rule cooldown (never repeat an 8-letter rule within 4 rounds)
+  if (candidates.length > 1 && historyRules.slice(-4).some(isEightLetterRule)) {
+    const noEight = candidates.filter((r) => !isEightLetterRule(r));
+    if (noEight.length > 0) {
+      candidates = noEight;
+    }
   }
 
-  // Prefer a fresh category group & rule type so consecutive waves feel varied
-  if (previousRule && candidates.length > 1) {
-    const variedGroup = candidates.filter(
-      (r) => r.categoryGroup !== previousRule.categoryGroup && r.type !== previousRule.type
-    );
-    if (variedGroup.length > 0) {
-      candidates = variedGroup;
-    } else {
-      const variedType = candidates.filter((r) => r.type !== previousRule.type);
-      if (variedType.length > 0) {
-        candidates = variedType;
+  // Step 3: Space out length-focused rules so late waves don't feel like endless letter-counting
+  if (candidates.length > 1 && historyRules.slice(-2).some(isLengthFocusedRule)) {
+    const nonLength = candidates.filter((r) => !isLengthFocusedRule(r));
+    if (nonLength.length > 0) {
+      candidates = nonLength;
+    }
+  }
+
+  // Step 4: Prefer fresh rule types (avoid repeating same rule type within last 3 rounds)
+  if (candidates.length > 1) {
+    for (const w of [3, 2, 1]) {
+      const blockedTypes = recentTypeSlice(w);
+      const freshTypes = candidates.filter((r) => !blockedTypes.has(r.type));
+      if (freshTypes.length > 0) {
+        candidates = freshTypes;
+        break;
       }
     }
   }
 
-  // Boost number-based rules (~55% chance when available, rising to 65% in later waves)
-  const numberCandidates = candidates.filter(isNumberRule);
-  const nonNumberCandidates = candidates.filter((r) => !isNumberRule(r));
-  const numberRuleChance = wave >= 4 ? 0.62 : 0.52;
-  if (numberCandidates.length > 0 && nonNumberCandidates.length > 0) {
-    candidates = Math.random() < numberRuleChance ? numberCandidates : nonNumberCandidates;
+  // Step 5: Prefer fresh category groups (avoid repeating same category within last 2 rounds)
+  if (candidates.length > 1) {
+    for (const w of [2, 1]) {
+      const blockedGroups = recentGroupSlice(w);
+      const freshGroups = candidates.filter((r) => !blockedGroups.has(r.categoryGroup));
+      if (freshGroups.length > 0) {
+        candidates = freshGroups;
+        break;
+      }
+    }
   }
 
   // Final safety fallback if user banned almost the entire alphabet
   if (candidates.length === 0) {
     candidates = ALL_PROMPT_RULES.filter((r) => r.id !== previousRuleId);
   }
+  if (candidates.length === 0) {
+    return ALL_PROMPT_RULES[0];
+  }
 
-  return candidates[Math.floor(Math.random() * candidates.length)] ?? ALL_PROMPT_RULES[0];
+  // Step 6: Balanced category-group pick (smooth sqrt weighting prevents small or huge groups from dominating)
+  const byGroup = new Map<string, PromptRule[]>();
+  for (const r of candidates) {
+    const list = byGroup.get(r.categoryGroup);
+    if (list) list.push(r);
+    else byGroup.set(r.categoryGroup, [r]);
+  }
+
+  const groupEntries = Array.from(byGroup.entries()).map(([group, list]) => ({
+    group,
+    list,
+    // Slightly soften LENGTH/COMPOUND dominance in late waves so wordplay categories shine equally
+    weight:
+      Math.sqrt(list.length) *
+      (wave >= 6 && (group === 'LENGTH' || group === 'COMPOUND') ? 0.72 : 1),
+  }));
+  const totalGroupWeight = groupEntries.reduce((sum, g) => sum + g.weight, 0);
+  let roll = Math.random() * totalGroupWeight;
+  let pickedList = groupEntries[0].list;
+  for (const entry of groupEntries) {
+    roll -= entry.weight;
+    if (roll <= 0) {
+      pickedList = entry.list;
+      break;
+    }
+  }
+
+  // Inside the chosen category group, gently de-weight 8-letter rules so they remain occasional
+  const weightedRules = pickedList.map((r) => ({
+    rule: r,
+    weight: isEightLetterRule(r) ? 0.5 : 1,
+  }));
+  const totalRuleWeight = weightedRules.reduce((sum, item) => sum + item.weight, 0);
+  let ruleRoll = Math.random() * totalRuleWeight;
+  for (const item of weightedRules) {
+    ruleRoll -= item.weight;
+    if (ruleRoll <= 0) return item.rule;
+  }
+
+  return pickedList[pickedList.length - 1] ?? ALL_PROMPT_RULES[0];
 }
 
 export function getMatchingWordsForRule(

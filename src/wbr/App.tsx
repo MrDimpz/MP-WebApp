@@ -266,6 +266,7 @@ export default function App() {
   const waveRef = useRef<number>(wave);
   const playersRef = useRef<Player[]>(players);
   const currentRuleRef = useRef<PromptRule | null>(currentRule);
+  const recentRuleIdsRef = useRef<string[]>([]);
   const burnedWordsSetRef = useRef<Set<string>>(new Set());
   const burnedWordsListRef = useRef<string[]>([]);
   const customRulesRef = useRef<CustomGameRules>(customRules);
@@ -1094,6 +1095,11 @@ export default function App() {
     pendingElimIdsRef.current = [];
     setWaveEliminatedPlayers([]);
     setCurrentRule(null);
+    currentRuleRef.current = null;
+    // Keep a short cross-match tail so back-to-back games also stay fresh
+    if (recentRuleIdsRef.current.length > 10) {
+      recentRuleIdsRef.current = recentRuleIdsRef.current.slice(-10);
+    }
     setSpinDisplayRule(null);
     setWipeoutMessage(null);
     clearAllWordFlashes();
@@ -1118,6 +1124,10 @@ export default function App() {
     pendingElimIdsRef.current = [];
     setWaveEliminatedPlayers([]);
     setCurrentRule(null);
+    currentRuleRef.current = null;
+    if (recentRuleIdsRef.current.length > 10) {
+      recentRuleIdsRef.current = recentRuleIdsRef.current.slice(-10);
+    }
     setSpinDisplayRule(null);
     setWipeoutMessage(null);
     setWave(1);
@@ -1166,8 +1176,10 @@ export default function App() {
       const chosen = pickNextPromptRule(
         nextWave,
         customRulesRef.current,
-        currentRuleRef.current?.id
+        currentRuleRef.current?.id,
+        recentRuleIdsRef.current
       );
+      recentRuleIdsRef.current = [...recentRuleIdsRef.current, chosen.id].slice(-28);
       currentRuleRef.current = chosen;
       setCurrentRule(chosen);
       setWave(nextWave);
@@ -1821,8 +1833,10 @@ export default function App() {
     const nextRule = pickNextPromptRule(
       wave,
       customRulesRef.current,
-      currentRuleRef.current?.id
+      currentRuleRef.current?.id,
+      recentRuleIdsRef.current
     );
+    recentRuleIdsRef.current = [...recentRuleIdsRef.current, nextRule.id].slice(-28);
     currentRuleRef.current = nextRule;
     setCurrentRule(nextRule);
     burnedWordsSetRef.current = new Set();
