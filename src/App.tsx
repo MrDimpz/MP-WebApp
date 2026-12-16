@@ -89,6 +89,7 @@ const GrandTierPage = lazyWithRetry(() => import('@/routes/grandtier'));
 const StrataPage = lazyWithRetry(() => import('@/routes/strata'));
 const FeudSoloPage = lazyWithRetry(() => import('@/routes/feud-solo'));
 const PointlessSoloPage = lazyWithRetry(() => import('@/routes/pointless-solo'));
+const FlipGridSoloPage = lazyWithRetry(() => import('@/routes/flipgrid-solo'));
 const SquaredIntGamePage = lazyWithRetry(() => import('@/routes/squaredint-game'));
 const WikirecGamePage = lazyWithRetry(() => import('@/routes/wikirec-game'));
 const WikiconGamePage = lazyWithRetry(() => import('@/routes/wikicon-game'));
@@ -105,6 +106,7 @@ const TowGamePage = lazyWithRetry(() => import('@/routes/tow-game'));
 const GrandWheelGamePage = lazyWithRetry(() => import('@/routes/grandwheel-game'));
 const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
 const PointlessGamePage = lazyWithRetry(() => import('@/routes/pointless-game'));
+const FlipGridGamePage = lazyWithRetry(() => import('@/routes/flipgrid-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
 const CakePingPage = lazyWithRetry(() => import('@/routes/cakeping'));
@@ -144,6 +146,7 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/strata',
   '/solo-games/feud',
   '/solo-games/pointless',
+  '/solo-games/flipgrid',
   '/interactive-games/overlays',
   '/interactive-games/wikirec',
   '/interactive-games/wikirec/overlay',
@@ -187,6 +190,10 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/pointless/overlay',
   '/interactive-games/pointlessint',
   '/interactive-games/pointlessint/overlay',
+  '/interactive-games/flipgrid',
+  '/interactive-games/flipgrid/overlay',
+  '/interactive-games/flipgridint',
+  '/interactive-games/flipgridint/overlay',
   '/popup',
   '/popup/overlay',
 ]);
@@ -330,6 +337,7 @@ function AppShell() {
           <Route path="/solo-games/strata" element={<StrataPage />} />
           <Route path="/solo-games/feud" element={<FeudSoloPage />} />
           <Route path="/solo-games/pointless" element={<PointlessSoloPage />} />
+          <Route path="/solo-games/flipgrid" element={<FlipGridSoloPage />} />
           <Route path="/interactive-games/overlays" element={<InteractiveOverlaysWallPage />} />
           <Route path="/interactive-games/wikirec" element={<WikirecGamePage />} />
           <Route path="/interactive-games/wikirec/overlay" element={<WikirecGamePage />} />
@@ -373,6 +381,10 @@ function AppShell() {
           <Route path="/interactive-games/pointless/overlay" element={<PointlessGamePage />} />
           <Route path="/interactive-games/pointlessint" element={<PointlessGamePage />} />
           <Route path="/interactive-games/pointlessint/overlay" element={<PointlessGamePage />} />
+          <Route path="/interactive-games/flipgrid" element={<FlipGridGamePage />} />
+          <Route path="/interactive-games/flipgrid/overlay" element={<FlipGridGamePage />} />
+          <Route path="/interactive-games/flipgridint" element={<FlipGridGamePage />} />
+          <Route path="/interactive-games/flipgridint/overlay" element={<FlipGridGamePage />} />
           </Routes>
         </Suspense>
       </>
@@ -407,6 +419,8 @@ function AppShell() {
           <Route path="/interactive-games/feudint" element={<FeudGamePage />} />
           <Route path="/interactive-games/pointless" element={<PointlessGamePage />} />
           <Route path="/interactive-games/pointlessint" element={<PointlessGamePage />} />
+          <Route path="/interactive-games/flipgrid" element={<FlipGridGamePage />} />
+          <Route path="/interactive-games/flipgridint" element={<FlipGridGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />

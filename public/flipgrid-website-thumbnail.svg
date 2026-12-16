@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <radialGradient id="fgBg" cx="50%" cy="42%" r="70%">
+      <stop offset="0%" stop-color="#3C1063"/>
+      <stop offset="55%" stop-color="#1D0632"/>
+      <stop offset="100%" stop-color="#11021E"/>
+    </radialGradient>
+    <linearGradient id="fgGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2B2"/>
+      <stop offset="50%" stop-color="#F6C915"/>
+      <stop offset="100%" stop-color="#B88318"/>
+    </linearGradient>
+    <linearGradient id="fgTileBack" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4A1575"/>
+      <stop offset="100%" stop-color="#25083E"/>
+    </linearGradient>
+    <linearGradient id="fgLive" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="fgMatched" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="500" fill="url(#fgBg)"/>
+  <circle cx="220" cy="240" r="230" fill="#9333EA" opacity="0.14"/>
+  <circle cx="620" cy="250" r="210" fill="#F6C915" opacity="0.1"/>
+
+  <!-- Top Left LIVE Badge -->
+  <rect x="34" y="24" width="196" height="36" rx="18" fill="url(#fgLive)" stroke="#A7F3D0" stroke-width="1.5"/>
+  <circle cx="58" cy="42" r="6" fill="#FFFFFF"/>
+  <text x="74" y="48" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="900" fill="#FFFFFF" letter-spacing="1.4">4×4 &amp; 6×6 LIVE</text>
+
+  <!-- Top Right Title -->
+  <text x="766" y="46" text-anchor="end" font-family="Oswald, system-ui, sans-serif" font-size="30" font-weight="800" fill="#FFE47A" letter-spacing="2">FLIPGRID</text>
+  <text x="766" y="66" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#D6CBE2" letter-spacing="1.8">THE MISSING PIECE · MEMORY MATCH ARENA</text>
+
+  <!-- Left: Royal Plum & Gold 4x4 FlipGrid Board -->
+  <g transform="translate(38, 86)">
+    <rect width="454" height="378" rx="20" fill="url(#fgGold)"/>
+    <rect x="4" y="4" width="446" height="370" rx="16" fill="#170428"/>
+
+    <!-- Column headers -->
+    <g font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="#F6C915" text-anchor="middle">
+      <text x="96" y="30">A</text>
+      <text x="192" y="30">B</text>
+      <text x="288" y="30">C</text>
+      <text x="384" y="30">D</text>
+    </g>
+    <!-- Row headers -->
+    <g font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="#F6C915" text-anchor="middle">
+      <text x="26" y="84">1</text>
+      <text x="26" y="166">2</text>
+      <text x="26" y="248">3</text>
+      <text x="26" y="330">4</text>
+    </g>
+
+    <!-- Row 1 -->
+    <!-- A1: Matched Crown -->
+    <rect x="52" y="42" width="88" height="72" rx="12" fill="url(#fgMatched)" stroke="#10B981" stroke-width="2.5"/>
+    <text x="61" y="57" font-family="ui-monospace, monospace" font-size="10" font-weight="800" fill="#047857">A1</text>
+    <circle cx="96" cy="76" r="17" fill="#FEF3C7"/>
+    <path d="M86 81 L88 70 L93 75 L96 67 L99 75 L104 70 L106 81 Z" fill="#B45309"/>
+    <text x="96" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#065F46">Crown</text>
+
+    <!-- B1: Hidden -->
+    <rect x="148" y="42" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="192" y="85" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">B1</text>
+
+    <!-- C1: Hidden -->
+    <rect x="244" y="42" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="288" y="85" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">C1</text>
+
+    <!-- D1: Flipped Active Gem -->
+    <rect x="340" y="42" width="88" height="72" rx="12" fill="#FFFDF7" stroke="#F6C915" stroke-width="3"/>
+    <text x="349" y="57" font-family="ui-monospace, monospace" font-size="10" font-weight="800" fill="#7E22CE">D1</text>
+    <circle cx="384" cy="76" r="17" fill="#FFE4E6"/>
+    <polygon points="384,65 395,75 384,88 373,75" fill="#BE123C"/>
+    <text x="384" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#23063A">Gem</text>
+
+    <!-- Row 2 -->
+    <rect x="52" y="124" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="96" y="167" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">A2</text>
+
+    <rect x="148" y="124" width="88" height="72" rx="12" fill="#FFFDF7" stroke="#F6C915" stroke-width="3"/>
+    <text x="157" y="139" font-family="ui-monospace, monospace" font-size="10" font-weight="800" fill="#7E22CE">B2</text>
+    <circle cx="192" cy="158" r="17" fill="#FFE4E6"/>
+    <polygon points="192,147 203,157 192,170 181,157" fill="#BE123C"/>
+    <text x="192" y="188" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#23063A">Gem</text>
+
+    <rect x="244" y="124" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="288" y="167" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">C2</text>
+
+    <rect x="340" y="124" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="384" y="167" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">D2</text>
+
+    <!-- Row 3 -->
+    <rect x="52" y="206" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="96" y="249" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">A3</text>
+
+    <rect x="148" y="206" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="192" y="249" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">B3</text>
+
+    <!-- C3: Matched Crown -->
+    <rect x="244" y="206" width="88" height="72" rx="12" fill="url(#fgMatched)" stroke="#10B981" stroke-width="2.5"/>
+    <text x="253" y="221" font-family="ui-monospace, monospace" font-size="10" font-weight="800" fill="#047857">C3</text>
+    <circle cx="288" cy="240" r="17" fill="#FEF3C7"/>
+    <path d="M278 245 L280 234 L285 239 L288 231 L291 239 L296 234 L298 245 Z" fill="#B45309"/>
+    <text x="288" y="270" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#065F46">Crown</text>
+
+    <rect x="340" y="206" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="384" y="249" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">D3</text>
+
+    <!-- Row 4 -->
+    <rect x="52" y="288" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="96" y="331" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">A4</text>
+
+    <rect x="148" y="288" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="192" y="331" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">B4</text>
+
+    <rect x="244" y="288" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="288" y="331" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">C4</text>
+
+    <rect x="340" y="288" width="88" height="72" rx="12" fill="url(#fgTileBack)" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1.8"/>
+    <text x="384" y="331" text-anchor="middle" font-family="ui-monospace, monospace" font-size="22" font-weight="900" fill="#F6C915">D4</text>
+  </g>
+
+  <!-- Right Panel: Live Match Callout + Standings -->
+  <g transform="translate(514, 86)">
+    <rect width="252" height="162" rx="16" fill="#23063A" stroke="#D4A437" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="18" y="30" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#F6C915" letter-spacing="1.4">CHAT COMMANDS</text>
+    <rect x="18" y="44" width="216" height="36" rx="10" fill="#130321" stroke="#F6C915" stroke-opacity="0.4"/>
+    <text x="30" y="67" font-family="ui-monospace, monospace" font-size="16" font-weight="800" fill="#FFFFFF">B2 D1</text>
+    <text x="222" y="66" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#34D399">+125 PTS</text>
+    <text x="18" y="106" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#E9DDF5">Type any 2 coordinates in chat</text>
+    <text x="18" y="126" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#F6C915">!score · !top · !board · !help</text>
+    <text x="18" y="146" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#C4B5D6">Symbols &amp; Numbers · Streak Bonus</text>
+
+    <rect y="182" width="252" height="196" rx="16" fill="#23063A" stroke="#D4A437" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="18" y="212" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#F6C915" letter-spacing="1.4">LIVE LEADERBOARD</text>
+
+    <rect x="14" y="226" width="224" height="40" rx="10" fill="#360D58" stroke="#F6C915" stroke-opacity="0.45"/>
+    <text x="26" y="251" font-family="ui-monospace, monospace" font-size="14" font-weight="900" fill="#F6C915">#1</text>
+    <text x="56" y="251" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">@mrdimpz</text>
+    <text x="226" y="251" text-anchor="end" font-family="ui-monospace, monospace" font-size="14" font-weight="900" fill="#FFE47A">475</text>
+
+    <rect x="14" y="274" width="224" height="40" rx="10" fill="#1A052B"/>
+    <text x="26" y="299" font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="#E2D9EC">#2</text>
+    <text x="56" y="299" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#E2D9EC">@puzzler99</text>
+    <text x="226" y="299" text-anchor="end" font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="#E2D9EC">325</text>
+
+    <rect x="14" y="322" width="224" height="40" rx="10" fill="#1A052B"/>
+    <text x="26" y="347" font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="#D97706">#3</text>
+    <text x="56" y="347" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#D6CBE2">@gridqueen</text>
+    <text x="226" y="347" text-anchor="end" font-family="ui-monospace, monospace" font-size="14" font-weight="800" fill="#D6CBE2">200</text>
+  </g>
+</svg>

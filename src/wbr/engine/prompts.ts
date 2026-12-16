@@ -201,7 +201,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'STARTS WITH A VOWEL',
     sublabel: 'First letter must be A, E, I, O, or U',
     highlightToken: 'AEIOU',
-    minLength: 4,
   },
   {
     id: 't1_ends_vowel',
@@ -211,7 +210,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'ENDS WITH A VOWEL',
     sublabel: 'Last letter must be A, E, I, O, or U',
     highlightToken: 'AEIOU',
-    minLength: 4,
   },
   {
     id: 't1_consecutive_vowels',
@@ -230,7 +228,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'STARTS WITH 2 CONSONANTS',
     sublabel: 'First two letters must be consonants',
     highlightToken: 'CC···',
-    minLength: 4,
   },
   {
     id: 't1_second_letter_a',
@@ -241,7 +238,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be A',
     highlightToken: '_A···',
     param: 'A',
-    minLength: 4,
   },
   {
     id: 't1_second_letter_o',
@@ -252,7 +248,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be O',
     highlightToken: '_O···',
     param: 'O',
-    minLength: 4,
   },
   {
     id: 't1_contains_both_r_t',
@@ -566,9 +561,9 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     type: 'ODD_LENGTH',
     categoryGroup: 'LENGTH',
     label: 'ODD NUMBER OF LETTERS',
-    sublabel: '5, 7, 9, or 11+ letters long',
+    sublabel: '3, 5, 7, 9, or 11+ letters long',
     highlightToken: 'ODD',
-    minLength: 5,
+    minLength: 3,
   },
   {
     id: 't1_min_2_vowels',
@@ -579,7 +574,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Must contain at least 2 vowels (A, E, I, O, U)',
     highlightToken: '2+ V',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't1_exact_2_vowels',
@@ -597,7 +591,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 1,
     type: 'STARTS_AND_ENDS_CONSONANT',
     categoryGroup: 'CONSONANTS',
-    label: 'STARTS & ENDS CONSONANT',
+    label: 'STARTS & ENDS CONSONANT (5+)',
     sublabel: '5+ letters starting and ending with consonants',
     highlightToken: 'C···C',
     minLength: 5,
@@ -611,7 +605,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Must have exactly 3 consonants total',
     highlightToken: '3 C',
     count: 3,
-    minLength: 4,
   },
   {
     id: 't1_second_letter_e',
@@ -622,7 +615,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be E',
     highlightToken: '_E···',
     param: 'E',
-    minLength: 4,
   },
   {
     id: 't1_second_letter_i',
@@ -633,7 +625,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be I',
     highlightToken: '_I···',
     param: 'I',
-    minLength: 4,
   },
   {
     id: 't1_repeated_letter_2',
@@ -644,7 +635,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'At least one letter used 2+ times anywhere',
     highlightToken: '2× SAME',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't1_contains_both_d_n',
@@ -832,7 +822,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "E"',
+    label: 'NO LETTER "E" (5+)',
     sublabel: '5+ letters, zero E allowed',
     highlightToken: 'NO E',
     param: 'E',
@@ -843,7 +833,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "A"',
+    label: 'NO LETTER "A" (5+)',
     sublabel: '5+ letters, zero A allowed',
     highlightToken: 'NO A',
     param: 'A',
@@ -854,7 +844,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "S"',
+    label: 'NO LETTER "S" (5+)',
     sublabel: '5+ letters, zero S allowed',
     highlightToken: 'NO S',
     param: 'S',
@@ -865,7 +855,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "O"',
+    label: 'NO LETTER "O" (5+)',
     sublabel: '5+ letters, zero O allowed',
     highlightToken: 'NO O',
     param: 'O',
@@ -902,7 +892,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'S···E',
     param: 'S',
     param2: 'E',
-    minLength: 4,
   },
   {
     id: 't2_min_3_vowels',
@@ -933,7 +922,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'ENDS WITH 2 CONSONANTS',
     sublabel: 'Last two letters must be consonants',
     highlightToken: '···CC',
-    minLength: 4,
   },
   {
     id: 't2_min_4_consonants',
@@ -964,7 +952,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be R',
     highlightToken: '_R···',
     param: 'R',
-    minLength: 4,
   },
   {
     id: 't2_contains_both_c_l',
@@ -1232,7 +1219,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'C···E',
     param: 'C',
     param2: 'E',
-    minLength: 4,
   },
   {
     id: 't2_starts_b_ends_r',
@@ -1244,7 +1230,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'B···R',
     param: 'B',
     param2: 'R',
-    minLength: 4,
   },
   {
     id: 't2_starts_t_ends_r',
@@ -1256,7 +1241,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'T···R',
     param: 'T',
     param2: 'R',
-    minLength: 4,
   },
   {
     id: 't2_starts_a_ends_e',
@@ -1268,7 +1252,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'A···E',
     param: 'A',
     param2: 'E',
-    minLength: 4,
   },
   {
     id: 't2_range_6_7',
@@ -1308,7 +1291,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "I"',
+    label: 'NO LETTER "I" (5+)',
     sublabel: '5+ letters, zero I allowed',
     highlightToken: 'NO I',
     param: 'I',
@@ -1319,7 +1302,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "R"',
+    label: 'NO LETTER "R" (5+)',
     sublabel: '5+ letters, zero R allowed',
     highlightToken: 'NO R',
     param: 'R',
@@ -1330,7 +1313,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "T"',
+    label: 'NO LETTER "T" (5+)',
     sublabel: '5+ letters, zero T allowed',
     highlightToken: 'NO T',
     param: 'T',
@@ -1341,7 +1324,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'NO_LETTER',
     categoryGroup: 'FORBIDDEN',
-    label: 'NO LETTER "N"',
+    label: 'NO LETTER "N" (5+)',
     sublabel: '5+ letters, zero N allowed',
     highlightToken: 'NO N',
     param: 'N',
@@ -1368,7 +1351,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Exactly 3 total vowels from A, E, I, O, U (repeats count · e.g. BANANA)',
     highlightToken: '3 VOWELS',
     count: 3,
-    minLength: 4,
   },
   {
     id: 't2_distinct_3_vowels',
@@ -1379,14 +1361,13 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: '3+ DIFFERENT vowels from A, E, I, O, U (repeats don’t count · e.g. IDEA)',
     highlightToken: '3 DIFF V',
     count: 3,
-    minLength: 4,
   },
   {
     id: 't2_starts_and_ends_vowel',
     tier: 2,
     type: 'STARTS_AND_ENDS_VOWEL',
     categoryGroup: 'VOWELS',
-    label: 'STARTS & ENDS WITH A VOWEL',
+    label: 'STARTS & ENDS VOWEL (4+)',
     sublabel: '4+ letters starting & ending in A/E/I/O/U',
     highlightToken: 'V···V',
     minLength: 4,
@@ -1399,7 +1380,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'DOUBLE VOWEL (EE / OO)',
     sublabel: 'Two identical vowels side by side',
     highlightToken: 'EE / OO',
-    minLength: 4,
   },
   {
     id: 't2_equal_vowels_consonants',
@@ -1440,7 +1420,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Must contain exactly 4 consonants total',
     highlightToken: '4 C',
     count: 4,
-    minLength: 5,
   },
   {
     id: 't2_no_consecutive_consonants',
@@ -1461,7 +1440,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be U',
     highlightToken: '_U···',
     param: 'U',
-    minLength: 4,
   },
   {
     id: 't2_second_letter_l',
@@ -1472,7 +1450,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be L',
     highlightToken: '_L···',
     param: 'L',
-    minLength: 4,
   },
   {
     id: 't2_second_letter_h',
@@ -1483,7 +1460,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Second letter of the word must be H',
     highlightToken: '_H···',
     param: 'H',
-    minLength: 4,
   },
   {
     id: 't2_third_letter_a',
@@ -1494,7 +1470,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Third letter of the word must be A',
     highlightToken: '__A··',
     param: 'A',
-    minLength: 4,
   },
   {
     id: 't2_third_letter_r',
@@ -1505,7 +1480,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Third letter of the word must be R',
     highlightToken: '__R··',
     param: 'R',
-    minLength: 4,
   },
   {
     id: 't2_third_letter_n',
@@ -1516,7 +1490,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Third letter of the word must be N',
     highlightToken: '__N··',
     param: 'N',
-    minLength: 4,
   },
   {
     id: 't2_second_last_e',
@@ -1527,7 +1500,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Letter right before the end must be E',
     highlightToken: '···E_',
     param: 'E',
-    minLength: 4,
   },
   {
     id: 't2_second_last_r',
@@ -1538,14 +1510,13 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Letter right before the end must be R',
     highlightToken: '···R_',
     param: 'R',
-    minLength: 4,
   },
   {
     id: 't2_middle_letter_a',
     tier: 2,
     type: 'MIDDLE_LETTER',
     categoryGroup: 'STRUCTURE',
-    label: 'MIDDLE LETTER IS "A"',
+    label: 'MIDDLE LETTER IS "A" (5+)',
     sublabel: 'Odd-length word (5+) with A dead center',
     highlightToken: '··A··',
     param: 'A',
@@ -1556,7 +1527,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'MIDDLE_LETTER',
     categoryGroup: 'STRUCTURE',
-    label: 'MIDDLE LETTER IS "E"',
+    label: 'MIDDLE LETTER IS "E" (5+)',
     sublabel: 'Odd-length word (5+) with E dead center',
     highlightToken: '··E··',
     param: 'E',
@@ -1567,7 +1538,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'MIDDLE_LETTER',
     categoryGroup: 'STRUCTURE',
-    label: 'MIDDLE LETTER IS "O"',
+    label: 'MIDDLE LETTER IS "O" (5+)',
     sublabel: 'Odd-length word (5+) with O dead center',
     highlightToken: '··O··',
     param: 'O',
@@ -1583,7 +1554,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '2+ E',
     param: 'E',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't2_two_a',
@@ -1595,7 +1565,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '2+ A',
     param: 'A',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't2_two_s',
@@ -1607,7 +1576,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '2+ S',
     param: 'S',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't2_two_o',
@@ -1619,7 +1587,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '2+ O',
     param: 'O',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't2_two_t',
@@ -1631,7 +1598,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '2+ T',
     param: 'T',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't2_two_l',
@@ -1643,7 +1609,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: '2+ L',
     param: 'L',
     count: 2,
-    minLength: 4,
   },
   {
     id: 't2_contains_both_f_r',
@@ -1736,7 +1701,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'A → E',
     param: 'A',
     param2: 'E',
-    minLength: 4,
   },
   {
     id: 't2_c_before_t',
@@ -1748,7 +1712,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'C → T',
     param: 'C',
     param2: 'T',
-    minLength: 4,
   },
   {
     id: 't2_s_before_p',
@@ -1760,7 +1723,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'S → P',
     param: 'S',
     param2: 'P',
-    minLength: 4,
   },
   {
     id: 't2_contains_k_5',
@@ -1816,7 +1778,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'ABC NEIGHBOR PAIR',
     sublabel: '2 consecutive alphabet letters side by side (ST, DE, HI, NO...)',
     highlightToken: 'A→B',
-    minLength: 4,
   },
   {
     id: 't2_scrabble_10',
@@ -1965,7 +1926,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'STARTS_WITH_NO_LETTER',
     categoryGroup: 'COMPOUND',
-    label: 'STARTS "S" · NO LETTER "E"',
+    label: 'STARTS "S" · NO "E" (5+)',
     sublabel: '5+ letters starting with S and zero E',
     highlightToken: 'S · NO E',
     param: 'S',
@@ -2065,7 +2026,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'STARTS & ENDS SAME LETTER',
     sublabel: 'First and last letter must match',
     highlightToken: 'A···A',
-    minLength: 4,
   },
   {
     id: 't3_7plus_no_e',
@@ -2284,7 +2244,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'M···N',
     param: 'M',
     param2: 'N',
-    minLength: 4,
   },
   {
     id: 't3_starts_p_ends_t',
@@ -2296,7 +2255,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'P···T',
     param: 'P',
     param2: 'T',
-    minLength: 4,
   },
   {
     id: 't3_exact_8',
@@ -2492,7 +2450,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 3,
     type: 'MORE_VOWELS_THAN_CONSONANTS',
     categoryGroup: 'VOWELS',
-    label: 'MORE VOWELS THAN CONSONANTS',
+    label: 'MORE VOWELS THAN CONSONANTS (4+)',
     sublabel: '4+ letters with more vowels than consonants (e.g. AUDIO, OCEAN)',
     highlightToken: 'V > C',
     minLength: 4,
@@ -2516,14 +2474,13 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Must contain exactly 5 consonants total',
     highlightToken: '5 C',
     count: 5,
-    minLength: 6,
   },
   {
     id: 't3_alternating_vc',
     tier: 3,
     type: 'ALTERNATING_VC',
     categoryGroup: 'CONSONANTS',
-    label: 'ALTERNATING VOWEL/CONSONANT',
+    label: 'ALTERNATING V/C (5+)',
     sublabel: '5+ letters switching C-V-C-V... (e.g. TIGER, LEMON, WATER)',
     highlightToken: 'C-V-C-V',
     minLength: 5,
@@ -2547,14 +2504,13 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'Same letter appears 3+ times (e.g. BANANA, CHEESE, PEPPER)',
     highlightToken: '3× SAME',
     count: 3,
-    minLength: 5,
   },
   {
     id: 't3_middle_letter_r',
     tier: 3,
     type: 'MIDDLE_LETTER',
     categoryGroup: 'STRUCTURE',
-    label: 'MIDDLE LETTER IS "R"',
+    label: 'MIDDLE LETTER IS "R" (5+)',
     sublabel: 'Odd-length word (5+) with R dead center',
     highlightToken: '··R··',
     param: 'R',
@@ -2594,7 +2550,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     highlightToken: 'B → R',
     param: 'B',
     param2: 'R',
-    minLength: 5,
   },
   {
     id: 't3_contains_jqz',
@@ -2638,7 +2593,6 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     label: 'TWO DOUBLE LETTERS',
     sublabel: 'Two double-letter pairs (e.g. COFFEE, BALLOON, RACCOON)',
     highlightToken: 'AA + BB',
-    minLength: 6,
   },
   {
     id: 't3_first_half_alphabet',
@@ -2656,7 +2610,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     type: 'SECOND_HALF_ALPHABET',
     categoryGroup: 'SPECIAL',
     label: 'ONLY LETTERS N–Z (4+)',
-    sublabel: '4+ letters using only N through Z (e.g. SNOW, STORM)',
+    sublabel: '4+ letters using only N through Z (e.g. SNOW, SPORT)',
     highlightToken: 'N–Z ONLY',
     minLength: 4,
   },
@@ -2665,7 +2619,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 3,
     type: 'TOP_KEYBOARD_ROW',
     categoryGroup: 'SPECIAL',
-    label: 'TOP KEYBOARD ROW ONLY',
+    label: 'TOP KEYBOARD ROW ONLY (4+)',
     sublabel: '4+ letters from Q W E R T Y U I O P only (e.g. POWER, QUIET)',
     highlightToken: 'QWERTYUIOP',
     minLength: 4,
@@ -2783,7 +2737,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 3,
     type: 'STARTS_WITH_NO_LETTER',
     categoryGroup: 'COMPOUND',
-    label: 'STARTS "C" · NO LETTER "E"',
+    label: 'STARTS "C" · NO "E" (5+)',
     sublabel: '5+ letters starting with C and zero E',
     highlightToken: 'C · NO E',
     param: 'C',
@@ -2808,7 +2762,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 1,
     type: 'EXACT_VOWELS',
     categoryGroup: 'VOWELS',
-    label: 'EXACTLY 2 VOWELS',
+    label: 'EXACTLY 2 VOWELS (4+)',
     sublabel: '4+ letters with exactly 2 vowels (A,E,I,O,U)',
     highlightToken: '2 VOWELS',
     count: 2,
@@ -2861,7 +2815,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'EXACT_VOWELS',
     categoryGroup: 'VOWELS',
-    label: 'EXACTLY 3 VOWELS',
+    label: 'EXACTLY 3 VOWELS (5+)',
     sublabel: '5+ letters with exactly 3 vowels',
     highlightToken: '3 VOWELS',
     count: 3,
@@ -2925,7 +2879,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 2,
     type: 'CONSONANTS_MINUS_VOWELS_MIN',
     categoryGroup: 'CONSONANTS',
-    label: '2+ MORE CONSONANTS THAN VOWELS',
+    label: '2+ MORE CONSONANTS THAN VOWELS (5+)',
     sublabel: '5+ letters · consonants beat vowels by 2+',
     highlightToken: 'C - V >= 2',
     count: 2,
@@ -2993,14 +2947,13 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     sublabel: 'At least 2 separate letters appear twice or more',
     highlightToken: '2+ REPEATS',
     count: 2,
-    minLength: 6,
   },
   {
     id: 't3_num_cons_plus_3',
     tier: 3,
     type: 'CONSONANTS_MINUS_VOWELS_MIN',
     categoryGroup: 'CONSONANTS',
-    label: '3+ MORE CONSONANTS THAN VOWELS',
+    label: '3+ MORE CONSONANTS THAN VOWELS (6+)',
     sublabel: '6+ letters · consonants beat vowels by 3+',
     highlightToken: 'C - V >= 3',
     count: 3,
@@ -3109,10 +3062,9 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     type: 'EXACT_CONSONANTS',
     categoryGroup: 'CONSONANTS',
     label: 'EXACTLY 6 CONSONANTS',
-    sublabel: '7+ letters with exactly 6 consonants',
+    sublabel: 'Must contain exactly 6 consonants total',
     highlightToken: '6 CONSONANTS',
     count: 6,
-    minLength: 7,
   },
   {
     id: 't4_num_min_7_consonants',
@@ -3191,7 +3143,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 4,
     type: 'REPEATED_LETTER_MIN',
     categoryGroup: 'STRUCTURE',
-    label: '1 LETTER USED 3+ TIMES',
+    label: '1 LETTER USED 3+ TIMES (6+)',
     sublabel: '6+ letters · one letter appears at least 3 times',
     highlightToken: '3× LETTER',
     count: 3,
@@ -3213,7 +3165,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 4,
     type: 'CONSONANTS_MINUS_VOWELS_MIN',
     categoryGroup: 'CONSONANTS',
-    label: '4+ MORE CONSONANTS THAN VOWELS',
+    label: '4+ MORE CONSONANTS THAN VOWELS (7+)',
     sublabel: '7+ letters · consonants beat vowels by 4+',
     highlightToken: 'C - V >= 4',
     count: 4,
@@ -3279,7 +3231,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 4,
     type: 'DISTINCT_VOWELS',
     categoryGroup: 'VOWELS',
-    label: '4+ DIFFERENT VOWELS',
+    label: '4+ DIFFERENT VOWELS (7+)',
     sublabel: '7+ letters using 4 different vowels (A,E,I,O,U)',
     highlightToken: '4 DIFF VOWELS',
     count: 4,
@@ -3523,7 +3475,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 4,
     type: 'CONTAINS_ALL_THREE',
     categoryGroup: 'LETTER_COMBO',
-    label: 'CONTAINS "C", "R", & "T"',
+    label: 'CONTAINS "C", "R", & "T" (6+)',
     sublabel: '6+ letters containing C, R, and T',
     highlightToken: 'C · R · T',
     param: 'C',
@@ -3536,7 +3488,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 4,
     type: 'CONTAINS_ALL_THREE',
     categoryGroup: 'LETTER_COMBO',
-    label: 'CONTAINS "P", "R", & "S"',
+    label: 'CONTAINS "P", "R", & "S" (6+)',
     sublabel: '6+ letters containing P, R, and S',
     highlightToken: 'P · R · S',
     param: 'P',
@@ -3549,7 +3501,7 @@ export const ALL_PROMPT_RULES: PromptRule[] = [
     tier: 4,
     type: 'CONTAINS_ALL_THREE',
     categoryGroup: 'LETTER_COMBO',
-    label: 'CONTAINS "M", "N", & "T"',
+    label: 'CONTAINS "M", "N", & "T" (6+)',
     sublabel: '6+ letters containing M, N, and T',
     highlightToken: 'M · N · T',
     param: 'M',
@@ -4044,7 +3996,7 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
       return clean.length >= (rule.minLength ?? 4) && clean.length % 2 === 0;
 
     case 'ODD_LENGTH':
-      return clean.length >= (rule.minLength ?? 5) && clean.length % 2 === 1;
+      return clean.length >= (rule.minLength ?? 3) && clean.length % 2 === 1;
 
     case 'LENGTH_MULTIPLE':
       return (
@@ -4221,7 +4173,7 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
         !!rule.param &&
         !!rule.param2 &&
         !!rule.param3 &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         clean.includes(rule.param) &&
         clean.includes(rule.param2) &&
         clean.includes(rule.param3)
@@ -4231,13 +4183,13 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
       return (
         !!rule.param &&
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         clean.includes(rule.param) &&
         countVowels(clean) >= rule.count
       );
 
     case 'LETTER_BEFORE_LETTER': {
-      if (!rule.param || !rule.param2 || clean.length < (rule.minLength ?? 4)) return false;
+      if (!rule.param || !rule.param2 || clean.length < (rule.minLength ?? 3)) return false;
       const firstIdx = clean.indexOf(rule.param);
       if (firstIdx === -1) return false;
       return clean.indexOf(rule.param2, firstIdx + rule.param.length) !== -1;
@@ -4247,17 +4199,17 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
       return /([A-Z])\1/.test(clean);
 
     case 'TWO_DOUBLE_LETTERS':
-      return clean.length >= (rule.minLength ?? 6) && countDoubleLetterPairs(clean) >= 2;
+      return clean.length >= (rule.minLength ?? 4) && countDoubleLetterPairs(clean) >= 2;
 
     case 'DOUBLE_CONSONANT':
       return /([BCDFGHJKLMNPQRSTVWXYZ])\1/.test(clean);
 
     case 'DOUBLE_VOWEL':
-      return clean.length >= (rule.minLength ?? 4) && /([AEIOU])\1/.test(clean);
+      return clean.length >= (rule.minLength ?? 3) && /([AEIOU])\1/.test(clean);
 
     case 'SAME_START_END':
       return (
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         clean[0] === clean[clean.length - 1]
       );
 
@@ -4282,14 +4234,14 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
     case 'EXACT_VOWELS':
       return (
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         countVowels(clean) === rule.count
       );
 
     case 'DISTINCT_VOWELS':
       return (
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         countDistinctVowels(clean) >= rule.count
       );
 
@@ -4339,14 +4291,14 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
 
     case 'STARTS_TWO_CONSONANTS':
       return (
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         isConsonant(clean[0]) &&
         isConsonant(clean[1])
       );
 
     case 'ENDS_TWO_CONSONANTS':
       return (
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         isConsonant(clean[clean.length - 2]) &&
         isConsonant(clean[clean.length - 1])
       );
@@ -4382,7 +4334,7 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
     case 'EXACT_CONSONANTS':
       return (
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         countConsonants(clean) === rule.count
       );
 
@@ -4408,14 +4360,14 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
     case 'REPEATED_LETTER_MIN':
       return (
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         maxLetterFrequency(clean) >= rule.count
       );
 
     case 'EXACT_REPEATED_LETTERS':
       return (
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 5) &&
+        clean.length >= (rule.minLength ?? 4) &&
         countRepeatedDistinctLetters(clean) >= rule.count
       );
 
@@ -4423,28 +4375,28 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
       return (
         !!rule.param &&
         rule.count !== undefined &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         countSpecificLetter(clean, rule.param) >= rule.count
       );
 
     case 'SECOND_LETTER':
       return (
         !!rule.param &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         clean[1] === rule.param
       );
 
     case 'THIRD_LETTER':
       return (
         !!rule.param &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         clean[2] === rule.param
       );
 
     case 'SECOND_TO_LAST_LETTER':
       return (
         !!rule.param &&
-        clean.length >= (rule.minLength ?? 4) &&
+        clean.length >= (rule.minLength ?? 3) &&
         clean[clean.length - 2] === rule.param
       );
 
@@ -4457,7 +4409,7 @@ export function validatePromptRule(word: string, rule: PromptRule): boolean {
       );
 
     case 'ALPHABETICAL_PAIR':
-      return clean.length >= (rule.minLength ?? 4) && hasAlphabeticalPair(clean);
+      return clean.length >= (rule.minLength ?? 3) && hasAlphabeticalPair(clean);
 
     case 'FIRST_HALF_ALPHABET':
       return clean.length >= (rule.minLength ?? 4) && /^[A-M]+$/.test(clean);

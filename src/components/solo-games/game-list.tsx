@@ -1273,6 +1273,52 @@ export function SoloGameList() {
             </button>
           </div>
         </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">23 /</span>
+          </div>
+          <Link
+            to="/solo-games/flipgrid"
+            className="game-art game-art-thumb"
+            aria-label="Open FlipGrid Solo single-player coordinate memory match game"
+          >
+            <img
+              className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
+              src="/flipgrid-website-thumbnail.svg"
+              alt="FlipGrid Solo — Single-Player 4 by 4 and 6 by 6 Coordinate Memory Match website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>FlipGrid Solo — Memory Match</h3>
+          <p>
+            Test your recall across 4×4 and 6×6 coordinate grids in Classic, Daily Challenge, and
+            timed Blitz modes! Switch between 18 jewel-toned Symbols or crisp Numbers, trigger a
+            strategic 2-second Board Peek, chain streak multipliers, and chase 3-star efficiency on
+            the global leaderboard.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/flipgrid">
+              Play FlipGrid Solo{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('flipgrid', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
       </div>
 
       <GorillaShackTile />

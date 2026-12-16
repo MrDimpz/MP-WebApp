@@ -981,6 +981,139 @@ async function startServer() {
 
   const overlayMysqlWriteAt = new Map<string, number>();
 
+  interface OverlayAllTimeModalStored {
+    gameId: string;
+    channel: string;
+    streamer: string;
+    isOpen: boolean;
+    modalState: Record<string, unknown>;
+    updatedAt: number;
+    serverVersion: number;
+  }
+
+  const overlayAllTimeModals = new Map<string, OverlayAllTimeModalStored>();
+  let overlayAllTimeVersionCounter = 0;
+
+  function getAllTimeModalCandidateKeys(
+    gameId: string,
+    streamer: string,
+    channel: string,
+  ): string[] {
+    const keys: string[] = [];
+    if (channel) keys.push(`alltime:${gameId}:ch:${channel}`);
+    if (streamer) keys.push(`alltime:${gameId}:s:${streamer}`);
+    keys.push(`alltime:${gameId}:default`);
+    return keys;
+  }
+
+  function getNewestOverlayAllTimeModal(
+    gameId: string,
+    streamer: string,
+    channel: string,
+  ): OverlayAllTimeModalStored | null {
+    const now = Date.now();
+    const candidateKeys = getAllTimeModalCandidateKeys(gameId, streamer, channel);
+    // Prefer exact channel match first, then streamer match, then default
+    for (const key of candidateKeys) {
+      const entry = overlayAllTimeModals.get(key);
+      if (entry && now - entry.updatedAt < 15 * 60 * 1000) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function upsertOverlayAllTimeModal(params: {
+    gameId: string;
+    streamer: string;
+    channel: string;
+    isOpen: boolean;
+    modalState: Record<string, unknown>;
+    senderSocket?: import("socket.io").Socket;
+  }): OverlayAllTimeModalStored {
+    const { gameId, streamer, channel, isOpen, modalState, senderSocket } = params;
+    const now = Date.now();
+    const serverVersion = ++overlayAllTimeVersionCounter;
+    const stored: OverlayAllTimeModalStored = {
+      gameId,
+      channel,
+      streamer,
+      isOpen,
+      modalState: {
+        ...modalState,
+        isOpen,
+        gameId,
+        updatedAt: now,
+      },
+      updatedAt: now,
+      serverVersion,
+    };
+
+    const keys = getAllTimeModalCandidateKeys(gameId, streamer, channel);
+    for (const key of keys) {
+      overlayAllTimeModals.set(key, stored);
+    }
+
+    // Broadcast live to every matching Socket.IO overlay room
+    const rooms: string[] = [];
+    if (channel) rooms.push(`overlay:${gameId}:ch:${channel}`);
+    if (streamer) rooms.push(`overlay:${gameId}:s:${streamer}`);
+    rooms.push(`overlay:${gameId}:default`);
+
+    const syncPayload = {
+      gameId,
+      channel,
+      streamer,
+      isOpen,
+      modalState: stored.modalState,
+      updatedAt: now,
+      serverVersion,
+      bootId: serverBootId,
+    };
+    const emitter = senderSocket ? senderSocket.to(rooms) : io.to(rooms);
+    emitter.emit("overlay-alltime-modal-sync", syncPayload);
+
+    // Persist to MySQL overlay_sessions for multi-instance / TikTok LIVE Studio reliability
+    const mysqlPool = getMysqlPool();
+    if (mysqlPool) {
+      try {
+        const serialized = JSON.stringify(stored.modalState);
+        if (serialized.length <= 200_000) {
+          for (const docId of keys) {
+            void mysqlPool
+              .query(
+                `INSERT INTO overlay_sessions
+                  (doc_id, game_id, channel, streamer, host_session_id, seq, state_hash, state_json, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   channel = VALUES(channel),
+                   streamer = VALUES(streamer),
+                   seq = VALUES(seq),
+                   state_json = VALUES(state_json),
+                   updated_at = VALUES(updated_at)`,
+                [
+                  docId.slice(0, 160),
+                  gameId.slice(0, 64),
+                  channel.slice(0, 80),
+                  streamer.slice(0, 80),
+                  "alltime_modal",
+                  serverVersion,
+                  isOpen ? "open" : "closed",
+                  serialized,
+                  now,
+                ],
+              )
+              .catch(() => {});
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    return stored;
+  }
+
   function applyOverlayNoCacheHeaders(res: express.Response) {
     res.setHeader(
       "Cache-Control",
@@ -991,6 +1124,136 @@ async function startServer() {
     res.setHeader("Surrogate-Control", "no-store");
     res.removeHeader("ETag");
   }
+
+  app.post("/api/overlay/alltime-modal", (req, res) => {
+    applyOverlayNoCacheHeaders(res);
+    const body = req.body || {};
+    const gameId = String(body.gameId || "")
+      .trim()
+      .toLowerCase();
+    const streamer = sanitizeOverlayStreamer(body.streamer);
+    const channel = sanitizeOverlayChannel(body.channel);
+    if (!gameId) {
+      res.status(400).json({ ok: false, error: "Missing gameId" });
+      return;
+    }
+    const isOpen = Boolean(body.isOpen);
+    const modalState =
+      body.modalState && typeof body.modalState === "object"
+        ? (body.modalState as Record<string, unknown>)
+        : {};
+    const stored = upsertOverlayAllTimeModal({
+      gameId,
+      streamer,
+      channel,
+      isOpen,
+      modalState,
+    });
+    res.json({
+      ok: true,
+      isOpen: stored.isOpen,
+      updatedAt: stored.updatedAt,
+      serverVersion: stored.serverVersion,
+      bootId: serverBootId,
+    });
+  });
+
+  app.get("/api/overlay/alltime-modal", async (req, res) => {
+    applyOverlayNoCacheHeaders(res);
+    const gameId = String(req.query.gameId || "")
+      .trim()
+      .toLowerCase();
+    const streamer = sanitizeOverlayStreamer(req.query.streamer);
+    const channel = sanitizeOverlayChannel(req.query.channel);
+    const afterVersionRaw = Number(req.query.afterVersion);
+    const afterBootId = String(req.query.afterBootId || "").trim();
+    if (!gameId) {
+      res.status(400).json({ ok: false, error: "Missing gameId" });
+      return;
+    }
+    let stored = getNewestOverlayAllTimeModal(gameId, streamer, channel);
+    if (!stored) {
+      const mysqlPool = getMysqlPool();
+      if (mysqlPool) {
+        try {
+          const candidateKeys = getAllTimeModalCandidateKeys(gameId, streamer, channel);
+          for (const docId of candidateKeys) {
+            const [rows] = await mysqlPool.query<
+              Array<{
+                channel: string;
+                streamer: string;
+                seq: number;
+                state_json: string;
+                updated_at: number;
+              }> &
+                import("mysql2").RowDataPacket[]
+            >(
+              `SELECT channel, streamer, seq, state_json, updated_at
+                 FROM overlay_sessions
+                WHERE doc_id = ?
+                LIMIT 1`,
+              [docId.slice(0, 160)],
+            );
+            if (rows && rows.length > 0) {
+              const row = rows[0];
+              const updatedAt = Number(row.updated_at) || 0;
+              if (Date.now() - updatedAt < 15 * 60 * 1000) {
+                const parsed = JSON.parse(String(row.state_json || "null"));
+                if (parsed && typeof parsed === "object") {
+                  const serverVersion = ++overlayAllTimeVersionCounter;
+                  stored = {
+                    gameId,
+                    channel: String(row.channel || channel),
+                    streamer: String(row.streamer || streamer),
+                    isOpen: Boolean((parsed as Record<string, unknown>).isOpen),
+                    modalState: parsed as Record<string, unknown>,
+                    updatedAt,
+                    serverVersion,
+                  };
+                  overlayAllTimeModals.set(docId, stored);
+                  break;
+                }
+              }
+            }
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
+    }
+    if (!stored) {
+      res.json({
+        ok: true,
+        hasModal: false,
+        bootId: serverBootId,
+        serverTime: Date.now(),
+      });
+      return;
+    }
+    if (
+      afterBootId === serverBootId &&
+      Number.isFinite(afterVersionRaw) &&
+      afterVersionRaw > 0 &&
+      stored.serverVersion <= afterVersionRaw
+    ) {
+      res.json({
+        ok: true,
+        unchanged: true,
+        serverVersion: stored.serverVersion,
+        bootId: serverBootId,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      hasModal: true,
+      isOpen: stored.isOpen,
+      modalState: stored.modalState,
+      updatedAt: stored.updatedAt,
+      serverVersion: stored.serverVersion,
+      bootId: serverBootId,
+    });
+  });
 
   app.post("/api/overlay/state", (req, res) => {
     applyOverlayNoCacheHeaders(res);
@@ -2974,12 +3237,47 @@ async function startServer() {
         });
       }
 
+      const activeModal = getNewestOverlayAllTimeModal(gameId, streamer, channel);
+      if (activeModal && activeModal.isOpen) {
+        socket.emit("overlay-alltime-modal-sync", {
+          gameId,
+          channel: activeModal.channel,
+          streamer: activeModal.streamer,
+          isOpen: activeModal.isOpen,
+          modalState: activeModal.modalState,
+          updatedAt: activeModal.updatedAt,
+          serverVersion: activeModal.serverVersion,
+          bootId: serverBootId,
+        });
+      }
+
       // Immediately ask the paired host for this channel/streamer to push its live round
       const hostTargets: string[] = [];
       if (channel) hostTargets.push(`overlay-host:${gameId}:ch:${channel}`);
       if (streamer) hostTargets.push(`overlay-host:${gameId}:s:${streamer}`);
       if (hostTargets.length === 0) hostTargets.push(`overlay-host:${gameId}:default`);
       io.to(hostTargets).emit("overlay-request-state", { gameId, streamer, channel });
+    });
+
+    socket.on("overlay-alltime-modal-update", (payload) => {
+      if (!payload || typeof payload !== "object") return;
+      const gameId = String(payload.gameId || "").trim().toLowerCase();
+      const streamer = sanitizeOverlayStreamer(payload.streamer);
+      const channel = sanitizeOverlayChannel(payload.channel);
+      if (!gameId) return;
+      const isOpen = Boolean(payload.isOpen);
+      const modalState =
+        payload.modalState && typeof payload.modalState === "object"
+          ? (payload.modalState as Record<string, unknown>)
+          : {};
+      upsertOverlayAllTimeModal({
+        gameId,
+        streamer,
+        channel,
+        isOpen,
+        modalState,
+        senderSocket: socket,
+      });
     });
 
     socket.on("overlay-state-update", (payload) => {

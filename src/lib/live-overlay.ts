@@ -102,6 +102,7 @@ const ALLOWED_FIRESTORE_GAMES = new Set([
   'grandwheelint',
   'feudint',
   'pointlessint',
+  'flipgridint',
 ]);
 const MAX_FIRESTORE_STATE_BYTES = 48_000;
 
@@ -2016,4 +2017,363 @@ export function useOverlaySync<T>({
   }, [isOverlay, localState, cleanGameId, cleanStreamer, resolvedChannel, storageKey]);
 
   return { isReceivingHostSync };
+}
+
+export interface OverlayAllTimeModalEntry {
+  key: string;
+  name: string;
+  avatarUrl?: string;
+  points: number;
+  wins: number;
+  subLabel?: string;
+}
+
+export interface OverlayAllTimeModalState {
+  isOpen: boolean;
+  gameId: string;
+  scope: string;
+  sortBy: 'points' | 'wins';
+  title: string;
+  subtitle: string;
+  totalPlayers: number;
+  totalPoints: number;
+  totalWins: number;
+  entries: OverlayAllTimeModalEntry[];
+  updatedAt: number;
+}
+
+const ALL_TIME_MODAL_BC_NAME = 'mp_overlay_alltime_modal_v1';
+const ALL_TIME_MODAL_TTL_MS = 12 * 60 * 1000;
+
+function getAllTimeModalStorageKey(gameId: string, scopeToken: string): string {
+  return `mp_overlay_alltime_modal_${gameId}_${scopeToken || 'default'}`;
+}
+
+let sharedAllTimePublishSocket: Socket | null = null;
+function getAllTimePublishSocket(): Socket | null {
+  if (typeof window === 'undefined') return null;
+  if (sharedAllTimePublishSocket) return sharedAllTimePublishSocket;
+  try {
+    sharedAllTimePublishSocket = io({
+      path: '/socket.io',
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 5,
+      timeout: 8000,
+      query: { gameId: 'alltime-modal-host' },
+    });
+    return sharedAllTimePublishSocket;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Broadcasts the Host All-Time Scoreboard modal open/closed state and current ranked entries
+ * immediately to any paired LIVE Overlay (same-browser preview, Socket.IO, and HTTP/MySQL fallback).
+ */
+export function publishOverlayAllTimeModal(params: {
+  gameId: string;
+  streamer?: string | null;
+  channel?: string | null;
+  modalState: OverlayAllTimeModalState;
+}): void {
+  if (typeof window === 'undefined') return;
+  const cleanGameId = String(params.gameId || '').trim().toLowerCase();
+  if (!cleanGameId) return;
+  const cleanStreamer = sanitizeStreamerHandle(params.streamer);
+  const resolvedChannel =
+    sanitizeChannelToken(params.channel) || getOrCreateHostOverlayChannel();
+
+  const updatedAt = Date.now();
+  const payload = {
+    type: 'alltime-modal-sync',
+    gameId: cleanGameId,
+    streamer: cleanStreamer,
+    channel: resolvedChannel,
+    isOpen: Boolean(params.modalState.isOpen),
+    modalState: {
+      ...params.modalState,
+      gameId: cleanGameId,
+      isOpen: Boolean(params.modalState.isOpen),
+      updatedAt,
+    },
+    updatedAt,
+  };
+
+  // 1) Instant same-origin BroadcastChannel
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const bc = new BroadcastChannel(ALL_TIME_MODAL_BC_NAME);
+      bc.postMessage(payload);
+      bc.close();
+    } catch {
+      // Ignore
+    }
+  }
+
+  // 2) Cross-tab localStorage (write channel key + streamer key + default key)
+  try {
+    const serialized = JSON.stringify(payload);
+    if (resolvedChannel) {
+      window.localStorage.setItem(
+        getAllTimeModalStorageKey(cleanGameId, resolvedChannel),
+        serialized
+      );
+    }
+    if (cleanStreamer) {
+      window.localStorage.setItem(
+        getAllTimeModalStorageKey(cleanGameId, cleanStreamer),
+        serialized
+      );
+    }
+    window.localStorage.setItem(
+      getAllTimeModalStorageKey(cleanGameId, 'default'),
+      serialized
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  // 3) Socket.IO instant relay
+  try {
+    const sock = getAllTimePublishSocket();
+    if (sock) {
+      if (sock.connected) {
+        sock.emit('overlay-alltime-modal-update', payload);
+      } else {
+        sock.once('connect', () => {
+          sock.emit('overlay-alltime-modal-update', payload);
+        });
+      }
+    }
+  } catch {
+    // Ignore
+  }
+
+  // 4) Always send HTTP POST /api/overlay/alltime-modal (low-frequency user action; guarantees MySQL + cross-instance sync)
+  try {
+    void fetch('/api/overlay/alltime-modal', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Listens for live Host All-Time Scoreboard modal broadcasts inside any LIVE Overlay viewport.
+ */
+export function useOverlayAllTimeModalReceiver(
+  gameId: string
+): OverlayAllTimeModalState | null {
+  const { isOverlay, streamer, channel, embed } = useOverlayConfig();
+  const cleanGameId = String(gameId || '').trim().toLowerCase();
+  const cleanStreamer = sanitizeStreamerHandle(streamer);
+  const cleanChannel = sanitizeChannelToken(channel);
+  const [modalState, setModalState] = useState<OverlayAllTimeModalState | null>(null);
+  const lastUpdatedAtRef = useRef<number>(0);
+  const lastServerVersionRef = useRef<number>(0);
+  const lastBootIdRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!isOverlay || !cleanGameId || typeof window === 'undefined') return;
+    let active = true;
+
+    const applyIncoming = (raw: unknown) => {
+      if (!active || !raw || typeof raw !== 'object') return;
+      const pkt = raw as {
+        gameId?: string;
+        channel?: string;
+        streamer?: string;
+        isOpen?: boolean;
+        modalState?: OverlayAllTimeModalState;
+        updatedAt?: number;
+        serverVersion?: number;
+        bootId?: string;
+      };
+      const pktGame = String(pkt.gameId || pkt.modalState?.gameId || '')
+        .trim()
+        .toLowerCase();
+      if (pktGame && pktGame !== cleanGameId) return;
+
+      const pktChannel = sanitizeChannelToken(pkt.channel);
+      const pktStreamer = sanitizeStreamerHandle(pkt.streamer);
+      if (cleanChannel && pktChannel && pktChannel !== cleanChannel) return;
+      if (!cleanChannel && cleanStreamer && pktStreamer && pktStreamer !== cleanStreamer) {
+        return;
+      }
+
+      const incomingUpdatedAt = Number(
+        pkt.updatedAt || pkt.modalState?.updatedAt || Date.now()
+      );
+      if (incomingUpdatedAt < lastUpdatedAtRef.current) return;
+
+      if (typeof pkt.serverVersion === 'number' && pkt.serverVersion > 0) {
+        lastServerVersionRef.current = pkt.serverVersion;
+      }
+      if (typeof pkt.bootId === 'string' && pkt.bootId) {
+        lastBootIdRef.current = pkt.bootId;
+      }
+      lastUpdatedAtRef.current = incomingUpdatedAt;
+
+      const isOpen = Boolean(pkt.isOpen ?? pkt.modalState?.isOpen);
+      if (!isOpen || Date.now() - incomingUpdatedAt > ALL_TIME_MODAL_TTL_MS) {
+        setModalState(null);
+        return;
+      }
+
+      if (pkt.modalState) {
+        setModalState({
+          ...pkt.modalState,
+          isOpen: true,
+          updatedAt: incomingUpdatedAt,
+        });
+      }
+    };
+
+    // 1) Hydrate any immediate localStorage snapshot
+    const storageKeys = [
+      cleanChannel ? getAllTimeModalStorageKey(cleanGameId, cleanChannel) : '',
+      cleanStreamer ? getAllTimeModalStorageKey(cleanGameId, cleanStreamer) : '',
+      getAllTimeModalStorageKey(cleanGameId, 'default'),
+    ].filter(Boolean);
+
+    for (const k of storageKeys) {
+      try {
+        const raw = window.localStorage.getItem(k);
+        if (raw) {
+          applyIncoming(JSON.parse(raw));
+        }
+      } catch {
+        // Ignore
+      }
+    }
+
+    // 2) Cross-tab storage listener
+    const onStorage = (ev: StorageEvent) => {
+      if (!ev.key || !ev.newValue) return;
+      if (!storageKeys.includes(ev.key)) return;
+      try {
+        applyIncoming(JSON.parse(ev.newValue));
+      } catch {
+        // Ignore
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    // 3) Same-origin BroadcastChannel
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel(ALL_TIME_MODAL_BC_NAME);
+        bc.onmessage = (ev) => applyIncoming(ev.data);
+      } catch {
+        bc = null;
+      }
+    }
+
+    // 4) Socket.IO + HTTP fallback (skip network connections in embedded multiview thumbnails)
+    let socket: Socket | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    const pollHttp = () => {
+      if (!active || (typeof document !== 'undefined' && document.hidden)) return;
+      const params = new URLSearchParams();
+      params.set('gameId', cleanGameId);
+      if (cleanChannel) params.set('channel', cleanChannel);
+      if (cleanStreamer) params.set('streamer', cleanStreamer);
+      if (lastServerVersionRef.current > 0 && lastBootIdRef.current) {
+        params.set('afterVersion', String(lastServerVersionRef.current));
+        params.set('afterBootId', lastBootIdRef.current);
+      }
+      void fetch(`/api/overlay/alltime-modal?${params.toString()}`, {
+        cache: 'no-store',
+      })
+        .then((res) => {
+          const ct = res.headers.get('content-type') || '';
+          if (!res.ok || !ct.includes('application/json')) return null;
+          return res.json();
+        })
+        .then((data) => {
+          if (!active || !data || !data.ok || data.unchanged) return;
+          if (data.hasModal) {
+            applyIncoming({
+              gameId: cleanGameId,
+              channel: cleanChannel,
+              streamer: cleanStreamer,
+              isOpen: data.isOpen,
+              modalState: data.modalState,
+              updatedAt: data.updatedAt,
+              serverVersion: data.serverVersion,
+              bootId: data.bootId,
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (!embed) {
+      try {
+        socket = io({
+          path: '/socket.io',
+          transports: ['websocket', 'polling'],
+          reconnection: true,
+          reconnectionAttempts: Infinity,
+          reconnectionDelay: 1500,
+          reconnectionDelayMax: 10000,
+          query: { gameId: `${cleanGameId}-alltime-overlay` },
+        });
+
+        const joinRoom = () => {
+          socket?.emit('join-overlay', {
+            gameId: cleanGameId,
+            streamer: cleanStreamer,
+            channel: cleanChannel,
+          });
+        };
+
+        socket.on('connect', joinRoom);
+        if (socket.connected) joinRoom();
+        socket.on('overlay-alltime-modal-sync', (payload) => {
+          applyIncoming(payload);
+        });
+      } catch {
+        socket = null;
+      }
+
+      // Immediate initial HTTP check + gentle 3s poll (returns tiny `{unchanged:true}` unless toggled)
+      pollHttp();
+      pollTimer = setInterval(pollHttp, 3000);
+    }
+
+    // Auto-clear stale open modals after TTL
+    const ttlTimer = setInterval(() => {
+      setModalState((prev) => {
+        if (!prev) return null;
+        if (Date.now() - prev.updatedAt > ALL_TIME_MODAL_TTL_MS) return null;
+        return prev;
+      });
+    }, 30_000);
+
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
+      if (socket) {
+        socket.disconnect();
+      }
+      if (pollTimer) clearInterval(pollTimer);
+      clearInterval(ttlTimer);
+    };
+  }, [isOverlay, cleanGameId, cleanStreamer, cleanChannel, embed]);
+
+  return modalState;
 }

@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Crown,
   Flame,
   Gamepad2,
+  Monitor,
   RotateCcw,
   Search,
   Sparkles,
@@ -12,6 +13,10 @@ import {
 } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { InteractiveGameSlug } from '@/lib/interactive-daily-limits';
+import {
+  publishOverlayAllTimeModal,
+  type OverlayAllTimeModalEntry,
+} from '@/lib/live-overlay';
 import {
   INTERACTIVE_GAMES_META,
   getCombinedInteractiveAllTimeLeaderboard,
@@ -31,6 +36,11 @@ interface InteractiveAllTimeModalProps {
   onClose: () => void;
   /** Default game to focus; pass 'all' when opening from the Interactive Games hub */
   initialScope?: InteractiveGameSlug | 'all';
+  /** When set (inside an interactive game host view), mirrors this scoreboard onto the LIVE Overlay */
+  broadcastToOverlay?: {
+    gameId: InteractiveGameSlug;
+    streamer?: string | null;
+  };
 }
 
 type ScoreboardScope = InteractiveGameSlug | 'all';
@@ -80,6 +90,7 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
   isOpen,
   onClose,
   initialScope = 'all',
+  broadcastToOverlay,
 }) => {
   const [scope, setScope] = useState<ScoreboardScope>(initialScope);
   const [sortBy, setSortBy] = useState<SortMode>(() =>
@@ -87,7 +98,10 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showOnOverlay, setShowOnOverlay] = useState(true);
   const [tick, setTick] = useState(0);
+  const broadcastRef = useRef(broadcastToOverlay);
+  broadcastRef.current = broadcastToOverlay;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -97,6 +111,7 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
     );
     setSearchQuery('');
     setConfirmReset(false);
+    setShowOnOverlay(true);
     setTick((n) => n + 1);
     void hydrateInteractiveAllTimeFromMysql(
       initialScope === 'all' ? undefined : initialScope
@@ -157,8 +172,6 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
     );
   }, [combinedEntries, normalizedQuery]);
 
-  if (!isOpen) return null;
-
   const activeMeta = scope === 'all' ? null : getInteractiveGameMeta(scope);
   const totalPlayersInScope =
     scope === 'all' ? combinedEntries.length : singleGameEntries.length;
@@ -170,6 +183,96 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
     scope === 'all'
       ? combinedEntries.reduce((s, e) => s + e.totalWins, 0)
       : singleGameEntries.reduce((s, e) => s + e.wins, 0);
+
+  // Live broadcast current All-Time modal view to any paired LIVE Overlay
+  useEffect(() => {
+    const target = broadcastToOverlay;
+    if (!target?.gameId) return;
+
+    const shouldShow = isOpen && showOnOverlay;
+    const topEntries: OverlayAllTimeModalEntry[] =
+      scope === 'all'
+        ? combinedEntries.slice(0, 10).map((e) => ({
+            key: e.key,
+            name: e.name,
+            avatarUrl: e.avatarUrl,
+            points: e.totalPoints,
+            wins: e.totalWins,
+            subLabel: `${e.gamesPlayedCount} ${e.gamesPlayedCount === 1 ? 'game' : 'games'}`,
+          }))
+        : singleGameEntries.slice(0, 10).map((e) => ({
+            key: e.key,
+            name: e.name,
+            avatarUrl: e.avatarUrl,
+            points: e.points,
+            wins: e.wins,
+            subLabel:
+              e.bestScore > 0 ? `Best ${e.bestScore.toLocaleString()}` : undefined,
+          }));
+
+    publishOverlayAllTimeModal({
+      gameId: target.gameId,
+      streamer: target.streamer,
+      modalState: {
+        isOpen: shouldShow,
+        gameId: target.gameId,
+        scope,
+        sortBy,
+        title: activeMeta
+          ? `${activeMeta.title} · Hall of Fame`
+          : 'All Interactive Games · Hall of Fame',
+        subtitle:
+          sortBy === 'wins'
+            ? 'All-Time Champions · Ranked by Wins'
+            : 'All-Time Champions · Ranked by Points',
+        totalPlayers: totalPlayersInScope,
+        totalPoints: totalPointsInScope,
+        totalWins: totalWinsInScope,
+        entries: topEntries,
+        updatedAt: Date.now(),
+      },
+    });
+  }, [
+    isOpen,
+    showOnOverlay,
+    broadcastToOverlay?.gameId,
+    broadcastToOverlay?.streamer,
+    scope,
+    sortBy,
+    activeMeta,
+    combinedEntries,
+    singleGameEntries,
+    totalPlayersInScope,
+    totalPointsInScope,
+    totalWinsInScope,
+  ]);
+
+  // Guarantee overlay hides the All-Time showcase when this modal unmounts
+  useEffect(() => {
+    return () => {
+      const target = broadcastRef.current;
+      if (!target?.gameId) return;
+      publishOverlayAllTimeModal({
+        gameId: target.gameId,
+        streamer: target.streamer,
+        modalState: {
+          isOpen: false,
+          gameId: target.gameId,
+          scope: target.gameId,
+          sortBy: 'points',
+          title: '',
+          subtitle: '',
+          totalPlayers: 0,
+          totalPoints: 0,
+          totalWins: 0,
+          entries: [],
+          updatedAt: Date.now(),
+        },
+      });
+    };
+  }, []);
+
+  if (!isOpen) return null;
 
   const handleScopeChange = (nextScope: ScoreboardScope) => {
     setScope(nextScope);
@@ -250,14 +353,35 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close All-Time Scoreboard"
-              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-[#E5D8F5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {broadcastToOverlay?.gameId && (
+                <button
+                  type="button"
+                  onClick={() => setShowOnOverlay((v) => !v)}
+                  title={
+                    showOnOverlay
+                      ? 'Currently showing on your LIVE Overlay — click to hide on overlay'
+                      : 'Hidden on your LIVE Overlay — click to show on overlay'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
+                    showOnOverlay
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
+                      : 'bg-white/10 border-white/15 text-[#C8B2DE] hover:bg-white/15'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>{showOnOverlay ? 'Live on Overlay' : 'Host Only'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close All-Time Scoreboard"
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-[#E5D8F5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Controls: Scope Tabs + Game Picker + Sort Toggle + Search */}

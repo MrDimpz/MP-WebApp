@@ -144,6 +144,15 @@ export const INTERACTIVE_GAMES_META: InteractiveGameMeta[] = [
     winsLabel: 'Wins',
   },
   {
+    id: 'flipgridint',
+    title: 'FlipGrid Live',
+    shortTitle: 'FlipGrid',
+    route: '/interactive-games/flipgrid',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
     id: 'lexi',
     title: 'Lexi Tiles',
     shortTitle: 'Lexi Tiles',

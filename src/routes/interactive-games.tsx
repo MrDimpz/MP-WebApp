@@ -170,7 +170,7 @@ export function InteractiveGamesPage() {
                       <span>ACCOUNT REQUIRED · {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} FREE ROUNDS PER GAME DAILY</span>
                     </div>
                     <div className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-1">
-                      Sign in or register a free account to play all 12 interactive games
+                      Sign in or register a free account to play all interactive games
                     </div>
                     <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1.5 leading-relaxed">
                       A registered Missing Piece account unlocks{' '}
@@ -192,7 +192,7 @@ export function InteractiveGamesPage() {
                       Streamer {activeStreamer.displayHandle}
                     </div>
                     <p className="text-xs sm:text-sm text-[#D6CBE2] mt-1 leading-relaxed">
-                      Unlimited rounds unlocked across all 12 interactive games. Scores for linked
+                      Unlimited rounds unlocked across all interactive games. Scores for linked
                       TikTok @ accounts sync automatically to their website profile.
                     </p>
                   </>
@@ -209,7 +209,7 @@ export function InteractiveGamesPage() {
                       <strong className="text-white">
                         {MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY} free rounds per game daily
                       </strong>{' '}
-                      across all 12 interactive games. Enter a registered{' '}
+                      across all interactive games. Enter a registered{' '}
                       <code className="text-[#F6C915] font-mono">LIVE-xxxx-xxxx</code> Stream Key
                       below for <strong className="text-emerald-300">unlimited usage</strong>.
                     </p>
@@ -1037,6 +1037,58 @@ export function InteractiveGamesPage() {
                 <LiveOverlayButton
                   gameTitle="Pointless Live"
                   gameSlug="pointless"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
+            </div>
+          </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('flipgridint')}
+                <span className="card-number">14 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/flipgrid"
+              className="game-art game-art-thumb"
+              aria-label="Play FlipGrid Live interactive TikTok LIVE coordinate memory match game"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/flipgrid-website-thumbnail.svg"
+                alt="Preview of FlipGrid Live 4 by 4 and 6 by 6 royal plum and gold coordinate memory board with TikTok LIVE chat commands and overlay"
+              />
+            </Link>
+            <h3>FlipGrid Live</h3>
+            <p>
+              Turn your TikTok LIVE chat into a high-energy coordinate memory arena! Viewers type
+              tile pairs like <code>A1 B3</code> across 4×4 or 6×6 boards in Symbols or Numbers
+              mode to build streak combos, check live rankings with <code>!score</code> and{' '}
+              <code>!top</code>, and compete on a synced 715×760 LIVE Studio Overlay with Peek,
+              Bot Simulator, and Auto-Next-Round controls.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/flipgrid">
+                Play FlipGrid Live{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('flipgridint', 'FlipGrid Live')}
+                <LiveOverlayButton
+                  gameTitle="FlipGrid Live"
+                  gameSlug="flipgrid"
                   streamerHandle={activeStreamer?.username}
                   recommendedSize="715 × 760 or 1430 × 1520"
                   label="LIVE Overlay"

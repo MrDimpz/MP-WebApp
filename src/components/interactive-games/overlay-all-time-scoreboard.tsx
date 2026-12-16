@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Crown, Trophy } from 'lucide-react';
+import { Award, Crown, Sparkles, Trophy } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import type { InteractiveGameSlug } from '@/lib/interactive-daily-limits';
+import { useOverlayAllTimeModalReceiver } from '@/lib/live-overlay';
 import {
   getInteractiveAllTimeLeaderboard,
   getInteractiveGameMeta,
@@ -268,6 +269,243 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
       aria-label={`${meta.title} All-Time Scoreboard`}
     >
       {barContent}
+    </div>
+  );
+};
+
+/**
+ * Full-visibility broadcast showcase rendered on any LIVE Overlay whenever
+ * the host clicks the "All-Time" button (with "Live on Overlay" enabled).
+ */
+export const OverlayAllTimeModalShowcase: React.FC<{
+  gameId: InteractiveGameSlug;
+}> = ({ gameId }) => {
+  const modalState = useOverlayAllTimeModalReceiver(gameId);
+
+  if (!modalState || !modalState.isOpen) return null;
+
+  const entries = modalState.entries || [];
+  const champion = entries[0];
+  const runnersUp = entries.slice(1, 3);
+  const restEntries = entries.slice(3, 10);
+  const showWinsPrimary = modalState.sortBy === 'wins';
+
+  return (
+    <div
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-2.5 sm:p-4 bg-[#090212]/86 backdrop-blur-sm pointer-events-none"
+      aria-label="Live All-Time Scoreboard Showcase"
+    >
+      <div className="w-full max-w-[660px] max-h-[94vh] rounded-2xl p-[2px] bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#7A5311] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_50px_rgba(246,201,21,0.28)] flex flex-col">
+        <div className="rounded-[14px] bg-gradient-to-b from-[#2E0A4D] via-[#1C0530] to-[#11031D] text-white overflow-hidden flex flex-col max-h-[calc(94vh-4px)]">
+          {/* Header */}
+          <div className="px-4 py-3 border-b border-[#F6C915]/30 bg-[#170428]/90 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow-lg shrink-0">
+                <Trophy className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#FFE47A]">
+                  <Sparkles className="w-3 h-3 text-[#F6C915]" />
+                  <span>{modalState.subtitle || 'All-Time Hall of Fame'}</span>
+                </div>
+                <h2 className="text-base sm:text-lg font-black tracking-tight text-white truncate">
+                  {modalState.title || 'All-Time Interactive Scoreboard'}
+                </h2>
+              </div>
+            </div>
+
+            <div className="text-right font-mono text-[11px] tabular-nums shrink-0 text-[#D6CBE2]">
+              <div>
+                <strong className="text-white">{modalState.totalPlayers}</strong> players
+              </div>
+              <div>
+                <strong className="text-[#FFE47A]">
+                  {modalState.totalPoints.toLocaleString()}
+                </strong>{' '}
+                pts · <strong className="text-emerald-300">{modalState.totalWins}</strong>W
+              </div>
+            </div>
+          </div>
+
+          {/* Content */}
+          <div className="p-3.5 sm:p-4 space-y-3 overflow-hidden flex-1 flex flex-col justify-center">
+            {entries.length === 0 ? (
+              <div className="py-10 px-4 text-center rounded-xl bg-black/25 border border-[#F6C915]/20">
+                <Trophy className="w-10 h-10 text-[#F6C915]/75 mx-auto mb-2" />
+                <div className="text-base font-extrabold text-white">
+                  No All-Time Scores Recorded Yet
+                </div>
+                <div className="text-xs text-[#C8B2DE] mt-1">
+                  Win rounds and score points to claim #1 on the Hall of Fame!
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* 1st Place Champion Spotlight */}
+                {champion && (
+                  <div className="relative rounded-2xl border-2 border-[#F6C915]/85 bg-gradient-to-b from-[#491376]/95 via-[#300A51]/95 to-[#1F0536]/95 px-4 py-3 text-center shadow-[0_0_32px_rgba(246,201,21,0.24)] overflow-hidden">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(246,201,21,0.34)_0%,transparent_72%)] blur-xl"
+                    />
+                    <div className="relative flex items-center justify-center gap-4">
+                      <div className="relative shrink-0">
+                        <div
+                          aria-hidden="true"
+                          className="absolute -inset-1.5 rounded-full bg-[#F6C915]/45 blur-md animate-pulse"
+                        />
+                        <DecoratedAvatar
+                          handle={champion.key}
+                          displayName={champion.name}
+                          src={champion.avatarUrl}
+                          alt={champion.name}
+                          hatScale={1.15}
+                          className="relative w-16 h-16 border-[3px] border-[#F6C915] bg-[#24073D] shadow-[0_0_20px_rgba(246,201,21,0.5)]"
+                          fallbackClassName="bg-gradient-to-br from-[#9333EA] to-[#4C1D95] text-xl font-black text-[#FFE47A]"
+                        />
+                      </div>
+
+                      <div className="text-left min-w-0 flex-1">
+                        <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FFE47A] to-[#D4A437] text-[#1D0830] text-[10px] font-black uppercase tracking-widest shadow">
+                          <Crown className="w-3 h-3" />
+                          <span>All-Time #1 Champion</span>
+                        </div>
+                        <div className="mt-1 text-xl sm:text-2xl font-black text-white truncate">
+                          {champion.name}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2.5 font-mono tabular-nums">
+                          {showWinsPrimary ? (
+                            <>
+                              <span className="text-xl font-black text-emerald-300">
+                                {champion.wins} {champion.wins === 1 ? 'Win' : 'Wins'}
+                              </span>
+                              <span className="text-sm font-extrabold text-[#F6C915]">
+                                {champion.points.toLocaleString()} pts
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-2xl font-black bg-gradient-to-b from-[#FFF3B0] via-[#F6C915] to-[#D4A437] bg-clip-text text-transparent">
+                                {champion.points.toLocaleString()} pts
+                              </span>
+                              <span className="text-xs font-extrabold text-emerald-300">
+                                {champion.wins} {champion.wins === 1 ? 'Win' : 'Wins'}
+                              </span>
+                            </>
+                          )}
+                          {champion.subLabel && (
+                            <span className="text-[11px] font-sans font-semibold text-[#D6CBE2]">
+                              · {champion.subLabel}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* #2 & #3 Podium Cards */}
+                {runnersUp.length > 0 && (
+                  <div
+                    className={`grid gap-2 ${
+                      runnersUp.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                    }`}
+                  >
+                    {runnersUp.map((entry, idx) => {
+                      const rank = idx + 2;
+                      const isSecond = rank === 2;
+                      return (
+                        <div
+                          key={`${entry.key}-${rank}`}
+                          className={`rounded-xl border px-3 py-2 flex items-center gap-2.5 min-w-0 ${
+                            isSecond
+                              ? 'bg-gradient-to-b from-slate-200/12 to-[#1D0632]/90 border-slate-300/50'
+                              : 'bg-gradient-to-b from-amber-500/12 to-[#1D0632]/90 border-amber-500/50'
+                          }`}
+                        >
+                          <div className="relative shrink-0">
+                            <DecoratedAvatar
+                              handle={entry.key}
+                              displayName={entry.name}
+                              src={entry.avatarUrl}
+                              alt={entry.name}
+                              className={`w-10 h-10 border-2 ${
+                                isSecond ? 'border-slate-300' : 'border-amber-500'
+                              } bg-[#24073D]`}
+                              fallbackClassName="bg-[#3D1260] text-xs font-black text-white"
+                            />
+                            <span
+                              className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shadow ${
+                                isSecond
+                                  ? 'bg-slate-200 text-[#1D0830]'
+                                  : 'bg-amber-500 text-[#1D0830]'
+                              }`}
+                            >
+                              {rank}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-extrabold text-white truncate">
+                              {entry.name}
+                            </div>
+                            <div className="flex items-center gap-2 font-mono text-xs font-extrabold tabular-nums">
+                              <span className="text-[#F6C915]">
+                                {entry.points.toLocaleString()} pts
+                              </span>
+                              <span className="text-emerald-300">{entry.wins}W</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* #4 – #10 Ranked Standings */}
+                {restEntries.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {restEntries.map((entry, idx) => {
+                      const rank = idx + 4;
+                      return (
+                        <div
+                          key={`${entry.key}-${rank}`}
+                          className="rounded-lg px-2.5 py-1.5 bg-[#22073A]/85 border border-white/12 flex items-center justify-between gap-2 min-w-0"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-6 text-center font-mono text-xs font-black text-[#FFE47A] tabular-nums shrink-0">
+                              #{rank}
+                            </span>
+                            <DecoratedAvatar
+                              handle={entry.key}
+                              displayName={entry.name}
+                              src={entry.avatarUrl}
+                              alt={entry.name}
+                              className="w-6 h-6 border border-[#F6C915]/45 bg-[#2B0944] shrink-0"
+                              fallbackClassName="bg-[#3D1260] text-[9px] font-black text-[#FFE47A]"
+                            />
+                            <span className="text-xs font-bold text-white truncate">
+                              {entry.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 font-mono text-xs font-extrabold tabular-nums shrink-0">
+                            <span className="inline-flex items-center gap-0.5 text-emerald-300">
+                              <Award className="w-3 h-3" />
+                              {entry.wins}
+                            </span>
+                            <span className="text-[#F6C915]">
+                              {entry.points.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

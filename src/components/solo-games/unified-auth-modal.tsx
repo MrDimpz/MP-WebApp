@@ -197,6 +197,12 @@ const SOLO_GAME_META: Record<
     shortTitle: 'Pointless Solo',
     subtitle: 'Single-Player 100-Person Obscure Trivia & Grand Final Jackpot Scores',
   },
+  flipgrid: {
+    number: '23',
+    title: 'FlipGrid Solo — Memory Match',
+    shortTitle: 'FlipGrid Solo',
+    subtitle: 'Single-Player 4×4 & 6×6 Coordinate Memory Match — Classic, Daily & Blitz Scores',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -222,6 +228,7 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'strata',
   'feud',
   'pointless',
+  'flipgrid',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -262,6 +269,7 @@ export function UnifiedLeaderboardPanel({
     strata: [],
     feud: [],
     pointless: [],
+    flipgrid: [],
     cruciverbalist: [],
     crossword: [],
   });

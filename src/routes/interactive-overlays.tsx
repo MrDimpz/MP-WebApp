@@ -165,6 +165,15 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
     virtualHeight: 760,
     sizeLabel: '715 × 760 · 1430 × 1520',
   },
+  {
+    id: 'flipgridint',
+    title: 'FlipGrid Live',
+    hostPath: '/interactive-games/flipgrid',
+    overlaySlug: 'flipgrid',
+    virtualWidth: 715,
+    virtualHeight: 760,
+    sizeLabel: '715 × 760 · 1430 × 1520',
+  },
 ];
 
 interface ScaledOverlayStageProps {

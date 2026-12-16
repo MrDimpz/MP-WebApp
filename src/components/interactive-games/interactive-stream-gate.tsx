@@ -32,7 +32,10 @@ import {
 import { useSiteTheme } from "../../lib/site-theme";
 import { UserProfileIcon } from "../user-profile-icon";
 import { getOverlayConfigFromLocation } from "../../lib/live-overlay";
-import { OverlayAllTimeScoreboard } from "./overlay-all-time-scoreboard";
+import {
+  OverlayAllTimeModalShowcase,
+  OverlayAllTimeScoreboard,
+} from "./overlay-all-time-scoreboard";
 
 const AdminPortalModal = lazy(() =>
   import("./admin-portal-modal").then((m) => ({ default: m.AdminPortalModal }))
@@ -78,9 +81,11 @@ export function InteractiveStreamGate({
         {children}
         {gameSlug !== "feudint" &&
           gameSlug !== "grandwheelint" &&
-          gameSlug !== "pointlessint" && (
+          gameSlug !== "pointlessint" &&
+          gameSlug !== "flipgridint" && (
             <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
           )}
+        <OverlayAllTimeModalShowcase gameId={gameSlug} />
       </>
     );
   }
@@ -1222,6 +1227,10 @@ function InteractiveStreamGateInner({
             isOpen={showAllTimeModal}
             onClose={() => setShowAllTimeModal(false)}
             initialScope={allTimeScope}
+            broadcastToOverlay={{
+              gameId: gameSlug,
+              streamer: activeStreamer?.username || liveChatBridge.getStatus().username || undefined,
+            }}
           />
         )}
       </Suspense>

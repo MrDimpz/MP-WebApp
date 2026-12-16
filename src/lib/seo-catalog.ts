@@ -936,6 +936,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Pointless Solo", path: "/solo-games/pointless" },
     ],
   },
+  "/solo-games/flipgrid": {
+    canonicalPath: "/solo-games/flipgrid",
+    title: "FlipGrid Solo — Coordinate Memory Match Puzzle | The Missing Piece",
+    description:
+      "Play FlipGrid Solo free in your browser across 4×4 and 6×6 coordinate grids! Master Classic, Daily Challenge, and Blitz modes with Symbols or Numbers, streak combos, and global leaderboards.",
+    keywords:
+      "flipgrid solo, memory match game, coordinate memory puzzle, daily memory game, 4x4 6x6 matching game, the missing piece",
+    ogImagePath: "/flipgrid-website-thumbnail.svg",
+    ogImageAlt: "FlipGrid Solo single-player coordinate memory match game on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "FlipGrid Solo — Memory Match",
+    summary:
+      "Single-player 4×4 and 6×6 coordinate memory matching game with Classic, Daily Challenge, and timed Blitz modes, Symbols & Numbers tiles, 2-second Peek power-up, and streak scoring.",
+    gameGenre: "Single-Player Memory Match Puzzle",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "FlipGrid Solo", path: "/solo-games/flipgrid" },
+    ],
+  },
   "/solo-games/crossjig/daymo": {
     canonicalPath: "/solo-games/crossjig/daymo",
     title: "CrossJig Daymo — Special Edition Crossword Jigsaw",
@@ -978,6 +1000,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Home", path: "/" },
       { name: "Interactive Games", path: "/interactive-games" },
       { name: "Pointless Live", path: "/interactive-games/pointless" },
+    ],
+  },
+  "/interactive-games/flipgrid": {
+    canonicalPath: "/interactive-games/flipgrid",
+    title: "FlipGrid Live — Interactive TikTok LIVE Coordinate Memory Match | The Missing Piece",
+    description:
+      "Host FlipGrid Live on TikTok LIVE! Viewers type coordinates like A1 B3 across 4×4 or 6×6 boards to match Symbols or Numbers, climb live streak leaderboards, and play on a synced 715 × 760 LIVE Studio Overlay.",
+    keywords:
+      "flipgrid live, tiktok live memory game, interactive chat memory match, tiktok live studio overlay game, coordinate memory game, the missing piece",
+    ogImagePath: "/flipgrid-website-thumbnail.svg",
+    ogImageAlt: "FlipGrid Live interactive TikTok LIVE coordinate memory game on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "FlipGrid Live — Chat-Driven Memory Match",
+    summary:
+      "Real-time TikTok LIVE interactive memory match where chat types tile coordinates like A1 B3 on 4×4 or 6×6 grids with Symbols or Numbers, chat commands (!score, !top, !board), Bot Simulator, and a synced 715 × 760 LIVE Studio Overlay.",
+    gameGenre: "Interactive Live Memory Game",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Interactive Games", path: "/interactive-games" },
+      { name: "FlipGrid Live", path: "/interactive-games/flipgrid" },
     ],
   },
   "/about": {
@@ -1044,6 +1088,7 @@ const ALIAS_TO_CANONICAL: Record<string, string> = {
   "/interactive-games/grandwheelint": "/interactive-games/grandwheel",
   "/interactive-games/feudint": "/interactive-games/feud",
   "/interactive-games/pointlessint": "/interactive-games/pointless",
+  "/interactive-games/flipgridint": "/interactive-games/flipgrid",
   "/crossjig/daymo": "/solo-games/crossjig/daymo",
 };
 
@@ -1287,6 +1332,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 12, name: "Grand Wheel Live", url: `${origin}/interactive-games/grandwheel` },
           { "@type": "ListItem", position: 13, name: "Feud Live", url: `${origin}/interactive-games/feud` },
           { "@type": "ListItem", position: 14, name: "Pointless Live", url: `${origin}/interactive-games/pointless` },
+          { "@type": "ListItem", position: 15, name: "FlipGrid Live", url: `${origin}/interactive-games/flipgrid` },
         ],
       },
     });
@@ -1320,6 +1366,9 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 18, name: "LexiCube", url: `${origin}/solo-games/lexicube` },
           { "@type": "ListItem", position: 19, name: "Grand Tier", url: `${origin}/solo-games/grandtier` },
           { "@type": "ListItem", position: 20, name: "Strata 3D Physics Anagrams", url: `${origin}/solo-games/strata` },
+          { "@type": "ListItem", position: 21, name: "Feud Solo", url: `${origin}/solo-games/feud` },
+          { "@type": "ListItem", position: 22, name: "Pointless Solo", url: `${origin}/solo-games/pointless` },
+          { "@type": "ListItem", position: 23, name: "FlipGrid Solo", url: `${origin}/solo-games/flipgrid` },
         ],
       },
     });
