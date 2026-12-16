@@ -2402,11 +2402,295 @@ export class PhysicsArenaEngine {
       fart_cloud: { outer: 'rgba(101, 163, 13, ', inner: 'rgba(190, 242, 100, ' },
       electric_arcs: { outer: 'rgba(56, 189, 248, ', inner: 'rgba(255, 255, 255, ' },
       galaxy_nebula: { outer: 'rgba(168, 85, 247, ', inner: 'rgba(244, 114, 182, ' },
+      double_helix: { outer: 'rgba(56, 189, 248, ', inner: 'rgba(236, 72, 153, ' },
+      unicorn_rainbow: { outer: 'rgba(244, 114, 182, ', inner: 'rgba(254, 240, 138, ' },
+      devil_flames: { outer: 'rgba(220, 38, 38, ', inner: 'rgba(249, 115, 22, ' },
+      butterfly_swarm: { outer: 'rgba(232, 121, 249, ', inner: 'rgba(244, 114, 182, ' },
+      orbit_rings: { outer: 'rgba(45, 212, 191, ', inner: 'rgba(253, 224, 71, ' },
+      music_waves: { outer: 'rgba(192, 132, 252, ', inner: 'rgba(244, 114, 182, ' },
     };
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+
+    const isNonStraightAnimatedTrail =
+      trailId === 'double_helix' ||
+      trailId === 'unicorn_rainbow' ||
+      trailId === 'devil_flames' ||
+      trailId === 'butterfly_swarm' ||
+      trailId === 'orbit_rings' ||
+      trailId === 'music_waves';
+
+    // 0) Dedicated non-straight animated trail renderers (helices, waves, vortices, butterflies, gyro rings)
+    if (isNonStraightAnimatedTrail) {
+      const normals: Array<{ nx: number; ny: number; ang: number }> = [];
+      for (let i = 0; i < allPts.length; i++) {
+        const prev = allPts[Math.max(0, i - 1)];
+        const next = allPts[Math.min(allPts.length - 1, i + 1)];
+        const dx = next.x - prev.x;
+        const dy = next.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        normals.push({ nx: -dy / len, ny: dx / len, ang: Math.atan2(dy, dx) });
+      }
+
+      if (trailId === 'double_helix') {
+        const amp = Math.max(8, body.radius * 0.68);
+        const strandA: Array<{ x: number; y: number; r: number }> = [];
+        const strandB: Array<{ x: number; y: number; r: number }> = [];
+        for (let i = 0; i < allPts.length; i++) {
+          const ratio = i / (allPts.length - 1);
+          const p = allPts[i];
+          const n = normals[i];
+          const wave = Math.sin(i * 0.62 - this.elapsedTime * 7.5) * amp * Math.sin(ratio * Math.PI * 0.92 + 0.15);
+          strandA.push({ x: p.x + n.nx * wave, y: p.y + n.ny * wave, r: ratio });
+          strandB.push({ x: p.x - n.nx * wave, y: p.y - n.ny * wave, r: ratio });
+        }
+        // Rungs connecting intertwining strands
+        for (let i = 1; i < allPts.length - 1; i += 2) {
+          const a = strandA[i];
+          const b = strandB[i];
+          ctx.strokeStyle = `rgba(224, 242, 254, ${(a.r * 0.62).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.2, body.radius * 0.11 * a.r);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+        // Cyan and magenta twisting ribbons
+        for (let i = 1; i < strandA.length; i++) {
+          const ratio = strandA[i].r;
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(ratio * 0.92).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.2, body.radius * 0.28 * ratio);
+          ctx.beginPath();
+          ctx.moveTo(strandA[i - 1].x, strandA[i - 1].y);
+          ctx.lineTo(strandA[i].x, strandA[i].y);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(236, 72, 153, ${(ratio * 0.92).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.2, body.radius * 0.28 * ratio);
+          ctx.beginPath();
+          ctx.moveTo(strandB[i - 1].x, strandB[i - 1].y);
+          ctx.lineTo(strandB[i].x, strandB[i].y);
+          ctx.stroke();
+        }
+      } else if (trailId === 'unicorn_rainbow') {
+        const bands = ['#F472B6', '#FDBA74', '#FEF08A', '#6EE7B7', '#67E8F9', '#C084FC'];
+        const bandGap = Math.max(2.6, body.radius * 0.14);
+        const waveAmp = Math.max(7, body.radius * 0.45);
+        for (let b = 0; b < bands.length; b++) {
+          const offsetIdx = b - (bands.length - 1) / 2;
+          for (let i = 1; i < allPts.length; i++) {
+            const r0 = (i - 1) / (allPts.length - 1);
+            const r1 = i / (allPts.length - 1);
+            const w0 = Math.sin((i - 1) * 0.55 - this.elapsedTime * 6.5) * waveAmp * r0;
+            const w1 = Math.sin(i * 0.55 - this.elapsedTime * 6.5) * waveAmp * r1;
+            const n0 = normals[i - 1];
+            const n1 = normals[i];
+            const off0 = w0 + offsetIdx * bandGap * (0.35 + 0.65 * r0);
+            const off1 = w1 + offsetIdx * bandGap * (0.35 + 0.65 * r1);
+            ctx.strokeStyle = bands[b];
+            ctx.globalAlpha = Math.min(0.92, r1 * 0.9);
+            ctx.lineWidth = Math.max(1.8, bandGap * (0.55 + 0.5 * r1));
+            ctx.beginPath();
+            ctx.moveTo(allPts[i - 1].x + n0.nx * off0, allPts[i - 1].y + n0.ny * off0);
+            ctx.lineTo(allPts[i].x + n1.nx * off1, allPts[i].y + n1.ny * off1);
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+        // Twinkling pastel sparkles dancing off the wave
+        for (let i = 1; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const sparkleOff = Math.sin(i * 1.9 + this.elapsedTime * 7) * body.radius * 0.85;
+          const sx = p.x + n.nx * sparkleOff;
+          const sy = p.y + n.ny * sparkleOff;
+          const twinkle = 0.45 + 0.55 * Math.sin(this.elapsedTime * 9 + i * 2.1);
+          ctx.fillStyle = `rgba(255, 255, 255, ${(ratio * twinkle).toFixed(3)})`;
+          this.drawStarPath(ctx, sx, sy, 4, Math.max(2.6, body.radius * 0.34 * ratio), Math.max(1.1, body.radius * 0.13 * ratio));
+          ctx.fill();
+        }
+      } else if (trailId === 'devil_flames') {
+        // Spiraling crimson & ember vortex tendrils coiling along the wake
+        for (let strand = 0; strand < 2; strand++) {
+          const phaseOffset = strand * Math.PI;
+          for (let i = 1; i < allPts.length; i++) {
+            const r0 = (i - 1) / (allPts.length - 1);
+            const r1 = i / (allPts.length - 1);
+            const a0 = (i - 1) * 0.88 - this.elapsedTime * 9.5 + phaseOffset;
+            const a1 = i * 0.88 - this.elapsedTime * 9.5 + phaseOffset;
+            const rad0 = body.radius * (0.18 + 0.56 * Math.sin(r0 * Math.PI * 0.85));
+            const rad1 = body.radius * (0.18 + 0.56 * Math.sin(r1 * Math.PI * 0.85));
+            const x0 = allPts[i - 1].x + Math.cos(a0) * rad0;
+            const y0 = allPts[i - 1].y + Math.sin(a0) * rad0;
+            const x1 = allPts[i].x + Math.cos(a1) * rad1;
+            const y1 = allPts[i].y + Math.sin(a1) * rad1;
+            ctx.strokeStyle =
+              strand === 0
+                ? `rgba(220, 38, 38, ${(r1 * 0.88).toFixed(3)})`
+                : `rgba(249, 115, 22, ${(r1 * 0.85).toFixed(3)})`;
+            ctx.lineWidth = Math.max(2.6, body.radius * 0.42 * r1);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(254, 240, 138, ${(r1 * 0.62).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.1, body.radius * 0.15 * r1);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+          }
+        }
+        // Flickering hellfire sparks
+        for (let i = 0; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const ang = i * 1.4 - this.elapsedTime * 8;
+          const dist = body.radius * 0.72 * (0.4 + 0.6 * ratio);
+          ctx.fillStyle = i % 4 === 0 ? `rgba(254, 240, 138, ${ratio * 0.9})` : `rgba(239, 68, 68, ${ratio * 0.88})`;
+          ctx.beginPath();
+          ctx.arc(p.x + Math.cos(ang) * dist, p.y + Math.sin(ang) * dist, Math.max(2, body.radius * 0.2 * ratio), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (trailId === 'butterfly_swarm') {
+        const wingColors = [
+          ['#F472B6', '#38BDF8'],
+          ['#C084FC', '#FDE047'],
+          ['#34D399', '#67E8F9'],
+          ['#FB7185', '#FDBA74'],
+        ];
+        // Fairy dust curve dots + fluttering winged butterflies weaving widely
+        for (let i = 0; i < pts.length; i++) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const weave = Math.sin(i * 0.72 - this.elapsedTime * 4.8) * body.radius * (0.95 - ratio * 0.32);
+          const bx = p.x + n.nx * weave;
+          const by = p.y + n.ny * weave;
+
+          if (i % 2 === 1) {
+            const [cTop, cBot] = wingColors[i % wingColors.length];
+            const flap = 0.35 + 0.65 * Math.abs(Math.cos(this.elapsedTime * 14 + i * 1.9));
+            const sz = Math.max(4.5, body.radius * (0.34 + 0.3 * ratio));
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(n.ang + Math.PI / 2 + Math.sin(this.elapsedTime * 5 + i) * 0.35);
+            ctx.globalAlpha = Math.min(0.95, ratio * 0.98);
+            // Upper wings
+            ctx.fillStyle = cTop;
+            ctx.beginPath();
+            ctx.ellipse(-sz * 0.55 * flap, -sz * 0.16, sz * 0.55 * flap, sz * 0.36, -0.35, 0, Math.PI * 2);
+            ctx.ellipse(sz * 0.55 * flap, -sz * 0.16, sz * 0.55 * flap, sz * 0.36, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            // Lower wings
+            ctx.fillStyle = cBot;
+            ctx.beginPath();
+            ctx.ellipse(-sz * 0.38 * flap, sz * 0.24, sz * 0.36 * flap, sz * 0.26, 0.25, 0, Math.PI * 2);
+            ctx.ellipse(sz * 0.38 * flap, sz * 0.24, sz * 0.36 * flap, sz * 0.26, -0.25, 0, Math.PI * 2);
+            ctx.fill();
+            // Butterfly body
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = Math.max(1.1, sz * 0.14);
+            ctx.beginPath();
+            ctx.moveTo(0, -sz * 0.38);
+            ctx.lineTo(0, sz * 0.42);
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            ctx.fillStyle = `rgba(249, 168, 212, ${(ratio * 0.75).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(bx, by, Math.max(1.6, body.radius * 0.12 * ratio), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (trailId === 'orbit_rings') {
+        const ringPalette = ['#2DD4BF', '#38BDF8', '#A78BFA', '#FDE047'];
+        for (let i = 0; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const expand = 1.25 - ratio * 0.48;
+          const rx = Math.max(5.5, body.radius * 0.66 * expand);
+          const ry = rx * 0.44;
+          const tilt = n.ang + Math.PI / 2 + Math.sin(this.elapsedTime * 3.5 + i * 0.7) * 0.45;
+          const col = ringPalette[i % ringPalette.length];
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(tilt);
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = Math.min(0.92, ratio * 0.88);
+          ctx.lineWidth = Math.max(1.8, body.radius * 0.13 * ratio);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Orbiting luminous satellite pip on each ring
+          const pipAng = this.elapsedTime * 7 + i * 1.4;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(Math.cos(pipAng) * rx, Math.sin(pipAng) * ry, Math.max(1.8, body.radius * 0.12 * ratio), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (trailId === 'music_waves') {
+        // Oscillating twin soundwaves
+        const waveAmp = Math.max(8, body.radius * 0.56);
+        for (let i = 1; i < allPts.length; i++) {
+          const r0 = (i - 1) / (allPts.length - 1);
+          const r1 = i / (allPts.length - 1);
+          const n0 = normals[i - 1];
+          const n1 = normals[i];
+          const s0 = Math.sin((i - 1) * 0.85 - this.elapsedTime * 9.5) * waveAmp * r0;
+          const s1 = Math.sin(i * 0.85 - this.elapsedTime * 9.5) * waveAmp * r1;
+          ctx.strokeStyle = `rgba(192, 132, 252, ${(r1 * 0.92).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.2, body.radius * 0.26 * r1);
+          ctx.beginPath();
+          ctx.moveTo(allPts[i - 1].x + n0.nx * s0, allPts[i - 1].y + n0.ny * s0);
+          ctx.lineTo(allPts[i].x + n1.nx * s1, allPts[i].y + n1.ny * s1);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(r1 * 0.72).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.3, body.radius * 0.13 * r1);
+          ctx.beginPath();
+          ctx.moveTo(allPts[i - 1].x - n0.nx * s0 * 0.65, allPts[i - 1].y - n0.ny * s0 * 0.65);
+          ctx.lineTo(allPts[i].x - n1.nx * s1 * 0.65, allPts[i].y - n1.ny * s1 * 0.65);
+          ctx.stroke();
+        }
+        // Floating vector eighth-notes pulsing off the crests
+        const noteColors = ['#F472B6', '#FDE047', '#38BDF8', '#C084FC'];
+        for (let i = 1; i < pts.length; i += 3) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const bounce = Math.sin(this.elapsedTime * 6 + i) * body.radius * 0.72;
+          const nxPos = p.x + n.nx * bounce;
+          const nyPos = p.y + n.ny * bounce - (1 - ratio) * 6;
+          const nr = Math.max(2.8, body.radius * 0.22 * ratio);
+          const col = noteColors[i % noteColors.length];
+          ctx.save();
+          ctx.globalAlpha = Math.min(0.95, ratio * 0.95);
+          ctx.fillStyle = col;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1.5, nr * 0.48);
+          ctx.beginPath();
+          ctx.ellipse(nxPos, nyPos, nr, nr * 0.75, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(nxPos + nr * 0.75, nyPos);
+          ctx.lineTo(nxPos + nr * 0.75, nyPos - nr * 3.1);
+          ctx.lineTo(nxPos + nr * 2.2, nyPos - nr * 2.3);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+      return;
+    }
 
     // 1) Continuous tapered luminous ribbon connecting trail points (clearly visible at any drift speed)
     if (trailId !== 'electric_arcs' && trailId !== 'glitch_pixels') {
@@ -3614,6 +3898,279 @@ export class PhysicsArenaEngine {
         ctx.beginPath();
         ctx.arc(0, -r * 0.42, Math.max(1.4, r * 0.06), 0, Math.PI * 2);
         ctx.fill();
+        break;
+      }
+
+      case 'unicorn_horn': {
+        const t = this.elapsedTime;
+        // Pastel unicorn ears
+        ctx.fillStyle = '#FDF2F8';
+        ctx.strokeStyle = '#F472B6';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.72, r * 0.3);
+        ctx.lineTo(-r * 0.84, -r * 0.36);
+        ctx.lineTo(-r * 0.24, r * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.72, r * 0.3);
+        ctx.lineTo(r * 0.84, -r * 0.36);
+        ctx.lineTo(r * 0.24, r * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Pastel mane tufts
+        const tufts: Array<[number, number, number, string]> = [
+          [-r * 0.34, r * 0.08, r * 0.22, '#A78BFA'],
+          [r * 0.34, r * 0.08, r * 0.22, '#67E8F9'],
+          [0, r * 0.12, r * 0.24, '#F472B6'],
+        ];
+        for (const [tx, ty, tr, col] of tufts) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Golden spiral horn
+        ctx.fillStyle = '#FEF08A';
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.24, r * 0.06);
+        ctx.lineTo(0, -r * 0.96);
+        ctx.lineTo(r * 0.24, r * 0.06);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#EC4899';
+        ctx.lineWidth = Math.max(1.2, r * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.18, -r * 0.16);
+        ctx.lineTo(r * 0.17, -r * 0.28);
+        ctx.moveTo(-r * 0.13, -r * 0.42);
+        ctx.lineTo(r * 0.12, -r * 0.52);
+        ctx.moveTo(-r * 0.07, -r * 0.66);
+        ctx.lineTo(r * 0.07, -r * 0.73);
+        ctx.stroke();
+        // Twinkling magic sparkles
+        const s1 = 0.5 + 0.5 * Math.sin(t * 5.2);
+        const s2 = 0.5 + 0.5 * Math.cos(t * 4.4);
+        ctx.fillStyle = `rgba(103, 232, 249, ${(0.35 + s1 * 0.65).toFixed(3)})`;
+        this.drawStarPath(ctx, -r * 0.52, -r * 0.54, 4, r * (0.14 + s1 * 0.1), r * 0.05);
+        ctx.fill();
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.35 + s2 * 0.65).toFixed(3)})`;
+        this.drawStarPath(ctx, r * 0.54, -r * 0.64, 4, r * (0.12 + s2 * 0.1), r * 0.045);
+        ctx.fill();
+        break;
+      }
+
+      case 'devil_set': {
+        const sway = Math.sin(this.elapsedTime * 5.2) * 0.24;
+        // Swishing crimson devil tail curving out from lower-right
+        ctx.save();
+        ctx.translate(r * 0.72, r * 1.56);
+        ctx.rotate(sway);
+        ctx.strokeStyle = '#DC2626';
+        ctx.lineWidth = Math.max(2.6, r * 0.15);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(r * 0.62, r * 0.12, r * 0.64, -r * 0.42);
+        ctx.quadraticCurveTo(r * 0.65, -r * 0.72, r * 0.36, -r * 0.68);
+        ctx.stroke();
+        ctx.fillStyle = '#DC2626';
+        ctx.strokeStyle = '#FCA5A5';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.14, -r * 0.76);
+        ctx.lineTo(r * 0.54, -r * 0.88);
+        ctx.lineTo(r * 0.42, -r * 0.48);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        // Curved crimson horns on top
+        ctx.fillStyle = '#DC2626';
+        ctx.strokeStyle = '#FCA5A5';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.62, r * 0.2);
+        ctx.quadraticCurveTo(-r * 1.05, -r * 0.24, -r * 0.64, -r * 0.72);
+        ctx.quadraticCurveTo(-r * 0.52, -r * 0.24, -r * 0.24, r * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.62, r * 0.2);
+        ctx.quadraticCurveTo(r * 1.05, -r * 0.24, r * 0.64, -r * 0.72);
+        ctx.quadraticCurveTo(r * 0.52, -r * 0.24, r * 0.24, r * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'flaming_crown': {
+        const t = this.elapsedTime;
+        const pulse = 1 + Math.sin(t * 11) * 0.14;
+        const sway = Math.sin(t * 8.5) * r * 0.08;
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.62, 0);
+        ctx.quadraticCurveTo(-r * 0.74, -r * 0.64 * pulse, -r * 0.34, -r * 0.42);
+        ctx.quadraticCurveTo(sway, -r * 1.06 * pulse, r * 0.34, -r * 0.42);
+        ctx.quadraticCurveTo(r * 0.74, -r * 0.64 * pulse, r * 0.62, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.4, 0);
+        ctx.quadraticCurveTo(-r * 0.38, -r * 0.46 * pulse, -r * 0.16, -r * 0.3);
+        ctx.quadraticCurveTo(sway * 0.6, -r * 0.82 * pulse, r * 0.16, -r * 0.3);
+        ctx.quadraticCurveTo(r * 0.38, -r * 0.46 * pulse, r * 0.4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#9A3412';
+        ctx.lineWidth = Math.max(1.2, r * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.56, r * 0.12);
+        ctx.lineTo(-r * 0.64, -r * 0.44);
+        ctx.lineTo(-r * 0.22, -r * 0.16);
+        ctx.lineTo(0, -r * 0.56);
+        ctx.lineTo(r * 0.22, -r * 0.16);
+        ctx.lineTo(r * 0.64, -r * 0.44);
+        ctx.lineTo(r * 0.56, r * 0.12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.12, Math.max(2, r * 0.1), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'angel_wings': {
+        const t = this.elapsedTime;
+        const bob = Math.sin(t * 3.8) * r * 0.09;
+        const flap = Math.sin(t * 5.2) * 0.24;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = Math.max(2, r * 0.1);
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.34 + bob, r * 0.64, r * 0.18, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(dir * r * 0.88, r * 0.96);
+          ctx.rotate(dir * flap);
+          ctx.fillStyle = '#F8FAFC';
+          ctx.strokeStyle = '#BAE6FD';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.12);
+          ctx.quadraticCurveTo(dir * r * 0.72, -r * 0.68, dir * r * 0.58, -r * 0.98);
+          ctx.quadraticCurveTo(dir * r * 0.28, -r * 0.74, dir * r * 0.1, -r * 0.44);
+          ctx.quadraticCurveTo(dir * r * 0.64, -r * 0.36, dir * r * 0.44, -r * 0.02);
+          ctx.quadraticCurveTo(dir * r * 0.2, -r * 0.06, 0, r * 0.14);
+          ctx.quadraticCurveTo(dir * r * 0.42, r * 0.18, dir * r * 0.24, r * 0.4);
+          ctx.quadraticCurveTo(dir * r * 0.06, r * 0.32, 0, r * 0.22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'ufo_beam': {
+        const t = this.elapsedTime;
+        const hover = Math.sin(t * 4) * r * 0.1;
+        const beamAlpha = 0.18 + 0.14 * Math.sin(t * 6);
+        ctx.fillStyle = `rgba(52, 211, 153, ${beamAlpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.36, -r * 0.24 + hover);
+        ctx.lineTo(r * 0.36, -r * 0.24 + hover);
+        ctx.lineTo(r * 0.78, r * 0.96);
+        ctx.lineTo(-r * 0.78, r * 0.96);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#67E8F9';
+        ctx.strokeStyle = '#0E7490';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.34 + hover, r * 0.38, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#94A3B8';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.28 + hover, r * 0.76, r * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const lights = ['#34D399', '#FDE047', '#F472B6'];
+        for (let i = 0; i < 3; i++) {
+          const lx = (i - 1) * r * 0.44;
+          const ly = -r * 0.26 + (i === 1 ? r * 0.05 : 0) + hover;
+          ctx.fillStyle = lights[i];
+          ctx.globalAlpha = 0.45 + 0.55 * Math.sin(t * 8 + i * 2.1);
+          ctx.beginPath();
+          ctx.arc(lx, ly, Math.max(1.8, r * 0.08), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+
+      case 'orbiting_stars': {
+        const t = this.elapsedTime;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.24, r * 0.94, r * 0.26, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        const colors = ['#FDE047', '#38BDF8', '#F472B6'];
+        for (let i = 0; i < 3; i++) {
+          const ang = t * 3.1 + (i * Math.PI * 2) / 3;
+          const sx = Math.cos(ang) * r * 0.94;
+          const sy = -r * 0.24 + Math.sin(ang) * r * 0.26;
+          const depth = 0.72 + 0.35 * ((Math.sin(ang) + 1) * 0.5);
+          ctx.fillStyle = colors[i];
+          this.drawStarPath(ctx, sx, sy, 4, r * 0.2 * depth, r * 0.08 * depth);
+          ctx.fill();
+        }
+        break;
+      }
+
+      case 'thunder_cloud': {
+        const t = this.elapsedTime;
+        const bob = Math.sin(t * 3.6) * r * 0.08;
+        const flash = Math.sin(t * 7.5) > 0.25 ? 1 : 0.18;
+        ctx.fillStyle = `rgba(250, 204, 21, ${flash})`;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.06, -r * 0.1 + bob);
+        ctx.lineTo(-r * 0.22, r * 0.32 + bob);
+        ctx.lineTo(0, r * 0.32 + bob);
+        ctx.lineTo(-r * 0.14, r * 0.68 + bob);
+        ctx.lineTo(r * 0.26, r * 0.18 + bob);
+        ctx.lineTo(r * 0.04, r * 0.18 + bob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(-r * 0.42, -r * 0.26 + bob, r * 0.28, 0, Math.PI * 2);
+        ctx.arc(0, -r * 0.42 + bob, r * 0.36, 0, Math.PI * 2);
+        ctx.arc(r * 0.42, -r * 0.24 + bob, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-r * 0.46, -r * 0.26 + bob, r * 0.92, r * 0.24);
         break;
       }
 

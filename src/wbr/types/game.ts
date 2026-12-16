@@ -165,7 +165,14 @@ export type HatCosmeticId =
   | 'sombrero'
   | 'detective_hat'
   | 'flower_crown'
-  | 'pharaoh_nemes';
+  | 'pharaoh_nemes'
+  | 'unicorn_horn'
+  | 'devil_set'
+  | 'flaming_crown'
+  | 'angel_wings'
+  | 'ufo_beam'
+  | 'orbiting_stars'
+  | 'thunder_cloud';
 
 export type TrailCosmeticId =
   | 'none'
@@ -180,7 +187,13 @@ export type TrailCosmeticId =
   | 'toxic_slime'
   | 'fart_cloud'
   | 'electric_arcs'
-  | 'galaxy_nebula';
+  | 'galaxy_nebula'
+  | 'double_helix'
+  | 'unicorn_rainbow'
+  | 'devil_flames'
+  | 'butterfly_swarm'
+  | 'orbit_rings'
+  | 'music_waves';
 
 export type ElimEffectId =
   | 'classic_sparks'
@@ -211,6 +224,7 @@ export interface CosmeticItem {
   price: number;
   accentColor: string;
   rarity: 'FREE' | 'RARE' | 'EPIC' | 'LEGENDARY';
+  animated?: boolean;
 }
 
 export interface CustomGameRules {

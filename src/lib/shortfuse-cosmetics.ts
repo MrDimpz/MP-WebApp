@@ -83,6 +83,13 @@ export const VALID_HAT_IDS: ReadonlySet<HatCosmeticId> = new Set([
   'detective_hat',
   'flower_crown',
   'pharaoh_nemes',
+  'unicorn_horn',
+  'devil_set',
+  'flaming_crown',
+  'angel_wings',
+  'ufo_beam',
+  'orbiting_stars',
+  'thunder_cloud',
 ]);
 
 export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
@@ -99,6 +106,12 @@ export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
   'fart_cloud',
   'electric_arcs',
   'galaxy_nebula',
+  'double_helix',
+  'unicorn_rainbow',
+  'devil_flames',
+  'butterfly_swarm',
+  'orbit_rings',
+  'music_waves',
 ]);
 
 export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([

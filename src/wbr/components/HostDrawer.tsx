@@ -543,11 +543,18 @@ export function HostDrawer({
                           <div className="text-xs font-extrabold text-white leading-tight truncate">
                             {item.name}
                           </div>
-                          <div
-                            className="text-[9.5px] font-bold uppercase tracking-wider mt-0.5"
-                            style={{ color: item.accentColor }}
-                          >
-                            {item.rarity}
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span
+                              className="text-[9.5px] font-bold uppercase tracking-wider"
+                              style={{ color: item.accentColor }}
+                            >
+                              {item.rarity}
+                            </span>
+                            {item.animated && (
+                              <span className="text-[9px] font-extrabold uppercase tracking-wider text-cyan-300">
+                                ✦ Animated
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>

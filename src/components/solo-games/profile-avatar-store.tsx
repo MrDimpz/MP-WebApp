@@ -301,11 +301,18 @@ export function ProfileAvatarStore({
                     <span className="text-xs font-extrabold text-white truncate">
                       {item.name}
                     </span>
-                    <span
-                      className="text-[9.5px] font-extrabold uppercase tracking-wider shrink-0"
-                      style={{ color: item.accentColor }}
-                    >
-                      {item.rarity}
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {item.animated && (
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-cyan-300">
+                          ✦ Animated
+                        </span>
+                      )}
+                      <span
+                        className="text-[9.5px] font-extrabold uppercase tracking-wider"
+                        style={{ color: item.accentColor }}
+                      >
+                        {item.rarity}
+                      </span>
                     </span>
                   </div>
                   <p className="text-[11px] text-[#B9A8CC] leading-snug mt-1">

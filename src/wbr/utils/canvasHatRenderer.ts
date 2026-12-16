@@ -765,6 +765,290 @@ export function drawCanvasCosmeticHat(
       break;
     }
 
+    case 'unicorn_horn': {
+      const t = performance.now() * 0.001;
+      // Pastel ears
+      ctx.fillStyle = '#FDF2F8';
+      ctx.strokeStyle = '#F472B6';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.72, r * 0.3);
+      ctx.lineTo(-r * 0.84, -r * 0.36);
+      ctx.lineTo(-r * 0.24, r * 0.02);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.72, r * 0.3);
+      ctx.lineTo(r * 0.84, -r * 0.36);
+      ctx.lineTo(r * 0.24, r * 0.02);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Mane tufts
+      const tufts: Array<[number, number, number, string]> = [
+        [-r * 0.34, r * 0.08, r * 0.22, '#A78BFA'],
+        [r * 0.34, r * 0.08, r * 0.22, '#67E8F9'],
+        [0, r * 0.12, r * 0.24, '#F472B6'],
+      ];
+      for (const [tx, ty, tr, col] of tufts) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Golden spiral horn
+      ctx.fillStyle = '#FEF08A';
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.24, r * 0.06);
+      ctx.lineTo(0, -r * 0.96);
+      ctx.lineTo(r * 0.24, r * 0.06);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#EC4899';
+      ctx.lineWidth = Math.max(1.2, r * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.18, -r * 0.16);
+      ctx.lineTo(r * 0.17, -r * 0.28);
+      ctx.moveTo(-r * 0.13, -r * 0.42);
+      ctx.lineTo(r * 0.12, -r * 0.52);
+      ctx.moveTo(-r * 0.07, -r * 0.66);
+      ctx.lineTo(r * 0.07, -r * 0.73);
+      ctx.stroke();
+      // Twinkling sparkles
+      const s1 = 0.5 + 0.5 * Math.sin(t * 5.2);
+      const s2 = 0.5 + 0.5 * Math.cos(t * 4.4);
+      ctx.fillStyle = `rgba(103, 232, 249, ${0.35 + s1 * 0.65})`;
+      drawStarPath(ctx, -r * 0.52, -r * 0.54, 4, r * (0.14 + s1 * 0.1), r * 0.05);
+      ctx.fill();
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.35 + s2 * 0.65})`;
+      drawStarPath(ctx, r * 0.54, -r * 0.64, 4, r * (0.12 + s2 * 0.1), r * 0.045);
+      ctx.fill();
+      break;
+    }
+
+    case 'devil_set': {
+      const t = performance.now() * 0.001;
+      const sway = Math.sin(t * 5.2) * 0.24;
+      // Swishing devil tail from bottom-right of avatar
+      ctx.save();
+      ctx.translate(r * 0.72, r * 1.56);
+      ctx.rotate(sway);
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = Math.max(2.6, r * 0.15);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(r * 0.62, r * 0.12, r * 0.64, -r * 0.42);
+      ctx.quadraticCurveTo(r * 0.65, -r * 0.72, r * 0.36, -r * 0.68);
+      ctx.stroke();
+      ctx.fillStyle = '#DC2626';
+      ctx.strokeStyle = '#FCA5A5';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.14, -r * 0.76);
+      ctx.lineTo(r * 0.54, -r * 0.88);
+      ctx.lineTo(r * 0.42, -r * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Fiery crimson horns on top
+      ctx.fillStyle = '#DC2626';
+      ctx.strokeStyle = '#FCA5A5';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, r * 0.2);
+      ctx.quadraticCurveTo(-r * 1.05, -r * 0.24, -r * 0.64, -r * 0.72);
+      ctx.quadraticCurveTo(-r * 0.52, -r * 0.24, -r * 0.24, r * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.62, r * 0.2);
+      ctx.quadraticCurveTo(r * 1.05, -r * 0.24, r * 0.64, -r * 0.72);
+      ctx.quadraticCurveTo(r * 0.52, -r * 0.24, r * 0.24, r * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'flaming_crown': {
+      const t = performance.now() * 0.001;
+      const pulse = 1 + Math.sin(t * 11) * 0.14;
+      const sway = Math.sin(t * 8.5) * r * 0.08;
+      // Dancing fire plumes behind crown
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, 0);
+      ctx.quadraticCurveTo(-r * 0.74, -r * 0.64 * pulse, -r * 0.34, -r * 0.42);
+      ctx.quadraticCurveTo(sway, -r * 1.06 * pulse, r * 0.34, -r * 0.42);
+      ctx.quadraticCurveTo(r * 0.74, -r * 0.64 * pulse, r * 0.62, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.4, 0);
+      ctx.quadraticCurveTo(-r * 0.38, -r * 0.46 * pulse, -r * 0.16, -r * 0.3);
+      ctx.quadraticCurveTo(sway * 0.6, -r * 0.82 * pulse, r * 0.16, -r * 0.3);
+      ctx.quadraticCurveTo(r * 0.38, -r * 0.46 * pulse, r * 0.4, 0);
+      ctx.closePath();
+      ctx.fill();
+      // Golden crown base
+      ctx.fillStyle = '#FACC15';
+      ctx.strokeStyle = '#9A3412';
+      ctx.lineWidth = Math.max(1.2, r * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.56, r * 0.12);
+      ctx.lineTo(-r * 0.64, -r * 0.44);
+      ctx.lineTo(-r * 0.22, -r * 0.16);
+      ctx.lineTo(0, -r * 0.56);
+      ctx.lineTo(r * 0.22, -r * 0.16);
+      ctx.lineTo(r * 0.64, -r * 0.44);
+      ctx.lineTo(r * 0.56, r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.12, Math.max(2, r * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'angel_wings': {
+      const t = performance.now() * 0.001;
+      const bob = Math.sin(t * 3.8) * r * 0.09;
+      const flap = Math.sin(t * 5.2) * 0.24;
+      // Halo
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = Math.max(2, r * 0.1);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.34 + bob, r * 0.64, r * 0.18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Left & right flapping feathered wings
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.translate(dir * r * 0.88, r * 0.96);
+        ctx.rotate(dir * flap);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.strokeStyle = '#BAE6FD';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.12);
+        ctx.quadraticCurveTo(dir * r * 0.72, -r * 0.68, dir * r * 0.58, -r * 0.98);
+        ctx.quadraticCurveTo(dir * r * 0.28, -r * 0.74, dir * r * 0.1, -r * 0.44);
+        ctx.quadraticCurveTo(dir * r * 0.64, -r * 0.36, dir * r * 0.44, -r * 0.02);
+        ctx.quadraticCurveTo(dir * r * 0.2, -r * 0.06, 0, r * 0.14);
+        ctx.quadraticCurveTo(dir * r * 0.42, r * 0.18, dir * r * 0.24, r * 0.4);
+        ctx.quadraticCurveTo(dir * r * 0.06, r * 0.32, 0, r * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'ufo_beam': {
+      const t = performance.now() * 0.001;
+      const hover = Math.sin(t * 4) * r * 0.1;
+      const beamAlpha = 0.18 + 0.14 * Math.sin(t * 6);
+      // Tractor beam
+      ctx.fillStyle = `rgba(52, 211, 153, ${beamAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.36, -r * 0.24 + hover);
+      ctx.lineTo(r * 0.36, -r * 0.24 + hover);
+      ctx.lineTo(r * 0.78, r * 0.96);
+      ctx.lineTo(-r * 0.78, r * 0.96);
+      ctx.closePath();
+      ctx.fill();
+      // Glass dome
+      ctx.fillStyle = '#67E8F9';
+      ctx.strokeStyle = '#0E7490';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.34 + hover, r * 0.38, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Metallic saucer disc
+      ctx.fillStyle = '#94A3B8';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.28 + hover, r * 0.76, r * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Blinking hull lights
+      const lights = ['#34D399', '#FDE047', '#F472B6'];
+      for (let i = 0; i < 3; i++) {
+        const lx = (i - 1) * r * 0.44;
+        const ly = -r * 0.26 + (i === 1 ? r * 0.05 : 0) + hover;
+        ctx.fillStyle = lights[i];
+        ctx.globalAlpha = 0.45 + 0.55 * Math.sin(t * 8 + i * 2.1);
+        ctx.beginPath();
+        ctx.arc(lx, ly, Math.max(1.8, r * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case 'orbiting_stars': {
+      const t = performance.now() * 0.001;
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.24, r * 0.94, r * 0.26, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const colors = ['#FDE047', '#38BDF8', '#F472B6'];
+      for (let i = 0; i < 3; i++) {
+        const ang = t * 3.1 + (i * Math.PI * 2) / 3;
+        const sx = Math.cos(ang) * r * 0.94;
+        const sy = -r * 0.24 + Math.sin(ang) * r * 0.26;
+        const depth = 0.72 + 0.35 * ((Math.sin(ang) + 1) * 0.5);
+        ctx.fillStyle = colors[i];
+        drawStarPath(ctx, sx, sy, 4, r * 0.2 * depth, r * 0.08 * depth);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case 'thunder_cloud': {
+      const t = performance.now() * 0.001;
+      const bob = Math.sin(t * 3.6) * r * 0.08;
+      // Flashing lightning bolt
+      const flash = Math.sin(t * 7.5) > 0.25 ? 1 : 0.18;
+      ctx.fillStyle = `rgba(250, 204, 21, ${flash})`;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.06, -r * 0.1 + bob);
+      ctx.lineTo(-r * 0.22, r * 0.32 + bob);
+      ctx.lineTo(0, r * 0.32 + bob);
+      ctx.lineTo(-r * 0.14, r * 0.68 + bob);
+      ctx.lineTo(r * 0.26, r * 0.18 + bob);
+      ctx.lineTo(r * 0.04, r * 0.18 + bob);
+      ctx.closePath();
+      ctx.fill();
+      // Storm cloud puffs
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(-r * 0.42, -r * 0.26 + bob, r * 0.28, 0, Math.PI * 2);
+      ctx.arc(0, -r * 0.42 + bob, r * 0.36, 0, Math.PI * 2);
+      ctx.arc(r * 0.42, -r * 0.24 + bob, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-r * 0.46, -r * 0.26 + bob, r * 0.92, r * 0.24);
+      break;
+    }
+
     default:
       break;
   }

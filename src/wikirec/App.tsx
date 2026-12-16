@@ -1381,7 +1381,9 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
 
   return (
     <div
-      className={`wikirec-root ${isOverlay ? 'wikirec-overlay' : ''} ${
+      className={`wikirec-root ${isSoloRoute ? 'wikirec-solo' : ''} ${
+        isOverlay ? 'wikirec-overlay' : ''
+      } ${
         isOverlay && overlayBg === 'transparent' ? 'wikirec-overlay-transparent' : ''
       }`}
     >
@@ -1456,7 +1458,7 @@ export default function App({ soloOnly = false }: { soloOnly?: boolean }) {
       <div
         style={{
           width: '100%',
-          maxWidth: '1220px',
+          maxWidth: isSoloRoute ? '940px' : '1460px',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',

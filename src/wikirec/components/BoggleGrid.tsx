@@ -84,6 +84,62 @@ export const BoggleGrid: React.FC<BoggleGridProps> = ({
   const [swipePath, setSwipePath] = useState<number[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
+  const [letterMetrics, setLetterMetrics] = useState<{
+    fontSize: number;
+    scaleX: number;
+    scaleY: number;
+  } | null>(null);
+
+  const boardKey = useMemo(() => `${rows}x${cols}:${grid.join('')}`, [rows, cols, grid]);
+
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const colCount = Math.max(1, cols || 9);
+    const rowCount = Math.max(1, rows || 5);
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const styles = window.getComputedStyle(el);
+      const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const padY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+      const colGap = parseFloat(styles.columnGap) || 5;
+      const rowGap = parseFloat(styles.rowGap) || 5;
+
+      const cellW = Math.max(20, (rect.width - padX - colGap * (colCount - 1)) / colCount);
+      const cellH = Math.max(20, (rect.height - padY - rowGap * (rowCount - 1)) / rowCount);
+
+      const baseDim = Math.min(cellW, cellH);
+      const fontSize = Math.max(18, Math.floor(baseDim * 0.78));
+      const aspect = cellH / cellW;
+
+      let scaleX = 1;
+      let scaleY = 1;
+      if (aspect > 1.08) {
+        scaleY = Math.min(1.48, Math.pow(aspect, 0.72));
+      } else if (aspect < 0.92) {
+        scaleX = Math.min(1.38, Math.pow(1 / aspect, 0.62));
+      }
+
+      setLetterMetrics((prev) => {
+        if (
+          prev &&
+          prev.fontSize === fontSize &&
+          Math.abs(prev.scaleX - scaleX) < 0.02 &&
+          Math.abs(prev.scaleY - scaleY) < 0.02
+        ) {
+          return prev;
+        }
+        return { fontSize, scaleX, scaleY };
+      });
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows, cols, boardKey]);
 
   const activeCellSet = useMemo(() => new Set(activeCommonCells), [activeCommonCells]);
   const flashedSet = useMemo(() => new Set(flashedCells), [flashedCells]);
@@ -164,8 +220,11 @@ export const BoggleGrid: React.FC<BoggleGridProps> = ({
       const rect = tile.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
-      if (dist <= rect.width * 0.45) {
+      const rx = Math.max(1, rect.width * 0.46);
+      const ry = Math.max(1, rect.height * 0.46);
+      const nx = (e.clientX - cx) / rx;
+      const ny = (e.clientY - cy) / ry;
+      if (nx * nx + ny * ny <= 1) {
         handleEnterCell(idx);
       }
     }
@@ -185,8 +244,6 @@ export const BoggleGrid: React.FC<BoggleGridProps> = ({
       .join(' ');
   }, [activePath, rows, cols]);
 
-  const boardKey = useMemo(() => `${rows}x${cols}:${grid.join('')}`, [rows, cols, grid]);
-
   return (
     <section className="grid-wrap" id="grid-wrap">
       <div
@@ -196,7 +253,8 @@ export const BoggleGrid: React.FC<BoggleGridProps> = ({
         className="grid"
         onPointerMove={handlePointerMove}
         style={{
-          gridTemplateColumns: `repeat(${cols || 10}, minmax(0, 1fr))`,
+          gridTemplateColumns: `repeat(${cols || 9}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${rows || 5}, minmax(0, 1fr))`,
         }}
       >
         {grid.map((letter, idx) => {
@@ -247,7 +305,19 @@ export const BoggleGrid: React.FC<BoggleGridProps> = ({
               style={{ '--tile-delay': `${tileDelayMs}ms` } as React.CSSProperties}
               className={classes.join(' ')}
             >
-              {letter}
+              <span
+                className="cell-letter"
+                style={
+                  letterMetrics
+                    ? {
+                        fontSize: `${letterMetrics.fontSize}px`,
+                        transform: `scale(${letterMetrics.scaleX.toFixed(3)}, ${letterMetrics.scaleY.toFixed(3)})`,
+                      }
+                    : undefined
+                }
+              >
+                {letter}
+              </span>
             </div>
           );
         })}
