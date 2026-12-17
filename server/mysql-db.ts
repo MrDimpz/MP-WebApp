@@ -39,6 +39,7 @@ export interface MysqlDatabaseStatus {
     collab_crossword_cells?: number;
     collab_crossword_chat?: number;
     overlay_sessions?: number;
+    ttlu_settings?: number;
   } | null;
 }
 
@@ -378,6 +379,13 @@ const SCHEMA_STATEMENTS = [
     PRIMARY KEY (doc_id),
     KEY idx_overlay_game_updated (game_id, updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS ttlu_settings (
+    setting_key VARCHAR(64) NOT NULL,
+    config_json LONGTEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (setting_key),
+    KEY idx_ttlu_settings_updated (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 let pool: Pool | null = null;
@@ -708,6 +716,7 @@ export async function getMysqlStatus(includeCounts = false): Promise<MysqlDataba
       [ccCellsRows],
       [ccChatRows],
       [ovRows],
+      [ttluRows],
     ] = await Promise.all([
       pool.query("SELECT COUNT(*) AS cnt FROM users"),
       pool.query("SELECT COUNT(*) AS cnt FROM user_progress"),
@@ -720,6 +729,7 @@ export async function getMysqlStatus(includeCounts = false): Promise<MysqlDataba
       pool.query("SELECT COUNT(*) AS cnt FROM collab_crossword_cells"),
       pool.query("SELECT COUNT(*) AS cnt FROM collab_crossword_chat"),
       pool.query("SELECT COUNT(*) AS cnt FROM overlay_sessions"),
+      pool.query("SELECT COUNT(*) AS cnt FROM ttlu_settings"),
     ]);
 
     const readCnt = (rows: unknown) =>
@@ -742,6 +752,7 @@ export async function getMysqlStatus(includeCounts = false): Promise<MysqlDataba
         collab_crossword_cells: readCnt(ccCellsRows),
         collab_crossword_chat: readCnt(ccChatRows),
         overlay_sessions: readCnt(ovRows),
+        ttlu_settings: readCnt(ttluRows),
       },
     };
   } catch (err) {

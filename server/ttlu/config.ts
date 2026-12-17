@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
 
 export type NameDisplayMode = 'nickname' | 'username' | 'both' | 'linked';
 
@@ -104,6 +105,155 @@ export function normalizeHexColor(value: unknown, fallback = '#FE2C55'): string 
   const trimmed = value.trim();
   const match = trimmed.match(/^#?([0-9a-fA-F]{6})$/);
   return match ? `#${match[1].toUpperCase()}` : fallback;
+}
+
+function stripWrappingQuotes(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let s = raw.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"') && s.length >= 2) ||
+    (s.startsWith("'") && s.endsWith("'") && s.length >= 2)
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+const DISCORD_SNOWFLAKE_RE = /^\d{17,22}$/;
+// View Channels (1024) + Send Messages (2048) + Embed Links (16384) + Attach Files (32768)
+// + Read Message History (65536) + Mention Everyone (131072) = 248832
+export const TTLU_DISCORD_INVITE_PERMISSIONS = '248832';
+
+function readDotEnvFallback(): Record<string, string> {
+  const merged: Record<string, string> = {};
+  for (const filename of ['.env', '.env.local']) {
+    try {
+      const fullPath = path.resolve(process.cwd(), filename);
+      if (fs.existsSync(fullPath)) {
+        const parsed = dotenv.parse(fs.readFileSync(fullPath, 'utf8'));
+        Object.assign(merged, parsed);
+      }
+    } catch {
+      // Ignore unreadable env files
+    }
+  }
+  return merged;
+}
+
+export function getConfiguredTtluDiscordBotToken(
+  env: Record<string, string | undefined> = process.env
+): string {
+  // Strictly isolated from CakePing's DISCORD_BOT_TOKEN
+  let candidate = stripWrappingQuotes(
+    env.TTLU_DISCORD_BOT_TOKEN ||
+      env.TTLU_BOT_TOKEN ||
+      env.TTLU_DISCORD_TOKEN ||
+      env.TEAMLEVEL_DISCORD_BOT_TOKEN ||
+      ''
+  );
+  if (!candidate && env === process.env) {
+    const fileEnv = readDotEnvFallback();
+    candidate = stripWrappingQuotes(
+      fileEnv.TTLU_DISCORD_BOT_TOKEN ||
+        fileEnv.TTLU_BOT_TOKEN ||
+        fileEnv.TTLU_DISCORD_TOKEN ||
+        fileEnv.TEAMLEVEL_DISCORD_BOT_TOKEN ||
+        ''
+    );
+  }
+  if (!candidate || candidate.includes('YOUR_DISCORD_BOT_TOKEN')) return '';
+  return candidate;
+}
+
+export function getConfiguredTtluSignApiKey(
+  env: Record<string, string | undefined> = process.env
+): string {
+  let candidate = stripWrappingQuotes(
+    env.TTLU_SIGN_API_KEY ||
+      env.TIKTOK_SIGN_API_KEY ||
+      env.SIGN_API_KEY ||
+      env.EULER_API_KEY ||
+      ''
+  );
+  if (!candidate && env === process.env) {
+    const fileEnv = readDotEnvFallback();
+    candidate = stripWrappingQuotes(
+      fileEnv.TTLU_SIGN_API_KEY ||
+        fileEnv.TIKTOK_SIGN_API_KEY ||
+        fileEnv.SIGN_API_KEY ||
+        fileEnv.EULER_API_KEY ||
+        ''
+    );
+  }
+  return candidate;
+}
+
+/**
+ * Safely decodes the public Discord Application/Bot User ID (snowflake)
+ * from the first base64 segment of a Discord bot token. Never exposes the token.
+ */
+export function deriveDiscordClientIdFromToken(token: string): string | null {
+  const clean = stripWrappingQuotes(token);
+  if (!clean) return null;
+  const firstSegment = clean.split('.')[0];
+  if (!firstSegment || firstSegment.length < 10) return null;
+  try {
+    const padded = firstSegment.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = Buffer.from(padded, 'base64').toString('utf8').trim();
+    return DISCORD_SNOWFLAKE_RE.test(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveTtluDiscordClientId(
+  token: string,
+  runtimeClientId?: string | null,
+  env: Record<string, string | undefined> = process.env
+): string | null {
+  let explicit = stripWrappingQuotes(
+    env.TTLU_DISCORD_CLIENT_ID ||
+      env.TTLU_DISCORD_APPLICATION_ID ||
+      env.TTLU_DISCORD_APP_ID ||
+      ''
+  );
+  if (!explicit && env === process.env) {
+    const fileEnv = readDotEnvFallback();
+    explicit = stripWrappingQuotes(
+      fileEnv.TTLU_DISCORD_CLIENT_ID ||
+        fileEnv.TTLU_DISCORD_APPLICATION_ID ||
+        fileEnv.TTLU_DISCORD_APP_ID ||
+        ''
+    );
+  }
+  if (DISCORD_SNOWFLAKE_RE.test(explicit)) return explicit;
+  if (runtimeClientId && DISCORD_SNOWFLAKE_RE.test(runtimeClientId)) return runtimeClientId;
+  return deriveDiscordClientIdFromToken(token);
+}
+
+export function buildTtluDiscordInviteUrl(clientId: string): string {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    permissions: TTLU_DISCORD_INVITE_PERMISSIONS,
+    scope: 'bot',
+  });
+  return `https://discord.com/oauth2/authorize?${params.toString()}`;
+}
+
+export function refreshRuntimeSecretsFromEnv(
+  config: TtluRuntimeConfig,
+  env: Record<string, string | undefined> = process.env
+): TtluRuntimeConfig {
+  const nextToken = getConfiguredTtluDiscordBotToken(env);
+  const nextSignKey = getConfiguredTtluSignApiKey(env);
+  if (nextToken === config.discordBotToken && nextSignKey === config.tiktokSignApiKey) {
+    return config;
+  }
+  return {
+    ...config,
+    discordBotToken: nextToken,
+    tiktokSignApiKey: nextSignKey,
+  };
 }
 
 export function normalizeDiscordChannelId(raw: unknown): string {
@@ -313,18 +463,12 @@ export function loadConfigFromEnv(
     tiktokUsername: tiktokUsernames[0],
     hasConfiguredTiktokUsername: parsedUsers.length > 0,
     // Dedicated env var so TTLU never reuses CakePing's DISCORD_BOT_TOKEN
-    discordBotToken: (env.TTLU_DISCORD_BOT_TOKEN || '').trim(),
+    discordBotToken: getConfiguredTtluDiscordBotToken(env),
     discordChannelId: normalizeDiscordChannelId(
       env.TTLU_DISCORD_CHANNEL_ID || env.DISCORD_CHANNEL_ID || ''
     ),
     creatorChannels,
-    tiktokSignApiKey: (
-      env.TTLU_SIGN_API_KEY ||
-      env.TIKTOK_SIGN_API_KEY ||
-      env.SIGN_API_KEY ||
-      env.EULER_API_KEY ||
-      ''
-    ).trim(),
+    tiktokSignApiKey: getConfiguredTtluSignApiKey(env),
     nameDisplayMode,
     discordPingContent:
       env.TTLU_DISCORD_PING_CONTENT !== undefined
@@ -511,7 +655,10 @@ export function mergeConfigPatch(
     if (usernames.length > 0) {
       next.tiktokUsernames = usernames;
       next.tiktokUsername = usernames[0];
-      next.hasConfiguredTiktokUsername = true;
+      next.hasConfiguredTiktokUsername =
+        typeof patch.hasConfiguredTiktokUsername === 'boolean'
+          ? patch.hasConfiguredTiktokUsername
+          : true;
       Object.assign(next.creatorChannels, inlineChannels);
     }
   } else if (typeof patch.tiktokUsername === 'string') {
@@ -519,7 +666,10 @@ export function mergeConfigPatch(
     if (usernames.length > 0) {
       next.tiktokUsernames = usernames;
       next.tiktokUsername = usernames[0];
-      next.hasConfiguredTiktokUsername = true;
+      next.hasConfiguredTiktokUsername =
+        typeof patch.hasConfiguredTiktokUsername === 'boolean'
+          ? patch.hasConfiguredTiktokUsername
+          : true;
       Object.assign(next.creatorChannels, inlineChannels);
     }
   }

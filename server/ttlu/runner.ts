@@ -1,9 +1,13 @@
 import { EventEmitter } from 'events';
 import {
+  buildTtluDiscordInviteUrl,
   getAllTargetChannelIds,
   loadConfigFromEnv,
+  loadPersistedPublicPatch,
   mergeConfigPatch,
+  refreshRuntimeSecretsFromEnv,
   resolveChannelIdForStreamer,
+  resolveTtluDiscordClientId,
   sanitizePublicConfig,
   savePersistedPublicConfig,
   validateRuntimeConfig,
@@ -13,6 +17,7 @@ import { TeamLevelUpDetector, type DetectedLevelUpEvent } from './detector.ts';
 import { DiscordService } from './discordService.ts';
 import { TikTokPoolService } from './tiktokService.ts';
 import { buildDiscordMessagePayload } from './templateEngine.ts';
+import { loadTtluConfigFromMysql, saveTtluConfigToMysql } from './storage.ts';
 
 const MAX_LOG_ENTRIES = 120;
 
@@ -78,6 +83,11 @@ export class BotController extends EventEmitter {
   detector: TeamLevelUpDetector;
   discord: DiscordService;
   tiktok: TikTokPoolService;
+  private dbHydrated = false;
+  private dbHydratePromise: Promise<void> | null = null;
+  private hasManualSave = false;
+  storageMode: 'mysql' | 'file-fallback' = 'file-fallback';
+  lastSavedAt: number | null = null;
 
   constructor(
     initialConfig: TtluRuntimeConfig = loadConfigFromEnv(),
@@ -137,8 +147,53 @@ export class BotController extends EventEmitter {
     return entry;
   }
 
+  async ensureLoadedFromDatabase(): Promise<void> {
+    if (this.dbHydrated) return;
+    if (this.dbHydratePromise) return this.dbHydratePromise;
+
+    this.dbHydratePromise = (async () => {
+      const loaded = await loadTtluConfigFromMysql();
+      if (loaded.source !== 'mysql') {
+        return;
+      }
+
+      this.storageMode = 'mysql';
+
+      if (loaded.patch && !this.hasManualSave) {
+        this.config = refreshRuntimeSecretsFromEnv(mergeConfigPatch(this.config, loaded.patch));
+        this.detector.updateOptions({
+          dedupTtlSeconds: this.config.dedupTtlSeconds,
+          minNotifyLevel: this.config.minNotifyLevel,
+          streamer: this.config.tiktokUsername,
+          debugEvents: this.config.debugEvents,
+        });
+        this.lastSavedAt = loaded.updatedAt;
+        savePersistedPublicConfig(this.config);
+        this.recordLog('info', 'system', 'Loaded saved TTLU settings from Hostinger MySQL.');
+        this.emit('state');
+      } else if (!loaded.patch && !this.hasManualSave) {
+        // First time using Hostinger MySQL: migrate any existing local config or configured env settings
+        const hadLocalFile = Boolean(loadPersistedPublicPatch());
+        if (hadLocalFile || this.config.hasConfiguredTiktokUsername || this.config.discordChannelId) {
+          const seeded = await saveTtluConfigToMysql(this.config);
+          if (seeded.saved) {
+            this.lastSavedAt = seeded.updatedAt;
+          }
+        }
+      }
+
+      this.dbHydrated = true;
+    })().finally(() => {
+      this.dbHydratePromise = null;
+    });
+
+    return this.dbHydratePromise;
+  }
+
   updateConfig(patch: Record<string, unknown>) {
-    this.config = mergeConfigPatch(this.config, patch);
+    this.hasManualSave = true;
+    this.dbHydrated = true;
+    this.config = refreshRuntimeSecretsFromEnv(mergeConfigPatch(this.config, patch));
     savePersistedPublicConfig(this.config);
     this.detector.updateOptions({
       dedupTtlSeconds: this.config.dedupTtlSeconds,
@@ -150,7 +205,21 @@ export class BotController extends EventEmitter {
     return sanitizePublicConfig(this.config);
   }
 
+  async updateConfigAsync(patch: Record<string, unknown>) {
+    await this.ensureLoadedFromDatabase();
+    const safe = this.updateConfig(patch);
+    const persisted = await saveTtluConfigToMysql(this.config);
+    if (persisted.saved) {
+      this.storageMode = 'mysql';
+      this.lastSavedAt = persisted.updatedAt;
+      this.emit('state');
+    }
+    return safe;
+  }
+
   async start() {
+    await this.ensureLoadedFromDatabase();
+    this.config = refreshRuntimeSecretsFromEnv(this.config);
     const validation = validateRuntimeConfig(this.config, {
       requireTikTok: true,
       requireDiscord: true,
@@ -301,6 +370,7 @@ export class BotController extends EventEmitter {
     overrides: Partial<DetectedLevelUpEvent> = {},
     { dryRun = false } = {}
   ) {
+    this.config = refreshRuntimeSecretsFromEnv(this.config);
     const mockEvent = createMockLevelUpEvent(this.config, overrides);
     const renderedPayload = buildDiscordMessagePayload(mockEvent, this.config);
     const targetChannelId = resolveChannelIdForStreamer(this.config, mockEvent.streamer);
@@ -323,7 +393,7 @@ export class BotController extends EventEmitter {
         'system',
         dryRun
           ? `Dry-run test alert formatted for @${mockEvent.username} (Level ${mockEvent.level} on @${mockEvent.streamer} -> channel ${targetChannelId || 'unset'})`
-          : `Offline preview test alert formatted for @${mockEvent.username} (Level ${mockEvent.level} on @${mockEvent.streamer} -> channel ${targetChannelId || 'unset'}). Configure TTLU_DISCORD_BOT_TOKEN & Channel ID to deliver live to Discord.`,
+          : `Offline preview test alert formatted for @${mockEvent.username} (Level ${mockEvent.level} on @${mockEvent.streamer} -> channel ${targetChannelId || 'unset'}). ${validation.errors.join(' ')}`,
         { event: mockEvent, targetChannelId, payload: renderedPayload }
       );
       this.emit('state');
@@ -377,9 +447,20 @@ export class BotController extends EventEmitter {
   }
 
   getSnapshot() {
+    this.config = refreshRuntimeSecretsFromEnv(this.config);
+    const discordStatus = this.discord.getStatus();
+    const runtimeClientId =
+      this.discord.client?.application?.id || this.discord.client?.user?.id || null;
+    const clientId = resolveTtluDiscordClientId(this.config.discordBotToken, runtimeClientId);
+    const inviteUrl = clientId ? buildTtluDiscordInviteUrl(clientId) : null;
+
     return {
       config: sanitizePublicConfig(this.config),
-      discord: this.discord.getStatus(),
+      discord: {
+        ...discordStatus,
+        clientId,
+        inviteUrl,
+      },
       tiktok: this.tiktok.getStatus(),
       stats: {
         ...this.detector.stats,
@@ -391,6 +472,10 @@ export class BotController extends EventEmitter {
       activeDedup: this.detector.getActiveDedupSnapshot(),
       lastAlert: this.lastAlert,
       logs: this.logs,
+      storage: {
+        mode: this.storageMode,
+        savedAt: this.lastSavedAt,
+      },
     };
   }
 }

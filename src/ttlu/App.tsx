@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ExternalLink,
   FileCode2,
   Menu,
   Play,
@@ -70,6 +71,8 @@ export default function App() {
   const [testAlertBusy, setTestAlertBusy] = useState(false);
   const [busyScenario, setBusyScenario] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeBanner | null>(null);
+  const draftVersionRef = useRef(0);
+  const autoSaveTimerRef = useRef<number | null>(null);
 
   const showNotice = useCallback((type: NoticeBanner['type'], text: string) => {
     setNotice({ type, text });
@@ -119,42 +122,82 @@ export default function App() {
   }, [snapshot?.tiktok.running, activeTab, fetchState]);
 
   const handleConfigPatch = (patch: Partial<PublicBotConfig>) => {
+    draftVersionRef.current += 1;
     setDraftConfig((prev) => ({ ...prev, ...patch }));
     setDirty(true);
   };
 
-  const handleSaveConfig = async (overrideConfig?: PublicBotConfig) => {
-    const payload = overrideConfig || draftConfig;
-    setSaving(true);
-    try {
-      const res = await fetch('/api/ttlu/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        showNotice('error', data.error || 'Could not save configuration.');
-        return false;
+  const handleSaveConfig = useCallback(
+    async (overrideConfig?: PublicBotConfig, { silent = false }: { silent?: boolean } = {}) => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
       }
-      setSnapshot(data.snapshot);
-      setDraftConfig(data.config);
-      setDirty(false);
-      showNotice('success', 'Configuration applied to bot runtime and .env exporter.');
-      return true;
-    } catch {
-      showNotice('error', 'Network error while saving configuration.');
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
+      const payload = overrideConfig || draftConfig;
+      const versionAtStart = draftVersionRef.current;
+      setSaving(true);
+      try {
+        const res = await fetch('/api/ttlu/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (!silent) {
+            showNotice('error', data.error || 'Could not save configuration.');
+          }
+          return false;
+        }
+        setSnapshot(data.snapshot);
+        if (draftVersionRef.current === versionAtStart) {
+          setDraftConfig(data.config);
+          setDirty(false);
+        }
+        if (!silent) {
+          const isMysql = data.snapshot?.storage?.mode === 'mysql';
+          showNotice(
+            'success',
+            isMysql
+              ? 'Settings saved to Hostinger database and applied to bot runtime.'
+              : 'Configuration applied to bot runtime and .env exporter.'
+          );
+        }
+        return true;
+      } catch {
+        if (!silent) {
+          showNotice('error', 'Network error while saving configuration.');
+        }
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [draftConfig, showNotice]
+  );
+
+  // Automatically persist manual edits to Hostinger MySQL after a short pause
+  useEffect(() => {
+    if (!dirty || !snapshot) return;
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      void handleSaveConfig(draftConfig, { silent: true });
+    }, 900);
+    return () => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [dirty, draftConfig, snapshot, handleSaveConfig]);
 
   const handleResetDefaults = () => {
+    draftVersionRef.current += 1;
     const resetTarget: PublicBotConfig = {
       ...DEFAULT_FALLBACK_CONFIG,
       tiktokUsernames: draftConfig.tiktokUsernames,
       tiktokUsername: draftConfig.tiktokUsername,
+      hasConfiguredTiktokUsername: draftConfig.hasConfiguredTiktokUsername,
       discordChannelId: draftConfig.discordChannelId,
       creatorChannels: draftConfig.creatorChannels,
       hasDiscordToken: draftConfig.hasDiscordToken,
@@ -230,10 +273,11 @@ export default function App() {
           `Live test alert posted to #${data.result.channelName} (Message ${data.result.messageId}).`
         );
       } else {
-        showNotice(
-          'info',
-          'Offline test alert formatted and logged in Detection Lab. Add TTLU_DISCORD_BOT_TOKEN on the server & a Channel ID to deliver live to Discord.'
-        );
+        const detail =
+          typeof data.result?.reason === 'string' && data.result.reason.trim()
+            ? data.result.reason.trim()
+            : 'Add TTLU_DISCORD_BOT_TOKEN on the server & a Channel ID to deliver live to Discord.';
+        showNotice('info', `Offline preview logged in Detection Lab. ${detail}`);
       }
     } catch {
       showNotice('error', 'Could not dispatch test alert.');
@@ -300,6 +344,7 @@ export default function App() {
   };
 
   const isRunning = Boolean(snapshot?.tiktok.running);
+  const discordInviteUrl = snapshot?.discord.inviteUrl || null;
   const configuredCount = draftConfig.tiktokUsernames?.length || 1;
   const tikTokStateLabel = isRunning
     ? `${snapshot?.tiktok.connectedCount ?? 0}/${snapshot?.tiktok.totalCount ?? configuredCount} live`
@@ -377,6 +422,17 @@ export default function App() {
                   : 'Token unset'}
             </span>
           </div>
+          {discordInviteUrl && (
+            <a
+              href={discordInviteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-medium transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Invite to Discord
+            </a>
+          )}
         </div>
       </aside>
 
@@ -451,6 +507,34 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {discordInviteUrl ? (
+              <a
+                href={discordInviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Invite to Discord</span>
+                <span className="sm:hidden">Invite</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('setup');
+                  showNotice(
+                    'info',
+                    'Set TTLU_DISCORD_BOT_TOKEN (or TTLU_DISCORD_CLIENT_ID) on the server to enable the one-click Invite to Discord link.'
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-xs font-medium text-indigo-200 transition-colors whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Invite to Discord</span>
+                <span className="sm:hidden">Invite</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={testAlertBusy}

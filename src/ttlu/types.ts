@@ -42,6 +42,8 @@ export interface DiscordStatus {
   botTag: string | null;
   channelName: string | null;
   guildName: string | null;
+  clientId?: string | null;
+  inviteUrl?: string | null;
   channels?: DiscordChannelSummary[];
 }
 
@@ -117,6 +119,10 @@ export interface BotSnapshot {
     channelName?: string;
   } | null;
   logs: LogEntry[];
+  storage?: {
+    mode: 'mysql' | 'file-fallback';
+    savedAt: number | null;
+  };
 }
 
 export interface SampleViewer {

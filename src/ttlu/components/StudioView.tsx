@@ -78,9 +78,17 @@ export function StudioView({
     const rawParts = newCreatorInput.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
     if (rawParts.length === 0) return;
 
-    const existingLower = new Set(creators.map((c) => c.toLowerCase()));
-    const merged = [...creators];
+    const isPlaceholderOnly =
+      !config.hasConfiguredTiktokUsername &&
+      creators.length === 1 &&
+      creators[0].toLowerCase() === 'creator_live';
+    const baseCreators = isPlaceholderOnly ? [] : creators;
+    const existingLower = new Set(baseCreators.map((c) => c.toLowerCase()));
+    const merged = [...baseCreators];
     const nextChannels = { ...creatorChannels };
+    if (isPlaceholderOnly) {
+      delete nextChannels.creator_live;
+    }
     let lastAdded = '';
 
     for (const part of rawParts) {
@@ -111,9 +119,12 @@ export function StudioView({
       lastAdded = handle;
     }
 
+    if (merged.length === 0) return;
+
     onChange({
       tiktokUsernames: merged,
       tiktokUsername: merged[0],
+      hasConfiguredTiktokUsername: true,
       creatorChannels: nextChannels,
     });
     if (lastAdded) setPreviewStreamer(lastAdded);

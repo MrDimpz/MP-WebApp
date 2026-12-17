@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Download, Terminal } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Terminal } from 'lucide-react';
 import type { BotSnapshot, LocalFilesInfo } from '../types';
 
 interface SetupViewProps {
@@ -202,14 +202,27 @@ node index.js
               Secrets such as <code className="text-slate-300">TTLU_DISCORD_BOT_TOKEN</code> are read exclusively on the server and never exposed to the browser.
             </p>
           </div>
-          <a
-            href="/api/ttlu/export/env"
-            download=".env"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download Configured .env
-          </a>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {snapshot.discord.inviteUrl && (
+              <a
+                href={snapshot.discord.inviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Invite Bot to Discord
+              </a>
+            )}
+            <a
+              href="/api/ttlu/export/env"
+              download=".env"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download Configured .env
+            </a>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -353,10 +366,22 @@ node index.js
             <p className="text-slate-400">
               Under OAuth2 → URL Generator, select the <code className="text-slate-300">bot</code> scope and grant{' '}
               <strong className="text-slate-200">View Channels</strong>,{' '}
-              <strong className="text-slate-200">Send Messages</strong>, and{' '}
-              <strong className="text-slate-200">Embed Links</strong> (plus Mention Everyone if using{' '}
+              <strong className="text-slate-200">Send Messages</strong>,{' '}
+              <strong className="text-slate-200">Embed Links</strong>, and{' '}
+              <strong className="text-slate-200">Attach Files</strong> (plus Mention Everyone if using{' '}
               <code className="text-slate-300">@here</code>).
             </p>
+            {snapshot.discord.inviteUrl && (
+              <a
+                href={snapshot.discord.inviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-xs font-medium text-white transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open Pre-Configured Invite Link
+              </a>
+            )}
           </div>
           <div>
             <h3 className="text-sm font-semibold text-slate-100 mb-1.5">

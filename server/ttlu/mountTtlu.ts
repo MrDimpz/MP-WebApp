@@ -219,17 +219,20 @@ function buildSimulatedPayload(scenario: string, streamer: string) {
 
 export function mountTtlu(app: Express) {
   const controller = new BotController(loadConfigFromEnv(), { logToConsole: true });
+  // Hydrate saved settings from Hostinger MySQL immediately on server startup
+  void controller.ensureLoadedFromDatabase();
   const router = express.Router();
 
   router.use(express.json({ limit: '64kb' }));
 
-  router.get('/state', (_req, res) => {
+  router.get('/state', async (_req, res) => {
+    await controller.ensureLoadedFromDatabase();
     res.json(controller.getSnapshot());
   });
 
-  router.post('/config', (req, res) => {
+  router.post('/config', async (req, res) => {
     try {
-      const updated = controller.updateConfig(req.body || {});
+      const updated = await controller.updateConfigAsync(req.body || {});
       res.json({ ok: true, config: updated, snapshot: controller.getSnapshot() });
     } catch (err) {
       res.status(400).json({
@@ -272,6 +275,7 @@ export function mountTtlu(app: Express) {
 
   router.post('/bot/test-alert', async (req, res) => {
     try {
+      await controller.ensureLoadedFromDatabase();
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const overrides = {
         nickname: typeof body.nickname === 'string' ? body.nickname.slice(0, 64) : undefined,
@@ -390,7 +394,8 @@ export function mountTtlu(app: Express) {
     res.json({ ok: true, snapshot: controller.getSnapshot() });
   });
 
-  router.get('/export/env', (_req, res) => {
+  router.get('/export/env', async (_req, res) => {
+    await controller.ensureLoadedFromDatabase();
     const safeConfig = sanitizePublicConfig(controller.config);
     const envText = generateEnvFileContent(safeConfig);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -398,7 +403,8 @@ export function mountTtlu(app: Express) {
     res.send(envText);
   });
 
-  router.get('/files/info', (_req, res) => {
+  router.get('/files/info', async (_req, res) => {
+    await controller.ensureLoadedFromDatabase();
     res.json({
       startBat: WINDOWS_START_BAT_TEMPLATE,
       envExample: TTLU_ENV_EXAMPLE_TEMPLATE,
