@@ -166,10 +166,10 @@ export function StudioView({
     onChange({ [activeField]: `${current}${needsSpace ? ' ' : ''}${token}` });
   };
 
-  const streamStateByUser = new Map(
+  const streamByUser = new Map(
     streams
       .filter((s) => s.username)
-      .map((s) => [String(s.username).toLowerCase(), s.state])
+      .map((s) => [String(s.username).toLowerCase(), s])
   );
 
   const channelNameById = new Map(discordChannels.map((c) => [c.id, c.name]));
@@ -290,85 +290,103 @@ export function StudioView({
               {creators.map((handle) => {
                 const key = handle.toLowerCase();
                 const isPreviewing = activePreviewStreamer.toLowerCase() === key;
-                const liveState = streamStateByUser.get(key);
+                const streamInfo = streamByUser.get(key);
+                const liveState = streamInfo?.state;
                 const customChannelId = creatorChannels[key] || '';
                 const resolvedName = customChannelId ? channelNameById.get(customChannelId) : null;
 
                 return (
                   <div
                     key={handle}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs"
+                    className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setPreviewStreamer(handle)}
-                      className="flex items-center gap-2 min-w-0 text-left group shrink-0 sm:w-44"
-                    >
-                      <span
-                        className={`font-mono font-medium truncate transition-colors ${
-                          isPreviewing
-                            ? 'text-rose-400'
-                            : 'text-slate-200 group-hover:text-white'
-                        }`}
-                      >
-                        @{handle}
-                      </span>
-                      {isPreviewing && (
-                        <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0">
-                          · Preview
-                        </span>
-                      )}
-                      {liveState && (
-                        <span
-                          className={`text-[11px] font-mono whitespace-nowrap shrink-0 ${
-                            liveState === 'connected'
-                              ? 'text-emerald-400'
-                              : liveState === 'waiting_live'
-                                ? 'text-amber-400'
-                                : liveState === 'error'
-                                  ? 'text-red-400'
-                                  : 'text-slate-500'
-                          }`}
-                        >
-                          · {liveState === 'connected' ? 'Live' : liveState === 'waiting_live' ? 'Waiting' : liveState}
-                        </span>
-                      )}
-                    </button>
-
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <input
-                        type="text"
-                        value={customChannelId}
-                        onFocus={() => setPreviewStreamer(handle)}
-                        onChange={(e) => handleCreatorChannelChange(handle, e.target.value)}
-                        placeholder={
-                          config.discordChannelId
-                            ? `Default (${config.discordChannelId})`
-                            : 'Dedicated Channel ID (optional)'
-                        }
-                        aria-label={`Discord Channel ID for @${handle}`}
-                        className="w-full rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-rose-500/80 focus:outline-none"
-                      />
-                      {resolvedName && (
-                        <span className="font-mono text-[11px] text-emerald-400 whitespace-nowrap shrink-0">
-                          #{resolvedName}
-                        </span>
-                      )}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <button
                         type="button"
-                        onClick={() => handleRemoveCreator(handle)}
-                        disabled={creators.length <= 1}
-                        aria-label={`Remove @${handle}`}
-                        title={
-                          creators.length <= 1
-                            ? 'At least one creator is required'
-                            : `Remove @${handle}`
-                        }
-                        className="p-1 text-slate-500 hover:text-red-400 transition-colors disabled:opacity-30 disabled:hover:text-slate-500 shrink-0"
+                        onClick={() => setPreviewStreamer(handle)}
+                        className="flex items-center gap-2 min-w-0 text-left group shrink-0 sm:w-52"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <span
+                          className={`font-mono font-medium truncate transition-colors ${
+                            isPreviewing
+                              ? 'text-rose-400'
+                              : 'text-slate-200 group-hover:text-white'
+                          }`}
+                        >
+                          @{handle}
+                        </span>
+                        {isPreviewing && (
+                          <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0">
+                            · Preview
+                          </span>
+                        )}
+                        {liveState && (
+                          <span
+                            className={`text-[11px] font-mono whitespace-nowrap shrink-0 ${
+                              liveState === 'connected'
+                                ? 'text-emerald-400'
+                                : liveState === 'waiting_live'
+                                  ? 'text-amber-400'
+                                  : liveState === 'error'
+                                    ? 'text-red-400'
+                                    : 'text-slate-500'
+                            }`}
+                          >
+                            ·{' '}
+                            {liveState === 'connected'
+                              ? 'Live'
+                              : liveState === 'waiting_live'
+                                ? 'Offline'
+                                : liveState === 'connecting'
+                                  ? 'Connecting'
+                                  : liveState === 'error'
+                                    ? 'Error'
+                                    : liveState}
+                          </span>
+                        )}
                       </button>
+
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <input
+                          type="text"
+                          value={customChannelId}
+                          onFocus={() => setPreviewStreamer(handle)}
+                          onChange={(e) => handleCreatorChannelChange(handle, e.target.value)}
+                          placeholder={
+                            config.discordChannelId
+                              ? `Default (${config.discordChannelId})`
+                              : 'Dedicated Channel ID (optional)'
+                          }
+                          aria-label={`Discord Channel ID for @${handle}`}
+                          className="w-full rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-rose-500/80 focus:outline-none"
+                        />
+                        {resolvedName && (
+                          <span className="font-mono text-[11px] text-emerald-400 whitespace-nowrap shrink-0">
+                            #{resolvedName}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCreator(handle)}
+                          disabled={creators.length <= 1}
+                          aria-label={`Remove @${handle}`}
+                          title={
+                            creators.length <= 1
+                              ? 'At least one creator is required'
+                              : `Remove @${handle}`
+                          }
+                          className="p-1 text-slate-500 hover:text-red-400 transition-colors disabled:opacity-30 disabled:hover:text-slate-500 shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
+
+                    {liveState === 'error' && streamInfo?.lastError && (
+                      <div className="text-[11px] text-red-400/90 leading-snug break-words">
+                        {streamInfo.lastError}
+                      </div>
+                    )}
                   </div>
                 );
               })}

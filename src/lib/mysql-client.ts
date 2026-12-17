@@ -536,6 +536,99 @@ export async function mysqlAdminAwardCoins(payload: {
   }
 }
 
+export interface MysqlAdminUserCosmetics {
+  coins: number;
+  unlockedCosmetics: string[];
+  loadout: MysqlShortFuseLoadout;
+  updatedAt: number;
+}
+
+export async function mysqlAdminGetUserCosmetics(): Promise<
+  Record<string, MysqlAdminUserCosmetics> | null
+> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) return null;
+  try {
+    const res = await fetch("/api/db/admin/user-cosmetics", {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data?.ok || !data.cosmeticsByUid || typeof data.cosmeticsByUid !== "object") {
+      return null;
+    }
+    return data.cosmeticsByUid as Record<string, MysqlAdminUserCosmetics>;
+  } catch {
+    return null;
+  }
+}
+
+export interface MysqlAdminManageCosmeticsResult {
+  ok: boolean;
+  mode?: "user_account" | "tiktok_handle_profile";
+  targetUserId?: string;
+  displayName?: string;
+  tiktokHandle?: string;
+  loadout?: MysqlShortFuseLoadout;
+  cosmetics?: MysqlAdminUserCosmetics | null;
+  updatedAt?: number;
+  error?: string;
+}
+
+export async function mysqlAdminManageCosmetics(payload: {
+  targetUserId?: string;
+  tiktokHandle?: string;
+  displayName?: string;
+  grantKeys?: string[];
+  grantAll?: boolean;
+  equipLoadout?: Partial<MysqlShortFuseLoadout>;
+}): Promise<MysqlAdminManageCosmeticsResult> {
+  const headers = await getFirebaseAuthHeaders();
+  if (!headers) {
+    return {
+      ok: false,
+      error: "Please sign in with the verified Firebase Admin Google account (Phreakfrog@gmail.com) first.",
+    };
+  }
+  try {
+    const res = await fetch("/api/db/admin/manage-cosmetics", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      return {
+        ok: false,
+        error:
+          typeof data?.error === "string"
+            ? data.error
+            : `Could not update avatar items (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      ok: true,
+      mode: data.mode,
+      targetUserId: typeof data.targetUserId === "string" ? data.targetUserId : undefined,
+      displayName: typeof data.displayName === "string" ? data.displayName : undefined,
+      tiktokHandle: typeof data.tiktokHandle === "string" ? data.tiktokHandle : undefined,
+      loadout: data.loadout && typeof data.loadout === "object" ? data.loadout : undefined,
+      cosmetics:
+        data.cosmetics && typeof data.cosmetics === "object"
+          ? (data.cosmetics as MysqlAdminUserCosmetics)
+          : null,
+      updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : undefined,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Network error while updating avatar items.",
+    };
+  }
+}
+
 export interface MysqlInteractiveAllTimeRecord {
   key: string;
   name: string;

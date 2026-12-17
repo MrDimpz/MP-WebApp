@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Users,
   X,
   XCircle,
@@ -25,6 +26,7 @@ import {
   AdminMysqlMigrationPanel,
   CollabCoopAdminCard,
 } from '@/components/admin-mysql-migration-panel';
+import { AdminAvatarGearPanel } from '@/components/admin-avatar-gear-panel';
 import { recordServerWbrCosmeticsSnapshot } from '@/lib/cloud-progress';
 import { isSignedInAsFirebaseAdmin } from '@/lib/firestore-mysql-export';
 import {
@@ -35,7 +37,10 @@ import {
 import {
   mysqlAdminAwardCoins,
   mysqlAdminGetUserCoins,
+  mysqlAdminGetUserCosmetics,
+  type MysqlAdminUserCosmetics,
 } from '@/lib/mysql-client';
+import { getCosmeticNameById } from '@/lib/shortfuse-cosmetics';
 import {
   normalizeTikTokHandle,
   signInWithGooglePopup,
@@ -83,16 +88,21 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<DirectoryFilter>('all');
 
-  // Fuse Coins Admin Award state
+  // Fuse Coins & Avatar Gear Admin state
   const [isFbAdmin, setIsFbAdmin] = useState<boolean>(() => isSignedInAsFirebaseAdmin());
   const [fbSigningIn, setFbSigningIn] = useState(false);
   const [coinBalances, setCoinBalances] = useState<Record<string, number>>({});
+  const [cosmeticsByUid, setCosmeticsByUid] = useState<Record<string, MysqlAdminUserCosmetics>>({});
   const [awardTargetUid, setAwardTargetUid] = useState<string | null>(null);
+  const [gearTargetUid, setGearTargetUid] = useState<string | null>(null);
   const [awardAmountInput, setAwardAmountInput] = useState<string>('500');
   const [awardNoteInput, setAwardNoteInput] = useState<string>('');
   const [awardBusy, setAwardBusy] = useState(false);
   const [showHandleAwardBar, setShowHandleAwardBar] = useState(false);
+  const [showHandleGearBar, setShowHandleGearBar] = useState(false);
   const [customHandleInput, setCustomHandleInput] = useState('');
+  const [gearHandleInput, setGearHandleInput] = useState('');
+  const [activeGearHandle, setActiveGearHandle] = useState('');
   const [awardFeedback, setAwardFeedback] = useState<{
     tone: 'success' | 'error';
     message: string;
@@ -100,9 +110,15 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
 
   const loadCoinBalances = useCallback(async () => {
     if (!enabled || !isSignedInAsFirebaseAdmin()) return;
-    const balances = await mysqlAdminGetUserCoins();
+    const [balances, cosmetics] = await Promise.all([
+      mysqlAdminGetUserCoins(),
+      mysqlAdminGetUserCosmetics(),
+    ]);
     if (balances) {
       setCoinBalances(balances);
+    }
+    if (cosmetics) {
+      setCosmeticsByUid(cosmetics);
     }
   }, [enabled]);
 
@@ -461,7 +477,9 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
             type="button"
             onClick={() => {
               setShowHandleAwardBar((v) => !v);
+              setShowHandleGearBar(false);
               setAwardTargetUid(null);
+              setGearTargetUid(null);
               setAwardFeedback(null);
             }}
             title="Award Avatar Store Fuse Coins to any @TikTok handle"
@@ -485,6 +503,38 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
           >
             <Gift size={13} />
             Award by @Handle
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowHandleGearBar((v) => !v);
+              setShowHandleAwardBar(false);
+              setAwardTargetUid(null);
+              setGearTargetUid(null);
+              setAwardFeedback(null);
+            }}
+            title="Give and equip avatar hats, trails, or KO effects on any @TikTok handle"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.42rem 0.72rem',
+              borderRadius: '8px',
+              border: showHandleGearBar
+                ? '1px solid rgba(34, 211, 238, 0.75)'
+                : '1px solid rgba(34, 211, 238, 0.38)',
+              backgroundColor: showHandleGearBar
+                ? 'rgba(34, 211, 238, 0.22)'
+                : 'rgba(34, 211, 238, 0.1)',
+              color: '#67e8f9',
+              fontSize: '0.73rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <Sparkles size={13} />
+            Gear by @Handle
           </button>
 
           <button
@@ -717,6 +767,77 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
         </div>
       )}
 
+      {/* Optional Give & Equip Avatar Gear by @TikTok Handle Drawer */}
+      {showHandleGearBar && (
+        <div className="p-3.5 rounded-xl border border-cyan-400/40 bg-cyan-400/5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-cyan-200">
+              <Sparkles size={15} />
+              <span>Give &amp; Equip Avatar Gear by @TikTok Handle</span>
+            </div>
+            <div className="flex items-center gap-2 flex-1 max-w-sm">
+              <input
+                type="text"
+                value={gearHandleInput}
+                onChange={(e) => setGearHandleInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && gearHandleInput.trim()) {
+                    setActiveGearHandle(normalizeTikTokHandle(gearHandleInput));
+                  }
+                }}
+                placeholder="@username (works even before they register)"
+                className="flex-1 px-3 py-1.5 rounded-lg bg-[#0b0c12] border border-white/15 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400/60"
+              />
+              <button
+                type="button"
+                disabled={!gearHandleInput.trim()}
+                onClick={() => setActiveGearHandle(normalizeTikTokHandle(gearHandleInput))}
+                className="px-3 py-1.5 rounded-lg bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-400/50 text-cyan-100 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                Load Player
+              </button>
+            </div>
+          </div>
+
+          {activeGearHandle && (() => {
+            const matchedUser = combinedUsers.find(
+              (u) =>
+                normalizeTikTokHandle(u.linkedTikTokHandle).toLowerCase() ===
+                activeGearHandle.toLowerCase(),
+            );
+            const matchedUid =
+              matchedUser && !matchedUser.uid.startsWith('streamkey_')
+                ? matchedUser.uid
+                : undefined;
+            return (
+              <AdminAvatarGearPanel
+                target={{
+                  targetUserId: matchedUid,
+                  displayName: matchedUser?.displayName || activeGearHandle.replace(/^@+/, ''),
+                  tiktokHandle: activeGearHandle,
+                  avatarUrl: matchedUser?.avatarUrl,
+                }}
+                currentCosmetics={matchedUid ? cosmeticsByUid[matchedUid] : undefined}
+                fallbackLoadout={matchedUser?.shortFuseLoadout}
+                isFbAdmin={isFbAdmin}
+                fbSigningIn={fbSigningIn}
+                onRequestAdminGoogleSignIn={handleAdminGoogleSignIn}
+                onUpdated={(res) => {
+                  if (res.targetUserId && res.cosmetics) {
+                    setCosmeticsByUid((prev) => ({
+                      ...prev,
+                      [res.targetUserId!]: res.cosmetics!,
+                    }));
+                  }
+                  void refresh();
+                }}
+                onFeedback={setAwardFeedback}
+              />
+            );
+          })()}
+        </div>
+      )}
+
       {/* Users Directory List */}
       <div
         style={{
@@ -766,7 +887,10 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
               const initial = (user.displayName || 'P').charAt(0).toUpperCase();
               const isStreamKeyOnly = user.uid.startsWith('streamkey_');
               const knownCoins = !isStreamKeyOnly ? coinBalances[user.uid] : undefined;
+              const userCosmetics = !isStreamKeyOnly ? cosmeticsByUid[user.uid] : undefined;
+              const activeLoadout = userCosmetics?.loadout || user.shortFuseLoadout;
               const isAwardOpen = awardTargetUid === user.uid;
+              const isGearOpen = gearTargetUid === user.uid;
               return (
                 <div
                   key={user.uid}
@@ -779,7 +903,11 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
                       idx < filteredUsers.length - 1
                         ? '1px solid rgba(255,255,255,0.06)'
                         : 'none',
-                    backgroundColor: isAwardOpen ? 'rgba(243, 179, 64, 0.04)' : 'transparent',
+                    backgroundColor: isGearOpen
+                      ? 'rgba(34, 211, 238, 0.04)'
+                      : isAwardOpen
+                        ? 'rgba(243, 179, 64, 0.04)'
+                        : 'transparent',
                   }}
                 >
                   <div
@@ -876,11 +1004,65 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
                         </span>
                       )}
 
+                      {activeLoadout &&
+                        (activeLoadout.hat !== 'none' || activeLoadout.trail !== 'none') && (
+                          <span
+                            title={`Equipped: Hat (${getCosmeticNameById('hat', activeLoadout.hat)}) · Trail (${getCosmeticNameById('trail', activeLoadout.trail)})`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-400/10 border border-cyan-400/30 text-cyan-200 text-[11px] font-bold"
+                          >
+                            <Sparkles size={11} />
+                            {[
+                              activeLoadout.hat !== 'none'
+                                ? getCosmeticNameById('hat', activeLoadout.hat)
+                                : null,
+                              activeLoadout.trail !== 'none'
+                                ? getCosmeticNameById('trail', activeLoadout.trail)
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGearTargetUid((prev) => (prev === user.uid ? null : user.uid));
+                          setAwardTargetUid(null);
+                          setShowHandleAwardBar(false);
+                          setShowHandleGearBar(false);
+                          setAwardFeedback(null);
+                        }}
+                        title="Give and equip Avatar Store hats, trails, and KO effects on this player"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.3rem',
+                          padding: '0.26rem 0.6rem',
+                          borderRadius: '8px',
+                          border: isGearOpen
+                            ? '1px solid rgba(34, 211, 238, 0.78)'
+                            : '1px solid rgba(34, 211, 238, 0.38)',
+                          backgroundColor: isGearOpen
+                            ? 'rgba(34, 211, 238, 0.24)'
+                            : 'rgba(34, 211, 238, 0.11)',
+                          color: '#67e8f9',
+                          fontSize: '0.71rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Sparkles size={11} />
+                        {isGearOpen ? 'Close Gear' : 'Avatar Gear'}
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
                           setAwardTargetUid((prev) => (prev === user.uid ? null : user.uid));
+                          setGearTargetUid(null);
                           setShowHandleAwardBar(false);
+                          setShowHandleGearBar(false);
                           setAwardFeedback(null);
                         }}
                         title="Award Fuse Coins for the Avatar Store"
@@ -1142,6 +1324,33 @@ export function RegisteredUsersDirectoryView({ enabled = true }: { enabled?: boo
                         </button>
                       </div>
                     </div>
+                  )}
+
+                  {/* Inline Avatar Gear Drawer for this user */}
+                  {isGearOpen && (
+                    <AdminAvatarGearPanel
+                      target={{
+                        targetUserId: isStreamKeyOnly ? undefined : user.uid,
+                        displayName: user.displayName,
+                        tiktokHandle: user.linkedTikTokHandle || undefined,
+                        avatarUrl: user.avatarUrl,
+                      }}
+                      currentCosmetics={userCosmetics}
+                      fallbackLoadout={user.shortFuseLoadout}
+                      isFbAdmin={isFbAdmin}
+                      fbSigningIn={fbSigningIn}
+                      onRequestAdminGoogleSignIn={handleAdminGoogleSignIn}
+                      onUpdated={(res) => {
+                        if (res.targetUserId && res.cosmetics) {
+                          setCosmeticsByUid((prev) => ({
+                            ...prev,
+                            [res.targetUserId!]: res.cosmetics!,
+                          }));
+                        }
+                        void refresh();
+                      }}
+                      onFeedback={setAwardFeedback}
+                    />
                   )}
                 </div>
               );

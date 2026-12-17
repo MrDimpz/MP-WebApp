@@ -222,7 +222,24 @@
                 "viking_helm",
                 "cowboy_hat",
                 "astro_helmet",
-                "samurai_kabuto"
+                "samurai_kabuto",
+                "propeller_cap",
+                "frog_hat",
+                "santa_hat",
+                "bucket_hat",
+                "grad_cap",
+                "jester_hat",
+                "sombrero",
+                "detective_hat",
+                "flower_crown",
+                "pharaoh_nemes",
+                "unicorn_horn",
+                "devil_set",
+                "thunder_cloud",
+                "orbiting_stars",
+                "ufo_beam",
+                "angel_wings",
+                "flaming_crown"
               ]
             },
             "trail": {
@@ -238,8 +255,15 @@
                 "cherry_petals",
                 "frost_crystals",
                 "toxic_slime",
+                "fart_cloud",
                 "electric_arcs",
-                "galaxy_nebula"
+                "galaxy_nebula",
+                "music_waves",
+                "butterfly_swarm",
+                "devil_flames",
+                "unicorn_rainbow",
+                "double_helix",
+                "orbit_rings"
               ]
             },
             "elimEffect": {

@@ -259,6 +259,11 @@ export interface RegisteredUserRecord {
   linkedTikTokHandle: string;
   avatarUrl?: string;
   authProvider: "email" | "google" | "site";
+  shortFuseLoadout?: {
+    hat: string;
+    trail: string;
+    elimEffect: string;
+  };
   createdAt: number;
   updatedAt: number;
 }
@@ -1389,6 +1394,7 @@ export async function fetchRegisteredUsersFromFirestore(): Promise<
         linkedTikTokHandle: normalizeTikTokHandle(r.linkedTikTokHandle),
         tiktokConnected: Boolean(normalizeTikTokHandle(r.linkedTikTokHandle)),
         ...(r.avatarUrl ? { avatarUrl: r.avatarUrl } : {}),
+        ...(r.shortFuseLoadout ? { shortFuseLoadout: r.shortFuseLoadout } : {}),
         authProvider: r.authProvider,
         createdAt: Number(r.createdAt) || Date.now(),
         updatedAt: Number(r.updatedAt) || Date.now(),
@@ -1621,12 +1627,21 @@ export async function fetchRegisteredUsersDirectory(): Promise<
         rawItem.avatarUrl || rawItem.tiktokAvatarUrl || prev?.avatarUrl,
         handle,
       );
+      const resolvedLoadout =
+        rawItem.shortFuseLoadout && typeof rawItem.shortFuseLoadout === "object"
+          ? {
+              hat: String(rawItem.shortFuseLoadout.hat || "none"),
+              trail: String(rawItem.shortFuseLoadout.trail || "none"),
+              elimEffect: String(rawItem.shortFuseLoadout.elimEffect || "classic_sparks"),
+            }
+          : prev?.shortFuseLoadout;
       const candidate: RegisteredUserRecord = {
         uid,
         displayName: chosenName,
         linkedTikTokHandle: handle,
         tiktokConnected: Boolean(handle),
         ...(resolvedAvatar ? { avatarUrl: resolvedAvatar } : {}),
+        ...(resolvedLoadout ? { shortFuseLoadout: resolvedLoadout } : {}),
         authProvider:
           rawItem.authProvider === "google" || rawItem.authProvider === "email"
             ? rawItem.authProvider

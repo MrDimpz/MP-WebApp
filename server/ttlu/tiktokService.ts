@@ -1,5 +1,102 @@
-import { ControlEvent, TikTokLiveConnection, WebcastEvent } from 'tiktok-live-connector';
-import { normalizeTikTokUsername, parseTikTokUsernames } from './config.ts';
+import * as tiktokLiveConnector from 'tiktok-live-connector';
+import type { TikTokLiveConnection as TikTokLiveConnectionInstance } from 'tiktok-live-connector';
+import {
+  getConfiguredTtluSignApiUrl,
+  normalizeTikTokUsername,
+  parseTikTokUsernames,
+} from './config.ts';
+
+const tlc = tiktokLiveConnector as unknown as Record<string, any>;
+const TikTokLiveConnectionCtor = (tlc.TikTokLiveConnection ??
+  tlc.WebcastPushConnection) as typeof import('tiktok-live-connector').TikTokLiveConnection;
+const ControlEvent = (tlc.ControlEvent ?? {
+  WEBSOCKET_CONNECTED: 'websocketConnected',
+  CONNECTED: 'connected',
+  DISCONNECTED: 'disconnected',
+  ERROR: 'error',
+  DECODED_DATA: 'decodedData',
+  RAW_DATA: 'rawData',
+}) as typeof import('tiktok-live-connector').ControlEvent;
+const WebcastEvent = (tlc.WebcastEvent ?? {
+  STREAM_END: 'streamEnd',
+  MEMBER: 'member',
+  SOCIAL: 'social',
+  GIFT: 'gift',
+  BARRAGE: 'barrage',
+  CHAT: 'chat',
+  ROOM_USER: 'roomUser',
+  SUPER_FAN: 'superFan',
+  SUPER_FAN_JOIN: 'superFanJoin',
+}) as typeof import('tiktok-live-connector').WebcastEvent;
+const SignConfig = tlc.SignConfig as Record<string, any> | undefined;
+const createEulerClientFn =
+  typeof tlc.createEulerClient === 'function' ? (tlc.createEulerClient as () => any) : null;
+const UserOfflineErrorCtor =
+  typeof tlc.UserOfflineError === 'function' ? tlc.UserOfflineError : null;
+const SignatureRateLimitErrorCtor =
+  typeof tlc.SignatureRateLimitError === 'function' ? tlc.SignatureRateLimitError : null;
+
+let cachedTtluEulerSignature = '';
+let cachedTtluEulerClient: any = undefined;
+
+/**
+ * Builds an isolated EulerStream client for TTLU using createEulerClient() so
+ * tiktok-live-connector v2.5+ properly sends the API key without mutating the main site's SignConfig.
+ */
+function getIsolatedTtluEulerClient(apiKey: string, basePath: string): any {
+  if (!createEulerClientFn || !SignConfig) {
+    return undefined;
+  }
+
+  const signature = `${apiKey}|${basePath}`;
+  if (cachedTtluEulerClient && cachedTtluEulerSignature === signature) {
+    return cachedTtluEulerClient;
+  }
+
+  const prevApiKey = SignConfig.apiKey;
+  const prevBasePath = SignConfig.basePath;
+  const prevBaseOptions = SignConfig.baseOptions;
+  const prevCached = SignConfig.cachedInstance;
+  try {
+    const baseHeaders: Record<string, string> = {
+      ...((prevBaseOptions?.headers as Record<string, string> | undefined) ?? {}),
+    };
+    delete baseHeaders['X-Api-Key'];
+    delete baseHeaders['x-api-key'];
+
+    SignConfig.apiKey = apiKey || undefined;
+    SignConfig.basePath = basePath;
+    SignConfig.baseOptions = {
+      ...prevBaseOptions,
+      headers: baseHeaders,
+    };
+    SignConfig.cachedInstance = undefined;
+    cachedTtluEulerClient = createEulerClientFn();
+    cachedTtluEulerSignature = signature;
+    return cachedTtluEulerClient;
+  } finally {
+    SignConfig.apiKey = prevApiKey;
+    SignConfig.basePath = prevBasePath;
+    SignConfig.baseOptions = prevBaseOptions;
+    SignConfig.cachedInstance = prevCached;
+  }
+}
+
+function extractReadableError(err: any): string {
+  if (!err) return 'Unknown connection error';
+  if (typeof err === 'string') return err.split('\n')[0].trim().slice(0, 220);
+  const candidate =
+    err?.exception?.message ||
+    err?.info ||
+    err?.message ||
+    (typeof err?.toString === 'function' && err.toString() !== '[object Object]'
+      ? err.toString()
+      : '');
+  return String(candidate || 'Unknown connection error')
+    .split('\n')[0]
+    .trim()
+    .slice(0, 220);
+}
 
 export type TikTokMonitorState =
   | 'disconnected'
@@ -17,7 +114,7 @@ export interface TikTokStreamStatus {
 }
 
 export class TikTokService {
-  connection: TikTokLiveConnection | null = null;
+  connection: TikTokLiveConnectionInstance | null = null;
   username: string | null = null;
   running = false;
   state: TikTokMonitorState = 'disconnected';
@@ -46,8 +143,10 @@ export class TikTokService {
 
   setState(nextState: TikTokMonitorState, detail: string | null = null) {
     this.state = nextState;
-    if (detail !== null) {
-      this.lastError = nextState === 'error' ? detail : null;
+    if (nextState === 'error') {
+      this.lastError = detail ?? this.lastError;
+    } else {
+      this.lastError = null;
     }
     this.onStatusChange(this.getStatus());
   }
@@ -77,17 +176,36 @@ export class TikTokService {
     this.clearReconnectTimer();
     this.setState('connecting');
 
-    const options: Record<string, unknown> = {
+    const signBasePath = getConfiguredTtluSignApiUrl();
+    const eulerApiInstance = getIsolatedTtluEulerClient(this.signApiKey, signBasePath);
+
+    const options: Record<string, any> = {
       processInitialData: true,
       enableExtendedGiftInfo: false,
       fetchRoomInfoOnConnect: true,
     };
-    if (this.signApiKey) {
+
+    if (eulerApiInstance) {
+      options.eulerApiInstance = eulerApiInstance;
+    } else if (this.signApiKey) {
       options.signApiKey = this.signApiKey;
+      if (SignConfig) {
+        SignConfig.apiKey = this.signApiKey;
+        SignConfig.basePath = signBasePath;
+      }
+    }
+
+    if (process.env.TIKTOK_SESSION_ID && process.env.TIKTOK_TT_TARGET_IDC) {
+      options.session = {
+        cookie: {
+          sessionId: String(process.env.TIKTOK_SESSION_ID).trim(),
+          ttTargetIdc: String(process.env.TIKTOK_TT_TARGET_IDC).trim(),
+        },
+      };
     }
 
     const activeUsername = this.username;
-    const conn = new TikTokLiveConnection(activeUsername, options);
+    const conn = new TikTokLiveConnectionCtor(activeUsername, options);
     this.connection = conn;
 
     conn.on(ControlEvent.WEBSOCKET_CONNECTED, () => {
@@ -105,7 +223,7 @@ export class TikTokService {
     });
 
     conn.on(ControlEvent.DISCONNECTED, (info: any) => {
-      if (!this.running) return;
+      if (!this.running || this.connection !== conn) return;
       this.roomId = null;
       this.setState('waiting_live');
       this.onLog(
@@ -116,7 +234,7 @@ export class TikTokService {
     });
 
     conn.on(WebcastEvent.STREAM_END, () => {
-      if (!this.running) return;
+      if (!this.running || this.connection !== conn) return;
       this.roomId = null;
       this.setState('waiting_live');
       this.onLog(
@@ -127,7 +245,7 @@ export class TikTokService {
     });
 
     conn.on(ControlEvent.ERROR, (err: any) => {
-      const msg = err?.info || err?.message || String(err);
+      const msg = extractReadableError(err);
       this.onLog('error', `@${activeUsername} connection error: ${msg}`);
     });
 
@@ -168,33 +286,96 @@ export class TikTokService {
 
     try {
       const state: any = await conn.connect();
+      if (!this.running || this.connection !== conn) return;
       this.roomId = state?.roomId ? String(state.roomId) : this.roomId;
       this.setState('connected');
     } catch (err: any) {
-      const message = err?.message || String(err);
-      this.lastError = message;
-      if (/offline|not live|LIVE has ended|Room ID/i.test(message)) {
-        this.setState('waiting_live', message);
+      if (!this.running || this.connection !== conn) return;
+      const rawMessage = extractReadableError(err);
+      const lower = rawMessage.toLowerCase();
+
+      const isOffline =
+        (UserOfflineErrorCtor && err instanceof UserOfflineErrorCtor) ||
+        lower.includes("isn't online") ||
+        lower.includes('is not online') ||
+        lower.includes('user offline') ||
+        lower.includes('offline') ||
+        lower.includes('not live') ||
+        lower.includes('live has ended') ||
+        lower.includes('not currently live') ||
+        lower.includes('failed to retrieve room_id') ||
+        lower.includes('room id');
+
+      if (isOffline) {
+        const retryMs = Math.max(this.reconnectIntervalMs, 20_000);
+        this.setState('waiting_live');
         this.onLog(
-          'warn',
-          `@${activeUsername} appears offline (${message}). Re-checking in ${Math.round(this.reconnectIntervalMs / 1000)}s...`
+          'info',
+          `@${activeUsername} is currently offline on TikTok. Checking again in ${Math.round(retryMs / 1000)}s...`
         );
-      } else {
-        this.setState('error', message);
-        this.onLog('error', `Failed to connect to @${activeUsername}: ${message}`);
+        this.scheduleReconnect(retryMs);
+        return;
       }
+
+      const isRateLimited =
+        (SignatureRateLimitErrorCtor && err instanceof SignatureRateLimitErrorCtor) ||
+        lower.includes('rate limit') ||
+        lower.includes('rate_limit') ||
+        lower.includes('too many connections') ||
+        lower.includes('status 429') ||
+        /\b429\b/.test(lower);
+
+      if (isRateLimited) {
+        const resetSec = Number(err?.retryAfter);
+        const retryMs =
+          Number.isFinite(resetSec) && resetSec > 0
+            ? Math.min(15 * 60_000, Math.max(60_000, resetSec * 1000))
+            : this.signApiKey
+              ? 120_000
+              : 300_000;
+        const friendly = this.signApiKey
+          ? `EulerStream rate limit reached — retrying automatically in ${Math.round(retryMs / 1000)}s.`
+          : `EulerStream free quota rate limit reached — add SIGN_API_KEY or TTLU_SIGN_API_KEY on the server.`;
+        this.setState('error', friendly);
+        this.onLog('error', `Failed to connect to @${activeUsername}: ${friendly}`);
+        this.scheduleReconnect(retryMs);
+        return;
+      }
+
+      const isSignError =
+        lower.includes('sign') ||
+        lower.includes('euler') ||
+        lower.includes('permission') ||
+        lower.includes('401') ||
+        lower.includes('402') ||
+        lower.includes('403');
+
+      if (isSignError) {
+        const retryMs = Math.max(this.reconnectIntervalMs, 60_000);
+        const friendly = this.signApiKey
+          ? `TikTok sign server rejected the request (${rawMessage}). Verify SIGN_API_KEY / TTLU_SIGN_API_KEY.`
+          : `TikTok sign server blocked this server IP (${rawMessage}). Add SIGN_API_KEY or TTLU_SIGN_API_KEY on the server.`;
+        this.setState('error', friendly);
+        this.onLog('error', `Failed to connect to @${activeUsername}: ${friendly}`);
+        this.scheduleReconnect(retryMs);
+        return;
+      }
+
+      this.setState('error', rawMessage);
+      this.onLog('error', `Failed to connect to @${activeUsername}: ${rawMessage}`);
       this.scheduleReconnect();
     }
   }
 
-  scheduleReconnect() {
+  scheduleReconnect(delayMs?: number) {
     if (!this.running) return;
     this.clearReconnectTimer();
+    const waitMs = Math.max(3000, delayMs ?? this.reconnectIntervalMs);
     this.reconnectTimer = setTimeout(() => {
       if (this.running) {
         void this.connectOnce();
       }
-    }, this.reconnectIntervalMs);
+    }, waitMs);
   }
 
   clearReconnectTimer() {
@@ -208,12 +389,13 @@ export class TikTokService {
     this.running = false;
     this.clearReconnectTimer();
     if (this.connection) {
+      const prev = this.connection;
+      this.connection = null;
       try {
-        await this.connection.disconnect();
+        await prev.disconnect();
       } catch {
         // Ignore disconnect errors
       }
-      this.connection = null;
     }
     this.roomId = null;
     this.setState('disconnected');

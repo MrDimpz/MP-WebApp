@@ -112,6 +112,13 @@ const ALLOWED_SHORT_FUSE_HATS = new Set([
   "detective_hat",
   "flower_crown",
   "pharaoh_nemes",
+  "unicorn_horn",
+  "devil_set",
+  "thunder_cloud",
+  "orbiting_stars",
+  "ufo_beam",
+  "angel_wings",
+  "flaming_crown",
 ]);
 
 const ALLOWED_SHORT_FUSE_TRAILS = new Set([
@@ -128,6 +135,12 @@ const ALLOWED_SHORT_FUSE_TRAILS = new Set([
   "fart_cloud",
   "electric_arcs",
   "galaxy_nebula",
+  "music_waves",
+  "butterfly_swarm",
+  "devil_flames",
+  "unicorn_rainbow",
+  "double_helix",
+  "orbit_rings",
 ]);
 
 const ALLOWED_SHORT_FUSE_ELIMS = new Set([
@@ -143,6 +156,44 @@ const ALLOWED_SHORT_FUSE_ELIMS = new Set([
   "matrix_rain",
   "cosmic_firework",
 ]);
+
+function isDefaultShortFuseLoadout(loadout: MysqlShortFuseLoadout | null | undefined): boolean {
+  if (!loadout) return true;
+  return (
+    loadout.hat === "none" &&
+    loadout.trail === "none" &&
+    loadout.elimEffect === "classic_sparks"
+  );
+}
+
+function isValidCosmeticKey(key: string): boolean {
+  if (typeof key !== "string") return false;
+  const idx = key.indexOf(":");
+  if (idx <= 0) return false;
+  const cat = key.slice(0, idx);
+  const id = key.slice(idx + 1);
+  if (cat === "hat") return ALLOWED_SHORT_FUSE_HATS.has(id);
+  if (cat === "trail") return ALLOWED_SHORT_FUSE_TRAILS.has(id);
+  if (cat === "elimEffect") return ALLOWED_SHORT_FUSE_ELIMS.has(id);
+  return false;
+}
+
+function getAllValidCosmeticKeys(): string[] {
+  const keys: string[] = [];
+  for (const id of ALLOWED_SHORT_FUSE_HATS) keys.push(`hat:${id}`);
+  for (const id of ALLOWED_SHORT_FUSE_TRAILS) keys.push(`trail:${id}`);
+  for (const id of ALLOWED_SHORT_FUSE_ELIMS) keys.push(`elimEffect:${id}`);
+  return keys;
+}
+
+function makeHandleProfileUserId(cleanHandle: string): string {
+  const slug = cleanHandle
+    .replace(/^@+/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "_")
+    .slice(0, 48);
+  return `tiktok_${slug || "viewer"}`;
+}
 
 export interface MysqlShortFuseLoadout {
   hat: string;
@@ -389,7 +440,10 @@ export async function getMysqlRegisteredUsersForAdmin(): Promise<
         progressPayloadUpdatedAt,
       );
       const shortFuseLoadout =
-        progressLoadout && (!ruLoadout || cosmeticsUpdatedAt >= ruUpdatedAt)
+        progressLoadout &&
+        (!ruLoadout ||
+          cosmeticsUpdatedAt >= ruUpdatedAt ||
+          (isDefaultShortFuseLoadout(ruLoadout) && !isDefaultShortFuseLoadout(progressLoadout)))
           ? progressLoadout
           : ruLoadout || progressLoadout;
 
@@ -733,11 +787,33 @@ export function registerMysqlRoutes(app: Express): void {
           (payload as Record<string, unknown>).loadout,
         );
         if (cleanLoadout) {
+          const [uInfo] = await pool.execute<RowDataPacket[]>(
+            `SELECT display_name, linked_tiktok_handle, avatar_url FROM users WHERE user_id = ? LIMIT 1`,
+            [authUser.uid],
+          );
+          const uHandle = sanitizeTikTokHandle(uInfo[0]?.linked_tiktok_handle);
+          const uName = sanitizeDisplayName(uInfo[0]?.display_name || fallbackName);
+          const uAvatar = sanitizeAvatarUrl(uInfo[0]?.avatar_url, uHandle);
+          const defaultProvider =
+            authUser.signInProvider === "google.com" ? "google" : "email";
           await pool.execute(
-            `UPDATE registered_users
-             SET short_fuse_loadout_json = ?, updated_at = ?
-             WHERE user_id = ?`,
-            [JSON.stringify(cleanLoadout), now, authUser.uid],
+            `INSERT INTO registered_users
+               (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               short_fuse_loadout_json = VALUES(short_fuse_loadout_json),
+               updated_at = VALUES(updated_at)`,
+            [
+              authUser.uid,
+              uName,
+              uHandle ? 1 : 0,
+              uHandle,
+              uAvatar,
+              defaultProvider,
+              JSON.stringify(cleanLoadout),
+              now,
+              now,
+            ],
           );
         }
       }
@@ -1138,6 +1214,101 @@ export function registerMysqlRoutes(app: Express): void {
           ],
         );
       }
+
+      // If an admin pre-granted avatar cosmetics to this @TikTokHandle before the player registered,
+      // automatically merge them into the player's real account and clean up the placeholder profile.
+      const effectiveHandle = incomingHandle;
+      if (effectiveHandle && !authUser.uid.startsWith("tiktok_")) {
+        const placeholderUid = makeHandleProfileUserId(effectiveHandle);
+        if (placeholderUid !== authUser.uid) {
+          const [phRows] = await pool.execute<RowDataPacket[]>(
+            `SELECT payload_json FROM user_progress WHERE user_id = ? AND bucket_id = 'wbr_cosmetics' LIMIT 1`,
+            [placeholderUid],
+          );
+          if (phRows.length > 0) {
+            try {
+              const phParsed =
+                typeof phRows[0].payload_json === "string"
+                  ? JSON.parse(phRows[0].payload_json)
+                  : phRows[0].payload_json;
+              if (phParsed && typeof phParsed === "object" && !Array.isArray(phParsed)) {
+                const phUnlocked = Array.isArray(phParsed.unlockedCosmetics)
+                  ? phParsed.unlockedCosmetics.filter((k: unknown): k is string => typeof k === "string" && isValidCosmeticKey(k))
+                  : [];
+                const phLoadout = sanitizeShortFuseLoadout(phParsed.loadout);
+
+                const [realRows] = await pool.execute<RowDataPacket[]>(
+                  `SELECT payload_json FROM user_progress WHERE user_id = ? AND bucket_id = 'wbr_cosmetics' LIMIT 1`,
+                  [authUser.uid],
+                );
+                let realParsed: Record<string, unknown> | null = null;
+                if (realRows.length > 0) {
+                  const r =
+                    typeof realRows[0].payload_json === "string"
+                      ? JSON.parse(realRows[0].payload_json)
+                      : realRows[0].payload_json;
+                  if (r && typeof r === "object" && !Array.isArray(r)) {
+                    realParsed = r as Record<string, unknown>;
+                  }
+                }
+                const realCoinsRaw = Number(realParsed?.coins);
+                const realCoins =
+                  Number.isFinite(realCoinsRaw) && realCoinsRaw >= 0 ? Math.floor(realCoinsRaw) : 450;
+                const realUnlocked = Array.isArray(realParsed?.unlockedCosmetics)
+                  ? realParsed!.unlockedCosmetics.filter((k): k is string => typeof k === "string" && k.length > 0)
+                  : [];
+                const realLoadout = sanitizeShortFuseLoadout(realParsed?.loadout);
+                const mergedLoadout =
+                  realLoadout && !isDefaultShortFuseLoadout(realLoadout)
+                    ? realLoadout
+                    : phLoadout || realLoadout || { hat: "none", trail: "none", elimEffect: "classic_sparks" };
+                const mergedUpdatedAt = Math.max(
+                  now,
+                  Number(realParsed?.updatedAt || 0) + 1000,
+                  Number(phParsed.updatedAt || 0) + 1000,
+                );
+                const mergedCosmetics = {
+                  coins: realCoins,
+                  unlockedCosmetics: Array.from(
+                    new Set([
+                      "hat:none",
+                      "trail:none",
+                      "elimEffect:classic_sparks",
+                      ...realUnlocked,
+                      ...phUnlocked,
+                      `hat:${mergedLoadout.hat}`,
+                      `trail:${mergedLoadout.trail}`,
+                      `elimEffect:${mergedLoadout.elimEffect}`,
+                    ]),
+                  ),
+                  loadout: mergedLoadout,
+                  updatedAt: mergedUpdatedAt,
+                };
+                await pool.execute(
+                  `INSERT IGNORE INTO users (user_id, display_name, linked_tiktok_handle, preferred_language, dark_mode, created_at, updated_at)
+                   VALUES (?, ?, ?, 'en', 1, ?, ?)`,
+                  [authUser.uid, incomingName, effectiveHandle, now, now],
+                );
+                await pool.execute(
+                  `INSERT INTO user_progress (user_id, bucket_id, payload_json, created_at, updated_at)
+                   VALUES (?, 'wbr_cosmetics', ?, ?, ?)
+                   ON DUPLICATE KEY UPDATE payload_json = VALUES(payload_json), updated_at = VALUES(updated_at)`,
+                  [authUser.uid, JSON.stringify(mergedCosmetics), now, now],
+                );
+                await pool.execute(
+                  `UPDATE registered_users SET short_fuse_loadout_json = ?, updated_at = ? WHERE user_id = ?`,
+                  [JSON.stringify(mergedLoadout), now, authUser.uid],
+                );
+                await pool.execute(`DELETE FROM user_progress WHERE user_id = ? AND bucket_id = 'wbr_cosmetics'`, [placeholderUid]);
+                await pool.execute(`DELETE FROM registered_users WHERE user_id = ?`, [placeholderUid]);
+              }
+            } catch {
+              // Ignore merge error on placeholder row
+            }
+          }
+        }
+      }
+
       res.json({ ok: true, uid: authUser.uid });
     } catch (err) {
       console.error("[MySQL] POST /api/db/registered-users error:", err);
@@ -1910,6 +2081,435 @@ export function registerMysqlRoutes(app: Express): void {
       await conn.rollback();
       console.error("[MySQL] POST /api/db/admin/award-coins error:", err);
       res.status(500).json({ ok: false, error: "Failed to award Fuse Coins." });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // 7c) Admin-Only Avatar Cosmetics Management (Give & Equip Items on Any Player)
+  app.get("/api/db/admin/user-cosmetics", async (req, res) => {
+    const pool = getMysqlPool();
+    if (!pool) {
+      res.status(503).json({
+        ok: false,
+        error: "Hostinger MySQL is not connected yet.",
+      });
+      return;
+    }
+
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    if (!isVerifiedAdminUser(authUser)) {
+      res.status(403).json({
+        ok: false,
+        error: "Verified Firebase Admin account required.",
+      });
+      return;
+    }
+
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT user_id, payload_json, updated_at
+           FROM user_progress
+          WHERE bucket_id = 'wbr_cosmetics'`,
+      );
+      const [ruRows] = await pool.query<RowDataPacket[]>(
+        `SELECT user_id, short_fuse_loadout_json, updated_at
+           FROM registered_users`,
+      );
+
+      const cosmeticsByUid: Record<
+        string,
+        {
+          coins: number;
+          unlockedCosmetics: string[];
+          loadout: MysqlShortFuseLoadout;
+          updatedAt: number;
+        }
+      > = {};
+
+      for (const r of rows) {
+        const uid = String(r.user_id || "").trim();
+        if (!uid) continue;
+        try {
+          const parsed =
+            typeof r.payload_json === "string"
+              ? JSON.parse(r.payload_json)
+              : r.payload_json;
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+          const rawCoins = Number(parsed.coins);
+          const coins =
+            Number.isFinite(rawCoins) && rawCoins >= 0 ? Math.floor(rawCoins) : 450;
+          const cleanLoadout =
+            sanitizeShortFuseLoadout(parsed.loadout) || {
+              hat: "none",
+              trail: "none",
+              elimEffect: "classic_sparks",
+            };
+          const unlocked = Array.isArray(parsed.unlockedCosmetics)
+            ? parsed.unlockedCosmetics.filter(
+                (k: unknown): k is string => typeof k === "string" && isValidCosmeticKey(k),
+              )
+            : [];
+          const unlockedSet = new Set<string>([
+            "hat:none",
+            "trail:none",
+            "elimEffect:classic_sparks",
+            ...unlocked,
+            `hat:${cleanLoadout.hat}`,
+            `trail:${cleanLoadout.trail}`,
+            `elimEffect:${cleanLoadout.elimEffect}`,
+          ]);
+          const updatedAt = Math.max(
+            Number(parsed.updatedAt || 0),
+            Number(r.updated_at || 0),
+          );
+          cosmeticsByUid[uid] = {
+            coins,
+            unlockedCosmetics: Array.from(unlockedSet),
+            loadout: cleanLoadout,
+            updatedAt,
+          };
+        } catch {
+          // Ignore malformed row
+        }
+      }
+
+      for (const ru of ruRows) {
+        const uid = String(ru.user_id || "").trim();
+        if (!uid) continue;
+        const ruLoadout = sanitizeShortFuseLoadout(ru.short_fuse_loadout_json);
+        if (!ruLoadout) continue;
+        const existing = cosmeticsByUid[uid];
+        if (!existing) {
+          cosmeticsByUid[uid] = {
+            coins: 450,
+            unlockedCosmetics: Array.from(
+              new Set([
+                "hat:none",
+                "trail:none",
+                "elimEffect:classic_sparks",
+                `hat:${ruLoadout.hat}`,
+                `trail:${ruLoadout.trail}`,
+                `elimEffect:${ruLoadout.elimEffect}`,
+              ]),
+            ),
+            loadout: ruLoadout,
+            updatedAt: Number(ru.updated_at || 0),
+          };
+        } else if (
+          isDefaultShortFuseLoadout(existing.loadout) &&
+          !isDefaultShortFuseLoadout(ruLoadout)
+        ) {
+          existing.loadout = ruLoadout;
+          existing.unlockedCosmetics = Array.from(
+            new Set([
+              ...existing.unlockedCosmetics,
+              `hat:${ruLoadout.hat}`,
+              `trail:${ruLoadout.trail}`,
+              `elimEffect:${ruLoadout.elimEffect}`,
+            ]),
+          );
+        }
+      }
+
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ ok: true, cosmeticsByUid });
+    } catch (err) {
+      console.error("[MySQL] GET /api/db/admin/user-cosmetics error:", err);
+      res.status(500).json({ ok: false, error: "Failed to load user cosmetics." });
+    }
+  });
+
+  app.post("/api/db/admin/manage-cosmetics", async (req, res) => {
+    const pool = getMysqlPool();
+    if (!pool) {
+      res.status(503).json({
+        ok: false,
+        error: "Hostinger MySQL is not connected yet.",
+      });
+      return;
+    }
+
+    const authUser = await requireAuthUser(req, res);
+    if (!authUser) return;
+    if (!isVerifiedAdminUser(authUser)) {
+      res.status(403).json({
+        ok: false,
+        error: "Verified Firebase Admin account required to manage avatar items.",
+      });
+      return;
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const rawUid = typeof body.targetUserId === "string" ? body.targetUserId.trim() : "";
+    const explicitUid =
+      rawUid && !rawUid.startsWith("streamkey_") && isValidId(rawUid, 128) ? rawUid : "";
+    const cleanHandle = sanitizeTikTokHandle(body.tiktokHandle);
+    const grantAll = Boolean(body.grantAll);
+
+    const rawGrantKeys: unknown[] = Array.isArray(body.grantKeys) ? body.grantKeys : [];
+    const validGrantKeys: string[] = [];
+    for (const k of rawGrantKeys.slice(0, 100)) {
+      if (typeof k === "string" && isValidCosmeticKey(k)) {
+        validGrantKeys.push(k);
+      }
+    }
+
+    const rawEquip =
+      body.equipLoadout && typeof body.equipLoadout === "object" && !Array.isArray(body.equipLoadout)
+        ? (body.equipLoadout as Record<string, unknown>)
+        : null;
+    const equipPatch: Partial<MysqlShortFuseLoadout> = {};
+    if (rawEquip) {
+      if (typeof rawEquip.hat === "string") {
+        if (!ALLOWED_SHORT_FUSE_HATS.has(rawEquip.hat)) {
+          res.status(400).json({ ok: false, error: "Invalid hat item ID." });
+          return;
+        }
+        equipPatch.hat = rawEquip.hat;
+      }
+      if (typeof rawEquip.trail === "string") {
+        if (!ALLOWED_SHORT_FUSE_TRAILS.has(rawEquip.trail)) {
+          res.status(400).json({ ok: false, error: "Invalid trail item ID." });
+          return;
+        }
+        equipPatch.trail = rawEquip.trail;
+      }
+      if (typeof rawEquip.elimEffect === "string") {
+        if (!ALLOWED_SHORT_FUSE_ELIMS.has(rawEquip.elimEffect)) {
+          res.status(400).json({ ok: false, error: "Invalid KO effect ID." });
+          return;
+        }
+        equipPatch.elimEffect = rawEquip.elimEffect;
+      }
+    }
+
+    const hasEquipChange = Object.keys(equipPatch).length > 0;
+    if (!grantAll && validGrantKeys.length === 0 && !hasEquipChange) {
+      res.status(400).json({
+        ok: false,
+        error: "Specify at least one avatar item to give or equip.",
+      });
+      return;
+    }
+
+    if (!explicitUid && !cleanHandle) {
+      res.status(400).json({
+        ok: false,
+        error: "A valid registered user or @TikTok handle is required.",
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      let resolvedUid = explicitUid;
+      let resolvedName =
+        typeof body.displayName === "string" && body.displayName.trim()
+          ? sanitizeDisplayName(body.displayName)
+          : "";
+      let resolvedHandle = cleanHandle;
+      let resolvedAvatar = "";
+      let resolvedProvider = "site";
+      let mode: "user_account" | "tiktok_handle_profile" = "user_account";
+
+      if (resolvedUid) {
+        const [uRows] = await conn.query<RowDataPacket[]>(
+          `SELECT display_name, linked_tiktok_handle, avatar_url
+             FROM users
+            WHERE user_id = ?
+            LIMIT 1`,
+          [resolvedUid],
+        );
+        const [rRows] = await conn.query<RowDataPacket[]>(
+          `SELECT display_name, linked_tiktok_handle, avatar_url, auth_provider
+             FROM registered_users
+            WHERE user_id = ?
+            LIMIT 1`,
+          [resolvedUid],
+        );
+        resolvedName = sanitizeDisplayName(
+          rRows[0]?.display_name || uRows[0]?.display_name || resolvedName || "Player",
+        );
+        resolvedHandle = sanitizeTikTokHandle(
+          rRows[0]?.linked_tiktok_handle || uRows[0]?.linked_tiktok_handle || resolvedHandle,
+        );
+        resolvedAvatar = sanitizeAvatarUrl(
+          rRows[0]?.avatar_url || uRows[0]?.avatar_url,
+          resolvedHandle,
+        );
+        resolvedProvider = sanitizeProvider(rRows[0]?.auth_provider, "email");
+      } else if (cleanHandle) {
+        const [rRows] = await conn.query<RowDataPacket[]>(
+          `SELECT user_id, display_name, linked_tiktok_handle, avatar_url, auth_provider
+             FROM registered_users
+            WHERE LOWER(linked_tiktok_handle) = ?
+            ORDER BY CASE WHEN user_id LIKE 'tiktok_%' THEN 1 ELSE 0 END ASC, updated_at DESC
+            LIMIT 1`,
+          [cleanHandle.toLowerCase()],
+        );
+        const [uRows] = await conn.query<RowDataPacket[]>(
+          `SELECT user_id, display_name, linked_tiktok_handle, avatar_url
+             FROM users
+            WHERE LOWER(linked_tiktok_handle) = ?
+            ORDER BY CASE WHEN user_id LIKE 'tiktok_%' THEN 1 ELSE 0 END ASC, updated_at DESC
+            LIMIT 1`,
+          [cleanHandle.toLowerCase()],
+        );
+        const matched = rRows[0] || uRows[0];
+        if (matched && isValidId(matched.user_id, 128)) {
+          resolvedUid = String(matched.user_id);
+          resolvedName = sanitizeDisplayName(
+            matched.display_name || cleanHandle.replace(/^@+/, ""),
+          );
+          resolvedHandle = sanitizeTikTokHandle(matched.linked_tiktok_handle || cleanHandle);
+          resolvedAvatar = sanitizeAvatarUrl(matched.avatar_url, resolvedHandle);
+          resolvedProvider = sanitizeProvider(rRows[0]?.auth_provider, "email");
+          if (resolvedUid.startsWith("tiktok_")) {
+            mode = "tiktok_handle_profile";
+          }
+        } else {
+          // Create a handle-bound profile so even an unregistered TikTok viewer immediately wears their gear live
+          resolvedUid = makeHandleProfileUserId(cleanHandle);
+          resolvedName = sanitizeDisplayName(resolvedName || cleanHandle.replace(/^@+/, ""));
+          resolvedHandle = cleanHandle;
+          resolvedAvatar = sanitizeAvatarUrl("", cleanHandle);
+          resolvedProvider = "site";
+          mode = "tiktok_handle_profile";
+        }
+      }
+
+      await conn.execute(
+        `INSERT IGNORE INTO users (user_id, display_name, linked_tiktok_handle, avatar_url, preferred_language, dark_mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'en', 1, ?, ?)`,
+        [resolvedUid, resolvedName || "Player", resolvedHandle, resolvedAvatar, now, now],
+      );
+
+      const [pRows] = await conn.query<RowDataPacket[]>(
+        `SELECT payload_json
+           FROM user_progress
+          WHERE user_id = ? AND bucket_id = 'wbr_cosmetics'
+          LIMIT 1
+          FOR UPDATE`,
+        [resolvedUid],
+      );
+
+      let existingPayload: Record<string, unknown> | null = null;
+      if (pRows.length > 0) {
+        try {
+          const parsed =
+            typeof pRows[0].payload_json === "string"
+              ? JSON.parse(pRows[0].payload_json)
+              : pRows[0].payload_json;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            existingPayload = parsed as Record<string, unknown>;
+          }
+        } catch {
+          existingPayload = null;
+        }
+      }
+
+      const [existingRuRows] = await conn.query<RowDataPacket[]>(
+        `SELECT short_fuse_loadout_json FROM registered_users WHERE user_id = ? LIMIT 1 FOR UPDATE`,
+        [resolvedUid],
+      );
+      const existingRuLoadout = sanitizeShortFuseLoadout(
+        existingRuRows[0]?.short_fuse_loadout_json,
+      );
+
+      const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+      const prevCoinsRaw = Number(existingPayload?.coins);
+      const coins =
+        Number.isFinite(prevCoinsRaw) && prevCoinsRaw >= 0 ? Math.floor(prevCoinsRaw) : 450;
+
+      const existingUnlocked = Array.isArray(existingPayload?.unlockedCosmetics)
+        ? existingPayload!.unlockedCosmetics.filter(
+            (k): k is string => typeof k === "string" && isValidCosmeticKey(k),
+          )
+        : [];
+
+      const existingLoadout =
+        sanitizeShortFuseLoadout(existingPayload?.loadout) ||
+        existingRuLoadout || {
+          hat: "none",
+          trail: "none",
+          elimEffect: "classic_sparks",
+        };
+
+      const nextLoadout: MysqlShortFuseLoadout = {
+        hat: equipPatch.hat ?? existingLoadout.hat,
+        trail: equipPatch.trail ?? existingLoadout.trail,
+        elimEffect: equipPatch.elimEffect ?? existingLoadout.elimEffect,
+      };
+
+      const unlockedSet = new Set<string>([
+        ...baseUnlocked,
+        ...existingUnlocked,
+        ...(grantAll ? getAllValidCosmeticKeys() : []),
+        ...validGrantKeys,
+        `hat:${nextLoadout.hat}`,
+        `trail:${nextLoadout.trail}`,
+        `elimEffect:${nextLoadout.elimEffect}`,
+      ]);
+
+      const prevUpdated = Number(existingPayload?.updatedAt || 0);
+      // Stamp strictly newer than previous value so the player's open tabs immediately adopt admin changes
+      const nextUpdatedAt = Math.max(now, prevUpdated + 1000);
+      const nextCosmetics = {
+        coins,
+        unlockedCosmetics: Array.from(unlockedSet),
+        loadout: nextLoadout,
+        updatedAt: nextUpdatedAt,
+      };
+
+      await conn.execute(
+        `INSERT INTO user_progress (user_id, bucket_id, payload_json, created_at, updated_at)
+         VALUES (?, 'wbr_cosmetics', ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           payload_json = VALUES(payload_json),
+           updated_at = VALUES(updated_at)`,
+        [resolvedUid, JSON.stringify(nextCosmetics), now, now],
+      );
+
+      await conn.execute(
+        `INSERT INTO registered_users
+           (user_id, display_name, tiktok_connected, linked_tiktok_handle, avatar_url, auth_provider, short_fuse_loadout_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           short_fuse_loadout_json = VALUES(short_fuse_loadout_json),
+           updated_at = VALUES(updated_at)`,
+        [
+          resolvedUid,
+          resolvedName || "Player",
+          resolvedHandle ? 1 : 0,
+          resolvedHandle,
+          resolvedAvatar,
+          resolvedProvider,
+          JSON.stringify(nextLoadout),
+          now,
+          now,
+        ],
+      );
+
+      await conn.commit();
+      res.json({
+        ok: true,
+        mode,
+        targetUserId: resolvedUid,
+        displayName: resolvedName || "Player",
+        tiktokHandle: resolvedHandle,
+        loadout: nextLoadout,
+        cosmetics: nextCosmetics,
+        updatedAt: nextUpdatedAt,
+      });
+    } catch (err) {
+      await conn.rollback();
+      console.error("[MySQL] POST /api/db/admin/manage-cosmetics error:", err);
+      res.status(500).json({ ok: false, error: "Failed to update player avatar items." });
     } finally {
       conn.release();
     }

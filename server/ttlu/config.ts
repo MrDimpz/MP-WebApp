@@ -173,6 +173,7 @@ export function getConfiguredTtluSignApiKey(
       env.TIKTOK_SIGN_API_KEY ||
       env.SIGN_API_KEY ||
       env.EULER_API_KEY ||
+      env.EULERSTREAM_API_KEY ||
       ''
   );
   if (!candidate && env === process.env) {
@@ -182,10 +183,51 @@ export function getConfiguredTtluSignApiKey(
         fileEnv.TIKTOK_SIGN_API_KEY ||
         fileEnv.SIGN_API_KEY ||
         fileEnv.EULER_API_KEY ||
+        fileEnv.EULERSTREAM_API_KEY ||
         ''
     );
   }
   return candidate;
+}
+
+export function getConfiguredTtluSignApiUrl(
+  env: Record<string, string | undefined> = process.env
+): string {
+  const DEFAULT_URL = 'https://tiktok.eulerstream.com';
+  let raw = stripWrappingQuotes(
+    env.TTLU_SIGN_API_URL ||
+      env.SIGN_API_URL ||
+      env.EULER_API_URL ||
+      env.TIKTOK_SIGN_SERVER_URL ||
+      ''
+  );
+  if (!raw && env === process.env) {
+    const fileEnv = readDotEnvFallback();
+    raw = stripWrappingQuotes(
+      fileEnv.TTLU_SIGN_API_URL ||
+        fileEnv.SIGN_API_URL ||
+        fileEnv.EULER_API_URL ||
+        fileEnv.TIKTOK_SIGN_SERVER_URL ||
+        ''
+    );
+  }
+  if (!raw) return DEFAULT_URL;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return DEFAULT_URL;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('missingpiecepuzzles.fun') ||
+      host.endsWith('.run.app')
+    ) {
+      return DEFAULT_URL;
+    }
+    return parsed.origin;
+  } catch {
+    return DEFAULT_URL;
+  }
 }
 
 /**

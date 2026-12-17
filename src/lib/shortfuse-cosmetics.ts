@@ -459,7 +459,7 @@ export async function syncPublicShortFuseLoadoutToCloud(
 
   // Hostinger MySQL primary path when connected
   if (await shouldUseMysqlBackend()) {
-    const sig = `${user.uid}|${cleanLoadout.hat}|${cleanLoadout.trail}|${cleanLoadout.elimEffect}`;
+    const sig = `${user.uid}|${linkedHandle}|${displayName}|${cleanLoadout.hat}|${cleanLoadout.trail}|${cleanLoadout.elimEffect}`;
     if (lastSyncedMysqlLoadoutSig === sig) return;
     const avatarUrl =
       'avatarUrl' in user && typeof user.avatarUrl === 'string'
@@ -511,6 +511,32 @@ export async function syncPublicShortFuseLoadoutToCloud(
   }
 }
 
+function hasCustomShortFuseLoadout(loadout: PlayerLoadout | null | undefined): boolean {
+  if (!loadout) return false;
+  return (
+    loadout.hat !== DEFAULT_LOADOUT.hat ||
+    loadout.trail !== DEFAULT_LOADOUT.trail ||
+    loadout.elimEffect !== DEFAULT_LOADOUT.elimEffect
+  );
+}
+
+function setPublicLoadoutPreservingCustom(
+  map: Map<string, PlayerLoadout>,
+  key: string,
+  loadout: PlayerLoadout,
+): void {
+  if (!key) return;
+  const existing = map.get(key);
+  if (!existing) {
+    map.set(key, loadout);
+    return;
+  }
+  // Never let a later (older) or all-default row overwrite an already-equipped custom loadout
+  if (!hasCustomShortFuseLoadout(existing) && hasCustomShortFuseLoadout(loadout)) {
+    map.set(key, loadout);
+  }
+}
+
 export async function refreshRegisteredUserLoadouts(force = false): Promise<void> {
   if (typeof window === 'undefined') return;
   hydratePublicLoadoutsFromStorage();
@@ -530,8 +556,8 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
     if (await shouldUseMysqlBackend()) {
       const mysqlUsers = await mysqlGetRegisteredUsers();
       if (mysqlUsers) {
-        // Rebuild public maps cleanly from the authoritative server list so
-        // removed decorations or re-linked handles never leave stale entries behind.
+        // Rebuild public maps cleanly from the authoritative server list (newest-first)
+        // without letting older/default duplicate rows clobber equipped loadouts.
         publicLoadoutByUid.clear();
         publicLoadoutByHandle.clear();
         publicLoadoutByName.clear();
@@ -549,15 +575,15 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
           if (u.shortFuseLoadout) {
             const cleanLoadout = sanitizePlayerLoadout(u.shortFuseLoadout);
             if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
-            if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
-            if (validNameKey) publicLoadoutByName.set(validNameKey, cleanLoadout);
+            if (handleKey) setPublicLoadoutPreservingCustom(publicLoadoutByHandle, handleKey, cleanLoadout);
+            if (validNameKey) setPublicLoadoutPreservingCustom(publicLoadoutByName, validNameKey, cleanLoadout);
           }
 
           const cleanAvatar = sanitizePublicAvatarUrl(u.avatarUrl);
           if (cleanAvatar) {
-            if (uid) publicAvatarByUid.set(uid, cleanAvatar);
-            if (handleKey) publicAvatarByHandle.set(handleKey, cleanAvatar);
-            if (validNameKey) publicAvatarByName.set(validNameKey, cleanAvatar);
+            if (uid && !publicAvatarByUid.has(uid)) publicAvatarByUid.set(uid, cleanAvatar);
+            if (handleKey && !publicAvatarByHandle.has(handleKey)) publicAvatarByHandle.set(handleKey, cleanAvatar);
+            if (validNameKey && !publicAvatarByName.has(validNameKey)) publicAvatarByName.set(validNameKey, cleanAvatar);
           }
         }
         persistPublicLoadoutsToStorage();
@@ -587,15 +613,15 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
         if (data.shortFuseLoadout) {
           const cleanLoadout = sanitizePlayerLoadout(data.shortFuseLoadout);
           if (uid) publicLoadoutByUid.set(uid, cleanLoadout);
-          if (handleKey) publicLoadoutByHandle.set(handleKey, cleanLoadout);
-          if (validNameKey) publicLoadoutByName.set(validNameKey, cleanLoadout);
+          if (handleKey) setPublicLoadoutPreservingCustom(publicLoadoutByHandle, handleKey, cleanLoadout);
+          if (validNameKey) setPublicLoadoutPreservingCustom(publicLoadoutByName, validNameKey, cleanLoadout);
         }
 
         const cleanAvatar = sanitizePublicAvatarUrl(data.avatarUrl || data.photoURL);
         if (cleanAvatar) {
-          if (uid) publicAvatarByUid.set(uid, cleanAvatar);
-          if (handleKey) publicAvatarByHandle.set(handleKey, cleanAvatar);
-          if (validNameKey) publicAvatarByName.set(validNameKey, cleanAvatar);
+          if (uid && !publicAvatarByUid.has(uid)) publicAvatarByUid.set(uid, cleanAvatar);
+          if (handleKey && !publicAvatarByHandle.has(handleKey)) publicAvatarByHandle.set(handleKey, cleanAvatar);
+          if (validNameKey && !publicAvatarByName.has(validNameKey)) publicAvatarByName.set(validNameKey, cleanAvatar);
         }
       });
       persistPublicLoadoutsToStorage();
