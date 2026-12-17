@@ -110,6 +110,7 @@ const FlipGridGamePage = lazyWithRetry(() => import('@/routes/flipgrid-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
 const CakePingPage = lazyWithRetry(() => import('@/routes/cakeping'));
+const TtluPage = lazyWithRetry(() => import('@/routes/ttlu'));
 const AboutPage = lazyWithRetry(() => import('@/routes/about'));
 const ContactPage = lazyWithRetry(() => import('@/routes/contact'));
 const TermsPage = lazyWithRetry(() => import('@/routes/terms'));
@@ -239,7 +240,10 @@ function AppShell() {
   const normalizedPathname = location.pathname.replace(/\/+$/, '') || '/';
   const isCakePingRoute =
     normalizedPathname === '/cakeping' || normalizedPathname.startsWith('/cakeping/');
-  const isStandaloneGame = STANDALONE_GAME_PATHS.has(normalizedPathname) || isCakePingRoute;
+  const isTtluRoute =
+    normalizedPathname === '/ttlu' || normalizedPathname.startsWith('/ttlu/');
+  const isStandaloneGame =
+    STANDALONE_GAME_PATHS.has(normalizedPathname) || isCakePingRoute || isTtluRoute;
   const isPopupRoute = normalizedPathname === '/popup' || normalizedPathname === '/popup/overlay';
   const isOverlayRoute =
     normalizedPathname.endsWith('/overlay') ||
@@ -305,7 +309,7 @@ function AppShell() {
   if (isStandaloneGame) {
     return (
       <>
-        {!isPopupRoute && !isCakePingRoute && <MobileHeaderDrawer />}
+        {!isPopupRoute && !isCakePingRoute && !isTtluRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>
           <Route path="/popup" element={<PopupPage />} />
@@ -313,6 +317,8 @@ function AppShell() {
           <Route path="/cakeping" element={<CakePingPage />} />
           <Route path="/cakeping/submit/:slug" element={<CakePingPage />} />
           <Route path="/cakeping/*" element={<CakePingPage />} />
+          <Route path="/ttlu" element={<TtluPage />} />
+          <Route path="/ttlu/*" element={<TtluPage />} />
           <Route path="/solo-games/rebus" element={<RebusPage />} />
           <Route path="/solo-games/squared" element={<SquaredPage />} />
           <Route path="/solo-games/thematix" element={<ThematixPage />} />

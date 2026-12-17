@@ -1108,6 +1108,9 @@ export function isKnownSiteRoute(rawPath: string): boolean {
   ) {
     return true;
   }
+  if (normalized === "/ttlu") {
+    return true;
+  }
   if (normalized.endsWith("/overlay")) {
     const basePath = normalized.slice(0, -"/overlay".length);
     const canonicalBase = ALIAS_TO_CANONICAL[basePath] || basePath;
@@ -1139,6 +1142,24 @@ export function resolveSeoForPath(rawPath: string, origin = SITE_ORIGIN): RouteS
       heading: "CakePing — Discord Birthday Bot & Admin Console",
       summary:
         "Timezone-aware Discord birthday scheduler, bulk date collation, and member intake console.",
+      breadcrumbs: [],
+    };
+  }
+
+  // Unlisted TikTok Team Level-Up Discord Bot Studio route (noindex, no site links)
+  if (normalized === "/ttlu") {
+    return {
+      canonicalPath: normalized,
+      title: "TikTok Team Level-Up Discord Bot Studio",
+      description:
+        "Real-time TikTok Live Team Membership Level-Up detector and customizable Discord Bot alert studio.",
+      keywords: "tiktok team level up, discord bot studio, tiktok live alerts",
+      ogImagePath: DEFAULT_OG_IMAGE_PATH,
+      ogImageAlt: "TikTok Team Level-Up Discord Bot Studio",
+      robots: "noindex, nofollow",
+      heading: "TikTok Team Level-Up Discord Bot Studio",
+      summary:
+        "Real-time TikTok Live Team Membership Level-Up detector and customizable Discord Bot alert studio.",
       breadcrumbs: [],
     };
   }

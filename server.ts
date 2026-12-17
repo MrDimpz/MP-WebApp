@@ -15,6 +15,7 @@ import { mountMpwh } from "./server/mpwh/mountMpwh.ts";
 import { mountPopup } from "./server/popup/mountPopup.ts";
 import { mountCollabCrossword } from "./server/collabcrossword/mountCollabCrossword.ts";
 import { mountCakePing } from "./server/cakeping/mountCakePing.ts";
+import { mountTtlu } from "./server/ttlu/mountTtlu.ts";
 import { getMysqlPool, getMysqlStatus } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
@@ -675,7 +676,9 @@ async function startServer() {
 
   app.use((req, res, next) => {
     const isAuthenticatedApi =
-      req.path.startsWith("/api/db/") || req.path.startsWith("/api/cakeping/");
+      req.path.startsWith("/api/db/") ||
+      req.path.startsWith("/api/cakeping/") ||
+      req.path.startsWith("/api/ttlu/");
     if (isAuthenticatedApi) {
       // Never emit wildcard CORS on authenticated API routes; allow same-origin requests only.
       const origin = String(req.headers.origin || "").trim();
@@ -738,6 +741,8 @@ async function startServer() {
   void collabCrossword;
   // Mount CakePing Discord birthday bot & admin console API (/api/cakeping/*)
   const cakeping = mountCakePing(app);
+  // Mount TikTok Team Level-Up Discord Bot Studio API (/api/ttlu/*)
+  const ttlu = mountTtlu(app);
 
   const sessions = new Map();
   let overlayVersionCounter = 0;
@@ -4024,6 +4029,7 @@ async function startServer() {
     tiktokLivePool.disconnectAll();
     popupBridge.disconnect();
     void cakeping.stopBackgroundServices();
+    void ttlu.stop();
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   };
