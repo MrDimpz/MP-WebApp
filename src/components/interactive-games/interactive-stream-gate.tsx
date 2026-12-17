@@ -249,7 +249,7 @@ function InteractiveStreamGateInner({
     return undefined;
   }, [hideMobileMenuButton, hasChildManagedHeader, unifiedDrawerOpen]);
 
-  // Show a 3-second branded Thank-You pop-up between round end and scoreboard for free (non-key) rounds
+  // Show a 5-second branded Thank-You pop-up between round end and scoreboard for free (non-key) rounds
   useEffect(() => {
     let hideTimer: number | null = null;
     const unsub = subscribeFreeRoundPromoSplash(gameSlug, (detail) => {
@@ -279,7 +279,7 @@ function InteractiveStreamGateInner({
   }, [gameSlug, activeStreamer]);
 
   // Smoothly reveal the Daily Limit screen when a signed-in free user finishes their 3rd round,
-  // allowing the 3s Thank-You pop-up + scoreboard reveal to display cleanly first.
+  // allowing the 5s Thank-You pop-up + scoreboard reveal to display cleanly first.
   useEffect(() => {
     if (!isRegisteredSignedIn || dailyLimit.requiresAuth || dailyLimit.isUnlimited || !dailyLimit.isLimitReached) {
       setShowLimitWall(false);
@@ -291,7 +291,7 @@ function InteractiveStreamGateInner({
     }
     const timer = window.setTimeout(() => {
       setShowLimitWall(true);
-    }, 6500);
+    }, FREE_ROUND_PROMO_DURATION_MS + 3500);
     return () => window.clearTimeout(timer);
   }, [
     isRegisteredSignedIn,

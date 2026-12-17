@@ -1267,7 +1267,7 @@ async function startServer() {
       res.status(400).json({ ok: false, error: "Missing gameId" });
       return;
     }
-    const durationMs = Math.max(1000, Math.min(10_000, Number(body.durationMs) || 3000));
+    const durationMs = Math.max(1000, Math.min(10_000, Number(body.durationMs) || 5000));
     const triggeredAt = Number(body.triggeredAt) || Date.now();
     const expiresAt = Number(body.expiresAt) || triggeredAt + durationMs;
 
@@ -3319,7 +3319,7 @@ async function startServer() {
       const streamer = sanitizeOverlayStreamer(payload.streamer);
       const channel = sanitizeOverlayChannel(payload.channel);
       if (!gameId) return;
-      const durationMs = Math.max(1000, Math.min(10_000, Number(payload.durationMs) || 3000));
+      const durationMs = Math.max(1000, Math.min(10_000, Number(payload.durationMs) || 5000));
       const triggeredAt = Number(payload.triggeredAt) || Date.now();
       const expiresAt = Number(payload.expiresAt) || triggeredAt + durationMs;
 

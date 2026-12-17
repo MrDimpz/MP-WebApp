@@ -2392,7 +2392,7 @@ function getPromoSplashStorageKey(gameId: string, scopeToken: string): string {
 }
 
 /**
- * Broadcasts the 3-second free-round Thank-You pop-up to any paired LIVE Overlay.
+ * Broadcasts the 5-second free-round Thank-You pop-up to any paired LIVE Overlay.
  */
 export function publishOverlayPromoSplash(params: {
   gameId: string;
@@ -2406,7 +2406,7 @@ export function publishOverlayPromoSplash(params: {
   const cleanStreamer = sanitizeStreamerHandle(params.streamer);
   const resolvedChannel =
     sanitizeChannelToken(params.channel) || getOrCreateHostOverlayChannel();
-  const durationMs = Math.max(1000, Math.min(10_000, Number(params.durationMs) || 3000));
+  const durationMs = Math.max(1000, Math.min(10_000, Number(params.durationMs) || 5000));
   const triggeredAt = Date.now();
   const expiresAt = triggeredAt + durationMs;
 
@@ -2484,7 +2484,7 @@ export function publishOverlayPromoSplash(params: {
 }
 
 /**
- * Listens for the 3-second free-round Thank-You pop-up inside any LIVE Overlay.
+ * Listens for the 5-second free-round Thank-You pop-up inside any LIVE Overlay.
  */
 export function useOverlayPromoSplashReceiver(
   gameId: string
@@ -2522,7 +2522,7 @@ export function useOverlayPromoSplashReceiver(
       }
 
       const triggeredAt = Number(pkt.triggeredAt) || Date.now();
-      const durationMs = Math.max(1000, Math.min(10_000, Number(pkt.durationMs) || 3000));
+      const durationMs = Math.max(1000, Math.min(10_000, Number(pkt.durationMs) || 5000));
       const expiresAt = Number(pkt.expiresAt) || triggeredAt + durationMs;
       const remainingMs = expiresAt - Date.now();
       if (remainingMs <= 120 || triggeredAt <= lastTriggeredAtRef.current) return;

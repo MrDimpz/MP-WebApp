@@ -21,7 +21,7 @@ export type InteractiveGameSlug =
   | 'flipgridint';
 
 export const MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY = 3;
-export const FREE_ROUND_PROMO_DURATION_MS = 3000;
+export const FREE_ROUND_PROMO_DURATION_MS = 5000;
 export const INTERACTIVE_CONTACT_EMAIL = 'admin@missingpiecepuzzles.fun';
 export const INTERACTIVE_CONTACT_TIKTOK_HANDLE = '@luverlycuppatea';
 export const INTERACTIVE_CONTACT_TIKTOK_URL = 'https://www.tiktok.com/@luverlycuppatea';

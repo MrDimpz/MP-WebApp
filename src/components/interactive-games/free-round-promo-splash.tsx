@@ -6,14 +6,14 @@ import { useOverlayPromoSplashReceiver } from '@/lib/live-overlay';
 
 interface FreeRoundPromoSplashProps {
   isOpen: boolean;
-  /** Timestamp (ms) when this splash was triggered, used to animate the 3s progress bar */
+  /** Timestamp (ms) when this splash was triggered, used to animate the 5s progress bar */
   triggeredAt?: number;
   durationMs?: number;
   isOverlay?: boolean;
 }
 
 /**
- * 3-second branded interstitial shown between round end and the scoreboard
+ * 5-second branded interstitial shown between round end and the scoreboard
  * whenever a player is playing an interactive game without a Streamer Key
  * (during their 3 free rounds per day).
  */
@@ -96,7 +96,7 @@ export const FreeRoundPromoSplash: React.FC<FreeRoundPromoSplashProps> = ({
             </span>
           </p>
 
-          {/* Smooth 3-Second Progress Track */}
+          {/* Smooth 5-Second Progress Track */}
           <div className="relative mt-6 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#D4A437] via-[#F6C915] to-[#FFE47A] transition-[width] duration-75 ease-linear"
@@ -111,7 +111,7 @@ export const FreeRoundPromoSplash: React.FC<FreeRoundPromoSplashProps> = ({
 
 /**
  * Passive overlay counterpart rendered inside LIVE Overlays so stream viewers
- * see the exact same 3-second Thank-You pop-up between round end and scoreboard.
+ * see the exact same 5-second Thank-You pop-up between round end and scoreboard.
  */
 export const OverlayFreeRoundPromoSplash: React.FC<{
   gameId: InteractiveGameSlug;
