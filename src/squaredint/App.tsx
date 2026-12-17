@@ -1632,6 +1632,7 @@ export default function App() {
                   rotationSteps={rotationSteps}
                   boardDarkMode={boardDarkMode}
                   shakeTrigger={shakeTrigger}
+                  overlayWatermarkLogo
                 />
               </div>
 

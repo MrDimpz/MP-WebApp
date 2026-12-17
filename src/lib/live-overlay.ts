@@ -2377,3 +2377,237 @@ export function useOverlayAllTimeModalReceiver(
 
   return modalState;
 }
+
+export interface OverlayPromoSplashState {
+  gameId: string;
+  triggeredAt: number;
+  durationMs: number;
+  expiresAt: number;
+}
+
+const PROMO_SPLASH_BC_NAME = 'mp_overlay_promo_splash_v1';
+
+function getPromoSplashStorageKey(gameId: string, scopeToken: string): string {
+  return `mp_overlay_promo_splash_${gameId}_${scopeToken || 'default'}`;
+}
+
+/**
+ * Broadcasts the 3-second free-round Thank-You pop-up to any paired LIVE Overlay.
+ */
+export function publishOverlayPromoSplash(params: {
+  gameId: string;
+  streamer?: string | null;
+  channel?: string | null;
+  durationMs?: number;
+}): void {
+  if (typeof window === 'undefined') return;
+  const cleanGameId = String(params.gameId || '').trim().toLowerCase();
+  if (!cleanGameId) return;
+  const cleanStreamer = sanitizeStreamerHandle(params.streamer);
+  const resolvedChannel =
+    sanitizeChannelToken(params.channel) || getOrCreateHostOverlayChannel();
+  const durationMs = Math.max(1000, Math.min(10_000, Number(params.durationMs) || 3000));
+  const triggeredAt = Date.now();
+  const expiresAt = triggeredAt + durationMs;
+
+  const payload = {
+    type: 'promo-splash-sync',
+    gameId: cleanGameId,
+    streamer: cleanStreamer,
+    channel: resolvedChannel,
+    triggeredAt,
+    durationMs,
+    expiresAt,
+  };
+
+  // 1) BroadcastChannel
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const bc = new BroadcastChannel(PROMO_SPLASH_BC_NAME);
+      bc.postMessage(payload);
+      bc.close();
+    } catch {
+      // Ignore
+    }
+  }
+
+  // 2) Cross-tab localStorage
+  try {
+    const serialized = JSON.stringify(payload);
+    if (resolvedChannel) {
+      window.localStorage.setItem(
+        getPromoSplashStorageKey(cleanGameId, resolvedChannel),
+        serialized
+      );
+    }
+    if (cleanStreamer) {
+      window.localStorage.setItem(
+        getPromoSplashStorageKey(cleanGameId, cleanStreamer),
+        serialized
+      );
+    }
+    window.localStorage.setItem(
+      getPromoSplashStorageKey(cleanGameId, 'default'),
+      serialized
+    );
+  } catch {
+    // Ignore
+  }
+
+  // 3) Socket.IO instant relay
+  try {
+    const sock = getAllTimePublishSocket();
+    if (sock) {
+      if (sock.connected) {
+        sock.emit('overlay-promo-splash', payload);
+      } else {
+        sock.once('connect', () => {
+          sock.emit('overlay-promo-splash', payload);
+        });
+      }
+    }
+  } catch {
+    // Ignore
+  }
+
+  // 4) HTTP REST fallback
+  try {
+    void fetch('/api/overlay/promo-splash', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Listens for the 3-second free-round Thank-You pop-up inside any LIVE Overlay.
+ */
+export function useOverlayPromoSplashReceiver(
+  gameId: string
+): OverlayPromoSplashState | null {
+  const { isOverlay, streamer, channel, embed } = useOverlayConfig();
+  const cleanGameId = String(gameId || '').trim().toLowerCase();
+  const cleanStreamer = sanitizeStreamerHandle(streamer);
+  const cleanChannel = sanitizeChannelToken(channel);
+  const [splash, setSplash] = useState<OverlayPromoSplashState | null>(null);
+  const lastTriggeredAtRef = useRef<number>(0);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!isOverlay || !cleanGameId || typeof window === 'undefined') return;
+    let active = true;
+
+    const applyIncoming = (raw: unknown) => {
+      if (!active || !raw || typeof raw !== 'object') return;
+      const pkt = raw as {
+        gameId?: string;
+        channel?: string;
+        streamer?: string;
+        triggeredAt?: number;
+        durationMs?: number;
+        expiresAt?: number;
+      };
+      const pktGame = String(pkt.gameId || '').trim().toLowerCase();
+      if (pktGame && pktGame !== cleanGameId) return;
+
+      const pktChannel = sanitizeChannelToken(pkt.channel);
+      const pktStreamer = sanitizeStreamerHandle(pkt.streamer);
+      if (cleanChannel && pktChannel && pktChannel !== cleanChannel) return;
+      if (!cleanChannel && cleanStreamer && pktStreamer && pktStreamer !== cleanStreamer) {
+        return;
+      }
+
+      const triggeredAt = Number(pkt.triggeredAt) || Date.now();
+      const durationMs = Math.max(1000, Math.min(10_000, Number(pkt.durationMs) || 3000));
+      const expiresAt = Number(pkt.expiresAt) || triggeredAt + durationMs;
+      const remainingMs = expiresAt - Date.now();
+      if (remainingMs <= 120 || triggeredAt <= lastTriggeredAtRef.current) return;
+
+      lastTriggeredAtRef.current = triggeredAt;
+      setSplash({
+        gameId: cleanGameId,
+        triggeredAt: Date.now(),
+        durationMs: remainingMs,
+        expiresAt: Date.now() + remainingMs,
+      });
+
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = setTimeout(() => {
+        if (active) setSplash(null);
+      }, remainingMs);
+    };
+
+    const storageKeys = [
+      cleanChannel ? getPromoSplashStorageKey(cleanGameId, cleanChannel) : '',
+      cleanStreamer ? getPromoSplashStorageKey(cleanGameId, cleanStreamer) : '',
+      getPromoSplashStorageKey(cleanGameId, 'default'),
+    ].filter(Boolean);
+
+    const onStorage = (ev: StorageEvent) => {
+      if (!ev.key || !ev.newValue || !storageKeys.includes(ev.key)) return;
+      try {
+        applyIncoming(JSON.parse(ev.newValue));
+      } catch {}
+    };
+    window.addEventListener('storage', onStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel(PROMO_SPLASH_BC_NAME);
+        bc.onmessage = (ev) => applyIncoming(ev.data);
+      } catch {
+        bc = null;
+      }
+    }
+
+    let socket: Socket | null = null;
+    if (!embed) {
+      try {
+        socket = io({
+          path: '/socket.io',
+          transports: ['websocket', 'polling'],
+          reconnection: true,
+          reconnectionAttempts: Infinity,
+          reconnectionDelay: 1500,
+          reconnectionDelayMax: 10000,
+          query: { gameId: `${cleanGameId}-promo-overlay` },
+        });
+        const joinRoom = () => {
+          socket?.emit('join-overlay', {
+            gameId: cleanGameId,
+            streamer: cleanStreamer,
+            channel: cleanChannel,
+          });
+        };
+        socket.on('connect', joinRoom);
+        if (socket.connected) joinRoom();
+        socket.on('overlay-promo-splash-sync', (payload) => {
+          applyIncoming(payload);
+        });
+      } catch {
+        socket = null;
+      }
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
+      if (socket) {
+        socket.disconnect();
+      }
+    };
+  }, [isOverlay, cleanGameId, cleanStreamer, cleanChannel, embed]);
+
+  return splash;
+}

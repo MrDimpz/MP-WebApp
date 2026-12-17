@@ -14,11 +14,13 @@ import {
   scheduleAutoConnectForStreamer,
 } from "../../lib/live-chat-bridge";
 import {
+  FREE_ROUND_PROMO_DURATION_MS,
   INTERACTIVE_CONTACT_EMAIL,
   INTERACTIVE_CONTACT_TIKTOK_HANDLE,
   INTERACTIVE_CONTACT_TIKTOK_URL,
   InteractiveGameSlug,
   MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY,
+  subscribeFreeRoundPromoSplash,
   useInteractiveDailyLimit,
 } from "../../lib/interactive-daily-limits";
 import {
@@ -31,11 +33,18 @@ import {
 } from "../../lib/unified-game-auth";
 import { useSiteTheme } from "../../lib/site-theme";
 import { UserProfileIcon } from "../user-profile-icon";
-import { getOverlayConfigFromLocation } from "../../lib/live-overlay";
+import {
+  getOverlayConfigFromLocation,
+  publishOverlayPromoSplash,
+} from "../../lib/live-overlay";
 import {
   OverlayAllTimeModalShowcase,
   OverlayAllTimeScoreboard,
 } from "./overlay-all-time-scoreboard";
+import {
+  FreeRoundPromoSplash,
+  OverlayFreeRoundPromoSplash,
+} from "./free-round-promo-splash";
 
 const AdminPortalModal = lazy(() =>
   import("./admin-portal-modal").then((m) => ({ default: m.AdminPortalModal }))
@@ -86,6 +95,7 @@ export function InteractiveStreamGate({
             <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
           )}
         <OverlayAllTimeModalShowcase gameId={gameSlug} />
+        <OverlayFreeRoundPromoSplash gameId={gameSlug} />
       </>
     );
   }
@@ -124,6 +134,10 @@ function InteractiveStreamGateInner({
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [showAllTimeModal, setShowAllTimeModal] = useState(false);
   const [allTimeScope, setAllTimeScope] = useState<InteractiveGameSlug | "all">(gameSlug);
+  const [promoSplash, setPromoSplash] = useState<{
+    triggeredAt: number;
+    durationMs: number;
+  } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unifiedDrawerOpen, setUnifiedDrawerOpen] = useState(false);
   const [hasChildManagedHeader, setHasChildManagedHeader] = useState(false);
@@ -235,8 +249,37 @@ function InteractiveStreamGateInner({
     return undefined;
   }, [hideMobileMenuButton, hasChildManagedHeader, unifiedDrawerOpen]);
 
+  // Show a 3-second branded Thank-You pop-up between round end and scoreboard for free (non-key) rounds
+  useEffect(() => {
+    let hideTimer: number | null = null;
+    const unsub = subscribeFreeRoundPromoSplash(gameSlug, (detail) => {
+      if (activeStreamer) return;
+      const durationMs = detail.durationMs || FREE_ROUND_PROMO_DURATION_MS;
+      const triggeredAt = detail.triggeredAt || Date.now();
+      setPromoSplash({ triggeredAt, durationMs });
+      publishOverlayPromoSplash({
+        gameId: gameSlug,
+        streamer: liveChatBridge.getStatus().username || undefined,
+        durationMs,
+      });
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+      }
+      hideTimer = window.setTimeout(() => {
+        hideTimer = null;
+        setPromoSplash(null);
+      }, durationMs);
+    });
+    return () => {
+      unsub();
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+      }
+    };
+  }, [gameSlug, activeStreamer]);
+
   // Smoothly reveal the Daily Limit screen when a signed-in free user finishes their 3rd round,
-  // or immediately if they already hit the limit before opening or try to start round 4.
+  // allowing the 3s Thank-You pop-up + scoreboard reveal to display cleanly first.
   useEffect(() => {
     if (!isRegisteredSignedIn || dailyLimit.requiresAuth || dailyLimit.isUnlimited || !dailyLimit.isLimitReached) {
       setShowLimitWall(false);
@@ -248,7 +291,7 @@ function InteractiveStreamGateInner({
     }
     const timer = window.setTimeout(() => {
       setShowLimitWall(true);
-    }, 2500);
+    }, 6500);
     return () => window.clearTimeout(timer);
   }, [
     isRegisteredSignedIn,
@@ -1234,6 +1277,11 @@ function InteractiveStreamGateInner({
           />
         )}
       </Suspense>
+      <FreeRoundPromoSplash
+        isOpen={Boolean(promoSplash)}
+        triggeredAt={promoSplash?.triggeredAt}
+        durationMs={promoSplash?.durationMs}
+      />
     </div>
   );
 }

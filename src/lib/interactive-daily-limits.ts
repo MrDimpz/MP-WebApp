@@ -21,6 +21,7 @@ export type InteractiveGameSlug =
   | 'flipgridint';
 
 export const MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY = 3;
+export const FREE_ROUND_PROMO_DURATION_MS = 3000;
 export const INTERACTIVE_CONTACT_EMAIL = 'admin@missingpiecepuzzles.fun';
 export const INTERACTIVE_CONTACT_TIKTOK_HANDLE = '@luverlycuppatea';
 export const INTERACTIVE_CONTACT_TIKTOK_URL = 'https://www.tiktok.com/@luverlycuppatea';
@@ -28,6 +29,7 @@ export const INTERACTIVE_CONTACT_TIKTOK_URL = 'https://www.tiktok.com/@luverlycu
 const DAILY_ROUNDS_STORAGE_KEY = 'mp_interactive_daily_rounds_v1';
 const LIMITS_UPDATED_EVENT = 'mp-interactive-daily-limits-updated';
 const LIMIT_LOCK_NOW_EVENT = 'mp-interactive-daily-limit-lock-now';
+const FREE_ROUND_PROMO_SPLASH_EVENT = 'mp-interactive-free-round-promo-splash';
 const AUTH_SYNC_EVENT = 'mp-interactive-auth-updated';
 const SITE_AUTH_SYNC_EVENT = 'mp-site-auth-updated';
 const UNIFIED_AUTH_SYNC_EVENT = 'unified-auth-updated';
@@ -143,6 +145,44 @@ export function triggerImmediateLimitLock(gameSlug: InteractiveGameSlug): void {
   );
 }
 
+export interface FreeRoundPromoSplashDetail {
+  gameSlug: InteractiveGameSlug;
+  durationMs: number;
+  triggeredAt: number;
+}
+
+export function triggerFreeRoundPromoSplash(
+  gameSlug: InteractiveGameSlug,
+  durationMs: number = FREE_ROUND_PROMO_DURATION_MS
+): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<FreeRoundPromoSplashDetail>(FREE_ROUND_PROMO_SPLASH_EVENT, {
+      detail: {
+        gameSlug,
+        durationMs,
+        triggeredAt: Date.now(),
+      },
+    })
+  );
+}
+
+export function subscribeFreeRoundPromoSplash(
+  gameSlug: InteractiveGameSlug,
+  onTrigger: (detail: FreeRoundPromoSplashDetail) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (e: Event) => {
+    const detail = (e as CustomEvent<FreeRoundPromoSplashDetail>).detail;
+    if (!detail || detail.gameSlug !== gameSlug) return;
+    onTrigger(detail);
+  };
+  window.addEventListener(FREE_ROUND_PROMO_SPLASH_EVENT, handler);
+  return () => {
+    window.removeEventListener(FREE_ROUND_PROMO_SPLASH_EVENT, handler);
+  };
+}
+
 export function hasUnlimitedInteractiveAccess(): boolean {
   if (isTestAuthBypassActive()) return true;
   return hasRegisteredInteractiveAccount() && Boolean(getActiveInteractiveStreamerSession());
@@ -201,7 +241,8 @@ export function getInteractiveGameDailyUsage(
  */
 export function recordInteractiveRoundCompleted(
   gameSlug: InteractiveGameSlug,
-  roundToken?: string
+  roundToken?: string,
+  options?: { skipPromoSplash?: boolean }
 ): InteractiveDailyUsage & { didIncrement: boolean; justReachedLimit: boolean } {
   const uid = getSignedInInteractiveUid();
   if (!uid) {
@@ -240,6 +281,10 @@ export function recordInteractiveRoundCompleted(
   writeDailyRoundsStore(uid, store);
   dispatchLimitsUpdated(gameSlug);
 
+  if (!options?.skipPromoSplash) {
+    triggerFreeRoundPromoSplash(gameSlug, FREE_ROUND_PROMO_DURATION_MS);
+  }
+
   const usage = getInteractiveGameDailyUsage(gameSlug);
   return {
     ...usage,
@@ -271,7 +316,9 @@ export function tryConsumeOrCheckNextRound(
   }
 
   if (prevRoundToken) {
-    recordInteractiveRoundCompleted(gameSlug, prevRoundToken);
+    recordInteractiveRoundCompleted(gameSlug, prevRoundToken, {
+      skipPromoSplash: true,
+    });
   }
 
   const usage = getInteractiveGameDailyUsage(gameSlug);

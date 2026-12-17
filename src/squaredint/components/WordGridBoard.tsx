@@ -16,6 +16,7 @@ interface WordGridBoardProps {
   rotationSteps: number; // Monotonically increasing 90-deg steps (0, 1, 2, 3, 4...)
   boardDarkMode: boolean; // Toggles the game board & tiles between Dark and Light board themes
   shakeTrigger: number;
+  overlayWatermarkLogo?: boolean;
 }
 
 export const WordGridBoard: React.FC<WordGridBoardProps> = ({
@@ -32,6 +33,7 @@ export const WordGridBoard: React.FC<WordGridBoardProps> = ({
   rotationSteps,
   boardDarkMode,
   shakeTrigger,
+  overlayWatermarkLogo = false,
 }) => {
   const boardRef = useRef<HTMLDivElement | null>(null);
   const tileRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -282,6 +284,26 @@ export const WordGridBoard: React.FC<WordGridBoardProps> = ({
                   : 'w-[310px] h-[310px] sm:w-[384px] sm:h-[384px]'
             }`}
           >
+            {/* Overlay Board Watermark Logo (20% opacity behind letter tiles) */}
+            {overlayWatermarkLogo && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden rounded-[20px] p-4"
+              >
+                <img
+                  src="/assets/aistudio/3d_logo_944e5372.png"
+                  alt=""
+                  style={{
+                    transform: `rotate(${-rotationAngle}deg)`,
+                    transition: 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    willChange: 'transform',
+                    backfaceVisibility: 'hidden',
+                  }}
+                  className="w-[88%] h-[88%] object-contain opacity-20 select-none"
+                />
+              </div>
+            )}
+
             {/* SVG Path Connection Overlay */}
             <svg
               className="absolute inset-0 w-full h-full pointer-events-none z-20"
@@ -353,7 +375,7 @@ export const WordGridBoard: React.FC<WordGridBoardProps> = ({
             {/* Grid Cells */}
             <div
               key={`${size}-${grid.join('')}`}
-              className="grid w-full h-full"
+              className="relative z-10 grid w-full h-full"
               style={{
                 gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
                 gridTemplateRows: `repeat(${size}, minmax(0, 1fr))`,
@@ -391,15 +413,19 @@ export const WordGridBoard: React.FC<WordGridBoardProps> = ({
                         ? 'z-10 scale-[1.04] bg-gradient-to-br from-[#FFE566] via-[#F6C915] to-[#D49B27] text-[#1D0830] shadow-[0_0_18px_rgba(246,201,21,0.55),inset_0_1px_2px_rgba(255,255,255,0.9)] border-2 border-[#FFFBEB]'
                         : isDepleted
                           ? boardDarkMode
-                            ? 'bg-[#0C0216]/80 text-[#583E70]/40 border border-[#2D1147]/35 shadow-inner'
-                            : 'bg-[#24063A]/65 text-[#8A6FA0]/45 border border-[#58287F]/30 shadow-inner'
+                            ? 'bg-[#0C0216]/65 text-[#583E70]/40 border border-[#2D1147]/35 shadow-inner'
+                            : 'bg-[#24063A]/55 text-[#8A6FA0]/45 border border-[#58287F]/30 shadow-inner'
                           : isHintedCell
                             ? boardDarkMode
-                              ? 'bg-gradient-to-br from-[#351454] to-[#230B3A] text-[#FDE047] border-2 border-[#F6C915] shadow-[0_0_15px_rgba(246,201,21,0.55)]'
-                              : 'bg-gradient-to-br from-[#FAFBFD] to-[#E6E8F0] text-[#1E1B24] border-2 border-[#F6C915] shadow-[0_0_15px_rgba(246,201,21,0.55)]'
+                              ? 'bg-gradient-to-br from-[#351454]/80 to-[#230B3A]/80 text-[#FDE047] border-2 border-[#F6C915] shadow-[0_0_15px_rgba(246,201,21,0.55)]'
+                              : 'bg-gradient-to-br from-[#FAFBFD]/85 to-[#E6E8F0]/85 text-[#1E1B24] border-2 border-[#F6C915] shadow-[0_0_15px_rgba(246,201,21,0.55)]'
                             : boardDarkMode
-                              ? 'bg-gradient-to-br from-[#2E1149] via-[#230B3A] to-[#170628] text-[#F5F3F7] border border-[#6E359E]/55 shadow-[0_4px_10px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.12)] hover:brightness-110'
-                              : 'bg-gradient-to-br from-[#FFFFFF] via-[#F4F5F8] to-[#DFE3EC] text-[#1D1924] border border-white/85 shadow-[0_4px_10px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.9)] hover:brightness-105'
+                              ? overlayWatermarkLogo
+                                ? 'bg-gradient-to-br from-[#2E1149]/70 via-[#230B3A]/70 to-[#170628]/70 text-[#F5F3F7] border border-[#6E359E]/55 shadow-[0_4px_10px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.12)] hover:brightness-110'
+                                : 'bg-gradient-to-br from-[#2E1149] via-[#230B3A] to-[#170628] text-[#F5F3F7] border border-[#6E359E]/55 shadow-[0_4px_10px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.12)] hover:brightness-110'
+                              : overlayWatermarkLogo
+                                ? 'bg-gradient-to-br from-[#FFFFFF]/75 via-[#F4F5F8]/75 to-[#DFE3EC]/75 text-[#1D1924] border border-white/85 shadow-[0_4px_10px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.9)] hover:brightness-105'
+                                : 'bg-gradient-to-br from-[#FFFFFF] via-[#F4F5F8] to-[#DFE3EC] text-[#1D1924] border border-white/85 shadow-[0_4px_10px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.9)] hover:brightness-105'
                     }`}
                   >
                     {/* Inner Upright Content Wrapper — Counter-rotates smoothly with zero flash or reset */}

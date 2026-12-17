@@ -1255,6 +1255,39 @@ async function startServer() {
     });
   });
 
+  app.post("/api/overlay/promo-splash", (req, res) => {
+    applyOverlayNoCacheHeaders(res);
+    const body = req.body || {};
+    const gameId = String(body.gameId || "")
+      .trim()
+      .toLowerCase();
+    const streamer = sanitizeOverlayStreamer(body.streamer);
+    const channel = sanitizeOverlayChannel(body.channel);
+    if (!gameId) {
+      res.status(400).json({ ok: false, error: "Missing gameId" });
+      return;
+    }
+    const durationMs = Math.max(1000, Math.min(10_000, Number(body.durationMs) || 3000));
+    const triggeredAt = Number(body.triggeredAt) || Date.now();
+    const expiresAt = Number(body.expiresAt) || triggeredAt + durationMs;
+
+    const rooms: string[] = [];
+    if (channel) rooms.push(`overlay:${gameId}:ch:${channel}`);
+    if (streamer) rooms.push(`overlay:${gameId}:s:${streamer}`);
+    rooms.push(`overlay:${gameId}:default`);
+
+    io.to(rooms).emit("overlay-promo-splash-sync", {
+      gameId,
+      channel,
+      streamer,
+      triggeredAt,
+      durationMs,
+      expiresAt,
+    });
+
+    res.json({ ok: true, triggeredAt, expiresAt });
+  });
+
   app.post("/api/overlay/state", (req, res) => {
     applyOverlayNoCacheHeaders(res);
     const body = req.body || {};
@@ -3277,6 +3310,31 @@ async function startServer() {
         isOpen,
         modalState,
         senderSocket: socket,
+      });
+    });
+
+    socket.on("overlay-promo-splash", (payload) => {
+      if (!payload || typeof payload !== "object") return;
+      const gameId = String(payload.gameId || "").trim().toLowerCase();
+      const streamer = sanitizeOverlayStreamer(payload.streamer);
+      const channel = sanitizeOverlayChannel(payload.channel);
+      if (!gameId) return;
+      const durationMs = Math.max(1000, Math.min(10_000, Number(payload.durationMs) || 3000));
+      const triggeredAt = Number(payload.triggeredAt) || Date.now();
+      const expiresAt = Number(payload.expiresAt) || triggeredAt + durationMs;
+
+      const rooms: string[] = [];
+      if (channel) rooms.push(`overlay:${gameId}:ch:${channel}`);
+      if (streamer) rooms.push(`overlay:${gameId}:s:${streamer}`);
+      rooms.push(`overlay:${gameId}:default`);
+
+      socket.to(rooms).emit("overlay-promo-splash-sync", {
+        gameId,
+        channel,
+        streamer,
+        triggeredAt,
+        durationMs,
+        expiresAt,
       });
     });
 
