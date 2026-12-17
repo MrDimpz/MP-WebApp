@@ -153,11 +153,11 @@ export function SetupView({ snapshot }: SetupViewProps) {
           : 'Add one or more TikTok creator handles in Message Studio or .env',
     },
     {
-      name: 'DISCORD_BOT_TOKEN',
+      name: 'TTLU_DISCORD_BOT_TOKEN',
       ready: snapshot.config.hasDiscordToken,
       detail: snapshot.config.hasDiscordToken
-        ? 'Configured securely in server environment'
-        : 'Add DISCORD_BOT_TOKEN to your local .env file (or Secrets panel) — kept strictly server-side',
+        ? 'Dedicated TTLU Discord bot token configured securely on the server'
+        : 'Add TTLU_DISCORD_BOT_TOKEN to your server environment variables (kept separate from CakePing)',
     },
     {
       name: 'DISCORD CHANNELS',
@@ -199,7 +199,7 @@ node index.js
               Runtime Environment Readiness
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Secrets such as <code className="text-slate-300">DISCORD_BOT_TOKEN</code> are read exclusively on the server and never exposed to the browser.
+              Secrets such as <code className="text-slate-300">TTLU_DISCORD_BOT_TOKEN</code> are read exclusively on the server and never exposed to the browser.
             </p>
           </div>
           <a

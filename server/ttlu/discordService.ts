@@ -1,5 +1,11 @@
-import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { resolveChannelIdForStreamer, type TtluRuntimeConfig } from './config.ts';
+import { AttachmentBuilder, Client, Events, GatewayIntentBits } from 'discord.js';
+import {
+  normalizeHexColor,
+  normalizeHttpUrl,
+  normalizeTikTokUsername,
+  resolveChannelIdForStreamer,
+  type TtluRuntimeConfig,
+} from './config.ts';
 import type { DetectedLevelUpEvent } from './detector.ts';
 import { createDiscordJsMessage } from './templateEngine.ts';
 
@@ -8,6 +14,84 @@ interface CachedChannelEntry {
   id: string;
   name: string;
   guildName: string | null;
+}
+
+const DISCORD_IMAGE_EXT_BY_MIME: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+async function fetchDiscordCompatibleImage(
+  rawUrl: string
+): Promise<{ buffer: Buffer; ext: string } | null> {
+  const url = normalizeHttpUrl(rawUrl);
+  if (!url) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'image/png,image/jpeg,image/webp,image/gif,*/*;q=0.8',
+        Referer: 'https://www.tiktok.com/',
+      },
+    });
+    if (!res.ok) return null;
+    const rawMime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const ext = DISCORD_IMAGE_EXT_BY_MIME[rawMime];
+    if (!ext) return null;
+    const arrBuf = await res.arrayBuffer();
+    if (!arrBuf || arrBuf.byteLength < 64 || arrBuf.byteLength > 6 * 1024 * 1024) {
+      return null;
+    }
+    return { buffer: Buffer.from(arrBuf), ext };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchTikTokProfileAvatarUrl(rawUsername: string): Promise<string> {
+  const clean = normalizeTikTokUsername(rawUsername);
+  if (!clean) return '';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(`https://www.tiktok.com/@${encodeURIComponent(clean)}`, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    });
+    if (!res.ok) return '';
+    const html = await res.text();
+    const match =
+      html.match(/"avatarThumb"\s*:\s*"([^"]+)"/) ||
+      html.match(/"avatarMedium"\s*:\s*"([^"]+)"/) ||
+      html.match(/"avatarLarger"\s*:\s*"([^"]+)"/);
+    if (!match?.[1]) return '';
+    return match[1].replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function buildFallbackAvatarUrl(eventData: DetectedLevelUpEvent, embedColor: string): string {
+  const label = (eventData.nickname || eventData.username || 'TT').trim();
+  const bg = normalizeHexColor(embedColor, '#FE2C55').slice(1);
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(label)}&background=${bg}&color=ffffff&size=256&bold=true&format=png`;
 }
 
 export class DiscordService {
@@ -66,7 +150,7 @@ export class DiscordService {
 
   async connect(token: string, channelIdsInput: string | string[]) {
     if (!token) {
-      throw new Error('DISCORD_BOT_TOKEN is missing.');
+      throw new Error('TTLU_DISCORD_BOT_TOKEN is missing.');
     }
     const channelIds = Array.from(
       new Set(
@@ -91,7 +175,9 @@ export class DiscordService {
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(
-          new Error('Discord bot login timed out after 15 seconds. Verify DISCORD_BOT_TOKEN.')
+          new Error(
+            'Discord bot login timed out after 15 seconds. Verify TTLU_DISCORD_BOT_TOKEN.'
+          )
         );
       }, 15000);
 
@@ -145,8 +231,56 @@ export class DiscordService {
     }
 
     const target = await this.resolveAndCacheChannel(targetChannelId);
-    const { payload, messageOptions } = createDiscordJsMessage(eventData, config);
-    const sent = await target.channel.send(messageOptions);
+
+    let effectiveAvatarUrl = normalizeHttpUrl(eventData.avatarUrl);
+    let attachedAvatar: { attachment: AttachmentBuilder; filename: string } | null = null;
+
+    if (config.embedShowThumbnail) {
+      // 1) Try downloading the live event's TikTok avatar so Discord never fails on signed/expiring CDN links
+      let downloaded = effectiveAvatarUrl
+        ? await fetchDiscordCompatibleImage(effectiveAvatarUrl)
+        : null;
+
+      // 2) If missing or HEIC/blocked, look up the viewer's TikTok profile page avatar
+      if (!downloaded && eventData.username) {
+        const scrapedUrl = await fetchTikTokProfileAvatarUrl(eventData.username);
+        if (scrapedUrl) {
+          effectiveAvatarUrl = scrapedUrl;
+          downloaded = await fetchDiscordCompatibleImage(scrapedUrl);
+        }
+      }
+
+      // 3) Final fallback (e.g. test alerts or private profiles): clean PNG initials avatar
+      const fallbackUrl = buildFallbackAvatarUrl(eventData, config.embedColor);
+      if (!downloaded) {
+        downloaded = await fetchDiscordCompatibleImage(fallbackUrl);
+        if (!effectiveAvatarUrl) {
+          effectiveAvatarUrl = fallbackUrl;
+        }
+      }
+
+      if (downloaded) {
+        const filename = `viewer-avatar.${downloaded.ext}`;
+        attachedAvatar = {
+          attachment: new AttachmentBuilder(downloaded.buffer, { name: filename }),
+          filename,
+        };
+      }
+    }
+
+    const enrichedEvent: DetectedLevelUpEvent = {
+      ...eventData,
+      avatarUrl: effectiveAvatarUrl,
+    };
+    const { payload, messageOptions } = createDiscordJsMessage(enrichedEvent, config);
+
+    const finalMessageOptions: Record<string, unknown> = { ...messageOptions };
+    if (attachedAvatar && config.embedShowThumbnail && messageOptions.embeds?.[0]) {
+      messageOptions.embeds[0].setThumbnail(`attachment://${attachedAvatar.filename}`);
+      finalMessageOptions.files = [attachedAvatar.attachment];
+    }
+
+    const sent = await target.channel.send(finalMessageOptions);
 
     this.onLog(
       'success',

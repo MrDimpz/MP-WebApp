@@ -312,7 +312,8 @@ export function loadConfigFromEnv(
     tiktokUsernames,
     tiktokUsername: tiktokUsernames[0],
     hasConfiguredTiktokUsername: parsedUsers.length > 0,
-    discordBotToken: (env.TTLU_DISCORD_BOT_TOKEN || env.DISCORD_BOT_TOKEN || '').trim(),
+    // Dedicated env var so TTLU never reuses CakePing's DISCORD_BOT_TOKEN
+    discordBotToken: (env.TTLU_DISCORD_BOT_TOKEN || '').trim(),
     discordChannelId: normalizeDiscordChannelId(
       env.TTLU_DISCORD_CHANNEL_ID || env.DISCORD_CHANNEL_ID || ''
     ),
@@ -446,7 +447,7 @@ export function validateRuntimeConfig(
   if (requireDiscord) {
     if (!config.discordBotToken || config.discordBotToken.includes('YOUR_DISCORD_BOT_TOKEN')) {
       errors.push(
-        'Missing TTLU_DISCORD_BOT_TOKEN (or DISCORD_BOT_TOKEN): Add your Discord Bot token in server environment variables from the Discord Developer Portal.'
+        'Missing TTLU_DISCORD_BOT_TOKEN: Add your dedicated TTLU Discord Bot token in server environment variables (separate from CakePing).'
       );
     }
     if (targetStreamer) {

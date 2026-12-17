@@ -47,11 +47,18 @@ export function createMockLevelUpEvent(
     config.tiktokUsername ||
     'creator_live';
 
+  const username = overrides.username || 'fancyfrog99';
+  const nickname = overrides.nickname !== undefined ? overrides.nickname : 'Fancy Frog';
+  const accentHex = (config.embedColor || '#FE2C55').replace(/^#/, '') || 'FE2C55';
+  const defaultMockAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+    nickname || username
+  )}&background=${encodeURIComponent(accentHex)}&color=ffffff&size=256&bold=true&format=png`;
+
   return {
     userId: overrides.userId || '9001884210',
-    username: overrides.username || 'fancyfrog99',
-    nickname: overrides.nickname !== undefined ? overrides.nickname : 'Fancy Frog',
-    avatarUrl: overrides.avatarUrl || '',
+    username,
+    nickname,
+    avatarUrl: overrides.avatarUrl || defaultMockAvatar,
     level,
     oldLevel,
     streamer: overrides.streamer || defaultStreamer,

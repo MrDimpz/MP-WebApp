@@ -184,7 +184,7 @@ export default function App() {
           showNotice(
             'error',
             data.error ||
-              'Missing required .env credentials. Open Local Setup to configure DISCORD_BOT_TOKEN and DISCORD_CHANNEL_ID.'
+              'Missing required credentials. Set TTLU_DISCORD_BOT_TOKEN on the server and a target Channel ID.'
           );
           setActiveTab('setup');
           return;
@@ -232,7 +232,7 @@ export default function App() {
       } else {
         showNotice(
           'info',
-          'Offline test alert formatted and logged in Detection Lab. Add DISCORD_BOT_TOKEN & Channel ID to deliver live to Discord.'
+          'Offline test alert formatted and logged in Detection Lab. Add TTLU_DISCORD_BOT_TOKEN on the server & a Channel ID to deliver live to Discord.'
         );
       }
     } catch {

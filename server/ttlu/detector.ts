@@ -41,6 +41,7 @@ export interface TrackedUserEntry {
   level: number;
   username: string;
   nickname: string;
+  avatarUrl?: string;
   updatedAt: number;
 }
 
@@ -71,10 +72,41 @@ function toPositiveInt(value: unknown): number | null {
   return Math.floor(num);
 }
 
+function normalizeAvatarCandidate(val: unknown): string {
+  if (!val || typeof val !== 'string') return '';
+  const s = val.trim();
+  if (!s || s === 'undefined' || s === 'null') return '';
+  if (s.startsWith('//')) return `https:${s}`;
+  if (s.startsWith('http://') || s.startsWith('https://')) return s;
+  return '';
+}
+
+function pickBestDiscordAvatarUrl(candidates: unknown[]): string {
+  const valid: string[] = [];
+  for (const raw of candidates) {
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        const cleaned = normalizeAvatarCandidate(item);
+        if (cleaned) valid.push(cleaned);
+      }
+    } else {
+      const cleaned = normalizeAvatarCandidate(raw);
+      if (cleaned) valid.push(cleaned);
+    }
+  }
+  if (valid.length === 0) return '';
+  // Prefer JPEG/PNG/WebP over HEIC/HEIF because Discord embeds cannot render HEIC thumbnails
+  const nonHeic = valid.find((url) => !/\.heic(\b|\?|$)|\.heif(\b|\?|$)|tplv-.*heic/i.test(url));
+  return nonHeic || valid[0];
+}
+
 export function extractViewerInfo(payload: Record<string, any> | null | undefined) {
   if (!payload || typeof payload !== 'object') return null;
 
-  const u = payload.user && typeof payload.user === 'object' ? payload.user : payload;
+  const u =
+    (payload.user && typeof payload.user === 'object' ? payload.user : null) ||
+    (payload.userDetails && typeof payload.userDetails === 'object' ? payload.userDetails : null) ||
+    payload;
   const userId = String(
     u.userId ?? u.id ?? payload.userId ?? u.secUid ?? u.uniqueId ?? payload.uniqueId ?? ''
   ).trim();
@@ -83,16 +115,53 @@ export function extractViewerInfo(payload: Record<string, any> | null | undefine
   );
   const nickname = String(u.nickname ?? payload.nickname ?? '').trim();
 
-  let avatarUrl = '';
-  if (typeof payload.profilePictureUrl === 'string' && payload.profilePictureUrl) {
-    avatarUrl = payload.profilePictureUrl;
-  } else if (typeof u.profilePictureUrl === 'string' && u.profilePictureUrl) {
-    avatarUrl = u.profilePictureUrl;
-  } else if (Array.isArray(u.profilePicture?.url) && u.profilePicture.url[0]) {
-    avatarUrl = u.profilePicture.url[0];
-  } else if (Array.isArray(u.avatarThumb?.urlList) && u.avatarThumb.urlList[0]) {
-    avatarUrl = u.avatarThumb.urlList[0];
+  const pieceAvatarCandidates: unknown[] = [];
+  const pieces =
+    payload.common?.displayText?.pieces ??
+    payload.content?.pieces ??
+    payload.displayText?.pieces ??
+    [];
+  if (Array.isArray(pieces)) {
+    for (const piece of pieces) {
+      const pu = piece?.userValue?.user;
+      if (pu && typeof pu === 'object') {
+        pieceAvatarCandidates.push(
+          pu.profilePictureUrl,
+          pu.profilePicture?.urls,
+          pu.profilePicture?.url,
+          pu.profilePicture?.urlList,
+          pu.avatarThumb?.urls,
+          pu.avatarThumb?.urlList
+        );
+      }
+    }
   }
+
+  const avatarUrl = pickBestDiscordAvatarUrl([
+    payload.profilePictureUrl,
+    payload.avatarUrl,
+    payload.avatar,
+    u.profilePictureUrl,
+    u.avatarUrl,
+    u.avatar,
+    u.profilePicture?.urls,
+    u.profilePicture?.url,
+    u.profilePicture?.urlList,
+    u.profilePicture?.mUrls,
+    u.profile_picture?.urls,
+    u.profile_picture?.url_list,
+    u.avatarThumb?.urls,
+    u.avatarThumb?.url,
+    u.avatarThumb?.urlList,
+    u.avatarThumb?.mUrls,
+    u.avatarMedium?.urls,
+    u.avatarMedium?.urlList,
+    u.avatarLarge?.urls,
+    u.avatarLarge?.urlList,
+    u.profilePictureUrlList,
+    payload.userDetails?.profilePictureUrls,
+    ...pieceAvatarCandidates,
+  ]);
 
   if (!userId && !uniqueId && !nickname) {
     return null;
@@ -225,6 +294,7 @@ export class TeamLevelUpDetector {
   streamer: string;
   debugEvents: boolean;
   userLevelMap: Map<string, TrackedUserEntry>;
+  viewerAvatarMap: Map<string, string>;
   dedupCache: Map<
     string,
     { expiresAt: number; createdAt: number; streamer: string; username: string; level: number }
@@ -252,6 +322,7 @@ export class TeamLevelUpDetector {
     this.streamer = normalizeTikTokUsername(streamer) || 'creator';
     this.debugEvents = Boolean(debugEvents);
     this.userLevelMap = new Map();
+    this.viewerAvatarMap = new Map();
     this.dedupCache = new Map();
     this.stats = {
       eventsScanned: 0,
@@ -288,6 +359,7 @@ export class TeamLevelUpDetector {
 
   clearState() {
     this.userLevelMap.clear();
+    this.viewerAvatarMap.clear();
     this.dedupCache.clear();
     this.stats = {
       eventsScanned: 0,
@@ -428,6 +500,26 @@ export class TeamLevelUpDetector {
     const previousRecord = this.userLevelMap.get(userMapKey);
     const lastKnownLevel = previousRecord?.level ?? null;
 
+    // Remember viewer's profile picture across chat/gift/member/roomUser events
+    const avatarKeys = [
+      viewer.userId ? `id:${viewer.userId}` : '',
+      viewer.username ? `u:${viewer.username.toLowerCase()}` : '',
+    ].filter(Boolean);
+    if (viewer.avatarUrl) {
+      for (const k of avatarKeys) {
+        this.viewerAvatarMap.set(k, viewer.avatarUrl);
+      }
+      if (this.viewerAvatarMap.size > 4000) {
+        const firstKey = this.viewerAvatarMap.keys().next().value;
+        if (firstKey) this.viewerAvatarMap.delete(firstKey);
+      }
+    }
+    const resolvedAvatarUrl =
+      viewer.avatarUrl ||
+      previousRecord?.avatarUrl ||
+      avatarKeys.map((k) => this.viewerAvatarMap.get(k)).find(Boolean) ||
+      '';
+
     // LAYER 1: Explicit DisplayType / Label / Action / SuperFan Pattern Match
     let detectedLevel: number | null = null;
     let sourceLayer: string | null = null;
@@ -492,6 +584,7 @@ export class TeamLevelUpDetector {
         level: highestLevel,
         username: viewer.username,
         nickname: viewer.nickname,
+        avatarUrl: resolvedAvatarUrl,
         updatedAt: now,
       });
     } else if (detectedLevel !== null) {
@@ -503,6 +596,7 @@ export class TeamLevelUpDetector {
         level: highestLevel,
         username: viewer.username,
         nickname: viewer.nickname,
+        avatarUrl: resolvedAvatarUrl,
         updatedAt: now,
       });
     }
@@ -532,7 +626,7 @@ export class TeamLevelUpDetector {
       userId: viewer.userId,
       username: viewer.username,
       nickname: viewer.nickname,
-      avatarUrl: viewer.avatarUrl,
+      avatarUrl: resolvedAvatarUrl,
       level: detectedLevel,
       oldLevel,
       streamer: activeStreamer,
