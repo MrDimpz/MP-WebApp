@@ -354,7 +354,12 @@ export default function App() {
     <div className="min-h-screen bg-[#0B0F17] text-slate-100 flex relative z-10">
       {/* Desktop Sidebar (248px) */}
       <aside className="hidden lg:flex lg:flex-col lg:w-[248px] shrink-0 border-r border-slate-800/80 bg-[#0E1420]">
-        <div className="h-16 px-5 flex items-center border-b border-slate-800/80">
+        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-800/80">
+          <img
+            src="/assets/aistudio/Heart-Me-Flex_1d44d8ef.webp"
+            alt="TeamLevel Bot avatar"
+            className="w-7 h-7 rounded-full object-contain bg-slate-900 p-0.5 shrink-0"
+          />
           <span className="font-display text-[15px] font-bold tracking-tight text-white whitespace-nowrap">
             TeamLevel Bot
           </span>
@@ -445,7 +450,14 @@ export default function App() {
           />
           <div className="relative z-10 w-64 bg-[#0E1420] border-r border-slate-800 flex flex-col">
             <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
-              <span className="font-display text-sm font-bold text-white">TeamLevel Bot</span>
+              <div className="flex items-center gap-2">
+                <img
+                  src="/assets/aistudio/Heart-Me-Flex_1d44d8ef.webp"
+                  alt="TeamLevel Bot avatar"
+                  className="w-6 h-6 rounded-full object-contain bg-slate-900 p-0.5 shrink-0"
+                />
+                <span className="font-display text-sm font-bold text-white">TeamLevel Bot</span>
+              </div>
               <button
                 type="button"
                 aria-label="Close menu"

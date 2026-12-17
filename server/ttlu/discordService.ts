@@ -1,3 +1,7 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { AttachmentBuilder, Client, Events, GatewayIntentBits } from 'discord.js';
 import {
   normalizeHexColor,
@@ -8,6 +12,56 @@ import {
 } from './config.ts';
 import type { DetectedLevelUpEvent } from './detector.ts';
 import { createDiscordJsMessage } from './templateEngine.ts';
+import { loadTtluBotAvatarSyncMarker, saveTtluBotAvatarSyncMarker } from './storage.ts';
+
+const AVATAR_MARKER_FILE = path.resolve(process.cwd(), '.relay_data', 'ttlu_avatar_sync.json');
+let inMemoryAvatarSyncMarker: string | null = null;
+
+function loadTtluBotAvatarAsset(): { buffer: Buffer; hash: string } | null {
+  try {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'ttlu-discord-avatar.png'),
+      path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'ttlu-discord-avatar.png'),
+      path.resolve(currentDir, '..', '..', 'public', 'assets', 'aistudio', 'ttlu-discord-avatar.png'),
+      path.resolve(currentDir, '..', '..', 'dist', 'assets', 'aistudio', 'ttlu-discord-avatar.png'),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        const buffer = fs.readFileSync(candidate);
+        if (buffer.byteLength > 64) {
+          const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 16);
+          return { buffer, hash };
+        }
+      }
+    }
+  } catch {
+    // Ignore asset lookup errors
+  }
+  return null;
+}
+
+function readLocalAvatarSyncMarker(): string | null {
+  try {
+    if (!fs.existsSync(AVATAR_MARKER_FILE)) return null;
+    const parsed = JSON.parse(fs.readFileSync(AVATAR_MARKER_FILE, 'utf8'));
+    return typeof parsed?.marker === 'string' ? parsed.marker : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalAvatarSyncMarker(marker: string): void {
+  try {
+    const dir = path.dirname(AVATAR_MARKER_FILE);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(AVATAR_MARKER_FILE, JSON.stringify({ marker }), 'utf8');
+  } catch {
+    // Ignore read-only filesystem errors
+  }
+}
 
 interface CachedChannelEntry {
   channel: { send: (options: Record<string, unknown>) => Promise<{ id: string }> };
@@ -199,6 +253,8 @@ export class DiscordService {
       });
     });
 
+    await this.syncBotAvatarIfNeeded(client);
+
     this.defaultChannelId = channelIds[0];
     const resolvedChannels: CachedChannelEntry[] = [];
     for (const id of channelIds) {
@@ -218,6 +274,43 @@ export class DiscordService {
       guildName: resolvedChannels[0]?.guildName || null,
       channels: resolvedChannels.map(({ id, name, guildName }) => ({ id, name, guildName })),
     };
+  }
+
+  private async syncBotAvatarIfNeeded(client: Client): Promise<void> {
+    if (!client.user) return;
+    const asset = loadTtluBotAvatarAsset();
+    if (!asset) return;
+
+    const desiredMarker = `${client.user.id}:${asset.hash}`;
+    if (inMemoryAvatarSyncMarker === desiredMarker) return;
+
+    const localMarker = readLocalAvatarSyncMarker();
+    if (localMarker === desiredMarker) {
+      inMemoryAvatarSyncMarker = desiredMarker;
+      return;
+    }
+
+    const dbMarker = await loadTtluBotAvatarSyncMarker();
+    if (dbMarker === desiredMarker) {
+      inMemoryAvatarSyncMarker = desiredMarker;
+      writeLocalAvatarSyncMarker(desiredMarker);
+      return;
+    }
+
+    try {
+      await client.user.setAvatar(asset.buffer);
+      inMemoryAvatarSyncMarker = desiredMarker;
+      writeLocalAvatarSyncMarker(desiredMarker);
+      await saveTtluBotAvatarSyncMarker(desiredMarker);
+      this.onLog('info', 'Updated TTLU Discord bot avatar.');
+    } catch (err) {
+      // Never block alerts or monitoring if Discord rate-limits avatar updates
+      inMemoryAvatarSyncMarker = desiredMarker;
+      this.onLog(
+        'warn',
+        `Could not update Discord bot avatar automatically: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
   }
 
   async sendLevelUpAlert(eventData: DetectedLevelUpEvent, config: TtluRuntimeConfig) {

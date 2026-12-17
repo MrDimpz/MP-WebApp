@@ -189,9 +189,11 @@ export function DiscordPreview({
         >
           <div className="flex items-start gap-3.5">
             {/* Bot Avatar */}
-            <div className="w-10 h-10 rounded-full bg-[#5865F2] flex items-center justify-center text-white font-display font-bold text-sm shrink-0 select-none">
-              TL
-            </div>
+            <img
+              src="/assets/aistudio/Heart-Me-Flex_1d44d8ef.webp"
+              alt="Team Level Bot avatar"
+              className="w-10 h-10 rounded-full object-contain bg-[#1E1F22] p-0.5 shrink-0 select-none"
+            />
 
             <div className="min-w-0 flex-1">
               {/* Bot Name + APP Tag + Timestamp */}

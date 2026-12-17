@@ -110,3 +110,38 @@ export async function saveTtluConfigToMysql(
     return { saved: false, updatedAt: null };
   }
 }
+
+const TTLU_AVATAR_SYNC_KEY = 'bot_avatar_sync';
+
+export async function loadTtluBotAvatarSyncMarker(): Promise<string | null> {
+  try {
+    const pool = await getReadyTtluMysqlPool();
+    if (!pool) return null;
+    const [rows] = await pool.execute<TtluSettingsRow[]>(
+      'SELECT config_json FROM ttlu_settings WHERE setting_key = ? LIMIT 1',
+      [TTLU_AVATAR_SYNC_KEY]
+    );
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const parsed = JSON.parse(String(rows[0].config_json || '{}'));
+    return typeof parsed?.marker === 'string' ? parsed.marker : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTtluBotAvatarSyncMarker(marker: string): Promise<void> {
+  try {
+    const pool = await getReadyTtluMysqlPool();
+    if (!pool) return;
+    await pool.execute(
+      `INSERT INTO ttlu_settings (setting_key, config_json, updated_at)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         config_json = VALUES(config_json),
+         updated_at = VALUES(updated_at)`,
+      [TTLU_AVATAR_SYNC_KEY, JSON.stringify({ marker }), Date.now()]
+    );
+  } catch {
+    // Non-fatal metadata write
+  }
+}
