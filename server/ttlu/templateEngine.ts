@@ -301,6 +301,8 @@ export interface LiveAlertEventData {
 export interface LiveTemplateContext {
   streamer: string;
   streamerName: string;
+  plainStreamerName: string;
+  displayName: string;
   nickname: string;
   username: string;
   handle: string;
@@ -313,13 +315,24 @@ export interface LiveTemplateContext {
 
 export function buildLiveTemplateContext(
   eventData: LiveAlertEventData,
-  config: Pick<TtluRuntimeConfig, 'tiktokUsername'>
+  config: Pick<
+    TtluRuntimeConfig,
+    'tiktokUsername' | 'liveNameDisplayMode' | 'liveCreatorNicknames'
+  >
 ): LiveTemplateContext {
   const streamer =
     normalizeTikTokUsername(eventData.streamer || config.tiktokUsername || 'creator') || 'creator';
-  const rawNick = String(eventData.streamerNickname || '').trim();
-  const streamerName = rawNick || streamer;
+  const configuredNick = String(config.liveCreatorNicknames?.[streamer.toLowerCase()] || '').trim();
+  const eventNick = String(eventData.streamerNickname || '').trim();
+  const rawNick = configuredNick || eventNick;
+  const nickname = rawNick || streamer;
   const handle = `@${streamer}`;
+  const displayMode = config.liveNameDisplayMode || 'both';
+  const streamerName = resolveDisplayName({ nickname: rawNick, username: streamer }, displayMode);
+  const plainStreamerName =
+    displayMode === 'linked'
+      ? resolveDisplayName({ nickname: rawNick, username: streamer }, 'both')
+      : streamerName;
   const streamTitle = String(eventData.streamTitle || '').trim() || `Live on TikTok!`;
   const profileUrl = `https://www.tiktok.com/@${encodeURIComponent(streamer)}`;
   const streamUrl = `https://www.tiktok.com/@${encodeURIComponent(streamer)}/live`;
@@ -332,7 +345,9 @@ export function buildLiveTemplateContext(
   return {
     streamer,
     streamerName,
-    nickname: streamerName,
+    plainStreamerName,
+    displayName: streamerName,
+    nickname,
     username: streamer,
     handle,
     streamTitle,
@@ -343,11 +358,18 @@ export function buildLiveTemplateContext(
   };
 }
 
-export function formatLiveTemplate(template: string, data: LiveTemplateContext): string {
+export function formatLiveTemplate(
+  template: string,
+  data: LiveTemplateContext,
+  { plainStreamerName = false } = {}
+): string {
   if (!template || typeof template !== 'string') return '';
+  const resolvedName =
+    plainStreamerName && data.plainStreamerName ? data.plainStreamerName : data.streamerName;
   const lookup: Record<string, string> = {
     streamer: data.streamer,
-    streamerName: data.streamerName,
+    streamerName: resolvedName,
+    displayName: resolvedName,
     nickname: data.nickname,
     username: data.username,
     handle: data.handle,
@@ -358,7 +380,7 @@ export function formatLiveTemplate(template: string, data: LiveTemplateContext):
     roomId: data.roomId,
   };
   return template.replace(
-    /\{(streamer|streamerName|nickname|username|handle|streamTitle|streamUrl|profileUrl|viewerCount|roomId)\}/g,
+    /\{(streamer|streamerName|displayName|nickname|username|handle|streamTitle|streamUrl|profileUrl|viewerCount|roomId)\}/g,
     (match, key: string) => (lookup[key] !== undefined ? String(lookup[key]) : match)
   );
 }
@@ -369,12 +391,23 @@ export function buildLiveAlertMessagePayload(
 ) {
   const ctx = buildLiveTemplateContext(eventData, config);
   const rawContent = (config.livePingContent || '').trim();
-  const content = rawContent ? clamp(formatLiveTemplate(rawContent, ctx), 2000) : undefined;
+  const content = rawContent
+    ? clamp(formatLiveTemplate(rawContent, ctx, { plainStreamerName: true }), 2000)
+    : undefined;
 
-  const title = clamp(formatLiveTemplate(config.liveEmbedTitle || '', ctx), 256);
+  const title = clamp(
+    formatLiveTemplate(config.liveEmbedTitle || '', ctx, { plainStreamerName: true }),
+    256
+  );
   const description = clamp(formatLiveTemplate(config.liveEmbedDescription || '', ctx), 4096);
-  const authorName = clamp(formatLiveTemplate(config.liveEmbedAuthorName || '', ctx), 256);
-  const footerText = clamp(formatLiveTemplate(config.liveEmbedFooterText || '', ctx), 2048);
+  const authorName = clamp(
+    formatLiveTemplate(config.liveEmbedAuthorName || '', ctx, { plainStreamerName: true }),
+    256
+  );
+  const footerText = clamp(
+    formatLiveTemplate(config.liveEmbedFooterText || '', ctx, { plainStreamerName: true }),
+    2048
+  );
 
   const colorHex = normalizeHexColor(config.liveEmbedColor, '#FE2C55');
   const colorInt = Number.parseInt(colorHex.slice(1), 16);
@@ -382,7 +415,9 @@ export function buildLiveAlertMessagePayload(
   const fields: Array<{ name: string; value: string; inline: boolean }> = [];
   if (config.liveEmbedShowFields) {
     const statusLabel = clamp(
-      formatLiveTemplate(config.liveEmbedFieldStatusLabel || 'Status', ctx),
+      formatLiveTemplate(config.liveEmbedFieldStatusLabel || 'Status', ctx, {
+        plainStreamerName: true,
+      }),
       256
     );
     const statusValue = clamp(
@@ -394,7 +429,9 @@ export function buildLiveAlertMessagePayload(
     }
 
     const titleLabel = clamp(
-      formatLiveTemplate(config.liveEmbedFieldTitleLabel || 'Stream Title', ctx),
+      formatLiveTemplate(config.liveEmbedFieldTitleLabel || 'Stream Title', ctx, {
+        plainStreamerName: true,
+      }),
       256
     );
     const titleValue = clamp(
@@ -406,7 +443,9 @@ export function buildLiveAlertMessagePayload(
     }
 
     const streamLabel = clamp(
-      formatLiveTemplate(config.liveEmbedFieldStreamLabel || 'Live Stream', ctx),
+      formatLiveTemplate(config.liveEmbedFieldStreamLabel || 'Live Stream', ctx, {
+        plainStreamerName: true,
+      }),
       256
     );
     const streamValue = clamp(

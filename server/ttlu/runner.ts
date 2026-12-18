@@ -156,8 +156,11 @@ export function createMockLiveAlertEvent(
     config.tiktokUsername ||
     'creator_live';
   const streamer = normalizeTikTokUsername(overrides.streamer || defaultStreamer) || 'creator_live';
+  const savedNick = String(config.liveCreatorNicknames?.[streamer.toLowerCase()] || '').trim();
   const streamerNickname =
-    (overrides.streamerNickname !== undefined ? overrides.streamerNickname : '').trim() || streamer;
+    (overrides.streamerNickname !== undefined ? overrides.streamerNickname : '').trim() ||
+    savedNick ||
+    streamer;
 
   return {
     streamer,

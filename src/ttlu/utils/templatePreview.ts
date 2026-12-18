@@ -235,7 +235,8 @@ export function buildDiscordPreview(
 }
 
 export const LIVE_PLACEHOLDER_DOCS = [
-  { token: '{streamerName}', desc: 'Streamer display name (or handle)' },
+  { token: '{streamerName}', desc: 'Formatted creator name from Creator Name Display Format' },
+  { token: '{nickname}', desc: 'Creator TikTok display nickname' },
   { token: '{streamer}', desc: 'TikTok creator handle without @' },
   { token: '{handle}', desc: 'TikTok creator handle with @' },
   { token: '{streamTitle}', desc: 'Live stream title from TikTok' },
@@ -248,6 +249,8 @@ export const LIVE_PLACEHOLDER_DOCS = [
 export interface LiveTemplateContext {
   streamer: string;
   streamerName: string;
+  plainStreamerName: string;
+  displayName: string;
   nickname: string;
   username: string;
   handle: string;
@@ -273,11 +276,17 @@ export interface RenderedLiveEmbedPreview {
   showTimestamp: boolean;
 }
 
-export function formatLiveTemplate(template: string, ctx: LiveTemplateContext): string {
+export function formatLiveTemplate(
+  template: string,
+  ctx: LiveTemplateContext,
+  options: { plainStreamerName?: boolean } = {}
+): string {
   if (!template) return '';
+  const resolvedName = options.plainStreamerName ? ctx.plainStreamerName : ctx.streamerName;
   const lookup: Record<string, string> = {
     streamer: ctx.streamer,
-    streamerName: ctx.streamerName,
+    streamerName: resolvedName,
+    displayName: resolvedName,
     nickname: ctx.nickname,
     username: ctx.username,
     handle: ctx.handle,
@@ -288,7 +297,7 @@ export function formatLiveTemplate(template: string, ctx: LiveTemplateContext): 
     roomId: ctx.roomId,
   };
   return template.replace(
-    /\{(streamer|streamerName|nickname|username|handle|streamTitle|streamUrl|profileUrl|viewerCount|roomId)\}/g,
+    /\{(streamer|streamerName|displayName|nickname|username|handle|streamTitle|streamUrl|profileUrl|viewerCount|roomId)\}/g,
     (match, key) => (lookup[key] !== undefined ? lookup[key] : match)
   );
 }
@@ -304,11 +313,22 @@ export function buildLiveDiscordPreview(
   config: PublicBotConfig
 ): RenderedLiveEmbedPreview {
   const streamer = cleanUsername(sample.streamer) || 'creator_live';
-  const streamerName = (sample.streamerNickname || '').trim() || streamer;
+  const configuredNick = String(config.liveCreatorNicknames?.[streamer.toLowerCase()] || '').trim();
+  const rawNick = configuredNick || (sample.streamerNickname || '').trim();
+  const nickname = rawNick || streamer;
+  const displayMode = config.liveNameDisplayMode || 'both';
+  const streamerName = resolveDisplayName({ nickname: rawNick, username: streamer }, displayMode);
+  const plainStreamerName =
+    displayMode === 'linked'
+      ? resolveDisplayName({ nickname: rawNick, username: streamer }, 'both')
+      : streamerName;
+
   const ctx: LiveTemplateContext = {
     streamer,
     streamerName,
-    nickname: streamerName,
+    plainStreamerName,
+    displayName: streamerName,
+    nickname,
     username: streamer,
     handle: `@${streamer}`,
     streamTitle: (sample.streamTitle || '').trim() || 'Chill stream & team hangout! Come say hi ✨',
@@ -321,18 +341,26 @@ export function buildLiveDiscordPreview(
     roomId: sample.roomId || '749201948512',
   };
 
-  const content = formatLiveTemplate(config.livePingContent || '', ctx).trim();
+  const content = formatLiveTemplate(config.livePingContent || '', ctx, {
+    plainStreamerName: true,
+  }).trim();
   const fields: Array<{ name: string; value: string }> = [];
   if (config.liveEmbedShowFields) {
-    const f1Name = formatLiveTemplate(config.liveEmbedFieldStatusLabel, ctx);
+    const f1Name = formatLiveTemplate(config.liveEmbedFieldStatusLabel, ctx, {
+      plainStreamerName: true,
+    });
     const f1Val = formatLiveTemplate(config.liveEmbedFieldStatusValue, ctx);
     if (f1Name && f1Val) fields.push({ name: f1Name, value: f1Val });
 
-    const f2Name = formatLiveTemplate(config.liveEmbedFieldTitleLabel, ctx);
+    const f2Name = formatLiveTemplate(config.liveEmbedFieldTitleLabel, ctx, {
+      plainStreamerName: true,
+    });
     const f2Val = formatLiveTemplate(config.liveEmbedFieldTitleValue, ctx);
     if (f2Name && f2Val) fields.push({ name: f2Name, value: f2Val });
 
-    const f3Name = formatLiveTemplate(config.liveEmbedFieldStreamLabel, ctx);
+    const f3Name = formatLiveTemplate(config.liveEmbedFieldStreamLabel, ctx, {
+      plainStreamerName: true,
+    });
     const f3Val = formatLiveTemplate(config.liveEmbedFieldStreamValue, ctx);
     if (f3Name && f3Val) fields.push({ name: f3Name, value: f3Val });
   }
@@ -340,15 +368,15 @@ export function buildLiveDiscordPreview(
   return {
     content,
     context: ctx,
-    authorName: formatLiveTemplate(config.liveEmbedAuthorName, ctx),
-    title: formatLiveTemplate(config.liveEmbedTitle, ctx),
+    authorName: formatLiveTemplate(config.liveEmbedAuthorName, ctx, { plainStreamerName: true }),
+    title: formatLiveTemplate(config.liveEmbedTitle, ctx, { plainStreamerName: true }),
     url: ctx.streamUrl,
     description: formatLiveTemplate(config.liveEmbedDescription, ctx),
     colorHex: /^#[0-9A-Fa-f]{6}$/.test(config.liveEmbedColor) ? config.liveEmbedColor : '#FE2C55',
     fields,
     showThumbnail: config.liveEmbedShowThumbnail,
     bannerUrl: isSafeHttpUrl(config.liveEmbedBannerUrl) ? config.liveEmbedBannerUrl : '',
-    footerText: formatLiveTemplate(config.liveEmbedFooterText, ctx),
+    footerText: formatLiveTemplate(config.liveEmbedFooterText, ctx, { plainStreamerName: true }),
     showTimestamp: config.liveEmbedShowTimestamp,
   };
 }

@@ -143,9 +143,19 @@ async function fetchDiscordCompatibleImage(
   }
 }
 
-async function fetchTikTokProfileAvatarUrl(rawUsername: string): Promise<string> {
+function decodeJsonUnicodeEscapes(raw: string): string {
+  try {
+    return JSON.parse(`"${raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
+  } catch {
+    return raw.replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
+  }
+}
+
+async function fetchTikTokProfileInfo(
+  rawUsername: string
+): Promise<{ avatarUrl: string; nickname: string }> {
   const clean = normalizeTikTokUsername(rawUsername);
-  if (!clean) return '';
+  if (!clean) return { avatarUrl: '', nickname: '' };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4500);
   try {
@@ -158,19 +168,37 @@ async function fetchTikTokProfileAvatarUrl(rawUsername: string): Promise<string>
         'Accept-Language': 'en-US,en;q=0.9',
       },
     });
-    if (!res.ok) return '';
+    if (!res.ok) return { avatarUrl: '', nickname: '' };
     const html = await res.text();
-    const match =
+    const avatarMatch =
       html.match(/"avatarThumb"\s*:\s*"([^"]+)"/) ||
       html.match(/"avatarMedium"\s*:\s*"([^"]+)"/) ||
       html.match(/"avatarLarger"\s*:\s*"([^"]+)"/);
-    if (!match?.[1]) return '';
-    return match[1].replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
+    const avatarUrl = avatarMatch?.[1]
+      ? avatarMatch[1].replace(/\\u002F/gi, '/').replace(/\\\//g, '/')
+      : '';
+
+    const nickMatch = html.match(/"nickname"\s*:\s*"((?:\\.|[^"\\]){1,120})"/);
+    let nickname = '';
+    if (nickMatch?.[1]) {
+      try {
+        nickname = String(JSON.parse(`"${nickMatch[1]}"`) || '').trim();
+      } catch {
+        nickname = decodeJsonUnicodeEscapes(nickMatch[1]).trim();
+      }
+    }
+
+    return { avatarUrl, nickname };
   } catch {
-    return '';
+    return { avatarUrl: '', nickname: '' };
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function fetchTikTokProfileAvatarUrl(rawUsername: string): Promise<string> {
+  const info = await fetchTikTokProfileInfo(rawUsername);
+  return info.avatarUrl;
 }
 
 function buildFallbackAvatarUrl(eventData: DetectedLevelUpEvent, embedColor: string): string {
@@ -432,8 +460,15 @@ export class DiscordService {
     const target = await this.resolveAndCacheChannel(targetChannelId);
     const files: AttachmentBuilder[] = [];
 
+    const streamerKey = normalizeTikTokUsername(eventData.streamer).toLowerCase();
+    const configuredNick = String(config.liveCreatorNicknames?.[streamerKey] || '').trim();
+    let effectiveNickname = configuredNick || String(eventData.streamerNickname || '').trim();
+    const needsProfileNickname =
+      !effectiveNickname || effectiveNickname.toLowerCase() === streamerKey;
+
     let effectiveAvatarUrl = normalizeHttpUrl(eventData.avatarUrl);
     let attachedAvatarFilename: string | null = null;
+    let scrapedProfile: { avatarUrl: string; nickname: string } | null = null;
 
     if (config.liveEmbedShowThumbnail) {
       let downloaded = effectiveAvatarUrl
@@ -441,16 +476,19 @@ export class DiscordService {
         : null;
 
       if (!downloaded && eventData.streamer) {
-        const scrapedUrl = await fetchTikTokProfileAvatarUrl(eventData.streamer);
-        if (scrapedUrl) {
-          effectiveAvatarUrl = scrapedUrl;
-          downloaded = await fetchDiscordCompatibleImage(scrapedUrl);
+        scrapedProfile = await fetchTikTokProfileInfo(eventData.streamer);
+        if (scrapedProfile.avatarUrl) {
+          effectiveAvatarUrl = scrapedProfile.avatarUrl;
+          downloaded = await fetchDiscordCompatibleImage(scrapedProfile.avatarUrl);
+        }
+        if (needsProfileNickname && scrapedProfile.nickname) {
+          effectiveNickname = scrapedProfile.nickname;
         }
       }
 
       if (!downloaded) {
         const bg = normalizeHexColor(config.liveEmbedColor, '#FE2C55').slice(1);
-        const label = (eventData.streamerNickname || eventData.streamer || 'LIVE').trim();
+        const label = (effectiveNickname || eventData.streamer || 'LIVE').trim();
         const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(label)}&background=${bg}&color=ffffff&size=256&bold=true&format=png`;
         downloaded = await fetchDiscordCompatibleImage(fallbackUrl);
         if (!effectiveAvatarUrl) {
@@ -461,6 +499,13 @@ export class DiscordService {
       if (downloaded) {
         attachedAvatarFilename = `streamer-avatar.${downloaded.ext}`;
         files.push(new AttachmentBuilder(downloaded.buffer, { name: attachedAvatarFilename }));
+      }
+    }
+
+    if (needsProfileNickname && !scrapedProfile && eventData.streamer) {
+      scrapedProfile = await fetchTikTokProfileInfo(eventData.streamer);
+      if (scrapedProfile.nickname) {
+        effectiveNickname = scrapedProfile.nickname;
       }
     }
 
@@ -475,6 +520,7 @@ export class DiscordService {
 
     const enrichedEvent: LiveAlertEventData = {
       ...eventData,
+      streamerNickname: effectiveNickname || eventData.streamer,
       avatarUrl: effectiveAvatarUrl,
     };
     const { payload, messageOptions } = createDiscordJsLiveMessage(enrichedEvent, config);

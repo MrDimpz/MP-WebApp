@@ -47,8 +47,11 @@ export interface TtluRuntimeConfig {
   liveAlertsEnabled: boolean;
   liveUseMainCreators: boolean;
   liveUsernames: string[];
+  liveUseSeparateChannel: boolean;
   liveDiscordChannelId: string;
   liveCreatorChannels: Record<string, string>;
+  liveNameDisplayMode: NameDisplayMode;
+  liveCreatorNicknames: Record<string, string>;
   livePingContent: string;
   liveEmbedTitle: string;
   liveEmbedDescription: string;
@@ -110,8 +113,11 @@ export const DEFAULT_CONFIG: Omit<
   liveAlertsEnabled: true,
   liveUseMainCreators: true,
   liveUsernames: [],
+  liveUseSeparateChannel: false,
   liveDiscordChannelId: '',
   liveCreatorChannels: {},
+  liveNameDisplayMode: 'both',
+  liveCreatorNicknames: {},
   livePingContent: '🔴 **{streamerName}** just went LIVE on TikTok!',
   liveEmbedTitle: '🔴 {streamerName} is LIVE on TikTok!',
   liveEmbedDescription:
@@ -469,17 +475,23 @@ export function resolveChannelIdForStreamer(
 export function resolveLiveChannelIdForStreamer(
   config: Pick<
     TtluRuntimeConfig,
-    'liveCreatorChannels' | 'liveDiscordChannelId' | 'creatorChannels' | 'discordChannelId'
+    | 'liveUseSeparateChannel'
+    | 'liveCreatorChannels'
+    | 'liveDiscordChannelId'
+    | 'creatorChannels'
+    | 'discordChannelId'
   >,
   streamer: string
 ): string {
-  const key = normalizeTikTokUsername(streamer || '').toLowerCase();
-  const liveOverrides = config?.liveCreatorChannels || {};
-  if (key && liveOverrides[key]) {
-    return normalizeDiscordChannelId(liveOverrides[key]);
-  }
-  if (config?.liveDiscordChannelId) {
-    return normalizeDiscordChannelId(config.liveDiscordChannelId);
+  if (config?.liveUseSeparateChannel) {
+    const key = normalizeTikTokUsername(streamer || '').toLowerCase();
+    const liveOverrides = config?.liveCreatorChannels || {};
+    if (key && liveOverrides[key]) {
+      return normalizeDiscordChannelId(liveOverrides[key]);
+    }
+    if (config?.liveDiscordChannelId) {
+      return normalizeDiscordChannelId(config.liveDiscordChannelId);
+    }
   }
   return resolveChannelIdForStreamer(config, streamer);
 }
@@ -580,6 +592,7 @@ export function getAllTargetChannelIds(
     | 'liveAlertsEnabled'
     | 'liveUseMainCreators'
     | 'liveUsernames'
+    | 'liveUseSeparateChannel'
     | 'liveCreatorChannels'
     | 'liveDiscordChannelId'
   >
@@ -602,7 +615,7 @@ export function getAllTargetChannelIds(
       const resolved = resolveLiveChannelIdForStreamer(config, user);
       if (resolved) ids.add(resolved);
     }
-    if (config.liveDiscordChannelId) {
+    if (config.liveUseSeparateChannel && config.liveDiscordChannelId) {
       ids.add(normalizeDiscordChannelId(config.liveDiscordChannelId));
     }
   }
@@ -801,6 +814,16 @@ export function loadConfigFromEnv(
       DEFAULT_CONFIG.liveUseMainCreators
     ),
     liveUsernames,
+    liveUseSeparateChannel: parseBool(
+      env.TTLU_LIVE_USE_SEPARATE_CHANNEL,
+      Boolean(
+        normalizeDiscordChannelId(
+          env.TTLU_LIVE_DISCORD_CHANNEL_ID || env.LIVE_DISCORD_CHANNEL_ID || ''
+        ) ||
+          Object.keys(liveInlineChannels).length > 0 ||
+          Object.keys(liveExplicitOverrides).length > 0
+      )
+    ),
     liveDiscordChannelId: normalizeDiscordChannelId(
       env.TTLU_LIVE_DISCORD_CHANNEL_ID || env.LIVE_DISCORD_CHANNEL_ID || ''
     ),
@@ -808,6 +831,12 @@ export function loadConfigFromEnv(
       ...liveInlineChannels,
       ...liveExplicitOverrides,
     },
+    liveNameDisplayMode: VALID_NAME_DISPLAY_MODES.includes(
+      (env.TTLU_LIVE_NAME_DISPLAY_MODE || '').trim().toLowerCase() as NameDisplayMode
+    )
+      ? ((env.TTLU_LIVE_NAME_DISPLAY_MODE || '').trim().toLowerCase() as NameDisplayMode)
+      : DEFAULT_CONFIG.liveNameDisplayMode,
+    liveCreatorNicknames: {},
     livePingContent:
       env.TTLU_LIVE_PING_CONTENT !== undefined
         ? env.TTLU_LIVE_PING_CONTENT
@@ -988,6 +1017,7 @@ export function mergeConfigPatch(
     creatorChannels: { ...(current.creatorChannels || {}) },
     liveUsernames: [...(current.liveUsernames || [])],
     liveCreatorChannels: { ...(current.liveCreatorChannels || {}) },
+    liveCreatorNicknames: { ...(current.liveCreatorNicknames || {}) },
   };
 
   if (Array.isArray(patch.tiktokUsernames) || typeof patch.tiktokUsernames === 'string') {
@@ -1132,9 +1162,18 @@ export function mergeConfigPatch(
     const { usernames, inlineChannels } = parseTikTokUserEntries(patch.liveUsernames);
     next.liveUsernames = usernames;
     Object.assign(next.liveCreatorChannels, inlineChannels);
+    if (Object.keys(inlineChannels).length > 0 && patch.liveUseSeparateChannel === undefined) {
+      next.liveUseSeparateChannel = true;
+    }
+  }
+  if (typeof patch.liveUseSeparateChannel === 'boolean') {
+    next.liveUseSeparateChannel = patch.liveUseSeparateChannel;
   }
   if (typeof patch.liveDiscordChannelId === 'string') {
     next.liveDiscordChannelId = normalizeDiscordChannelId(patch.liveDiscordChannelId);
+    if (next.liveDiscordChannelId && patch.liveUseSeparateChannel === undefined) {
+      next.liveUseSeparateChannel = true;
+    }
   }
   if (patch.liveCreatorChannels && typeof patch.liveCreatorChannels === 'object') {
     const cleanedLiveOverrides: Record<string, string> = {};
@@ -1152,6 +1191,32 @@ export function mergeConfigPatch(
       }
     }
     next.liveCreatorChannels = cleanedLiveOverrides;
+    if (Object.keys(cleanedLiveOverrides).length > 0 && patch.liveUseSeparateChannel === undefined) {
+      next.liveUseSeparateChannel = true;
+    }
+  }
+  if (
+    typeof patch.liveNameDisplayMode === 'string' &&
+    VALID_NAME_DISPLAY_MODES.includes(patch.liveNameDisplayMode as NameDisplayMode)
+  ) {
+    next.liveNameDisplayMode = patch.liveNameDisplayMode as NameDisplayMode;
+  }
+  if (patch.liveCreatorNicknames && typeof patch.liveCreatorNicknames === 'object') {
+    const cleanedNicknames: Record<string, string> = {};
+    const validLiveKeys = new Set([
+      ...next.tiktokUsernames.map((u) => u.toLowerCase()),
+      ...next.liveUsernames.map((u) => u.toLowerCase()),
+    ]);
+    for (const [rawUser, rawNick] of Object.entries(
+      patch.liveCreatorNicknames as Record<string, unknown>
+    )) {
+      const key = normalizeTikTokUsername(rawUser).toLowerCase();
+      const nick = String(rawNick || '').trim().slice(0, 80);
+      if (key && nick && (validLiveKeys.size === 0 || validLiveKeys.has(key))) {
+        cleanedNicknames[key] = nick;
+      }
+    }
+    next.liveCreatorNicknames = cleanedNicknames;
   }
   if (typeof patch.livePingContent === 'string') {
     next.livePingContent = patch.livePingContent.slice(0, 1000);
@@ -1297,8 +1362,10 @@ EMBED_BANNER_URL=${escapeEnvValue(config.embedBannerUrl || '')}
 TTLU_LIVE_ALERTS_ENABLED=${config.liveAlertsEnabled ? 'true' : 'false'}
 TTLU_LIVE_USE_MAIN_CREATORS=${config.liveUseMainCreators ? 'true' : 'false'}
 TTLU_LIVE_USERNAMES=${escapeEnvValue((config.liveUsernames || []).join(','))}
+TTLU_LIVE_USE_SEPARATE_CHANNEL=${config.liveUseSeparateChannel ? 'true' : 'false'}
 TTLU_LIVE_DISCORD_CHANNEL_ID=${escapeEnvValue(config.liveDiscordChannelId || '')}
 TTLU_LIVE_CHANNEL_OVERRIDES=${escapeEnvValue(liveOverridePairs)}
+TTLU_LIVE_NAME_DISPLAY_MODE=${escapeEnvValue(config.liveNameDisplayMode)}
 TTLU_LIVE_PING_CONTENT=${escapeEnvValue(config.livePingContent)}
 TTLU_LIVE_EMBED_TITLE=${escapeEnvValue(config.liveEmbedTitle)}
 TTLU_LIVE_EMBED_DESCRIPTION=${escapeEnvValue(config.liveEmbedDescription)}

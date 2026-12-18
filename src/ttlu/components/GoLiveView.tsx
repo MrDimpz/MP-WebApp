@@ -4,6 +4,7 @@ import type {
   AnnouncedLiveRoomRecord,
   AutoRestartStatus,
   DiscordChannelSummary,
+  NameDisplayMode,
   PublicBotConfig,
   TikTokStreamStatus,
 } from '../types';
@@ -27,7 +28,7 @@ interface GoLiveViewProps {
   onChange: (patch: Partial<PublicBotConfig>) => void;
   onSave: () => void;
   onResetLiveDefaults: () => void;
-  onTestLiveAlert: (streamer: string, streamTitle: string) => void;
+  onTestLiveAlert: (streamer: string, streamTitle: string, streamerNickname?: string) => void;
 }
 
 const COLOR_SWATCHES = [
@@ -37,6 +38,13 @@ const COLOR_SWATCHES = [
   { hex: '#F59E0B', label: 'Amber Gold' },
   { hex: '#0EA5E9', label: 'Sky Blue' },
   { hex: '#8B5CF6', label: 'Violet' },
+];
+
+const CREATOR_DISPLAY_MODES: Array<{ value: NameDisplayMode; label: string; example: string }> = [
+  { value: 'nickname', label: 'nickname', example: 'Luverly' },
+  { value: 'username', label: 'username', example: '@luverlycuppatea' },
+  { value: 'both', label: 'both', example: 'Luverly (@luverlycuppatea)' },
+  { value: 'linked', label: 'linked', example: 'Clickable Markdown Link' },
 ];
 
 type EditableLiveField =
@@ -185,6 +193,7 @@ export function GoLiveView({
   const [sampleStreamTitle, setSampleStreamTitle] = useState(
     'Chill stream & team hangout! Come say hi ✨'
   );
+  const [sampleNickname, setSampleNickname] = useState('');
 
   const mainCreators =
     Array.isArray(config.tiktokUsernames) && config.tiktokUsernames.length > 0
@@ -230,7 +239,10 @@ export function GoLiveView({
     : effectiveCreators[0]?.handle || config.tiktokUsernames?.[0] || 'creator_live';
 
   const liveCreatorChannels = config.liveCreatorChannels || {};
+  const liveCreatorNicknames = config.liveCreatorNicknames || {};
   const mainCreatorChannels = config.creatorChannels || {};
+  const useSeparateChannel = Boolean(config.liveUseSeparateChannel);
+  const liveNameMode: NameDisplayMode = config.liveNameDisplayMode || 'both';
 
   const handleAddLiveCreators = () => {
     const rawParts = newLiveCreatorInput
@@ -242,6 +254,7 @@ export function GoLiveView({
     const existingLower = new Set(extraLiveCreators.map((c) => c.toLowerCase()));
     const merged = [...extraLiveCreators];
     const nextLiveChannels = { ...liveCreatorChannels };
+    let addedInlineChannel = false;
     let lastAdded = '';
 
     for (const part of rawParts) {
@@ -264,6 +277,7 @@ export function GoLiveView({
       const key = handle.toLowerCase();
       if (channelPart) {
         nextLiveChannels[key] = channelPart;
+        addedInlineChannel = true;
       }
       if (!existingLower.has(key) && merged.length < 25) {
         existingLower.add(key);
@@ -275,6 +289,7 @@ export function GoLiveView({
     onChange({
       liveUsernames: merged,
       liveCreatorChannels: nextLiveChannels,
+      ...(addedInlineChannel ? { liveUseSeparateChannel: true } : {}),
     });
     if (lastAdded) setPreviewStreamer(lastAdded);
     setNewLiveCreatorInput('');
@@ -284,15 +299,17 @@ export function GoLiveView({
     const lowerToRemove = handleToRemove.toLowerCase();
     const filtered = extraLiveCreators.filter((c) => c.toLowerCase() !== lowerToRemove);
     const nextLiveChannels = { ...liveCreatorChannels };
-    // Only clear override if not still monitored via main creators
+    const nextNicknames = { ...liveCreatorNicknames };
     const stillInMain =
       config.liveUseMainCreators && mainCreators.some((m) => m.toLowerCase() === lowerToRemove);
     if (!stillInMain) {
       delete nextLiveChannels[lowerToRemove];
+      delete nextNicknames[lowerToRemove];
     }
     onChange({
       liveUsernames: filtered,
       liveCreatorChannels: nextLiveChannels,
+      liveCreatorNicknames: nextNicknames,
     });
   };
 
@@ -305,7 +322,22 @@ export function GoLiveView({
     } else {
       delete nextChannels[key];
     }
-    onChange({ liveCreatorChannels: nextChannels });
+    onChange({
+      liveCreatorChannels: nextChannels,
+      ...(cleaned ? { liveUseSeparateChannel: true } : {}),
+    });
+  };
+
+  const handleCreatorNicknameChange = (handle: string, rawValue: string) => {
+    const key = handle.toLowerCase();
+    const cleaned = rawValue.slice(0, 80);
+    const nextNicknames = { ...liveCreatorNicknames };
+    if (cleaned.trim()) {
+      nextNicknames[key] = cleaned;
+    } else {
+      delete nextNicknames[key];
+    }
+    onChange({ liveCreatorNicknames: nextNicknames });
   };
 
   const insertPlaceholder = (token: string) => {
@@ -322,20 +354,25 @@ export function GoLiveView({
   const channelNameById = new Map(discordChannels.map((c) => [c.id, c.name]));
 
   const previewKey = activePreviewStreamer.toLowerCase();
-  const previewChannelId =
-    liveCreatorChannels[previewKey] ||
-    config.liveDiscordChannelId ||
-    mainCreatorChannels[previewKey] ||
-    config.discordChannelId;
+  const previewChannelId = useSeparateChannel
+    ? liveCreatorChannels[previewKey] ||
+      config.liveDiscordChannelId ||
+      mainCreatorChannels[previewKey] ||
+      config.discordChannelId
+    : mainCreatorChannels[previewKey] || config.discordChannelId;
+
   const previewChannelLabel = previewChannelId
     ? channelNameById.get(previewChannelId) || `channel-${previewChannelId.slice(-4)}`
     : channelName || 'go-live-alerts';
+
+  const savedPreviewNickname = liveCreatorNicknames[previewKey] || '';
+  const effectivePreviewNickname = savedPreviewNickname || sampleNickname.trim() || 'Creator Nickname';
 
   const previewStream = streamByUser.get(previewKey);
   const preview = buildLiveDiscordPreview(
     {
       streamer: activePreviewStreamer,
-      streamerNickname: activePreviewStreamer,
+      streamerNickname: effectivePreviewNickname,
       streamTitle: previewStream?.streamTitle || sampleStreamTitle,
       viewerCount: 142,
       roomId: previewStream?.roomId || '749201948512',
@@ -348,11 +385,15 @@ export function GoLiveView({
     Boolean(preview.content) &&
     /(@here|@everyone|<@&\d+>|<@!?\d+>)/.test(preview.content);
 
+  const defaultLiveChannelName = config.liveDiscordChannelId
+    ? channelNameById.get(config.liveDiscordChannelId)
+    : null;
+
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
       {/* Left Column: Go-Live Monitoring & Embed Customization (7 cols) */}
       <div className="xl:col-span-7 flex flex-col gap-6">
-        {/* Section 1: Go-Live Monitor Controls & Auto-Restart */}
+        {/* Section 1: Go-Live Monitor Controls, Separate Channel Option & Creator Routing */}
         <section className="rounded-xl border border-slate-800/80 bg-[#111827] p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
             <div>
@@ -392,7 +433,7 @@ export function GoLiveView({
           </div>
 
           {/* Primary Toggles: Go-Live Enabled & Auto-Restart on Server Reboot */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
             <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-slate-800 bg-[#0B0F17] cursor-pointer hover:border-slate-700 transition-colors">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-slate-100">
@@ -416,7 +457,10 @@ export function GoLiveView({
                   <RefreshCw className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   Auto-Restart on Server Reboot
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 truncate" title={autoRestart?.message || ''}>
+                <div
+                  className="text-[11px] text-slate-400 mt-0.5 truncate"
+                  title={autoRestart?.message || ''}
+                >
                   {autoRestart?.message || 'Automatically resumes monitoring after server restarts'}
                 </div>
               </div>
@@ -429,82 +473,119 @@ export function GoLiveView({
             </label>
           </div>
 
-          {/* Creator Source + Default Go-Live Channel */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-slate-300">
-                Add Extra Go-Live Creator(s)
-              </span>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 flex items-center rounded-lg border border-slate-700/80 bg-[#0B0F17] focus-within:border-rose-500/80 transition-colors">
-                  <span className="pl-3 pr-1 text-sm font-mono text-slate-500 select-none">@</span>
-                  <input
-                    type="text"
-                    value={newLiveCreatorInput}
-                    onChange={(e) => setNewLiveCreatorInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddLiveCreators();
-                      }
-                    }}
-                    placeholder="streamer or streamer:CHANNEL_ID"
-                    className="w-full bg-transparent py-2 pr-3 text-sm font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none"
-                  />
+          {/* Dedicated Option: Push Go-Live Alerts to a Different Discord Channel */}
+          <div
+            className={`mb-5 rounded-lg border p-4 transition-colors ${
+              useSeparateChannel
+                ? 'border-indigo-500/50 bg-indigo-500/[0.06]'
+                : 'border-slate-800 bg-[#0B0F17]'
+            }`}
+          >
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                  <Hash className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  Push Go-Live Alerts to a Different Discord Channel
                 </div>
-                <button
-                  type="button"
-                  onClick={handleAddLiveCreators}
-                  disabled={!newLiveCreatorInput.trim() || extraLiveCreators.length >= 25}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/80 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add
-                </button>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {useSeparateChannel
+                    ? 'Go-Live alerts will be sent to the separate Go-Live channel ID(s) below instead of your Team Level-Up channel.'
+                    : 'Currently posting Go-Live alerts to the same Discord channel(s) configured for Team Level-Ups.'}
+                </p>
               </div>
-              <label className="inline-flex items-center gap-2 mt-1 text-[11px] text-slate-400 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={config.liveUseMainCreators}
-                  onChange={(e) => onChange({ liveUseMainCreators: e.target.checked })}
-                  className="h-3.5 w-3.5 accent-rose-500 rounded cursor-pointer"
-                />
-                <span>Also watch all creators from Message Studio ({mainCreators.length})</span>
-              </label>
-            </div>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-slate-300">
-                Default Go-Live Channel ID{' '}
-                <span className="font-mono text-slate-500">TTLU_LIVE_DISCORD_CHANNEL_ID</span>
-              </span>
               <input
-                type="text"
-                value={config.liveDiscordChannelId}
-                onChange={(e) =>
-                  onChange({ liveDiscordChannelId: e.target.value.replace(/[^\d]/g, '') })
-                }
-                placeholder={
-                  config.discordChannelId
-                    ? `Fallback to main (${config.discordChannelId})`
-                    : '123456789012345678'
-                }
-                className="w-full rounded-lg border border-slate-700/80 bg-[#0B0F17] px-3 py-2 text-sm font-mono text-slate-100 tabular-nums placeholder:text-slate-600 focus:border-rose-500/80 focus:outline-none transition-colors"
+                type="checkbox"
+                checked={useSeparateChannel}
+                onChange={(e) => onChange({ liveUseSeparateChannel: e.target.checked })}
+                className="h-4 w-4 accent-indigo-500 rounded cursor-pointer shrink-0"
               />
-              <span className="text-[11px] text-slate-500">
-                Leave blank to post Go-Live alerts in each creator&apos;s main Level-Up Discord channel.
-              </span>
+            </label>
+
+            {useSeparateChannel && (
+              <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-200">
+                    Go-Live Discord Channel ID{' '}
+                    <span className="font-mono text-slate-500">TTLU_LIVE_DISCORD_CHANNEL_ID</span>
+                  </span>
+                  {defaultLiveChannelName && (
+                    <span className="font-mono text-[11px] text-emerald-400">
+                      #{defaultLiveChannelName}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={config.liveDiscordChannelId}
+                  onChange={(e) =>
+                    onChange({
+                      liveDiscordChannelId: e.target.value.replace(/[^\d]/g, ''),
+                      liveUseSeparateChannel: true,
+                    })
+                  }
+                  placeholder="Enter the 17–22 digit Discord Channel ID for Go-Live alerts"
+                  className="w-full rounded-lg border border-indigo-500/40 bg-[#0B0F17] px-3 py-2 text-sm font-mono text-slate-100 tabular-nums placeholder:text-slate-600 focus:border-indigo-400 focus:outline-none transition-colors"
+                />
+                <span className="text-[11px] text-slate-400">
+                  All Go-Live alerts will route here (or assign per-creator Go-Live Channel IDs in the list below).
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Add Extra Go-Live Creators */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-slate-300">
+              Add Extra Go-Live Creator(s)
+            </span>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 flex items-center rounded-lg border border-slate-700/80 bg-[#0B0F17] focus-within:border-rose-500/80 transition-colors">
+                <span className="pl-3 pr-1 text-sm font-mono text-slate-500 select-none">@</span>
+                <input
+                  type="text"
+                  value={newLiveCreatorInput}
+                  onChange={(e) => setNewLiveCreatorInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddLiveCreators();
+                    }
+                  }}
+                  placeholder="streamer or streamer:CHANNEL_ID"
+                  className="w-full bg-transparent py-2 pr-3 text-sm font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddLiveCreators}
+                disabled={!newLiveCreatorInput.trim() || extraLiveCreators.length >= 25}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/80 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add
+              </button>
+            </div>
+            <label className="inline-flex items-center gap-2 mt-1 text-[11px] text-slate-400 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={config.liveUseMainCreators}
+                onChange={(e) => onChange({ liveUseMainCreators: e.target.checked })}
+                className="h-3.5 w-3.5 accent-rose-500 rounded cursor-pointer"
+              />
+              <span>Also watch all creators from Message Studio ({mainCreators.length})</span>
             </label>
           </div>
 
-          {/* Monitored Go-Live Creators Table */}
+          {/* Monitored Go-Live Creators, Nicknames & Channel Routing Table */}
           <div className="mt-4 pt-4 border-t border-slate-800/70">
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="font-medium text-slate-300">
-                Go-Live Creator Routing ({effectiveCreators.length})
+                Go-Live Creators, Nicknames & Routing ({effectiveCreators.length})
               </span>
               <span className="text-slate-500">
-                Leave channel blank to use default Go-Live / main channel
+                {useSeparateChannel
+                  ? 'Optional nickname & per-creator Go-Live channel'
+                  : 'Optional custom nickname (auto-fetched from TikTok if blank)'}
               </span>
             </div>
 
@@ -520,23 +601,25 @@ export function GoLiveView({
                   const streamInfo = streamByUser.get(key);
                   const liveState = streamInfo?.state;
                   const customLiveChannel = liveCreatorChannels[key] || '';
-                  const effectiveChannelId =
-                    customLiveChannel ||
-                    config.liveDiscordChannelId ||
-                    mainCreatorChannels[key] ||
-                    config.discordChannelId;
+                  const customNickname = liveCreatorNicknames[key] || '';
+                  const effectiveChannelId = useSeparateChannel
+                    ? customLiveChannel ||
+                      config.liveDiscordChannelId ||
+                      mainCreatorChannels[key] ||
+                      config.discordChannelId
+                    : mainCreatorChannels[key] || config.discordChannelId;
                   const resolvedName = effectiveChannelId
                     ? channelNameById.get(effectiveChannelId)
                     : null;
                   const announced = announcedLiveRooms[key];
 
                   return (
-                    <div key={handle} className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div key={handle} className="flex flex-col gap-2 px-3.5 py-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setPreviewStreamer(handle)}
-                          className="flex items-center gap-2 min-w-0 text-left group shrink-0 sm:w-56"
+                          className="flex items-center gap-2 min-w-0 text-left group"
                         >
                           <span
                             className={`font-mono font-medium truncate transition-colors ${
@@ -578,27 +661,16 @@ export function GoLiveView({
                           )}
                         </button>
 
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <input
-                            type="text"
-                            value={customLiveChannel}
-                            onFocus={() => setPreviewStreamer(handle)}
-                            onChange={(e) => handleLiveChannelChange(handle, e.target.value)}
-                            placeholder={
-                              config.liveDiscordChannelId
-                                ? `Default Go-Live (${config.liveDiscordChannelId})`
-                                : mainCreatorChannels[key] || config.discordChannelId
-                                  ? `Main (${mainCreatorChannels[key] || config.discordChannelId})`
-                                  : 'Dedicated Go-Live Channel ID (optional)'
-                            }
-                            aria-label={`Go-Live Discord Channel ID for @${handle}`}
-                            className="w-full rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-rose-500/80 focus:outline-none"
-                          />
-                          {resolvedName && (
-                            <span className="font-mono text-[11px] text-emerald-400 whitespace-nowrap shrink-0">
+                        <div className="flex items-center gap-2">
+                          {resolvedName ? (
+                            <span className="font-mono text-[11px] text-emerald-400 whitespace-nowrap">
                               #{resolvedName}
                             </span>
-                          )}
+                          ) : !useSeparateChannel ? (
+                            <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                              Same channel as Level-Ups
+                            </span>
+                          ) : null}
                           {source !== 'studio' && (
                             <button
                               type="button"
@@ -611,6 +683,38 @@ export function GoLiveView({
                             </button>
                           )}
                         </div>
+                      </div>
+
+                      <div
+                        className={`grid grid-cols-1 gap-2 ${
+                          useSeparateChannel ? 'sm:grid-cols-2' : ''
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          value={customNickname}
+                          onFocus={() => setPreviewStreamer(handle)}
+                          onChange={(e) => handleCreatorNicknameChange(handle, e.target.value)}
+                          placeholder="Creator nickname (optional — auto-fetched from TikTok)"
+                          aria-label={`Creator nickname for @${handle}`}
+                          className="w-full rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-rose-500/80 focus:outline-none"
+                        />
+
+                        {useSeparateChannel && (
+                          <input
+                            type="text"
+                            value={customLiveChannel}
+                            onFocus={() => setPreviewStreamer(handle)}
+                            onChange={(e) => handleLiveChannelChange(handle, e.target.value)}
+                            placeholder={
+                              config.liveDiscordChannelId
+                                ? `Default Go-Live (${config.liveDiscordChannelId})`
+                                : 'Per-creator Go-Live Channel ID (optional)'
+                            }
+                            aria-label={`Go-Live Discord Channel ID for @${handle}`}
+                            className="w-full rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                          />
+                        )}
                       </div>
 
                       {streamInfo?.streamTitle && liveState === 'connected' && (
@@ -634,6 +738,42 @@ export function GoLiveView({
                 })}
               </div>
             )}
+          </div>
+
+          {/* Creator Name Display Format (Nickname / Username / Both / Linked) */}
+          <div className="mt-5 pt-5 border-t border-slate-800/80">
+            <div className="flex items-baseline justify-between gap-4 mb-2.5">
+              <span className="text-xs font-medium text-slate-300">
+                Creator Name Display Format{' '}
+                <span className="font-mono text-slate-500">TTLU_LIVE_NAME_DISPLAY_MODE</span>
+              </span>
+              <span className="text-xs text-slate-500">
+                Controls how <code className="text-slate-300">{'{streamerName}'}</code> resolves
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {CREATOR_DISPLAY_MODES.map((m) => {
+                const active = liveNameMode === m.value;
+                return (
+                  <button
+                    key={m.value}
+                    type="button"
+                    onClick={() => onChange({ liveNameDisplayMode: m.value })}
+                    className={`flex flex-col items-start px-3 py-2.5 rounded-lg border text-left transition-colors ${
+                      active
+                        ? 'border-rose-500/70 bg-rose-500/10 text-white'
+                        : 'border-slate-800 bg-[#0B0F17] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="font-mono text-xs font-semibold">{m.label}</span>
+                    <span className="text-[11px] text-slate-400 mt-0.5 truncate w-full">
+                      {m.example}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </section>
 
@@ -939,28 +1079,57 @@ export function GoLiveView({
         {/* Preview Controls + Test Go-Live Alert Button */}
         <div className="rounded-xl border border-slate-800/80 bg-[#111827] p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-200">
-              Test Go-Live Notification
-            </span>
+            <div>
+              <span className="text-xs font-semibold text-slate-200 block">
+                Test Go-Live Notification
+              </span>
+              <span className="font-mono text-[11px] text-slate-500">
+                Mode: {liveNameMode} · {useSeparateChannel ? 'Separate channel' : 'Level-Up channel'}
+              </span>
+            </div>
             <button
               type="button"
               disabled={testLiveBusy}
-              onClick={() => onTestLiveAlert(activePreviewStreamer, sampleStreamTitle)}
+              onClick={() =>
+                onTestLiveAlert(
+                  activePreviewStreamer,
+                  sampleStreamTitle,
+                  savedPreviewNickname || sampleNickname.trim() || undefined
+                )
+              }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <Send className="w-3.5 h-3.5" />
               {testLiveBusy ? 'Sending...' : 'Send Test Go-Live'}
             </button>
           </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-slate-400">Preview Stream Title</span>
-            <input
-              type="text"
-              value={sampleStreamTitle}
-              onChange={(e) => setSampleStreamTitle(e.target.value)}
-              className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-1.5 text-xs text-slate-200 focus:border-rose-500/80 focus:outline-none"
-            />
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-slate-400">Preview Creator Nickname</span>
+              <input
+                type="text"
+                value={savedPreviewNickname || sampleNickname}
+                onChange={(e) => {
+                  if (savedPreviewNickname) {
+                    handleCreatorNicknameChange(activePreviewStreamer, e.target.value);
+                  } else {
+                    setSampleNickname(e.target.value);
+                  }
+                }}
+                placeholder="Creator Nickname"
+                className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-rose-500/80 focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-slate-400">Preview Stream Title</span>
+              <input
+                type="text"
+                value={sampleStreamTitle}
+                onChange={(e) => setSampleStreamTitle(e.target.value)}
+                className="w-full rounded-lg border border-slate-800 bg-[#0B0F17] px-3 py-1.5 text-xs text-slate-200 focus:border-rose-500/80 focus:outline-none"
+              />
+            </label>
+          </div>
         </div>
 
         {/* Authentic Discord Channel Preview Surface (Exact Level-Up Style) */}
@@ -1059,7 +1228,7 @@ export function GoLiveView({
                         style={{ backgroundColor: preview.colorHex }}
                         aria-label={`@${activePreviewStreamer} avatar preview`}
                       >
-                        <span>{getInitials(activePreviewStreamer)}</span>
+                        <span>{getInitials(effectivePreviewNickname || activePreviewStreamer)}</span>
                         <span className="text-[10px] font-mono font-medium opacity-90">
                           LIVE
                         </span>
@@ -1113,6 +1282,7 @@ export function GoLiveView({
           <div className="divide-y divide-slate-800/70 text-xs">
             {[
               ['{streamerName}', preview.context.streamerName],
+              ['{nickname}', preview.context.nickname],
               ['{handle}', preview.context.handle],
               ['{streamTitle}', preview.context.streamTitle],
               ['{streamUrl}', preview.context.streamUrl],

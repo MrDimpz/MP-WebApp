@@ -61,8 +61,11 @@ const DEFAULT_FALLBACK_CONFIG: PublicBotConfig = {
   liveAlertsEnabled: true,
   liveUseMainCreators: true,
   liveUsernames: [],
+  liveUseSeparateChannel: false,
   liveDiscordChannelId: '',
   liveCreatorChannels: {},
+  liveNameDisplayMode: 'both',
+  liveCreatorNicknames: {},
   livePingContent: '🔴 **{streamerName}** just went LIVE on TikTok!',
   liveEmbedTitle: '🔴 {streamerName} is LIVE on TikTok!',
   liveEmbedDescription:
@@ -255,6 +258,7 @@ export default function App() {
     draftVersionRef.current += 1;
     const resetTarget: PublicBotConfig = {
       ...draftConfig,
+      liveNameDisplayMode: DEFAULT_FALLBACK_CONFIG.liveNameDisplayMode,
       livePingContent: DEFAULT_FALLBACK_CONFIG.livePingContent,
       liveEmbedTitle: DEFAULT_FALLBACK_CONFIG.liveEmbedTitle,
       liveEmbedDescription: DEFAULT_FALLBACK_CONFIG.liveEmbedDescription,
@@ -361,7 +365,11 @@ export default function App() {
     }
   };
 
-  const handleTestLiveAlert = async (streamer: string, streamTitle: string) => {
+  const handleTestLiveAlert = async (
+    streamer: string,
+    streamTitle: string,
+    streamerNickname?: string
+  ) => {
     setTestLiveBusy(true);
     try {
       if (dirty) {
@@ -372,7 +380,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           streamer,
-          streamerNickname: streamer,
+          streamerNickname: streamerNickname || undefined,
           streamTitle,
           viewerCount: 142,
         }),

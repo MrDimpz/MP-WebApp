@@ -36,8 +36,11 @@ export interface PublicBotConfig {
   liveAlertsEnabled: boolean;
   liveUseMainCreators: boolean;
   liveUsernames: string[];
+  liveUseSeparateChannel: boolean;
   liveDiscordChannelId: string;
   liveCreatorChannels: Record<string, string>;
+  liveNameDisplayMode: NameDisplayMode;
+  liveCreatorNicknames: Record<string, string>;
   livePingContent: string;
   liveEmbedTitle: string;
   liveEmbedDescription: string;
