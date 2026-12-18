@@ -365,6 +365,143 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
             </g>
           </g>
         )}
+        {item.id === 'halo_horns' && (
+          <g>
+            {/* Curved crimson devil horns */}
+            <path d="M15 22 Q7 13 13 6 Q16 12 20 19 Z" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1.1" strokeLinejoin="round" />
+            <path d="M33 22 Q41 13 35 6 Q32 12 28 19 Z" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1.1" strokeLinejoin="round" />
+            {/* Bobbing glowing golden halo */}
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="0 0;0 -2;0 0" dur="1.6s" repeatCount="indefinite" />
+              <ellipse cx="24" cy="9.5" rx="9" ry="2.7" fill="none" stroke="#FACC15" strokeWidth="3.6" opacity="0.35" />
+              <ellipse cx="24" cy="9.5" rx="9" ry="2.7" fill="none" stroke="#FEF08A" strokeWidth="2.1" />
+              <circle cx="15" cy="9.5" r="1.2" fill="#FFFFFF">
+                <animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="33" cy="9.5" r="1.1" fill="#FDE047">
+                <animate attributeName="opacity" values="1;0.2;1" dur="1.1s" repeatCount="indefinite" />
+              </circle>
+            </g>
+          </g>
+        )}
+        {item.id === 'fairy_wings' && (
+          <g>
+            {/* Left fluttering iridescent fairy wing */}
+            <g>
+              <animateTransform attributeName="transform" type="rotate" values="-16 14 29;12 14 29;-16 14 29" dur="1.15s" repeatCount="indefinite" />
+              <path d="M13 28 Q2 18 4 12 Q9 13 13 21 Q3 24 5 31 Q9 32 13 29 Z" fill="#F0ABFC" fillOpacity="0.82" stroke="#E879F9" strokeWidth="1" strokeLinejoin="round" />
+              <path d="M13 29 Q4 31 6 37 Q10 37 13 32 Z" fill="#67E8F9" fillOpacity="0.78" stroke="#A78BFA" strokeWidth="0.9" strokeLinejoin="round" />
+            </g>
+            {/* Right fluttering iridescent fairy wing */}
+            <g>
+              <animateTransform attributeName="transform" type="rotate" values="16 34 29;-12 34 29;16 34 29" dur="1.15s" repeatCount="indefinite" />
+              <path d="M35 28 Q46 18 44 12 Q39 13 35 21 Q45 24 43 31 Q39 32 35 29 Z" fill="#F0ABFC" fillOpacity="0.82" stroke="#E879F9" strokeWidth="1" strokeLinejoin="round" />
+              <path d="M35 29 Q44 31 42 37 Q38 37 35 32 Z" fill="#67E8F9" fillOpacity="0.78" stroke="#A78BFA" strokeWidth="0.9" strokeLinejoin="round" />
+            </g>
+            {/* Pixie dust sparkles */}
+            <circle cx="8" cy="14" r="1.4" fill="#FEF08A">
+              <animate attributeName="opacity" values="0.15;1;0.15" dur="0.95s" repeatCount="indefinite" />
+            </circle>
+            <circle cx="40" cy="15" r="1.4" fill="#67E8F9">
+              <animate attributeName="opacity" values="1;0.15;1" dur="0.95s" repeatCount="indefinite" />
+            </circle>
+          </g>
+        )}
+        {item.id === 'bikini' && (
+          <g>
+            {/* Halter straps */}
+            <path d="M19.5 29 L21.5 23 M28.5 29 L26.5 23" stroke="#FB7185" strokeWidth="1.2" strokeLinecap="round" />
+            <path d="M14.5 34.2 L33.5 34.2" stroke="#FB7185" strokeWidth="1.3" strokeLinecap="round" />
+            {/* Left & right bikini cups */}
+            <path d="M16.5 34.2 L19.8 28.4 L23.4 34.2 Z" fill="#F43F5E" stroke="#FDE68A" strokeWidth="0.9" strokeLinejoin="round" />
+            <path d="M24.6 34.2 L28.2 28.4 L31.5 34.2 Z" fill="#F43F5E" stroke="#FDE68A" strokeWidth="0.9" strokeLinejoin="round" />
+            <circle cx="24" cy="34.1" r="1.2" fill="#FDE047" />
+            {/* Matching bikini bottom */}
+            <path d="M17.5 37.2 Q24 38.6 30.5 37.2 L25.6 41.6 Q24 42.2 22.4 41.6 Z" fill="#F43F5E" stroke="#FDE68A" strokeWidth="0.9" strokeLinejoin="round" />
+          </g>
+        )}
+        {item.id === 'cyber_cat_ears' && (
+          <g>
+            {/* Floating holo headband */}
+            <path d="M13 21 Q24 14 35 21" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeLinecap="round" />
+            {/* Left holographic ear */}
+            <path d="M13 20 L11 8 L21 15 Z" fill="#0891B2" fillOpacity="0.45" stroke="#22D3EE" strokeWidth="1.4" strokeLinejoin="round" />
+            <rect x="13.5" y="13" width="1.6" height="4" rx="0.5" fill="#F472B6">
+              <animate attributeName="height" values="2;5.5;2" dur="0.7s" repeatCount="indefinite" />
+              <animate attributeName="y" values="15;11.5;15" dur="0.7s" repeatCount="indefinite" />
+            </rect>
+            <rect x="16" y="14" width="1.6" height="3" rx="0.5" fill="#67E8F9">
+              <animate attributeName="height" values="4.5;2;4.5" dur="0.65s" repeatCount="indefinite" />
+              <animate attributeName="y" values="12.5;15;12.5" dur="0.65s" repeatCount="indefinite" />
+            </rect>
+            {/* Right holographic ear */}
+            <path d="M35 20 L37 8 L27 15 Z" fill="#0891B2" fillOpacity="0.45" stroke="#22D3EE" strokeWidth="1.4" strokeLinejoin="round" />
+            <rect x="30.5" y="14" width="1.6" height="3" rx="0.5" fill="#67E8F9">
+              <animate attributeName="height" values="2;4.5;2" dur="0.65s" repeatCount="indefinite" />
+              <animate attributeName="y" values="15;12.5;15" dur="0.65s" repeatCount="indefinite" />
+            </rect>
+            <rect x="33" y="13" width="1.6" height="4" rx="0.5" fill="#F472B6">
+              <animate attributeName="height" values="5.5;2;5.5" dur="0.7s" repeatCount="indefinite" />
+              <animate attributeName="y" values="11.5;15;11.5" dur="0.7s" repeatCount="indefinite" />
+            </rect>
+          </g>
+        )}
+        {item.id === 'dragon_horns' && (
+          <g>
+            {/* Sweeping obsidian-gold dragon horns */}
+            <path d="M16 23 Q6 17 7 6 Q11 11 13 13 Q15 9 19 18 Z" fill="#1E1B4B" stroke="#F97316" strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M32 23 Q42 17 41 6 Q37 11 35 13 Q33 9 29 18 Z" fill="#1E1B4B" stroke="#F97316" strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M10 14 L15 16 M38 14 L33 16" stroke="#FDE047" strokeWidth="1.2" strokeLinecap="round" />
+            {/* Rising animated embers */}
+            <circle cx="11" cy="8" r="1.4" fill="#FDE047">
+              <animate attributeName="cy" values="12;4;12" dur="1.2s" repeatCount="indefinite" />
+              <animate attributeName="opacity" values="0.2;1;0.2" dur="1.2s" repeatCount="indefinite" />
+            </circle>
+            <circle cx="37" cy="9" r="1.4" fill="#FB923C">
+              <animate attributeName="cy" values="13;5;13" dur="1.05s" repeatCount="indefinite" />
+              <animate attributeName="opacity" values="1;0.2;1" dur="1.05s" repeatCount="indefinite" />
+            </circle>
+            <circle cx="24" cy="11" r="1.2" fill="#EF4444">
+              <animate attributeName="cy" values="15;6;15" dur="1.35s" repeatCount="indefinite" />
+              <animate attributeName="opacity" values="0.2;1;0.2" dur="1.35s" repeatCount="indefinite" />
+            </circle>
+          </g>
+        )}
+        {item.id === 'cosmic_ring' && (
+          <g>
+            {/* Tilted glowing Saturn nebula ring */}
+            <g transform="rotate(-18 24 27)">
+              <ellipse cx="24" cy="27" rx="19" ry="5.6" fill="none" stroke="#A855F7" strokeWidth="3.4" opacity="0.45" />
+              <ellipse cx="24" cy="27" rx="19" ry="5.6" fill="none" stroke="#E879F9" strokeWidth="1.6" />
+              <ellipse cx="24" cy="27" rx="15" ry="4.1" fill="none" stroke="#38BDF8" strokeWidth="1.1" strokeDasharray="3 2" />
+            </g>
+            {/* Orbiting mini moons */}
+            <circle cx="9" cy="31" r="2.2" fill="#FEF08A">
+              <animate attributeName="cx" values="7;41;7" dur="2.2s" repeatCount="indefinite" />
+              <animate attributeName="cy" values="32;22;32" dur="2.2s" repeatCount="indefinite" />
+            </circle>
+            <circle cx="39" cy="22" r="1.7" fill="#67E8F9">
+              <animate attributeName="cx" values="41;7;41" dur="2.2s" repeatCount="indefinite" />
+              <animate attributeName="cy" values="22;32;22" dur="2.2s" repeatCount="indefinite" />
+            </circle>
+          </g>
+        )}
+        {item.id === 'phoenix_crest' && (
+          <g>
+            {/* Living fiery phoenix plume */}
+            <g>
+              <animateTransform attributeName="transform" type="scale" values="1 1;1.05 1.1;1 1" dur="0.9s" repeatCount="indefinite" additive="sum" />
+              <path d="M16 22 Q9 11 14 5 Q18 11 20 18 Z" fill="#DC2626" stroke="#FDBA74" strokeWidth="1" />
+              <path d="M32 22 Q39 11 34 5 Q30 11 28 18 Z" fill="#DC2626" stroke="#FDBA74" strokeWidth="1" />
+              <path d="M19 20 Q24 2 29 20 Z" fill="#F97316" stroke="#FEF08A" strokeWidth="1.1" />
+              <path d="M21.5 19 Q24 8 26.5 19 Z" fill="#FEF08A" />
+            </g>
+            <path d="M14 21 Q24 18 34 21" fill="none" stroke="#FACC15" strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="24" cy="5" r="1.4" fill="#FEF08A">
+              <animate attributeName="opacity" values="0.2;1;0.2" dur="0.75s" repeatCount="indefinite" />
+            </circle>
+          </g>
+        )}
       </svg>
     );
   }
@@ -516,6 +653,47 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
               <circle cx="34.8" cy="16.5" r="2.3" />
             </g>
           </g>
+        ) : item.id === 'heart_ribbon' ? (
+          <g>
+            <path d="M6 35 Q16 24 25 27 T42 13" fill="none" stroke="#FB7185" strokeWidth="2.8" strokeLinecap="round" opacity="0.75" />
+            <path d="M15 29 C12.5 27 11 25 11 23.2 C11 21.8 12.2 21 13.4 21 C14.2 21 14.7 21.5 15 22.1 C15.3 21.5 15.8 21 16.6 21 C17.8 21 19 21.8 19 23.2 C19 25 17.5 27 15 29 Z" fill="#F472B6" />
+            <g>
+              <animateTransform attributeName="transform" type="scale" values="1 1;1.12 1.12;1 1" dur="0.9s" repeatCount="indefinite" />
+              <path d="M34 21 C30.5 18 28.5 15.5 28.5 13 C28.5 11.2 30 10 31.6 10 C32.7 10 33.5 10.6 34 11.5 C34.5 10.6 35.3 10 36.4 10 C38 10 39.5 11.2 39.5 13 C39.5 15.5 37.5 18 34 21 Z" fill="#FB7185" stroke="#FFF1F2" strokeWidth="1" />
+            </g>
+          </g>
+        ) : item.id === 'phoenix_feathers' ? (
+          <g>
+            <path d="M7 36 Q18 28 28 22 T41 10" fill="none" stroke="#F97316" strokeWidth="2.6" strokeLinecap="round" opacity="0.65" />
+            <path d="M12 31 Q15 23 22 21 Q20 29 12 31 Z" fill="#EF4444" stroke="#FDE047" strokeWidth="1" />
+            <path d="M24 23 Q28 12 39 10 Q35 21 24 23 Z" fill="#FB923C" stroke="#FEF08A" strokeWidth="1.2">
+              <animate attributeName="opacity" values="0.75;1;0.75" dur="0.9s" repeatCount="indefinite" />
+            </path>
+            <circle cx="38" cy="11" r="2.2" fill="#FEF08A">
+              <animate attributeName="r" values="1.6;2.8;1.6" dur="0.8s" repeatCount="indefinite" />
+            </circle>
+          </g>
+        ) : item.id === 'meteor_shower' ? (
+          <g>
+            <line x1="7" y1="36" x2="21" y2="25" stroke="#38BDF8" strokeWidth="2.4" strokeLinecap="round" opacity="0.75" />
+            <line x1="15" y1="38" x2="36" y2="17" stroke="#67E8F9" strokeWidth="3.4" strokeLinecap="round" />
+            <line x1="18" y1="35" x2="36" y2="17" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+            <path d="M36 10 L37.8 15.2 L43 17 L37.8 18.8 L36 24 L34.2 18.8 L29 17 L34.2 15.2 Z" fill="#FEF08A">
+              <animate attributeName="opacity" values="0.6;1;0.6" dur="0.75s" repeatCount="indefinite" />
+            </path>
+          </g>
+        ) : item.id === 'portal_sparks' ? (
+          <g fill="none">
+            <ellipse cx="14" cy="33" rx="5.5" ry="3" transform="rotate(-35 14 33)" stroke="#7C3AED" strokeWidth="2" opacity="0.7" />
+            <ellipse cx="24" cy="25" rx="7.5" ry="4" transform="rotate(-35 24 25)" stroke="#A855F7" strokeWidth="2.2" />
+            <ellipse cx="34" cy="17" rx="9" ry="4.6" transform="rotate(-35 34 17)" stroke="#22D3EE" strokeWidth="2.4">
+              <animate attributeName="rx" values="7.5;10;7.5" dur="1.1s" repeatCount="indefinite" />
+            </ellipse>
+            <circle cx="34" cy="17" r="2.4" fill="#FFFFFF" />
+            <circle cx="20" cy="17" r="1.4" fill="#E879F9">
+              <animate attributeName="opacity" values="0.2;1;0.2" dur="0.8s" repeatCount="indefinite" />
+            </circle>
+          </g>
         ) : (
           <g>
             <circle cx="10" cy="31" r="3.5" fill={accent} opacity="0.28" />
@@ -612,6 +790,51 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
           <circle cx="24" cy="24" r="11" fill="none" stroke="#FFD166" strokeWidth="2.2" />
           <path d="M24 12 L26.5 21.5 L36 24 L26.5 26.5 L24 36 L21.5 26.5 L12 24 L21.5 21.5 Z" fill="#FFFFFF" />
         </g>
+      ) : item.id === 'ghost_ascend' ? (
+        <g>
+          <g>
+            <animateTransform attributeName="transform" type="translate" values="0 2;0 -3;0 2" dur="1.4s" repeatCount="indefinite" />
+            <path d="M15 33 V21 A9 9 0 0 1 33 21 V33 L29 29.5 L24 33 L19 29.5 Z" fill="#67E8F9" fillOpacity="0.82" stroke="#E0F2FE" strokeWidth="1.4" strokeLinejoin="round" />
+            <circle cx="21" cy="21" r="1.7" fill="#0F172A" />
+            <circle cx="27" cy="21" r="1.7" fill="#0F172A" />
+          </g>
+          <circle cx="12" cy="15" r="1.6" fill="#A5F3FC">
+            <animate attributeName="opacity" values="0.2;1;0.2" dur="0.9s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="36" cy="13" r="1.5" fill="#FFFFFF">
+            <animate attributeName="opacity" values="1;0.2;1" dur="0.9s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      ) : item.id === 'rainbow_prism' ? (
+        <g>
+          <circle cx="24" cy="24" r="15" fill="none" stroke="#EC4899" strokeWidth="2" strokeDasharray="5 3">
+            <animateTransform attributeName="transform" type="rotate" from="0 24 24" to="360 24 24" dur="2.8s" repeatCount="indefinite" />
+          </circle>
+          <polygon points="24,9 36,24 24,39 12,24" fill="none" stroke="#38BDF8" strokeWidth="2.2" />
+          <polygon points="24,14 32,24 24,34 16,24" fill="#FDE047" opacity="0.9">
+            <animate attributeName="opacity" values="0.6;1;0.6" dur="1s" repeatCount="indefinite" />
+          </polygon>
+        </g>
+      ) : item.id === 'dragon_breath' ? (
+        <g>
+          <circle cx="24" cy="24" r="14" fill="none" stroke="#EA580C" strokeWidth="2.4" strokeDasharray="6 3">
+            <animateTransform attributeName="transform" type="rotate" from="0 24 24" to="-360 24 24" dur="2.2s" repeatCount="indefinite" />
+          </circle>
+          <path d="M24 8 Q34 17 31 28 Q27 36 24 38 Q21 36 17 28 Q14 17 24 8 Z" fill="#F97316" stroke="#FEF08A" strokeWidth="1.3" />
+          <path d="M24 16 Q29 22 27 29 Q24 33 21 29 Q19 22 24 16 Z" fill="#FEF08A">
+            <animate attributeName="opacity" values="0.7;1;0.7" dur="0.7s" repeatCount="indefinite" />
+          </path>
+        </g>
+      ) : item.id === 'black_hole' ? (
+        <g>
+          <g>
+            <animateTransform attributeName="transform" type="rotate" from="0 24 24" to="360 24 24" dur="2.4s" repeatCount="indefinite" />
+            <ellipse cx="24" cy="24" rx="17" ry="6.5" fill="none" stroke="#F59E0B" strokeWidth="2.3" />
+            <ellipse cx="24" cy="24" rx="13" ry="4.5" fill="none" stroke="#A855F7" strokeWidth="1.8" />
+          </g>
+          <circle cx="24" cy="24" r="7.5" fill="#090314" stroke="#E879F9" strokeWidth="1.8" />
+          <circle cx="24" cy="24" r="2.2" fill="#FFFFFF" opacity="0.85" />
+        </g>
       ) : (
         <g>
           <circle cx="24" cy="24" r="12" fill="none" stroke="#FF2A6D" strokeWidth="2.2" />
@@ -662,6 +885,14 @@ export function getTrailRingAccent(
       return { ringColor: '#2DD4BF', glowColor: 'rgba(45, 212, 191, 0.72)' };
     case 'music_waves':
       return { ringColor: '#C084FC', glowColor: 'rgba(192, 132, 252, 0.68)' };
+    case 'heart_ribbon':
+      return { ringColor: '#FB7185', glowColor: 'rgba(251, 113, 133, 0.72)' };
+    case 'phoenix_feathers':
+      return { ringColor: '#FB923C', glowColor: 'rgba(251, 146, 60, 0.75)' };
+    case 'meteor_shower':
+      return { ringColor: '#38BDF8', glowColor: 'rgba(56, 189, 248, 0.75)' };
+    case 'portal_sparks':
+      return { ringColor: '#A855F7', glowColor: 'rgba(168, 85, 247, 0.76)' };
     default:
       return null;
   }
@@ -1388,6 +1619,232 @@ export function AvatarHatOverlay({
               strokeLinejoin="round"
             />
           </g>
+        </g>
+      )}
+
+      {hat === 'halo_horns' && (
+        <g>
+          {/* Curved crimson demon horns */}
+          <path
+            d="M19 12 Q-4 -10 16 -34 Q24 -10 38 4 Z"
+            fill="#DC2626"
+            stroke="#FCA5A5"
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M81 12 Q104 -10 84 -34 Q76 -10 62 4 Z"
+            fill="#DC2626"
+            stroke="#FCA5A5"
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+          {/* Bobbing glowing golden angel halo */}
+          <g>
+            <animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" dur="1.7s" repeatCount="indefinite" />
+            <ellipse cx="50" cy="-22" rx="30" ry="8.5" fill="none" stroke="#FACC15" strokeWidth="8.5" opacity="0.34" />
+            <ellipse cx="50" cy="-22" rx="30" ry="8.5" fill="none" stroke="#FEF08A" strokeWidth="4.6" />
+            <circle cx="20" cy="-22" r="3.4" fill="#FFFFFF">
+              <animate attributeName="opacity" values="0.2;1;0.2" dur="1.1s" repeatCount="indefinite" />
+            </circle>
+            <circle cx="80" cy="-22" r="3.2" fill="#FDE047">
+              <animate attributeName="opacity" values="1;0.2;1" dur="1.1s" repeatCount="indefinite" />
+            </circle>
+          </g>
+        </g>
+      )}
+
+      {hat === 'fairy_wings' && (
+        <g>
+          {/* Left fluttering translucent fairy wing */}
+          <g>
+            <animateTransform attributeName="transform" type="rotate" values="-18 8 48;14 8 48;-18 8 48" dur="1.15s" repeatCount="indefinite" />
+            <path
+              d="M10 46 Q-30 12 -22 -8 Q-2 -4 10 26 Q-26 30 -18 52 Q-6 56 10 49 Z"
+              fill="#F0ABFC"
+              fillOpacity="0.78"
+              stroke="#E879F9"
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M10 49 Q-22 54 -14 74 Q-2 74 10 56 Z"
+              fill="#67E8F9"
+              fillOpacity="0.75"
+              stroke="#A78BFA"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+            <path d="M8 45 Q-10 24 -16 4" fill="none" stroke="#FDF4FF" strokeWidth="1.6" opacity="0.8" />
+          </g>
+          {/* Right fluttering translucent fairy wing */}
+          <g>
+            <animateTransform attributeName="transform" type="rotate" values="18 92 48;-14 92 48;18 92 48" dur="1.15s" repeatCount="indefinite" />
+            <path
+              d="M90 46 Q130 12 122 -8 Q102 -4 90 26 Q126 30 118 52 Q106 56 90 49 Z"
+              fill="#F0ABFC"
+              fillOpacity="0.78"
+              stroke="#E879F9"
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M90 49 Q122 54 114 74 Q102 74 90 56 Z"
+              fill="#67E8F9"
+              fillOpacity="0.75"
+              stroke="#A78BFA"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+            <path d="M92 45 Q110 24 116 4" fill="none" stroke="#FDF4FF" strokeWidth="1.6" opacity="0.8" />
+          </g>
+          {/* Twinkling pixie dust */}
+          <circle cx="-12" cy="8" r="3.6" fill="#FEF08A">
+            <animate attributeName="opacity" values="0.15;1;0.15" dur="0.9s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="112" cy="12" r="3.4" fill="#67E8F9">
+            <animate attributeName="opacity" values="1;0.15;1" dur="0.9s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="-8" cy="68" r="2.8" fill="#F9A8D4">
+            <animate attributeName="opacity" values="0.2;1;0.2" dur="1.2s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="108" cy="68" r="2.8" fill="#FEF08A">
+            <animate attributeName="opacity" values="1;0.2;1" dur="1.2s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      )}
+
+      {hat === 'bikini' && (
+        <g>
+          {/* Halter neck straps & side strings */}
+          <path d="M34 62 L40 48 M66 62 L60 48" stroke="#FB7185" strokeWidth="3" strokeLinecap="round" />
+          <path d="M12 74 Q50 78 88 74" fill="none" stroke="#FB7185" strokeWidth="3.2" strokeLinecap="round" />
+          {/* Left & right bikini cups */}
+          <path
+            d="M20 75 Q34 54 47 75 Q34 79 20 75 Z"
+            fill="#F43F5E"
+            stroke="#FDE68A"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M53 75 Q66 54 80 75 Q66 79 53 75 Z"
+            fill="#F43F5E"
+            stroke="#FDE68A"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          {/* Cute hibiscus gold center tie */}
+          <circle cx="50" cy="75" r="3.5" fill="#FDE047" stroke="#F43F5E" strokeWidth="1.5" />
+          {/* Matching bikini bottoms */}
+          <path d="M22 86 L16 83 M78 86 L84 83" stroke="#FB7185" strokeWidth="2.6" strokeLinecap="round" />
+          <path
+            d="M24 85 Q50 90 76 85 L58 99 Q50 101 42 99 Z"
+            fill="#F43F5E"
+            stroke="#FDE68A"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {hat === 'cyber_cat_ears' && (
+        <g>
+          {/* Floating neon headband */}
+          <path d="M18 14 Q50 -4 82 14" fill="none" stroke="#22D3EE" strokeWidth="4.5" strokeLinecap="round" />
+          {/* Left holo cat ear + equalizer bars */}
+          <path d="M18 12 L13 -24 L42 -3 Z" fill="#0891B2" fillOpacity="0.48" stroke="#22D3EE" strokeWidth="3.2" strokeLinejoin="round" />
+          <rect x="20" y="-10" width="4" height="12" rx="1.2" fill="#F472B6">
+            <animate attributeName="height" values="5;14;5" dur="0.7s" repeatCount="indefinite" />
+            <animate attributeName="y" values="-3;-12;-3" dur="0.7s" repeatCount="indefinite" />
+          </rect>
+          <rect x="27" y="-7" width="4" height="9" rx="1.2" fill="#67E8F9">
+            <animate attributeName="height" values="12;5;12" dur="0.62s" repeatCount="indefinite" />
+            <animate attributeName="y" values="-10;-3;-10" dur="0.62s" repeatCount="indefinite" />
+          </rect>
+          {/* Right holo cat ear + equalizer bars */}
+          <path d="M82 12 L87 -24 L58 -3 Z" fill="#0891B2" fillOpacity="0.48" stroke="#22D3EE" strokeWidth="3.2" strokeLinejoin="round" />
+          <rect x="69" y="-7" width="4" height="9" rx="1.2" fill="#67E8F9">
+            <animate attributeName="height" values="5;12;5" dur="0.62s" repeatCount="indefinite" />
+            <animate attributeName="y" values="-3;-10;-3" dur="0.62s" repeatCount="indefinite" />
+          </rect>
+          <rect x="76" y="-10" width="4" height="12" rx="1.2" fill="#F472B6">
+            <animate attributeName="height" values="14;5;14" dur="0.7s" repeatCount="indefinite" />
+            <animate attributeName="y" values="-12;-3;-12" dur="0.7s" repeatCount="indefinite" />
+          </rect>
+        </g>
+      )}
+
+      {hat === 'dragon_horns' && (
+        <g>
+          {/* Sweeping obsidian-gold dragon horns */}
+          <path
+            d="M24 14 Q-4 -4 0 -32 Q12 -20 18 -14 Q23 -24 34 2 Z"
+            fill="#1E1B4B"
+            stroke="#F97316"
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M76 14 Q104 -4 100 -32 Q88 -20 82 -14 Q77 -24 66 2 Z"
+            fill="#1E1B4B"
+            stroke="#F97316"
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+          <path d="M9 -12 L22 -6 M91 -12 L78 -6" stroke="#FDE047" strokeWidth="2.8" strokeLinecap="round" />
+          {/* Rising fiery embers */}
+          <circle cx="10" cy="-22" r="3.4" fill="#FDE047">
+            <animate attributeName="cy" values="-12;-36;-12" dur="1.25s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="0.2;1;0.2" dur="1.25s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="90" cy="-20" r="3.4" fill="#FB923C">
+            <animate attributeName="cy" values="-10;-34;-10" dur="1.1s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="1;0.2;1" dur="1.1s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="50" cy="-16" r="3" fill="#EF4444">
+            <animate attributeName="cy" values="-4;-28;-4" dur="1.4s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="0.2;1;0.2" dur="1.4s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      )}
+
+      {hat === 'cosmic_ring' && (
+        <g>
+          {/* Tilted Saturn nebula ring wrapping the avatar */}
+          <g transform="rotate(-18 50 50)">
+            <ellipse cx="50" cy="50" rx="68" ry="18" fill="none" stroke="#A855F7" strokeWidth="9" opacity="0.34" />
+            <ellipse cx="50" cy="50" rx="68" ry="18" fill="none" stroke="#E879F9" strokeWidth="3.6" />
+            <ellipse cx="50" cy="50" rx="58" ry="14" fill="none" stroke="#38BDF8" strokeWidth="2.2" strokeDasharray="8 6" />
+          </g>
+          {/* Orbiting twin moons */}
+          <circle cx="-12" cy="70" r="6" fill="#FEF08A" stroke="#F59E0B" strokeWidth="1.6">
+            <animate attributeName="cx" values="-14;114;-14" dur="2.5s" repeatCount="indefinite" />
+            <animate attributeName="cy" values="70;30;70" dur="2.5s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="112" cy="30" r="4.5" fill="#67E8F9" stroke="#FFFFFF" strokeWidth="1.2">
+            <animate attributeName="cx" values="114;-14;114" dur="2.5s" repeatCount="indefinite" />
+            <animate attributeName="cy" values="30;70;30" dur="2.5s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      )}
+
+      {hat === 'phoenix_crest' && (
+        <g>
+          {/* Living golden-crimson phoenix crest feathers */}
+          <g>
+            <animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="0.95s" repeatCount="indefinite" />
+            <path d="M28 12 Q6 -16 20 -36 Q30 -18 38 4 Z" fill="#DC2626" stroke="#FDBA74" strokeWidth="2.5" strokeLinejoin="round" />
+            <path d="M72 12 Q94 -16 80 -36 Q70 -18 62 4 Z" fill="#DC2626" stroke="#FDBA74" strokeWidth="2.5" strokeLinejoin="round" />
+            <path d="M35 8 Q50 -46 65 8 Z" fill="#F97316" stroke="#FEF08A" strokeWidth="2.8" strokeLinejoin="round" />
+            <path d="M42 6 Q50 -28 58 6 Z" fill="#FEF08A" />
+          </g>
+          {/* Golden brow circlet */}
+          <path d="M22 10 Q50 2 78 10" fill="none" stroke="#FACC15" strokeWidth="5.5" strokeLinecap="round" />
+          <circle cx="50" cy="6" r="4.5" fill="#EF4444" stroke="#FEF08A" strokeWidth="1.6" />
+          <circle cx="50" cy="-38" r="3.4" fill="#FEF08A">
+            <animate attributeName="opacity" values="0.2;1;0.2" dur="0.75s" repeatCount="indefinite" />
+          </circle>
         </g>
       )}
     </svg>

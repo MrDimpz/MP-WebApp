@@ -50,6 +50,7 @@ import { CommandDeck } from './components/CommandDeck';
 import { HostDrawer } from './components/HostDrawer';
 import { PhysicsArenaCanvas } from './components/PhysicsArenaCanvas';
 import { TopHeader } from './components/TopHeader';
+import { RuleGuideModal } from './components/RuleGuideContent';
 import { generateProfilePicture } from './data/avatarGenerator';
 import { DEFAULT_LOADOUT, randomBotLoadout } from './data/cosmetics';
 import { isValidEnglishWord } from './data/dictionary';
@@ -162,6 +163,7 @@ export default function App() {
   const { user: currentUser } = useUnifiedAuth();
   const dailyStreak = useDailyStreak('wbr');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [showRuleGuide, setShowRuleGuide] = useState<boolean>(false);
 
   // Core Game State Machine
   const [phase, setPhase] = useState<GamePhase>('LOBBY');
@@ -2124,6 +2126,7 @@ export default function App() {
             hallOfFame={hallOfFame}
             muted={muted}
             onToggleMute={handleToggleMute}
+            onOpenRuleGuide={() => setShowRuleGuide(true)}
             isLiveConnected={isLiveConnected}
             liveHandle={liveHandle}
             isOverlay={isOverlay}
@@ -2249,6 +2252,14 @@ export default function App() {
               wsMessageCount={wsMessageCount}
               onConnectWs={() => bridgeRef.current?.connect(wsUrl)}
               onDisconnectWs={() => bridgeRef.current?.disconnect()}
+            />
+          )}
+
+          {/* In-Game Special Rule Guide Modal */}
+          {!isOverlay && (
+            <RuleGuideModal
+              open={showRuleGuide}
+              onClose={() => setShowRuleGuide(false)}
             />
           )}
         </div>

@@ -119,6 +119,13 @@ const ALLOWED_SHORT_FUSE_HATS = new Set([
   "ufo_beam",
   "angel_wings",
   "flaming_crown",
+  "halo_horns",
+  "fairy_wings",
+  "bikini",
+  "cyber_cat_ears",
+  "dragon_horns",
+  "cosmic_ring",
+  "phoenix_crest",
 ]);
 
 const ALLOWED_SHORT_FUSE_TRAILS = new Set([
@@ -141,6 +148,10 @@ const ALLOWED_SHORT_FUSE_TRAILS = new Set([
   "unicorn_rainbow",
   "double_helix",
   "orbit_rings",
+  "heart_ribbon",
+  "phoenix_feathers",
+  "meteor_shower",
+  "portal_sparks",
 ]);
 
 const ALLOWED_SHORT_FUSE_ELIMS = new Set([
@@ -155,6 +166,10 @@ const ALLOWED_SHORT_FUSE_ELIMS = new Set([
   "sakura_storm",
   "matrix_rain",
   "cosmic_firework",
+  "ghost_ascend",
+  "rainbow_prism",
+  "dragon_breath",
+  "black_hole",
 ]);
 
 function isDefaultShortFuseLoadout(loadout: MysqlShortFuseLoadout | null | undefined): boolean {

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import {
   Ban,
+  BookOpen,
   Bot,
   Check,
   Coins,
@@ -38,6 +39,7 @@ import {
 } from '../types/game';
 import { HostDrawerTab } from './BottomDock';
 import { CosmeticIcon, LoadoutPreviewHeader } from './CosmeticPreview';
+import { RuleGuideCards } from './RuleGuideContent';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -942,6 +944,15 @@ export function HostDrawer({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Special Rule Explanations (No Examples) */}
+              <div className="rounded-xl bg-[#26083B] border border-[#F6C915]/30 p-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#F6C915]">
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>Special Rule Explanations</span>
+                </div>
+                <RuleGuideCards compact />
               </div>
             </>
           )}

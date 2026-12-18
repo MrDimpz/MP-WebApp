@@ -90,6 +90,13 @@ export const VALID_HAT_IDS: ReadonlySet<HatCosmeticId> = new Set([
   'ufo_beam',
   'orbiting_stars',
   'thunder_cloud',
+  'halo_horns',
+  'fairy_wings',
+  'bikini',
+  'cyber_cat_ears',
+  'dragon_horns',
+  'cosmic_ring',
+  'phoenix_crest',
 ]);
 
 export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
@@ -112,6 +119,10 @@ export const VALID_TRAIL_IDS: ReadonlySet<TrailCosmeticId> = new Set([
   'butterfly_swarm',
   'orbit_rings',
   'music_waves',
+  'heart_ribbon',
+  'phoenix_feathers',
+  'meteor_shower',
+  'portal_sparks',
 ]);
 
 export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([
@@ -126,6 +137,10 @@ export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([
   'sakura_storm',
   'matrix_rain',
   'cosmic_firework',
+  'ghost_ascend',
+  'rainbow_prism',
+  'dragon_breath',
+  'black_hole',
 ]);
 
 const VALID_COSMETIC_KEYS: ReadonlySet<string> = new Set(
@@ -591,6 +606,8 @@ export async function refreshRegisteredUserLoadouts(force = false): Promise<void
         return;
       }
     }
+
+    if (isFirestoreWritePaused()) return;
 
     try {
       const snap = await getDocs(collection(db, 'registeredUsers'));

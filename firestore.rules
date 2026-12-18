@@ -153,7 +153,14 @@ service cloud.firestore {
           'orbiting_stars',
           'ufo_beam',
           'angel_wings',
-          'flaming_crown'
+          'flaming_crown',
+          'halo_horns',
+          'fairy_wings',
+          'bikini',
+          'cyber_cat_ears',
+          'dragon_horns',
+          'cosmic_ring',
+          'phoenix_crest'
         ]
         && loadout.trail is string && loadout.trail in [
           'none',
@@ -174,7 +181,11 @@ service cloud.firestore {
           'devil_flames',
           'unicorn_rainbow',
           'double_helix',
-          'orbit_rings'
+          'orbit_rings',
+          'heart_ribbon',
+          'phoenix_feathers',
+          'meteor_shower',
+          'portal_sparks'
         ]
         && loadout.elimEffect is string && loadout.elimEffect in [
           'classic_sparks',
@@ -187,7 +198,11 @@ service cloud.firestore {
           'frost_shatter',
           'sakura_storm',
           'matrix_rain',
-          'cosmic_firework'
+          'cosmic_firework',
+          'ghost_ascend',
+          'rainbow_prism',
+          'dragon_breath',
+          'black_hole'
         ];
     }
 

@@ -1,4 +1,4 @@
-import { Bomb, Crown, Flag, Radio, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bomb, Crown, Flag, HelpCircle, Radio, Users, Volume2, VolumeX } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { generateProfilePicture } from '../data/avatarGenerator';
 import { GameMode, GamePhase, HallOfFameEntry } from '../types/game';
@@ -13,6 +13,7 @@ interface TopHeaderProps {
   hallOfFame: HallOfFameEntry[];
   muted: boolean;
   onToggleMute: () => void;
+  onOpenRuleGuide?: () => void;
   isLiveConnected?: boolean;
   liveHandle?: string;
   isOverlay?: boolean;
@@ -28,6 +29,7 @@ export function TopHeader({
   hallOfFame,
   muted,
   onToggleMute,
+  onOpenRuleGuide,
   isLiveConnected = false,
   liveHandle,
   isOverlay = false,
@@ -124,6 +126,18 @@ export function TopHeader({
               )}
             </div>
           </div>
+
+          {!isOverlay && onOpenRuleGuide && (
+            <button
+              type="button"
+              onClick={onOpenRuleGuide}
+              aria-label="Open Special Rule Guide"
+              title="Rule Guide (Alternating Letters, A–M, N–Z)"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-[#F6C915]/35 bg-[#2B0938] hover:bg-[#3A0E4D] text-[#F6C915] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#F6C915]"
+            >
+              <HelpCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#F6C915]" />
+            </button>
+          )}
 
           {!isOverlay && (
             <button

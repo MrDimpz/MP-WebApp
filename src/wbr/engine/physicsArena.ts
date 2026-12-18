@@ -1413,6 +1413,114 @@ export class PhysicsArenaEngine {
         break;
       }
 
+      case 'ghost_ascend': {
+        const colors = ['#67E8F9', '#A5F3FC', '#E0F2FE', '#FFFFFF', '#C084FC'];
+        pushDualShockwave('#67E8F9', '#E0F2FE', 4.3, 0.56);
+        const count = scaleCount(34);
+        for (let i = 0; i < count; i++) {
+          const spreadX = (Math.random() - 0.5) * 190;
+          const liftY = -(95 + Math.random() * 210);
+          this.particles.push({
+            x: x + (Math.random() - 0.5) * 20,
+            y: y + (Math.random() - 0.5) * 14,
+            vx: spreadX,
+            vy: liftY,
+            size: 4.5 + Math.random() * 5.5,
+            color: colors[i % colors.length],
+            alpha: 0.95,
+            life: 0.9 + Math.random() * 0.55,
+            maxLife: 1.45,
+            shape: i % 3 === 0 ? 'star' : 'circle',
+            rotation: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 7,
+            gravity: -95,
+          });
+        }
+        break;
+      }
+
+      case 'rainbow_prism': {
+        const colors = ['#FF2A6D', '#F97316', '#FDE047', '#22C55E', '#38BDF8', '#A855F7'];
+        pushDualShockwave('#EC4899', '#38BDF8', 4.8, 0.56);
+        const count = scaleCount(40);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count;
+          const speed = 135 + (i % 3) * 65 + Math.random() * 65;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 5 + Math.random() * 4.5,
+            color: colors[i % colors.length],
+            alpha: 1,
+            life: 0.78 + Math.random() * 0.4,
+            maxLife: 1.18,
+            shape: i % 2 === 0 ? 'square' : 'star',
+            rotation: angle,
+            vRot: (Math.random() - 0.5) * 18,
+            gravity: 60,
+          });
+        }
+        break;
+      }
+
+      case 'dragon_breath': {
+        const colors = ['#DC2626', '#F97316', '#FACC15', '#FEF08A', '#FB7185'];
+        pushDualShockwave('#F97316', '#FEF08A', 4.9, 0.58);
+        const count = scaleCount(42);
+        for (let i = 0; i < count; i++) {
+          const arm = (i % 4) * (Math.PI / 2);
+          const spiral = arm + (i / count) * Math.PI * 2.2;
+          const speed = 110 + (i / count) * 230;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(spiral) * speed,
+            vy: Math.sin(spiral) * speed - 35,
+            size: 5 + Math.random() * 5,
+            color: colors[i % colors.length],
+            alpha: 1,
+            life: 0.75 + Math.random() * 0.45,
+            maxLife: 1.2,
+            shape: i % 3 === 0 ? 'spark' : i % 3 === 1 ? 'circle' : 'star',
+            rotation: spiral,
+            vRot: (Math.random() - 0.5) * 14,
+            gravity: -45,
+          });
+        }
+        break;
+      }
+
+      case 'black_hole': {
+        const colors = ['#7C3AED', '#A855F7', '#F59E0B', '#E879F9', '#FFFFFF'];
+        pushDualShockwave('#7C3AED', '#F59E0B', 5.0, 0.62);
+        const count = scaleCount(44);
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count;
+          const isOuterRing = i % 2 === 0;
+          const startDist = isOuterRing ? 24 : 6;
+          const speed = isOuterRing ? 155 + Math.random() * 140 : 95 + Math.random() * 90;
+          const tangent = angle + Math.PI * 0.32;
+          this.particles.push({
+            x: x + Math.cos(angle) * startDist,
+            y: y + Math.sin(angle) * startDist,
+            vx: Math.cos(tangent) * speed,
+            vy: Math.sin(tangent) * speed,
+            size: 4.2 + Math.random() * 4.8,
+            color: colors[i % colors.length],
+            alpha: 1,
+            life: 0.85 + Math.random() * 0.45,
+            maxLife: 1.3,
+            shape: i % 3 === 0 ? 'star' : 'spark',
+            rotation: tangent,
+            vRot: 12,
+            gravity: 0,
+          });
+        }
+        break;
+      }
+
       case 'classic_sparks':
       default: {
         const colors = ['#FF2A6D', '#FFD166', '#FF6B35', '#FFFFFF', playerColor];
@@ -2408,6 +2516,10 @@ export class PhysicsArenaEngine {
       butterfly_swarm: { outer: 'rgba(232, 121, 249, ', inner: 'rgba(244, 114, 182, ' },
       orbit_rings: { outer: 'rgba(45, 212, 191, ', inner: 'rgba(253, 224, 71, ' },
       music_waves: { outer: 'rgba(192, 132, 252, ', inner: 'rgba(244, 114, 182, ' },
+      heart_ribbon: { outer: 'rgba(251, 113, 133, ', inner: 'rgba(255, 228, 230, ' },
+      phoenix_feathers: { outer: 'rgba(249, 115, 22, ', inner: 'rgba(254, 240, 138, ' },
+      meteor_shower: { outer: 'rgba(56, 189, 248, ', inner: 'rgba(255, 255, 255, ' },
+      portal_sparks: { outer: 'rgba(168, 85, 247, ', inner: 'rgba(34, 211, 238, ' },
     };
 
     ctx.save();
@@ -2420,7 +2532,11 @@ export class PhysicsArenaEngine {
       trailId === 'devil_flames' ||
       trailId === 'butterfly_swarm' ||
       trailId === 'orbit_rings' ||
-      trailId === 'music_waves';
+      trailId === 'music_waves' ||
+      trailId === 'heart_ribbon' ||
+      trailId === 'phoenix_feathers' ||
+      trailId === 'meteor_shower' ||
+      trailId === 'portal_sparks';
 
     // 0) Dedicated non-straight animated trail renderers (helices, waves, vortices, butterflies, gyro rings)
     if (isNonStraightAnimatedTrail) {
@@ -2685,6 +2801,137 @@ export class PhysicsArenaEngine {
           ctx.lineTo(nxPos + nr * 0.75, nyPos - nr * 3.1);
           ctx.lineTo(nxPos + nr * 2.2, nyPos - nr * 2.3);
           ctx.stroke();
+          ctx.restore();
+        }
+      } else if (trailId === 'heart_ribbon') {
+        // Wavy neon-pink ribbon
+        const amp = Math.max(6, body.radius * 0.44);
+        for (let i = 1; i < allPts.length; i++) {
+          const r0 = (i - 1) / (allPts.length - 1);
+          const r1 = i / (allPts.length - 1);
+          const n0 = normals[i - 1];
+          const n1 = normals[i];
+          const s0 = Math.sin((i - 1) * 0.72 - this.elapsedTime * 7.2) * amp * r0;
+          const s1 = Math.sin(i * 0.72 - this.elapsedTime * 7.2) * amp * r1;
+          ctx.strokeStyle = `rgba(251, 113, 133, ${(r1 * 0.85).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.2, body.radius * 0.34 * r1);
+          ctx.beginPath();
+          ctx.moveTo(allPts[i - 1].x + n0.nx * s0, allPts[i - 1].y + n0.ny * s0);
+          ctx.lineTo(allPts[i].x + n1.nx * s1, allPts[i].y + n1.ny * s1);
+          ctx.stroke();
+        }
+        // Pulsing floating hearts along wake
+        for (let i = 1; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const drift = Math.sin(this.elapsedTime * 5.2 + i * 1.3) * body.radius * 0.55;
+          const hx = p.x + n.nx * drift;
+          const hy = p.y + n.ny * drift;
+          const hs = Math.max(3.2, body.radius * 0.28 * ratio) * (0.9 + 0.16 * Math.sin(this.elapsedTime * 8 + i));
+          ctx.save();
+          ctx.translate(hx, hy);
+          ctx.globalAlpha = Math.min(0.96, ratio * 0.96);
+          ctx.fillStyle = i % 4 === 0 ? '#F472B6' : '#FB7185';
+          ctx.beginPath();
+          ctx.moveTo(0, hs * 0.85);
+          ctx.bezierCurveTo(-hs * 1.2, hs * 0.1, -hs * 1.1, -hs * 0.95, 0, -hs * 0.32);
+          ctx.bezierCurveTo(hs * 1.1, -hs * 0.95, hs * 1.2, hs * 0.1, 0, hs * 0.85);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (trailId === 'phoenix_feathers') {
+        // Fiery golden wake ribbon
+        for (let i = 1; i < allPts.length; i++) {
+          const r1 = i / (allPts.length - 1);
+          ctx.strokeStyle = `rgba(249, 115, 22, ${(r1 * 0.58).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.4, body.radius * 0.45 * r1);
+          ctx.beginPath();
+          ctx.moveTo(allPts[i - 1].x, allPts[i - 1].y);
+          ctx.lineTo(allPts[i].x, allPts[i].y);
+          ctx.stroke();
+        }
+        // Swaying glowing phoenix feathers + ember motes
+        for (let i = 1; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const sway = Math.sin(this.elapsedTime * 6.5 + i * 1.4) * body.radius * 0.52;
+          const fx = p.x + n.nx * sway;
+          const fy = p.y + n.ny * sway;
+          const fl = Math.max(5, body.radius * 0.48 * ratio);
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(n.ang + Math.sin(this.elapsedTime * 5 + i) * 0.45);
+          ctx.globalAlpha = Math.min(0.95, ratio * 0.95);
+          ctx.fillStyle = i % 4 === 0 ? '#EF4444' : '#FB923C';
+          ctx.strokeStyle = '#FEF08A';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-fl, 0);
+          ctx.quadraticCurveTo(0, -fl * 0.42, fl, 0);
+          ctx.quadraticCurveTo(0, fl * 0.42, -fl, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (trailId === 'meteor_shower') {
+        // Blazing cyan-white comet streak + tumbling shooting stars
+        for (let i = 1; i < allPts.length; i++) {
+          const r1 = i / (allPts.length - 1);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(r1 * 0.72).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.6, body.radius * 0.48 * r1);
+          ctx.beginPath();
+          ctx.moveTo(allPts[i - 1].x, allPts[i - 1].y);
+          ctx.lineTo(allPts[i].x, allPts[i].y);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(r1 * 0.8).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.2, body.radius * 0.16 * r1);
+          ctx.beginPath();
+          ctx.moveTo(allPts[i - 1].x, allPts[i - 1].y);
+          ctx.lineTo(allPts[i].x, allPts[i].y);
+          ctx.stroke();
+        }
+        for (let i = 1; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const off = ((i % 3) - 1) * body.radius * 0.48 + Math.sin(this.elapsedTime * 7 + i) * 3;
+          const sx = p.x + n.nx * off;
+          const sy = p.y + n.ny * off;
+          ctx.save();
+          ctx.globalAlpha = Math.min(0.95, ratio * 0.95);
+          ctx.fillStyle = i % 4 === 0 ? '#FEF08A' : '#67E8F9';
+          this.drawStarPath(ctx, sx, sy, 4, Math.max(3, body.radius * 0.34 * ratio), Math.max(1.1, body.radius * 0.12 * ratio));
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (trailId === 'portal_sparks') {
+        // Spinning violet-cyan dimensional rift rings + sparks
+        for (let i = 1; i < pts.length; i += 2) {
+          const ratio = (i + 1) / pts.length;
+          const p = pts[i];
+          const n = normals[i];
+          const rx = Math.max(4, body.radius * (0.4 + (1 - ratio) * 0.55));
+          const ry = rx * 0.44;
+          const spin = n.ang + Math.PI / 2 + Math.sin(this.elapsedTime * 5.5 + i) * 0.35;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(spin);
+          ctx.globalAlpha = Math.min(0.92, ratio * 0.92);
+          ctx.strokeStyle = i % 4 === 0 ? '#22D3EE' : '#A855F7';
+          ctx.lineWidth = Math.max(1.6, body.radius * 0.13 * ratio);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          // Orbiting rift spark
+          const spA = this.elapsedTime * 9 + i * 1.7;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(Math.cos(spA) * rx, Math.sin(spA) * ry, Math.max(1.5, body.radius * 0.1 * ratio), 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
         }
       }
@@ -4171,6 +4418,302 @@ export class PhysicsArenaEngine {
         ctx.stroke();
         ctx.fillStyle = '#334155';
         ctx.fillRect(-r * 0.46, -r * 0.26 + bob, r * 0.92, r * 0.24);
+        break;
+      }
+
+      case 'halo_horns': {
+        const t = this.elapsedTime;
+        const bob = Math.sin(t * 4.0) * r * 0.09;
+        const tilt = Math.sin(t * 2.6) * 0.08;
+        ctx.fillStyle = '#DC2626';
+        ctx.strokeStyle = '#FCA5A5';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.62, r * 0.22);
+        ctx.quadraticCurveTo(-r * 1.05, -r * 0.22, -r * 0.64, -r * 0.68);
+        ctx.quadraticCurveTo(-r * 0.5, -r * 0.22, -r * 0.22, r * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.62, r * 0.22);
+        ctx.quadraticCurveTo(r * 1.05, -r * 0.22, r * 0.64, -r * 0.68);
+        ctx.quadraticCurveTo(r * 0.5, -r * 0.22, r * 0.22, r * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(0, -r * 0.44 + bob);
+        ctx.rotate(tilt);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.36)';
+        ctx.lineWidth = Math.max(4, r * 0.2);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.62, r * 0.17, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = Math.max(2, r * 0.1);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.62, r * 0.17, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        const sp1 = 0.25 + 0.75 * Math.abs(Math.sin(t * 4.5));
+        const sp2 = 0.25 + 0.75 * Math.abs(Math.cos(t * 4.5));
+        ctx.fillStyle = `rgba(255, 255, 255, ${sp1.toFixed(2)})`;
+        this.drawStarPath(ctx, -r * 0.62, 0, 4, r * 0.14, r * 0.05);
+        ctx.fill();
+        ctx.fillStyle = `rgba(253, 224, 71, ${sp2.toFixed(2)})`;
+        this.drawStarPath(ctx, r * 0.62, 0, 4, r * 0.13, r * 0.05);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      case 'fairy_wings': {
+        const t = this.elapsedTime;
+        const flap = Math.sin(t * 6.4) * 0.28;
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(dir * r * 0.86, r * 0.96);
+          ctx.rotate(dir * flap);
+          ctx.fillStyle = 'rgba(240, 171, 252, 0.78)';
+          ctx.strokeStyle = '#E879F9';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.08);
+          ctx.quadraticCurveTo(dir * r * 0.82, -r * 0.78, dir * r * 0.64, -r * 1.06);
+          ctx.quadraticCurveTo(dir * r * 0.26, -r * 0.94, 0, -r * 0.34);
+          ctx.quadraticCurveTo(dir * r * 0.72, -r * 0.3, dir * r * 0.56, r * 0.08);
+          ctx.quadraticCurveTo(dir * r * 0.28, r * 0.16, 0, r * 0.04);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(103, 232, 249, 0.76)';
+          ctx.strokeStyle = '#A78BFA';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(0, r * 0.04);
+          ctx.quadraticCurveTo(dir * r * 0.58, r * 0.14, dir * r * 0.42, r * 0.5);
+          ctx.quadraticCurveTo(dir * r * 0.18, r * 0.54, 0, r * 0.22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.04);
+          ctx.quadraticCurveTo(dir * r * 0.36, -r * 0.46, dir * r * 0.52, -r * 0.82);
+          ctx.stroke();
+          ctx.restore();
+        }
+        const dustColors = ['#FEF08A', '#67E8F9', '#F9A8D4'];
+        for (let i = 0; i < 4; i++) {
+          const dir = i % 2 === 0 ? -1 : 1;
+          const yOff = i < 2 ? r * 0.26 : r * 1.38;
+          const dx = dir * r * (1.28 + 0.12 * Math.sin(t * 4 + i));
+          const dy = yOff + Math.cos(t * 3.5 + i * 1.7) * r * 0.12;
+          const alpha = 0.25 + 0.75 * Math.abs(Math.sin(t * 5.2 + i * 1.5));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = dustColors[i % dustColors.length];
+          this.drawStarPath(ctx, dx, dy, 4, Math.max(2, r * 0.13), Math.max(0.8, r * 0.05));
+          ctx.fill();
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'bikini': {
+        ctx.strokeStyle = '#FB7185';
+        ctx.lineWidth = Math.max(1.4, r * 0.07);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.32, r * 1.24);
+        ctx.lineTo(-r * 0.2, r * 0.96);
+        ctx.moveTo(r * 0.32, r * 1.24);
+        ctx.lineTo(r * 0.2, r * 0.96);
+        ctx.moveTo(-r * 0.76, r * 1.48);
+        ctx.quadraticCurveTo(0, r * 1.56, r * 0.76, r * 1.48);
+        ctx.stroke();
+        ctx.fillStyle = '#F43F5E';
+        ctx.strokeStyle = '#FDE68A';
+        ctx.lineWidth = Math.max(1.1, r * 0.055);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.6, r * 1.5);
+        ctx.quadraticCurveTo(-r * 0.32, r * 1.08, -r * 0.06, r * 1.5);
+        ctx.quadraticCurveTo(-r * 0.32, r * 1.58, -r * 0.6, r * 1.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.06, r * 1.5);
+        ctx.quadraticCurveTo(r * 0.32, r * 1.08, r * 0.6, r * 1.5);
+        ctx.quadraticCurveTo(r * 0.32, r * 1.58, r * 0.06, r * 1.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.arc(0, r * 1.5, Math.max(1.8, r * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F43F5E';
+        ctx.strokeStyle = '#FDE68A';
+        ctx.lineWidth = Math.max(1.1, r * 0.055);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.52, r * 1.7);
+        ctx.quadraticCurveTo(0, r * 1.8, r * 0.52, r * 1.7);
+        ctx.lineTo(r * 0.16, r * 1.98);
+        ctx.quadraticCurveTo(0, r * 2.02, -r * 0.16, r * 1.98);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'cyber_cat_ears': {
+        const t = this.elapsedTime;
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = Math.max(2, r * 0.11);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.64, r * 0.14);
+        ctx.quadraticCurveTo(0, -r * 0.2, r * 0.64, r * 0.14);
+        ctx.stroke();
+        for (const dir of [-1, 1]) {
+          ctx.fillStyle = 'rgba(8, 145, 178, 0.48)';
+          ctx.strokeStyle = '#22D3EE';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(dir * r * 0.64, r * 0.12);
+          ctx.lineTo(dir * r * 0.74, -r * 0.64);
+          ctx.lineTo(dir * r * 0.18, -r * 0.18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          const bar1H = r * (0.12 + 0.2 * Math.abs(Math.sin(t * 7.2 + (dir < 0 ? 0 : 1.2))));
+          const bar2H = r * (0.1 + 0.18 * Math.abs(Math.cos(t * 6.5 + (dir < 0 ? 0.5 : 0))));
+          ctx.fillStyle = '#F472B6';
+          ctx.fillRect(dir * r * 0.56 - r * 0.05, -r * 0.04 - bar1H, r * 0.1, bar1H);
+          ctx.fillStyle = '#67E8F9';
+          ctx.fillRect(dir * r * 0.4 - r * 0.05, -r * 0.04 - bar2H, r * 0.1, bar2H);
+        }
+        break;
+      }
+
+      case 'dragon_horns': {
+        const t = this.elapsedTime;
+        for (const dir of [-1, 1]) {
+          ctx.fillStyle = '#1E1B4B';
+          ctx.strokeStyle = '#F97316';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(dir * r * 0.52, r * 0.2);
+          ctx.quadraticCurveTo(dir * r * 1.1, -r * 0.14, dir * r * 0.98, -r * 0.78);
+          ctx.quadraticCurveTo(dir * r * 0.72, -r * 0.48, dir * r * 0.64, -r * 0.36);
+          ctx.quadraticCurveTo(dir * r * 0.54, -r * 0.58, dir * r * 0.32, r * 0.02);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = '#FDE047';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(dir * r * 0.82, -r * 0.34);
+          ctx.lineTo(dir * r * 0.56, -r * 0.2);
+          ctx.stroke();
+        }
+        const emberCols = ['#FDE047', '#FB923C', '#EF4444'];
+        for (let i = 0; i < 4; i++) {
+          const phase = (t * 1.2 + i * 0.27) % 1;
+          const ex = (i - 1.5) * r * 0.52 + Math.sin(t * 5 + i) * r * 0.08;
+          const ey = -r * 0.15 - phase * r * 0.72;
+          ctx.fillStyle = emberCols[i % emberCols.length];
+          ctx.globalAlpha = Math.sin(phase * Math.PI);
+          ctx.beginPath();
+          ctx.arc(ex, ey, Math.max(1.6, r * 0.09 * (1 - phase * 0.4)), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+
+      case 'cosmic_ring': {
+        const t = this.elapsedTime;
+        ctx.save();
+        ctx.translate(0, r);
+        ctx.rotate(-0.3);
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.38)';
+        ctx.lineWidth = Math.max(4, r * 0.2);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.42, r * 0.38, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#E879F9';
+        ctx.lineWidth = Math.max(1.8, r * 0.08);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.42, r * 0.38, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = Math.max(1.1, r * 0.05);
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.22, r * 0.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const a1 = t * 2.4;
+        const a2 = a1 + Math.PI;
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a1) * r * 1.42, Math.sin(a1) * r * 0.38, Math.max(2.6, r * 0.13), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#67E8F9';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a2) * r * 1.22, Math.sin(a2) * r * 0.3, Math.max(2.1, r * 0.1), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      case 'phoenix_crest': {
+        const t = this.elapsedTime;
+        const pulse = 1 + Math.sin(t * 7.5) * 0.08;
+        ctx.save();
+        ctx.scale(1, pulse);
+        for (const dir of [-1, 1]) {
+          ctx.fillStyle = '#DC2626';
+          ctx.strokeStyle = '#FDBA74';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(dir * r * 0.44, r * 0.14);
+          ctx.quadraticCurveTo(dir * r * 0.92, -r * 0.38, dir * r * 0.62, -r * 0.88);
+          ctx.quadraticCurveTo(dir * r * 0.4, -r * 0.45, dir * r * 0.24, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#F97316';
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.32, r * 0.08);
+        ctx.quadraticCurveTo(0, -r * 1.08, r * 0.32, r * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.16, r * 0.04);
+        ctx.quadraticCurveTo(0, -r * 0.68, r * 0.16, r * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = Math.max(2.4, r * 0.12);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.58, r * 0.12);
+        ctx.quadraticCurveTo(0, -r * 0.04, r * 0.58, r * 0.12);
+        ctx.stroke();
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(0, r * 0.04, Math.max(2.2, r * 0.11), 0, Math.PI * 2);
+        ctx.fill();
         break;
       }
 

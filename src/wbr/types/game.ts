@@ -172,7 +172,14 @@ export type HatCosmeticId =
   | 'angel_wings'
   | 'ufo_beam'
   | 'orbiting_stars'
-  | 'thunder_cloud';
+  | 'thunder_cloud'
+  | 'halo_horns'
+  | 'fairy_wings'
+  | 'bikini'
+  | 'cyber_cat_ears'
+  | 'dragon_horns'
+  | 'cosmic_ring'
+  | 'phoenix_crest';
 
 export type TrailCosmeticId =
   | 'none'
@@ -193,7 +200,11 @@ export type TrailCosmeticId =
   | 'devil_flames'
   | 'butterfly_swarm'
   | 'orbit_rings'
-  | 'music_waves';
+  | 'music_waves'
+  | 'heart_ribbon'
+  | 'phoenix_feathers'
+  | 'meteor_shower'
+  | 'portal_sparks';
 
 export type ElimEffectId =
   | 'classic_sparks'
@@ -206,7 +217,11 @@ export type ElimEffectId =
   | 'frost_shatter'
   | 'sakura_storm'
   | 'matrix_rain'
-  | 'cosmic_firework';
+  | 'cosmic_firework'
+  | 'ghost_ascend'
+  | 'rainbow_prism'
+  | 'dragon_breath'
+  | 'black_hole';
 
 export interface PlayerLoadout {
   hat: HatCosmeticId;

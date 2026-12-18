@@ -239,7 +239,14 @@
                 "orbiting_stars",
                 "ufo_beam",
                 "angel_wings",
-                "flaming_crown"
+                "flaming_crown",
+                "halo_horns",
+                "fairy_wings",
+                "bikini",
+                "cyber_cat_ears",
+                "dragon_horns",
+                "cosmic_ring",
+                "phoenix_crest"
               ]
             },
             "trail": {
@@ -263,7 +270,11 @@
                 "devil_flames",
                 "unicorn_rainbow",
                 "double_helix",
-                "orbit_rings"
+                "orbit_rings",
+                "heart_ribbon",
+                "phoenix_feathers",
+                "meteor_shower",
+                "portal_sparks"
               ]
             },
             "elimEffect": {
@@ -279,7 +290,11 @@
                 "frost_shatter",
                 "sakura_storm",
                 "matrix_rain",
-                "cosmic_firework"
+                "cosmic_firework",
+                "ghost_ascend",
+                "rainbow_prism",
+                "dragon_breath",
+                "black_hole"
               ]
             }
           },

@@ -1049,6 +1049,318 @@ export function drawCanvasCosmeticHat(
       break;
     }
 
+    case 'halo_horns': {
+      const t = performance.now() * 0.001;
+      const bob = Math.sin(t * 4.0) * r * 0.09;
+      const tilt = Math.sin(t * 2.6) * 0.08;
+      // Curved crimson devil horns
+      ctx.fillStyle = '#DC2626';
+      ctx.strokeStyle = '#FCA5A5';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, r * 0.22);
+      ctx.quadraticCurveTo(-r * 1.05, -r * 0.22, -r * 0.64, -r * 0.68);
+      ctx.quadraticCurveTo(-r * 0.5, -r * 0.22, -r * 0.22, r * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.62, r * 0.22);
+      ctx.quadraticCurveTo(r * 1.05, -r * 0.22, r * 0.64, -r * 0.68);
+      ctx.quadraticCurveTo(r * 0.5, -r * 0.22, r * 0.22, r * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Floating glowing golden halo
+      ctx.save();
+      ctx.translate(0, -r * 0.44 + bob);
+      ctx.rotate(tilt);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.36)';
+      ctx.lineWidth = Math.max(4, r * 0.2);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.62, r * 0.17, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = Math.max(2, r * 0.1);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.62, r * 0.17, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Alternating twinkle sparkles
+      const sp1 = 0.25 + 0.75 * Math.abs(Math.sin(t * 4.5));
+      const sp2 = 0.25 + 0.75 * Math.abs(Math.cos(t * 4.5));
+      ctx.fillStyle = `rgba(255, 255, 255, ${sp1.toFixed(2)})`;
+      drawStarPath(ctx, -r * 0.62, 0, 4, r * 0.14, r * 0.05);
+      ctx.fill();
+      ctx.fillStyle = `rgba(253, 224, 71, ${sp2.toFixed(2)})`;
+      drawStarPath(ctx, r * 0.62, 0, 4, r * 0.13, r * 0.05);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'fairy_wings': {
+      const t = performance.now() * 0.001;
+      const flap = Math.sin(t * 6.4) * 0.28;
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.translate(dir * r * 0.86, r * 0.96);
+        ctx.rotate(dir * flap);
+        // Upper iridescent wing
+        ctx.fillStyle = 'rgba(240, 171, 252, 0.78)';
+        ctx.strokeStyle = '#E879F9';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.08);
+        ctx.quadraticCurveTo(dir * r * 0.82, -r * 0.78, dir * r * 0.64, -r * 1.06);
+        ctx.quadraticCurveTo(dir * r * 0.26, -r * 0.94, 0, -r * 0.34);
+        ctx.quadraticCurveTo(dir * r * 0.72, -r * 0.3, dir * r * 0.56, r * 0.08);
+        ctx.quadraticCurveTo(dir * r * 0.28, r * 0.16, 0, r * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Lower pastel aqua wing lobe
+        ctx.fillStyle = 'rgba(103, 232, 249, 0.76)';
+        ctx.strokeStyle = '#A78BFA';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.04);
+        ctx.quadraticCurveTo(dir * r * 0.58, r * 0.14, dir * r * 0.42, r * 0.5);
+        ctx.quadraticCurveTo(dir * r * 0.18, r * 0.54, 0, r * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Luminous wing vein
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.04);
+        ctx.quadraticCurveTo(dir * r * 0.36, -r * 0.46, dir * r * 0.52, -r * 0.82);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Twinkling pixie dust
+      const dustColors = ['#FEF08A', '#67E8F9', '#F9A8D4'];
+      for (let i = 0; i < 4; i++) {
+        const dir = i % 2 === 0 ? -1 : 1;
+        const yOff = i < 2 ? r * 0.26 : r * 1.38;
+        const dx = dir * r * (1.28 + 0.12 * Math.sin(t * 4 + i));
+        const dy = yOff + Math.cos(t * 3.5 + i * 1.7) * r * 0.12;
+        const alpha = 0.25 + 0.75 * Math.abs(Math.sin(t * 5.2 + i * 1.5));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = dustColors[i % dustColors.length];
+        drawStarPath(ctx, dx, dy, 4, Math.max(2, r * 0.13), Math.max(0.8, r * 0.05));
+        ctx.fill();
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'bikini': {
+      // Halter straps & band across lower front of avatar
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = Math.max(1.4, r * 0.07);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.32, r * 1.24);
+      ctx.lineTo(-r * 0.2, r * 0.96);
+      ctx.moveTo(r * 0.32, r * 1.24);
+      ctx.lineTo(r * 0.2, r * 0.96);
+      ctx.moveTo(-r * 0.76, r * 1.48);
+      ctx.quadraticCurveTo(0, r * 1.56, r * 0.76, r * 1.48);
+      ctx.stroke();
+      // Two bright coral-pink bikini cups with gold trim
+      ctx.fillStyle = '#F43F5E';
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = Math.max(1.1, r * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.6, r * 1.5);
+      ctx.quadraticCurveTo(-r * 0.32, r * 1.08, -r * 0.06, r * 1.5);
+      ctx.quadraticCurveTo(-r * 0.32, r * 1.58, -r * 0.6, r * 1.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.06, r * 1.5);
+      ctx.quadraticCurveTo(r * 0.32, r * 1.08, r * 0.6, r * 1.5);
+      ctx.quadraticCurveTo(r * 0.32, r * 1.58, r * 0.06, r * 1.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Center gold bow/flower knot
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(0, r * 1.5, Math.max(1.8, r * 0.08), 0, Math.PI * 2);
+      ctx.fill();
+      // Matching bikini bottoms near lower edge
+      ctx.fillStyle = '#F43F5E';
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = Math.max(1.1, r * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.52, r * 1.7);
+      ctx.quadraticCurveTo(0, r * 1.8, r * 0.52, r * 1.7);
+      ctx.lineTo(r * 0.16, r * 1.98);
+      ctx.quadraticCurveTo(0, r * 2.02, -r * 0.16, r * 1.98);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'cyber_cat_ears': {
+      const t = performance.now() * 0.001;
+      // Glowing cyan headband
+      ctx.strokeStyle = '#22D3EE';
+      ctx.lineWidth = Math.max(2, r * 0.11);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.64, r * 0.14);
+      ctx.quadraticCurveTo(0, -r * 0.2, r * 0.64, r * 0.14);
+      ctx.stroke();
+      // Left & right holo ears + live equalizer bars
+      for (const dir of [-1, 1]) {
+        ctx.fillStyle = 'rgba(8, 145, 178, 0.48)';
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(dir * r * 0.64, r * 0.12);
+        ctx.lineTo(dir * r * 0.74, -r * 0.64);
+        ctx.lineTo(dir * r * 0.18, -r * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        const bar1H = r * (0.12 + 0.2 * Math.abs(Math.sin(t * 7.2 + (dir < 0 ? 0 : 1.2))));
+        const bar2H = r * (0.1 + 0.18 * Math.abs(Math.cos(t * 6.5 + (dir < 0 ? 0.5 : 0))));
+        ctx.fillStyle = '#F472B6';
+        ctx.fillRect(dir * r * 0.56 - r * 0.05, -r * 0.04 - bar1H, r * 0.1, bar1H);
+        ctx.fillStyle = '#67E8F9';
+        ctx.fillRect(dir * r * 0.4 - r * 0.05, -r * 0.04 - bar2H, r * 0.1, bar2H);
+      }
+      break;
+    }
+
+    case 'dragon_horns': {
+      const t = performance.now() * 0.001;
+      for (const dir of [-1, 1]) {
+        ctx.fillStyle = '#1E1B4B';
+        ctx.strokeStyle = '#F97316';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(dir * r * 0.52, r * 0.2);
+        ctx.quadraticCurveTo(dir * r * 1.1, -r * 0.14, dir * r * 0.98, -r * 0.78);
+        ctx.quadraticCurveTo(dir * r * 0.72, -r * 0.48, dir * r * 0.64, -r * 0.36);
+        ctx.quadraticCurveTo(dir * r * 0.54, -r * 0.58, dir * r * 0.32, r * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(dir * r * 0.82, -r * 0.34);
+        ctx.lineTo(dir * r * 0.56, -r * 0.2);
+        ctx.stroke();
+      }
+      // Rising pulsing embers
+      const emberCols = ['#FDE047', '#FB923C', '#EF4444'];
+      for (let i = 0; i < 4; i++) {
+        const phase = (t * 1.2 + i * 0.27) % 1;
+        const ex = (i - 1.5) * r * 0.52 + Math.sin(t * 5 + i) * r * 0.08;
+        const ey = -r * 0.15 - phase * r * 0.72;
+        ctx.fillStyle = emberCols[i % emberCols.length];
+        ctx.globalAlpha = Math.sin(phase * Math.PI);
+        ctx.beginPath();
+        ctx.arc(ex, ey, Math.max(1.6, r * 0.09 * (1 - phase * 0.4)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case 'cosmic_ring': {
+      const t = performance.now() * 0.001;
+      ctx.save();
+      ctx.translate(0, r);
+      ctx.rotate(-0.3);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.38)';
+      ctx.lineWidth = Math.max(4, r * 0.2);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.42, r * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = Math.max(1.8, r * 0.08);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.42, r * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = Math.max(1.1, r * 0.05);
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.22, r * 0.3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Orbiting twin moons
+      const a1 = t * 2.4;
+      const a2 = a1 + Math.PI;
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a1) * r * 1.42, Math.sin(a1) * r * 0.38, Math.max(2.6, r * 0.13), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#67E8F9';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a2) * r * 1.22, Math.sin(a2) * r * 0.3, Math.max(2.1, r * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'phoenix_crest': {
+      const t = performance.now() * 0.001;
+      const pulse = 1 + Math.sin(t * 7.5) * 0.08;
+      ctx.save();
+      ctx.scale(1, pulse);
+      for (const dir of [-1, 1]) {
+        ctx.fillStyle = '#DC2626';
+        ctx.strokeStyle = '#FDBA74';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(dir * r * 0.44, r * 0.14);
+        ctx.quadraticCurveTo(dir * r * 0.92, -r * 0.38, dir * r * 0.62, -r * 0.88);
+        ctx.quadraticCurveTo(dir * r * 0.4, -r * 0.45, dir * r * 0.24, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#F97316';
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.32, r * 0.08);
+      ctx.quadraticCurveTo(0, -r * 1.08, r * 0.32, r * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.16, r * 0.04);
+      ctx.quadraticCurveTo(0, -r * 0.68, r * 0.16, r * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // Golden brow circlet & gem
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = Math.max(2.4, r * 0.12);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.58, r * 0.12);
+      ctx.quadraticCurveTo(0, -r * 0.04, r * 0.58, r * 0.12);
+      ctx.stroke();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(0, r * 0.04, Math.max(2.2, r * 0.11), 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
     default:
       break;
   }
