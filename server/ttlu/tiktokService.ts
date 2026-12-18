@@ -105,11 +105,70 @@ export type TikTokMonitorState =
   | 'waiting_live'
   | 'error';
 
+export interface TikTokLiveSessionInfo {
+  streamer: string;
+  roomId: string | null;
+  streamTitle: string;
+  streamerNickname: string;
+  avatarUrl: string;
+  coverUrl: string;
+  viewerCount: number | null;
+  detectedAt: string;
+}
+
+function firstHttpUrlFromList(list: unknown): string {
+  if (!Array.isArray(list)) return '';
+  for (const item of list) {
+    if (typeof item === 'string' && /^https?:\/\//i.test(item.trim())) {
+      return item.trim();
+    }
+  }
+  return '';
+}
+
+function extractLiveSessionInfo(username: string, state: any): TikTokLiveSessionInfo {
+  const roomInfo = state?.roomInfo || state?.room_info || {};
+  const owner = roomInfo?.owner || {};
+  const rawRoomId = state?.roomId || roomInfo?.id_str || roomInfo?.id || null;
+  const roomId = rawRoomId ? String(rawRoomId) : null;
+  const streamTitle = String(roomInfo?.title || '').trim();
+  const streamerNickname =
+    String(owner?.nickname || owner?.display_id || username || '').trim() || username;
+
+  const avatarUrl =
+    firstHttpUrlFromList(owner?.avatar_thumb?.url_list) ||
+    firstHttpUrlFromList(owner?.avatar_medium?.url_list) ||
+    firstHttpUrlFromList(owner?.avatar_large?.url_list) ||
+    (typeof owner?.avatarThumb === 'string' ? owner.avatarThumb : '') ||
+    '';
+
+  const coverUrl =
+    firstHttpUrlFromList(roomInfo?.cover?.url_list) ||
+    firstHttpUrlFromList(roomInfo?.stream_url?.live_core_sdk_data?.pull_data?.cover?.url_list) ||
+    '';
+
+  const rawViewers = Number(roomInfo?.user_count ?? state?.viewerCount);
+  const viewerCount = Number.isFinite(rawViewers) && rawViewers >= 0 ? rawViewers : null;
+
+  return {
+    streamer: username,
+    roomId,
+    streamTitle,
+    streamerNickname,
+    avatarUrl,
+    coverUrl,
+    viewerCount,
+    detectedAt: new Date().toISOString(),
+  };
+}
+
 export interface TikTokStreamStatus {
   running: boolean;
   state: TikTokMonitorState;
   username: string | null;
   roomId: string | null;
+  streamTitle: string | null;
+  lastLiveAt: string | null;
   lastError: string | null;
 }
 
@@ -119,24 +178,31 @@ export class TikTokService {
   running = false;
   state: TikTokMonitorState = 'disconnected';
   roomId: string | null = null;
+  streamTitle: string | null = null;
+  lastLiveAt: string | null = null;
   lastError: string | null = null;
   reconnectIntervalMs = 15000;
   signApiKey = '';
   reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private notifiedConnection: unknown = null;
   onEvent: (eventType: string, payload: Record<string, any>, streamer: string) => void;
+  onLiveConnected: (info: TikTokLiveSessionInfo) => void;
   onStatusChange: (status: TikTokStreamStatus) => void;
   onLog: (level: string, message: string, meta?: unknown) => void;
 
   constructor({
     onEvent,
+    onLiveConnected,
     onStatusChange,
     onLog,
   }: {
     onEvent?: (eventType: string, payload: Record<string, any>, streamer: string) => void;
+    onLiveConnected?: (info: TikTokLiveSessionInfo) => void;
     onStatusChange?: (status: TikTokStreamStatus) => void;
     onLog?: (level: string, message: string, meta?: unknown) => void;
   } = {}) {
     this.onEvent = onEvent || (() => {});
+    this.onLiveConnected = onLiveConnected || (() => {});
     this.onStatusChange = onStatusChange || (() => {});
     this.onLog = onLog || (() => {});
   }
@@ -212,10 +278,24 @@ export class TikTokService {
       this.onLog('info', `TikTok WebSocket established for @${activeUsername}`);
     });
 
-    conn.on(ControlEvent.CONNECTED, (state: any) => {
-      this.roomId = state?.roomId ? String(state.roomId) : null;
+    const handleLiveState = (state: any) => {
+      if (!this.running || this.connection !== conn) return;
+      const info = extractLiveSessionInfo(activeUsername, state);
+      this.roomId = info.roomId || this.roomId;
+      if (info.streamTitle) {
+        this.streamTitle = info.streamTitle;
+      }
+      this.lastLiveAt = info.detectedAt;
       this.lastError = null;
       this.setState('connected');
+      if (this.notifiedConnection !== conn) {
+        this.notifiedConnection = conn;
+        this.onLiveConnected(info);
+      }
+    };
+
+    conn.on(ControlEvent.CONNECTED, (state: any) => {
+      handleLiveState(state);
       this.onLog(
         'success',
         `Connected to @${activeUsername}'s TikTok Live stream${this.roomId ? ` (Room ${this.roomId})` : ''}`
@@ -225,6 +305,7 @@ export class TikTokService {
     conn.on(ControlEvent.DISCONNECTED, (info: any) => {
       if (!this.running || this.connection !== conn) return;
       this.roomId = null;
+      this.streamTitle = null;
       this.setState('waiting_live');
       this.onLog(
         'warn',
@@ -236,6 +317,7 @@ export class TikTokService {
     conn.on(WebcastEvent.STREAM_END, () => {
       if (!this.running || this.connection !== conn) return;
       this.roomId = null;
+      this.streamTitle = null;
       this.setState('waiting_live');
       this.onLog(
         'warn',
@@ -287,8 +369,7 @@ export class TikTokService {
     try {
       const state: any = await conn.connect();
       if (!this.running || this.connection !== conn) return;
-      this.roomId = state?.roomId ? String(state.roomId) : this.roomId;
-      this.setState('connected');
+      handleLiveState(state);
     } catch (err: any) {
       if (!this.running || this.connection !== conn) return;
       const rawMessage = extractReadableError(err);
@@ -398,6 +479,8 @@ export class TikTokService {
       }
     }
     this.roomId = null;
+    this.streamTitle = null;
+    this.notifiedConnection = null;
     this.setState('disconnected');
   }
 
@@ -407,6 +490,8 @@ export class TikTokService {
       state: this.state,
       username: this.username,
       roomId: this.roomId,
+      streamTitle: this.streamTitle,
+      lastLiveAt: this.lastLiveAt,
       lastError: this.lastError,
     };
   }
@@ -416,19 +501,23 @@ export class TikTokPoolService {
   monitors: Map<string, TikTokService> = new Map();
   running = false;
   onEvent: (eventType: string, payload: Record<string, any>, streamer: string) => void;
+  onLiveConnected: (info: TikTokLiveSessionInfo) => void;
   onStatusChange: (status: ReturnType<TikTokPoolService['getStatus']>) => void;
   onLog: (level: string, message: string, meta?: unknown) => void;
 
   constructor({
     onEvent,
+    onLiveConnected,
     onStatusChange,
     onLog,
   }: {
     onEvent?: (eventType: string, payload: Record<string, any>, streamer: string) => void;
+    onLiveConnected?: (info: TikTokLiveSessionInfo) => void;
     onStatusChange?: (status: ReturnType<TikTokPoolService['getStatus']>) => void;
     onLog?: (level: string, message: string, meta?: unknown) => void;
   } = {}) {
     this.onEvent = onEvent || (() => {});
+    this.onLiveConnected = onLiveConnected || (() => {});
     this.onStatusChange = onStatusChange || (() => {});
     this.onLog = onLog || (() => {});
   }
@@ -456,6 +545,7 @@ export class TikTokPoolService {
         if (!this.running) return;
         const service = new TikTokService({
           onEvent: (eventType, payload, streamer) => this.onEvent(eventType, payload, streamer),
+          onLiveConnected: (info) => this.onLiveConnected(info),
           onStatusChange: () => this.onStatusChange(this.getStatus()),
           onLog: (level, message, meta) => this.onLog(level, message, meta),
         });

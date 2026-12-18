@@ -750,6 +750,25 @@ export function StudioView({
               <span className="text-[11px] text-slate-500">Logs raw displayType strings</span>
             </label>
           </div>
+
+          <div className="mt-4 pt-4 border-t border-slate-800/70">
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-slate-800 bg-[#0B0F17] cursor-pointer hover:border-slate-700 transition-colors">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-slate-200">
+                  Auto-Restart Monitoring on Server Reboot
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Automatically restores saved settings and resumes monitoring whenever the server restarts (unless manually stopped).
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={config.autoRestartMonitoring}
+                onChange={(e) => onChange({ autoRestartMonitoring: e.target.checked })}
+                className="h-4 w-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+              />
+            </label>
+          </div>
         </section>
       </div>
 

@@ -286,3 +286,214 @@ export function createDiscordJsMessage(
     },
   };
 }
+
+export interface LiveAlertEventData {
+  streamer: string;
+  streamerNickname?: string;
+  streamTitle?: string;
+  avatarUrl?: string;
+  coverUrl?: string;
+  roomId?: string | null;
+  viewerCount?: number | null;
+  detectedAt?: string;
+}
+
+export interface LiveTemplateContext {
+  streamer: string;
+  streamerName: string;
+  nickname: string;
+  username: string;
+  handle: string;
+  streamTitle: string;
+  streamUrl: string;
+  profileUrl: string;
+  viewerCount: string;
+  roomId: string;
+}
+
+export function buildLiveTemplateContext(
+  eventData: LiveAlertEventData,
+  config: Pick<TtluRuntimeConfig, 'tiktokUsername'>
+): LiveTemplateContext {
+  const streamer =
+    normalizeTikTokUsername(eventData.streamer || config.tiktokUsername || 'creator') || 'creator';
+  const rawNick = String(eventData.streamerNickname || '').trim();
+  const streamerName = rawNick || streamer;
+  const handle = `@${streamer}`;
+  const streamTitle = String(eventData.streamTitle || '').trim() || `Live on TikTok!`;
+  const profileUrl = `https://www.tiktok.com/@${encodeURIComponent(streamer)}`;
+  const streamUrl = `https://www.tiktok.com/@${encodeURIComponent(streamer)}/live`;
+  const viewerCount =
+    typeof eventData.viewerCount === 'number' && Number.isFinite(eventData.viewerCount) && eventData.viewerCount >= 0
+      ? eventData.viewerCount.toLocaleString('en-US')
+      : 'Live';
+  const roomId = eventData.roomId ? String(eventData.roomId) : '';
+
+  return {
+    streamer,
+    streamerName,
+    nickname: streamerName,
+    username: streamer,
+    handle,
+    streamTitle,
+    streamUrl,
+    profileUrl,
+    viewerCount,
+    roomId,
+  };
+}
+
+export function formatLiveTemplate(template: string, data: LiveTemplateContext): string {
+  if (!template || typeof template !== 'string') return '';
+  const lookup: Record<string, string> = {
+    streamer: data.streamer,
+    streamerName: data.streamerName,
+    nickname: data.nickname,
+    username: data.username,
+    handle: data.handle,
+    streamTitle: data.streamTitle,
+    streamUrl: data.streamUrl,
+    profileUrl: data.profileUrl,
+    viewerCount: data.viewerCount,
+    roomId: data.roomId,
+  };
+  return template.replace(
+    /\{(streamer|streamerName|nickname|username|handle|streamTitle|streamUrl|profileUrl|viewerCount|roomId)\}/g,
+    (match, key: string) => (lookup[key] !== undefined ? String(lookup[key]) : match)
+  );
+}
+
+export function buildLiveAlertMessagePayload(
+  eventData: LiveAlertEventData,
+  config: TtluRuntimeConfig
+) {
+  const ctx = buildLiveTemplateContext(eventData, config);
+  const rawContent = (config.livePingContent || '').trim();
+  const content = rawContent ? clamp(formatLiveTemplate(rawContent, ctx), 2000) : undefined;
+
+  const title = clamp(formatLiveTemplate(config.liveEmbedTitle || '', ctx), 256);
+  const description = clamp(formatLiveTemplate(config.liveEmbedDescription || '', ctx), 4096);
+  const authorName = clamp(formatLiveTemplate(config.liveEmbedAuthorName || '', ctx), 256);
+  const footerText = clamp(formatLiveTemplate(config.liveEmbedFooterText || '', ctx), 2048);
+
+  const colorHex = normalizeHexColor(config.liveEmbedColor, '#FE2C55');
+  const colorInt = Number.parseInt(colorHex.slice(1), 16);
+
+  const fields: Array<{ name: string; value: string; inline: boolean }> = [];
+  if (config.liveEmbedShowFields) {
+    const statusLabel = clamp(
+      formatLiveTemplate(config.liveEmbedFieldStatusLabel || 'Status', ctx),
+      256
+    );
+    const statusValue = clamp(
+      formatLiveTemplate(config.liveEmbedFieldStatusValue || '🔴 **LIVE NOW**', ctx),
+      1024
+    );
+    if (statusLabel && statusValue) {
+      fields.push({ name: statusLabel, value: statusValue, inline: true });
+    }
+
+    const titleLabel = clamp(
+      formatLiveTemplate(config.liveEmbedFieldTitleLabel || 'Stream Title', ctx),
+      256
+    );
+    const titleValue = clamp(
+      formatLiveTemplate(config.liveEmbedFieldTitleValue || '{streamTitle}', ctx),
+      1024
+    );
+    if (titleLabel && titleValue) {
+      fields.push({ name: titleLabel, value: titleValue, inline: true });
+    }
+
+    const streamLabel = clamp(
+      formatLiveTemplate(config.liveEmbedFieldStreamLabel || 'Live Stream', ctx),
+      256
+    );
+    const streamValue = clamp(
+      formatLiveTemplate(
+        config.liveEmbedFieldStreamValue || '[Watch @{streamer} Live]({streamUrl})',
+        ctx
+      ),
+      1024
+    );
+    if (streamLabel && streamValue) {
+      fields.push({ name: streamLabel, value: streamValue, inline: true });
+    }
+  }
+
+  const thumbnailUrl =
+    config.liveEmbedShowThumbnail && eventData.avatarUrl
+      ? normalizeHttpUrl(eventData.avatarUrl)
+      : '';
+  const customBanner = config.liveEmbedBannerUrl ? normalizeHttpUrl(config.liveEmbedBannerUrl) : '';
+  const coverBanner =
+    !customBanner && config.liveEmbedUseStreamCover && eventData.coverUrl
+      ? normalizeHttpUrl(eventData.coverUrl)
+      : '';
+  const bannerUrl = customBanner || coverBanner;
+  const timestamp = config.liveEmbedShowTimestamp ? new Date().toISOString() : null;
+
+  return {
+    content,
+    context: ctx,
+    embed: {
+      title,
+      url: ctx.streamUrl,
+      description,
+      colorHex,
+      colorInt,
+      author: authorName ? { name: authorName, url: ctx.streamUrl } : null,
+      fields,
+      thumbnailUrl,
+      bannerUrl,
+      footerText,
+      timestamp,
+    },
+  };
+}
+
+export function createDiscordJsLiveMessage(
+  eventData: LiveAlertEventData,
+  config: TtluRuntimeConfig
+) {
+  const payload = buildLiveAlertMessagePayload(eventData, config);
+  const { embed: e } = payload;
+
+  const builder = new EmbedBuilder().setColor(e.colorInt);
+  if (e.author?.name) {
+    builder.setAuthor({ name: e.author.name, url: e.author.url });
+  }
+  if (e.title) {
+    builder.setTitle(e.title);
+    if (e.url) {
+      builder.setURL(e.url);
+    }
+  }
+  if (e.description) {
+    builder.setDescription(e.description);
+  }
+  if (e.fields.length > 0) {
+    builder.addFields(e.fields);
+  }
+  if (e.thumbnailUrl) {
+    builder.setThumbnail(e.thumbnailUrl);
+  }
+  if (e.bannerUrl) {
+    builder.setImage(e.bannerUrl);
+  }
+  if (e.footerText) {
+    builder.setFooter({ text: e.footerText });
+  }
+  if (e.timestamp) {
+    builder.setTimestamp(new Date(e.timestamp));
+  }
+
+  return {
+    payload,
+    messageOptions: {
+      ...(payload.content ? { content: payload.content } : {}),
+      embeds: [builder],
+    },
+  };
+}
+

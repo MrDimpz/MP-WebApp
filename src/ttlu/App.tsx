@@ -5,6 +5,7 @@ import {
   FileCode2,
   Menu,
   Play,
+  Radio,
   Send,
   Sliders,
   Square,
@@ -12,13 +13,15 @@ import {
 } from 'lucide-react';
 import type { BotSnapshot, PublicBotConfig } from './types';
 import { StudioView } from './components/StudioView';
+import { GoLiveView } from './components/GoLiveView';
 import { SimulatorView } from './components/SimulatorView';
 import { SetupView } from './components/SetupView';
 
-type NavTab = 'studio' | 'simulator' | 'setup';
+type NavTab = 'studio' | 'golive' | 'simulator' | 'setup';
 
 const TAB_META: Record<NavTab, { label: string; breadcrumb: string }> = {
   studio: { label: 'Message Studio', breadcrumb: 'TikTok Bot / Message Studio' },
+  golive: { label: 'Go-Live Alerts', breadcrumb: 'TikTok Bot / Go-Live Alerts' },
   simulator: { label: 'Detection Lab', breadcrumb: 'TikTok Bot / Detection Lab' },
   setup: { label: 'Local Setup', breadcrumb: 'TikTok Bot / Local Setup & Export' },
 };
@@ -53,6 +56,32 @@ const DEFAULT_FALLBACK_CONFIG: PublicBotConfig = {
   dedupTtlSeconds: 30,
   reconnectIntervalMs: 15000,
   debugEvents: false,
+  autoRestartMonitoring: true,
+  monitoringStoppedByUser: false,
+  liveAlertsEnabled: true,
+  liveUseMainCreators: true,
+  liveUsernames: [],
+  liveDiscordChannelId: '',
+  liveCreatorChannels: {},
+  livePingContent: '🔴 **{streamerName}** just went LIVE on TikTok!',
+  liveEmbedTitle: '🔴 {streamerName} is LIVE on TikTok!',
+  liveEmbedDescription:
+    "{streamTitle}\n\nCome hang out on **{streamerName}**'s live stream!\nWatch live: {streamUrl}",
+  liveEmbedColor: '#FE2C55',
+  liveEmbedAuthorName: 'TikTok Live · @{streamer}',
+  liveEmbedFooterText: 'Go-Live Alert · {streamer}',
+  liveEmbedShowThumbnail: true,
+  liveEmbedShowTimestamp: true,
+  liveEmbedShowFields: true,
+  liveEmbedFieldStatusLabel: 'Status',
+  liveEmbedFieldStatusValue: '🔴 **LIVE NOW**',
+  liveEmbedFieldTitleLabel: 'Stream Title',
+  liveEmbedFieldTitleValue: '{streamTitle}',
+  liveEmbedFieldStreamLabel: 'Live Stream',
+  liveEmbedFieldStreamValue: '[Watch @{streamer} Live]({streamUrl})',
+  liveEmbedBannerUrl: '',
+  liveEmbedUseStreamCover: false,
+  liveAlertCooldownMinutes: 15,
 };
 
 interface NoticeBanner {
@@ -69,6 +98,7 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [botActionBusy, setBotActionBusy] = useState(false);
   const [testAlertBusy, setTestAlertBusy] = useState(false);
+  const [testLiveBusy, setTestLiveBusy] = useState(false);
   const [busyScenario, setBusyScenario] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeBanner | null>(null);
   const draftVersionRef = useRef(0);
@@ -111,9 +141,11 @@ export default function App() {
     fetchState(true);
   }, [fetchState]);
 
-  // Poll live state periodically when monitoring or viewing Detection Lab (updates TTL countdowns)
+  // Poll live state periodically when monitoring or viewing Go-Live / Detection Lab
   useEffect(() => {
-    const isActive = Boolean(snapshot?.tiktok.running || activeTab === 'simulator');
+    const isActive = Boolean(
+      snapshot?.tiktok.running || activeTab === 'simulator' || activeTab === 'golive'
+    );
     if (!isActive) return;
     const interval = setInterval(() => {
       fetchState(false);
@@ -194,14 +226,53 @@ export default function App() {
   const handleResetDefaults = () => {
     draftVersionRef.current += 1;
     const resetTarget: PublicBotConfig = {
-      ...DEFAULT_FALLBACK_CONFIG,
-      tiktokUsernames: draftConfig.tiktokUsernames,
-      tiktokUsername: draftConfig.tiktokUsername,
-      hasConfiguredTiktokUsername: draftConfig.hasConfiguredTiktokUsername,
-      discordChannelId: draftConfig.discordChannelId,
-      creatorChannels: draftConfig.creatorChannels,
-      hasDiscordToken: draftConfig.hasDiscordToken,
-      hasSignApiKey: draftConfig.hasSignApiKey,
+      ...draftConfig,
+      nameDisplayMode: DEFAULT_FALLBACK_CONFIG.nameDisplayMode,
+      discordPingContent: DEFAULT_FALLBACK_CONFIG.discordPingContent,
+      embedTitle: DEFAULT_FALLBACK_CONFIG.embedTitle,
+      embedDescription: DEFAULT_FALLBACK_CONFIG.embedDescription,
+      embedColor: DEFAULT_FALLBACK_CONFIG.embedColor,
+      embedAuthorName: DEFAULT_FALLBACK_CONFIG.embedAuthorName,
+      embedFooterText: DEFAULT_FALLBACK_CONFIG.embedFooterText,
+      embedShowThumbnail: DEFAULT_FALLBACK_CONFIG.embedShowThumbnail,
+      embedShowTimestamp: DEFAULT_FALLBACK_CONFIG.embedShowTimestamp,
+      embedShowFields: DEFAULT_FALLBACK_CONFIG.embedShowFields,
+      embedFieldLevelLabel: DEFAULT_FALLBACK_CONFIG.embedFieldLevelLabel,
+      embedFieldLevelValue: DEFAULT_FALLBACK_CONFIG.embedFieldLevelValue,
+      embedFieldViewerLabel: DEFAULT_FALLBACK_CONFIG.embedFieldViewerLabel,
+      embedFieldViewerValue: DEFAULT_FALLBACK_CONFIG.embedFieldViewerValue,
+      embedFieldStreamLabel: DEFAULT_FALLBACK_CONFIG.embedFieldStreamLabel,
+      embedFieldStreamValue: DEFAULT_FALLBACK_CONFIG.embedFieldStreamValue,
+      embedBannerUrl: DEFAULT_FALLBACK_CONFIG.embedBannerUrl,
+      minNotifyLevel: DEFAULT_FALLBACK_CONFIG.minNotifyLevel,
+      dedupTtlSeconds: DEFAULT_FALLBACK_CONFIG.dedupTtlSeconds,
+    };
+    setDraftConfig(resetTarget);
+    setDirty(true);
+  };
+
+  const handleResetLiveDefaults = () => {
+    draftVersionRef.current += 1;
+    const resetTarget: PublicBotConfig = {
+      ...draftConfig,
+      livePingContent: DEFAULT_FALLBACK_CONFIG.livePingContent,
+      liveEmbedTitle: DEFAULT_FALLBACK_CONFIG.liveEmbedTitle,
+      liveEmbedDescription: DEFAULT_FALLBACK_CONFIG.liveEmbedDescription,
+      liveEmbedColor: DEFAULT_FALLBACK_CONFIG.liveEmbedColor,
+      liveEmbedAuthorName: DEFAULT_FALLBACK_CONFIG.liveEmbedAuthorName,
+      liveEmbedFooterText: DEFAULT_FALLBACK_CONFIG.liveEmbedFooterText,
+      liveEmbedShowThumbnail: DEFAULT_FALLBACK_CONFIG.liveEmbedShowThumbnail,
+      liveEmbedShowTimestamp: DEFAULT_FALLBACK_CONFIG.liveEmbedShowTimestamp,
+      liveEmbedShowFields: DEFAULT_FALLBACK_CONFIG.liveEmbedShowFields,
+      liveEmbedFieldStatusLabel: DEFAULT_FALLBACK_CONFIG.liveEmbedFieldStatusLabel,
+      liveEmbedFieldStatusValue: DEFAULT_FALLBACK_CONFIG.liveEmbedFieldStatusValue,
+      liveEmbedFieldTitleLabel: DEFAULT_FALLBACK_CONFIG.liveEmbedFieldTitleLabel,
+      liveEmbedFieldTitleValue: DEFAULT_FALLBACK_CONFIG.liveEmbedFieldTitleValue,
+      liveEmbedFieldStreamLabel: DEFAULT_FALLBACK_CONFIG.liveEmbedFieldStreamLabel,
+      liveEmbedFieldStreamValue: DEFAULT_FALLBACK_CONFIG.liveEmbedFieldStreamValue,
+      liveEmbedBannerUrl: DEFAULT_FALLBACK_CONFIG.liveEmbedBannerUrl,
+      liveEmbedUseStreamCover: DEFAULT_FALLBACK_CONFIG.liveEmbedUseStreamCover,
+      liveAlertCooldownMinutes: DEFAULT_FALLBACK_CONFIG.liveAlertCooldownMinutes,
     };
     setDraftConfig(resetTarget);
     setDirty(true);
@@ -232,10 +303,14 @@ export default function App() {
           setActiveTab('setup');
           return;
         }
-        const count = draftConfig.tiktokUsernames?.length || 1;
+        const activeUsers: string[] =
+          Array.isArray(data.snapshot?.tiktok?.usernames) && data.snapshot.tiktok.usernames.length > 0
+            ? data.snapshot.tiktok.usernames
+            : draftConfig.tiktokUsernames || [draftConfig.tiktokUsername];
+        const count = activeUsers.length || 1;
         showNotice(
           'success',
-          `Monitoring ${count} TikTok creator${count === 1 ? '' : 's'} (${(draftConfig.tiktokUsernames || [draftConfig.tiktokUsername]).map((u) => `@${u}`).join(', ')}).`
+          `Monitoring ${count} TikTok creator${count === 1 ? '' : 's'} (${activeUsers.map((u) => `@${u}`).join(', ')}).`
         );
       }
     } catch {
@@ -283,6 +358,47 @@ export default function App() {
       showNotice('error', 'Could not dispatch test alert.');
     } finally {
       setTestAlertBusy(false);
+    }
+  };
+
+  const handleTestLiveAlert = async (streamer: string, streamTitle: string) => {
+    setTestLiveBusy(true);
+    try {
+      if (dirty) {
+        await handleSaveConfig();
+      }
+      const res = await fetch('/api/ttlu/bot/test-live-alert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          streamer,
+          streamerNickname: streamer,
+          streamTitle,
+          viewerCount: 142,
+        }),
+      });
+      const data = await res.json();
+      if (data.snapshot) setSnapshot(data.snapshot);
+      if (!res.ok || !data.ok) {
+        showNotice('error', data.error || 'Test Go-Live alert failed.');
+        return;
+      }
+      if (data.result?.dispatchedToDiscord) {
+        showNotice(
+          'success',
+          `Live Go-Live test alert posted to #${data.result.channelName} (Message ${data.result.messageId}).`
+        );
+      } else {
+        const detail =
+          typeof data.result?.reason === 'string' && data.result.reason.trim()
+            ? data.result.reason.trim()
+            : 'Add TTLU_DISCORD_BOT_TOKEN on the server & a Channel ID to deliver live to Discord.';
+        showNotice('info', `Offline Go-Live preview logged. ${detail}`);
+      }
+    } catch {
+      showNotice('error', 'Could not dispatch Go-Live test alert.');
+    } finally {
+      setTestLiveBusy(false);
     }
   };
 
@@ -368,6 +484,7 @@ export default function App() {
         <nav className="flex-1 p-3 flex flex-col gap-1">
           {[
             { id: 'studio' as const, label: 'Message Studio', icon: Sliders },
+            { id: 'golive' as const, label: 'Go-Live Alerts', icon: Radio },
             { id: 'simulator' as const, label: 'Detection Lab', icon: Activity },
             { id: 'setup' as const, label: 'Local Setup', icon: FileCode2 },
           ].map((item) => {
@@ -427,6 +544,16 @@ export default function App() {
                   : 'Token unset'}
             </span>
           </div>
+          <div className="flex items-center justify-between text-slate-400">
+            <span>Auto-Restart</span>
+            <span
+              className={`font-mono text-[11px] truncate max-w-[130px] ${
+                draftConfig.autoRestartMonitoring ? 'text-emerald-400' : 'text-slate-500'
+              }`}
+            >
+              {draftConfig.autoRestartMonitoring ? 'On reboot' : 'Off'}
+            </span>
+          </div>
           {discordInviteUrl && (
             <a
               href={discordInviteUrl}
@@ -470,6 +597,7 @@ export default function App() {
             <nav className="p-3 flex flex-col gap-1">
               {[
                 { id: 'studio' as const, label: 'Message Studio', icon: Sliders },
+                { id: 'golive' as const, label: 'Go-Live Alerts', icon: Radio },
                 { id: 'simulator' as const, label: 'Detection Lab', icon: Activity },
                 { id: 'setup' as const, label: 'Local Setup', icon: FileCode2 },
               ].map((item) => {
@@ -619,6 +747,25 @@ export default function App() {
               onChange={handleConfigPatch}
               onSave={() => handleSaveConfig()}
               onResetDefaults={handleResetDefaults}
+            />
+          )}
+
+          {activeTab === 'golive' && (
+            <GoLiveView
+              config={draftConfig}
+              streams={snapshot?.tiktok.streams}
+              discordChannels={snapshot?.discord.channels}
+              announcedLiveRooms={snapshot?.announcedLiveRooms}
+              autoRestart={snapshot?.autoRestart}
+              liveAlertsSent={snapshot?.stats.liveAlertsSent ?? 0}
+              channelName={snapshot?.discord.channelName}
+              saving={saving}
+              dirty={dirty}
+              testLiveBusy={testLiveBusy}
+              onChange={handleConfigPatch}
+              onSave={() => handleSaveConfig()}
+              onResetLiveDefaults={handleResetLiveDefaults}
+              onTestLiveAlert={handleTestLiveAlert}
             />
           )}
 

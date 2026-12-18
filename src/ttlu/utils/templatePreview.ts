@@ -233,3 +233,123 @@ export function buildDiscordPreview(
     showTimestamp: config.embedShowTimestamp,
   };
 }
+
+export const LIVE_PLACEHOLDER_DOCS = [
+  { token: '{streamerName}', desc: 'Streamer display name (or handle)' },
+  { token: '{streamer}', desc: 'TikTok creator handle without @' },
+  { token: '{handle}', desc: 'TikTok creator handle with @' },
+  { token: '{streamTitle}', desc: 'Live stream title from TikTok' },
+  { token: '{streamUrl}', desc: 'Direct TikTok Live URL' },
+  { token: '{profileUrl}', desc: 'Creator TikTok profile URL' },
+  { token: '{viewerCount}', desc: 'Current live viewer count' },
+  { token: '{roomId}', desc: 'TikTok Live Room ID' },
+] as const;
+
+export interface LiveTemplateContext {
+  streamer: string;
+  streamerName: string;
+  nickname: string;
+  username: string;
+  handle: string;
+  streamTitle: string;
+  streamUrl: string;
+  profileUrl: string;
+  viewerCount: string;
+  roomId: string;
+}
+
+export interface RenderedLiveEmbedPreview {
+  content: string;
+  context: LiveTemplateContext;
+  authorName: string;
+  title: string;
+  url: string;
+  description: string;
+  colorHex: string;
+  fields: Array<{ name: string; value: string }>;
+  showThumbnail: boolean;
+  bannerUrl: string;
+  footerText: string;
+  showTimestamp: boolean;
+}
+
+export function formatLiveTemplate(template: string, ctx: LiveTemplateContext): string {
+  if (!template) return '';
+  const lookup: Record<string, string> = {
+    streamer: ctx.streamer,
+    streamerName: ctx.streamerName,
+    nickname: ctx.nickname,
+    username: ctx.username,
+    handle: ctx.handle,
+    streamTitle: ctx.streamTitle,
+    streamUrl: ctx.streamUrl,
+    profileUrl: ctx.profileUrl,
+    viewerCount: ctx.viewerCount,
+    roomId: ctx.roomId,
+  };
+  return template.replace(
+    /\{(streamer|streamerName|nickname|username|handle|streamTitle|streamUrl|profileUrl|viewerCount|roomId)\}/g,
+    (match, key) => (lookup[key] !== undefined ? lookup[key] : match)
+  );
+}
+
+export function buildLiveDiscordPreview(
+  sample: {
+    streamer: string;
+    streamerNickname?: string;
+    streamTitle?: string;
+    viewerCount?: number;
+    roomId?: string;
+  },
+  config: PublicBotConfig
+): RenderedLiveEmbedPreview {
+  const streamer = cleanUsername(sample.streamer) || 'creator_live';
+  const streamerName = (sample.streamerNickname || '').trim() || streamer;
+  const ctx: LiveTemplateContext = {
+    streamer,
+    streamerName,
+    nickname: streamerName,
+    username: streamer,
+    handle: `@${streamer}`,
+    streamTitle: (sample.streamTitle || '').trim() || 'Chill stream & team hangout! Come say hi ✨',
+    streamUrl: `https://www.tiktok.com/@${encodeURIComponent(streamer)}/live`,
+    profileUrl: `https://www.tiktok.com/@${encodeURIComponent(streamer)}`,
+    viewerCount:
+      typeof sample.viewerCount === 'number' && Number.isFinite(sample.viewerCount)
+        ? sample.viewerCount.toLocaleString('en-US')
+        : 'Live',
+    roomId: sample.roomId || '749201948512',
+  };
+
+  const content = formatLiveTemplate(config.livePingContent || '', ctx).trim();
+  const fields: Array<{ name: string; value: string }> = [];
+  if (config.liveEmbedShowFields) {
+    const f1Name = formatLiveTemplate(config.liveEmbedFieldStatusLabel, ctx);
+    const f1Val = formatLiveTemplate(config.liveEmbedFieldStatusValue, ctx);
+    if (f1Name && f1Val) fields.push({ name: f1Name, value: f1Val });
+
+    const f2Name = formatLiveTemplate(config.liveEmbedFieldTitleLabel, ctx);
+    const f2Val = formatLiveTemplate(config.liveEmbedFieldTitleValue, ctx);
+    if (f2Name && f2Val) fields.push({ name: f2Name, value: f2Val });
+
+    const f3Name = formatLiveTemplate(config.liveEmbedFieldStreamLabel, ctx);
+    const f3Val = formatLiveTemplate(config.liveEmbedFieldStreamValue, ctx);
+    if (f3Name && f3Val) fields.push({ name: f3Name, value: f3Val });
+  }
+
+  return {
+    content,
+    context: ctx,
+    authorName: formatLiveTemplate(config.liveEmbedAuthorName, ctx),
+    title: formatLiveTemplate(config.liveEmbedTitle, ctx),
+    url: ctx.streamUrl,
+    description: formatLiveTemplate(config.liveEmbedDescription, ctx),
+    colorHex: /^#[0-9A-Fa-f]{6}$/.test(config.liveEmbedColor) ? config.liveEmbedColor : '#FE2C55',
+    fields,
+    showThumbnail: config.liveEmbedShowThumbnail,
+    bannerUrl: isSafeHttpUrl(config.liveEmbedBannerUrl) ? config.liveEmbedBannerUrl : '',
+    footerText: formatLiveTemplate(config.liveEmbedFooterText, ctx),
+    showTimestamp: config.liveEmbedShowTimestamp,
+  };
+}
+

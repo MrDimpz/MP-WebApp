@@ -145,3 +145,63 @@ export async function saveTtluBotAvatarSyncMarker(marker: string): Promise<void>
     // Non-fatal metadata write
   }
 }
+
+const TTLU_ANNOUNCED_ROOMS_KEY = 'live_announced_rooms';
+
+export interface AnnouncedLiveRoomRecord {
+  roomId: string;
+  announcedAt: number;
+  streamTitle?: string;
+}
+
+export async function loadTtluAnnouncedRoomsFromMysql(): Promise<Record<
+  string,
+  AnnouncedLiveRoomRecord
+> | null> {
+  try {
+    const pool = await getReadyTtluMysqlPool();
+    if (!pool) return null;
+    const [rows] = await pool.execute<TtluSettingsRow[]>(
+      'SELECT config_json FROM ttlu_settings WHERE setting_key = ? LIMIT 1',
+      [TTLU_ANNOUNCED_ROOMS_KEY]
+    );
+    if (!Array.isArray(rows) || rows.length === 0) return {};
+    const parsed = JSON.parse(String(rows[0].config_json || '{}'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const cleaned: Record<string, AnnouncedLiveRoomRecord> = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object') continue;
+      const rec = val as Record<string, unknown>;
+      const roomId = typeof rec.roomId === 'string' ? rec.roomId.slice(0, 64) : '';
+      const announcedAt = Number(rec.announcedAt) || 0;
+      const streamTitle =
+        typeof rec.streamTitle === 'string' ? rec.streamTitle.slice(0, 200) : undefined;
+      if (key && announcedAt > 0) {
+        cleaned[key.toLowerCase()] = { roomId, announcedAt, streamTitle };
+      }
+    }
+    return cleaned;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTtluAnnouncedRoomsToMysql(
+  rooms: Record<string, AnnouncedLiveRoomRecord>
+): Promise<void> {
+  try {
+    const pool = await getReadyTtluMysqlPool();
+    if (!pool) return;
+    await pool.execute(
+      `INSERT INTO ttlu_settings (setting_key, config_json, updated_at)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         config_json = VALUES(config_json),
+         updated_at = VALUES(updated_at)`,
+      [TTLU_ANNOUNCED_ROOMS_KEY, JSON.stringify(rooms), Date.now()]
+    );
+  } catch {
+    // Non-fatal metadata write
+  }
+}
+

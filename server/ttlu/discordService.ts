@@ -8,10 +8,15 @@ import {
   normalizeHttpUrl,
   normalizeTikTokUsername,
   resolveChannelIdForStreamer,
+  resolveLiveChannelIdForStreamer,
   type TtluRuntimeConfig,
 } from './config.ts';
 import type { DetectedLevelUpEvent } from './detector.ts';
-import { createDiscordJsMessage } from './templateEngine.ts';
+import {
+  createDiscordJsLiveMessage,
+  createDiscordJsMessage,
+  type LiveAlertEventData,
+} from './templateEngine.ts';
 import { loadTtluBotAvatarSyncMarker, saveTtluBotAvatarSyncMarker } from './storage.ts';
 
 const AVATAR_MARKER_FILE = path.resolve(process.cwd(), '.relay_data', 'ttlu_avatar_sync.json');
@@ -78,10 +83,36 @@ const DISCORD_IMAGE_EXT_BY_MIME: Record<string, string> = {
   'image/gif': 'gif',
 };
 
+function isPublicExternalHttpUrl(rawUrl: string): string {
+  const normalized = normalizeHttpUrl(rawUrl);
+  if (!normalized) return '';
+  try {
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return '';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
 async function fetchDiscordCompatibleImage(
   rawUrl: string
 ): Promise<{ buffer: Buffer; ext: string } | null> {
-  const url = normalizeHttpUrl(rawUrl);
+  const url = isPublicExternalHttpUrl(rawUrl);
   if (!url) return null;
 
   const controller = new AbortController();
@@ -378,6 +409,94 @@ export class DiscordService {
     this.onLog(
       'success',
       `Posted Team Level ${eventData.level} alert for @${eventData.username} (@${eventData.streamer}) to #${target.name} (message ${sent.id})`
+    );
+
+    return {
+      messageId: sent.id,
+      channelId: target.id,
+      channelName: target.name,
+      payload,
+    };
+  }
+
+  async sendGoLiveAlert(eventData: LiveAlertEventData, config: TtluRuntimeConfig) {
+    if (!this.ready || !this.client) {
+      throw new Error('Discord client is not connected.');
+    }
+    const targetChannelId =
+      resolveLiveChannelIdForStreamer(config, eventData.streamer) || this.defaultChannelId;
+    if (!targetChannelId) {
+      throw new Error(`No Go-Live Discord channel configured for @${eventData.streamer}.`);
+    }
+
+    const target = await this.resolveAndCacheChannel(targetChannelId);
+    const files: AttachmentBuilder[] = [];
+
+    let effectiveAvatarUrl = normalizeHttpUrl(eventData.avatarUrl);
+    let attachedAvatarFilename: string | null = null;
+
+    if (config.liveEmbedShowThumbnail) {
+      let downloaded = effectiveAvatarUrl
+        ? await fetchDiscordCompatibleImage(effectiveAvatarUrl)
+        : null;
+
+      if (!downloaded && eventData.streamer) {
+        const scrapedUrl = await fetchTikTokProfileAvatarUrl(eventData.streamer);
+        if (scrapedUrl) {
+          effectiveAvatarUrl = scrapedUrl;
+          downloaded = await fetchDiscordCompatibleImage(scrapedUrl);
+        }
+      }
+
+      if (!downloaded) {
+        const bg = normalizeHexColor(config.liveEmbedColor, '#FE2C55').slice(1);
+        const label = (eventData.streamerNickname || eventData.streamer || 'LIVE').trim();
+        const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(label)}&background=${bg}&color=ffffff&size=256&bold=true&format=png`;
+        downloaded = await fetchDiscordCompatibleImage(fallbackUrl);
+        if (!effectiveAvatarUrl) {
+          effectiveAvatarUrl = fallbackUrl;
+        }
+      }
+
+      if (downloaded) {
+        attachedAvatarFilename = `streamer-avatar.${downloaded.ext}`;
+        files.push(new AttachmentBuilder(downloaded.buffer, { name: attachedAvatarFilename }));
+      }
+    }
+
+    let attachedCoverFilename: string | null = null;
+    if (!config.liveEmbedBannerUrl && config.liveEmbedUseStreamCover && eventData.coverUrl) {
+      const coverDownloaded = await fetchDiscordCompatibleImage(eventData.coverUrl);
+      if (coverDownloaded) {
+        attachedCoverFilename = `stream-cover.${coverDownloaded.ext}`;
+        files.push(new AttachmentBuilder(coverDownloaded.buffer, { name: attachedCoverFilename }));
+      }
+    }
+
+    const enrichedEvent: LiveAlertEventData = {
+      ...eventData,
+      avatarUrl: effectiveAvatarUrl,
+    };
+    const { payload, messageOptions } = createDiscordJsLiveMessage(enrichedEvent, config);
+
+    const finalMessageOptions: Record<string, unknown> = { ...messageOptions };
+    if (messageOptions.embeds?.[0]) {
+      if (attachedAvatarFilename && config.liveEmbedShowThumbnail) {
+        messageOptions.embeds[0].setThumbnail(`attachment://${attachedAvatarFilename}`);
+      }
+      if (attachedCoverFilename) {
+        messageOptions.embeds[0].setImage(`attachment://${attachedCoverFilename}`);
+      }
+    }
+    if (files.length > 0) {
+      finalMessageOptions.files = files;
+    }
+
+    const sent = await target.channel.send(finalMessageOptions);
+
+    this.onLog(
+      'success',
+      `Posted Go-Live alert for @${eventData.streamer} to #${target.name} (message ${sent.id})`
     );
 
     return {

@@ -29,6 +29,33 @@ export interface PublicBotConfig {
   dedupTtlSeconds: number;
   reconnectIntervalMs: number;
   debugEvents: boolean;
+  // Auto-restart persistence
+  autoRestartMonitoring: boolean;
+  monitoringStoppedByUser: boolean;
+  // Go-Live notification settings
+  liveAlertsEnabled: boolean;
+  liveUseMainCreators: boolean;
+  liveUsernames: string[];
+  liveDiscordChannelId: string;
+  liveCreatorChannels: Record<string, string>;
+  livePingContent: string;
+  liveEmbedTitle: string;
+  liveEmbedDescription: string;
+  liveEmbedColor: string;
+  liveEmbedAuthorName: string;
+  liveEmbedFooterText: string;
+  liveEmbedShowThumbnail: boolean;
+  liveEmbedShowTimestamp: boolean;
+  liveEmbedShowFields: boolean;
+  liveEmbedFieldStatusLabel: string;
+  liveEmbedFieldStatusValue: string;
+  liveEmbedFieldTitleLabel: string;
+  liveEmbedFieldTitleValue: string;
+  liveEmbedFieldStreamLabel: string;
+  liveEmbedFieldStreamValue: string;
+  liveEmbedBannerUrl: string;
+  liveEmbedUseStreamCover: boolean;
+  liveAlertCooldownMinutes: number;
 }
 
 export interface DiscordChannelSummary {
@@ -52,6 +79,8 @@ export interface TikTokStreamStatus {
   state: 'disconnected' | 'connecting' | 'connected' | 'waiting_live' | 'error';
   username: string | null;
   roomId: string | null;
+  streamTitle?: string | null;
+  lastLiveAt?: string | null;
   lastError: string | null;
 }
 
@@ -73,6 +102,7 @@ export interface BotStats {
   duplicatesBlocked: number;
   suppressedByMinLevel: number;
   alertsSent: number;
+  liveAlertsSent?: number;
   trackedUsersCount: number;
   activeDedupCount: number;
 }
@@ -104,6 +134,19 @@ export interface LogEntry {
   meta?: Record<string, unknown> | null;
 }
 
+export interface AnnouncedLiveRoomRecord {
+  roomId: string;
+  announcedAt: number;
+  streamTitle?: string;
+}
+
+export interface AutoRestartStatus {
+  enabled: boolean;
+  state: 'idle' | 'scheduled' | 'restarted' | 'skipped' | 'failed';
+  lastAttemptAt: string | null;
+  message: string | null;
+}
+
 export interface BotSnapshot {
   config: PublicBotConfig;
   discord: DiscordStatus;
@@ -118,6 +161,23 @@ export interface BotSnapshot {
     messageId?: string;
     channelName?: string;
   } | null;
+  lastLiveAlert?: {
+    event: {
+      streamer: string;
+      streamerNickname?: string;
+      streamTitle?: string;
+      roomId?: string | null;
+      viewerCount?: number | null;
+      detectedAt?: string;
+    };
+    targetChannelId: string;
+    dispatchedToDiscord: boolean;
+    simulated?: boolean;
+    messageId?: string;
+    channelName?: string | null;
+  } | null;
+  announcedLiveRooms?: Record<string, AnnouncedLiveRoomRecord>;
+  autoRestart?: AutoRestartStatus;
   logs: LogEntry[];
   storage?: {
     mode: 'mysql' | 'file-fallback';

@@ -219,8 +219,8 @@ function buildSimulatedPayload(scenario: string, streamer: string) {
 
 export function mountTtlu(app: Express) {
   const controller = new BotController(loadConfigFromEnv(), { logToConsole: true });
-  // Hydrate saved settings from Hostinger MySQL immediately on server startup
-  void controller.ensureLoadedFromDatabase();
+  // Hydrate saved settings from Hostinger MySQL and automatically restart monitoring on server reboot
+  void controller.bootstrapAutoRestart();
   const router = express.Router();
 
   router.use(express.json({ limit: '64kb' }));
@@ -263,7 +263,7 @@ export function mountTtlu(app: Express) {
 
   router.post('/bot/stop', async (_req, res) => {
     try {
-      const snapshot = await controller.stop();
+      const snapshot = await controller.stop({ persistStopped: true });
       res.json({ ok: true, snapshot });
     } catch (err) {
       res.status(500).json({
@@ -298,6 +298,34 @@ export function mountTtlu(app: Express) {
       res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to dispatch test alert',
+        snapshot: controller.getSnapshot(),
+      });
+    }
+  });
+
+  router.post('/bot/test-live-alert', async (req, res) => {
+    try {
+      await controller.ensureLoadedFromDatabase();
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const overrides = {
+        streamer: typeof body.streamer === 'string' ? body.streamer.slice(0, 64) : undefined,
+        streamerNickname:
+          typeof body.streamerNickname === 'string' ? body.streamerNickname.slice(0, 80) : undefined,
+        streamTitle:
+          typeof body.streamTitle === 'string' ? body.streamTitle.slice(0, 180) : undefined,
+        viewerCount:
+          typeof body.viewerCount === 'number' && Number.isFinite(body.viewerCount)
+            ? Math.min(1000000, Math.max(0, Math.floor(body.viewerCount)))
+            : undefined,
+      };
+      const result = await controller.dispatchTestLiveAlert(overrides, {
+        dryRun: Boolean(body.dryRun),
+      });
+      res.json({ ok: true, result, snapshot: controller.getSnapshot() });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to dispatch Go-Live test alert',
         snapshot: controller.getSnapshot(),
       });
     }
@@ -423,6 +451,6 @@ export function mountTtlu(app: Express) {
 
   return {
     controller,
-    stop: () => controller.stop(),
+    stop: () => controller.stop({ persistStopped: false }),
   };
 }
