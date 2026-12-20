@@ -16,6 +16,7 @@ export async function fetchAdminIntroDropPacks(): Promise<QuizPack[]> {
   try {
     const res = await fetch('/api/introdrop/packs', {
       method: 'GET',
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return [];

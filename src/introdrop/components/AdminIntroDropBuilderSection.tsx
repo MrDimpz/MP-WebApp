@@ -88,13 +88,48 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
     void reloadAdminPacks(true);
   }, [reloadAdminPacks]);
 
+  const persistPackSilently = useCallback(
+    async (packToPersist: QuizPack): Promise<QuizPack | null> => {
+      const trimmedName = packToPersist.name.trim();
+      if (!trimmedName || packToPersist.isStarter || packToPersist.id.startsWith('starter-')) {
+        return null;
+      }
+      const payload: QuizPack = {
+        ...packToPersist,
+        name: trimmedName,
+        isStarter: false,
+        isAdminPack: true,
+        isTemporary: false,
+        updatedAt: new Date().toISOString(),
+      };
+      const result = await saveAdminIntroDropPack(payload, adminCredentials);
+      if (result.ok) {
+        setAdminPacks(result.packs);
+        return result.pack;
+      }
+      return null;
+    },
+    [adminCredentials]
+  );
+
   const startBatchFetch = useCallback(
     async (packOverride?: QuizPack) => {
       const targetPack = packOverride ?? activePackRef.current;
-      const needsLookup = targetPack.tracks.filter(
+      const workingTracks = targetPack.tracks.map((t) => ({ ...t }));
+      const needsLookup = workingTracks.filter(
         (t) => !t.selectedMatch || !t.selectedMatch.previewUrl
       );
       if (needsLookup.length === 0) {
+        if (!targetPack.isStarter && !targetPack.id.startsWith('starter-') && targetPack.tracks.length > 0) {
+          const saved = await persistPackSilently(targetPack);
+          if (saved) {
+            notify(
+              `Published "${saved.name}" to both IntroDrop Solo & Live (${saved.tracks.length} tracks ready).`,
+              'success'
+            );
+            return;
+          }
+        }
         notify('All tracks in this pack already have iTunes audio previews.', 'info');
         return;
       }
@@ -112,7 +147,7 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
 
       try {
         const outcome = await runSequentialTrackLookup(
-          targetPack.tracks,
+          workingTracks,
           settings.country,
           settings.fetchDelayMs,
           {
@@ -121,6 +156,10 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
               setBatchProgress({ completed, total, label });
             },
             onTrackUpdate: (trackId, patch) => {
+              const idx = workingTracks.findIndex((t) => t.id === trackId);
+              if (idx !== -1) {
+                workingTracks[idx] = { ...workingTracks[idx], ...patch };
+              }
               setActivePack((prev) => {
                 if (prev.id !== targetPack.id) return prev;
                 return {
@@ -136,10 +175,29 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
         );
 
         if (!outcome.cancelled) {
+          const updatedSnapshot: QuizPack = {
+            ...targetPack,
+            name: activePackRef.current.id === targetPack.id ? activePackRef.current.name : targetPack.name,
+            description:
+              activePackRef.current.id === targetPack.id
+                ? activePackRef.current.description
+                : targetPack.description,
+            tracks: workingTracks,
+            updatedAt: new Date().toISOString(),
+          };
+          const autoPublished =
+            !updatedSnapshot.isStarter &&
+            !updatedSnapshot.id.startsWith('starter-') &&
+            updatedSnapshot.tracks.length > 0
+              ? await persistPackSilently(updatedSnapshot)
+              : null;
+
           notify(
             `Audio sync done: ${outcome.matched} matched${
               outcome.lowConfidence ? `, ${outcome.lowConfidence} to review` : ''
-            }${outcome.failed ? `, ${outcome.failed} unavailable` : ''}.`,
+            }${outcome.failed ? `, ${outcome.failed} unavailable` : ''}${
+              autoPublished ? ' — published to IntroDrop Solo & Live!' : '.'
+            }`,
             outcome.matched > 0 ? 'success' : 'warning'
           );
         }
@@ -155,7 +213,7 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
         }
       }
     },
-    [notify, settings.country, settings.fetchDelayMs]
+    [notify, persistPackSilently, settings.country, settings.fetchDelayMs]
   );
 
   const handleCancelBatchFetch = useCallback(() => {
@@ -254,7 +312,7 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
         setAdminPacks(result.packs);
         setActivePack(result.pack);
         notify(
-          `Saved "${result.pack.name}" to the permanent IntroDrop library (${result.pack.tracks.length} tracks).`,
+          `Saved "${result.pack.name}" to IntroDrop Solo & Live (${result.pack.tracks.length} tracks).`,
           'success'
         );
       } finally {
@@ -293,20 +351,36 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
       audio.stop();
       const normalized: QuizPack = {
         ...imported,
-        id: imported.id.startsWith('starter-')
-          ? `admin-pack-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-          : imported.id,
+        id:
+          imported.id.startsWith('starter-') || imported.id.startsWith('temp-')
+            ? `admin-pack-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+            : imported.id,
         isStarter: false,
         isAdminPack: true,
         isTemporary: false,
       };
       setActivePack(normalized);
-      notify(
-        `Loaded "${normalized.name}" (${normalized.tracks.length} tracks). Click Save to Site Library to publish.`,
-        'success'
-      );
+
+      // Immediately publish to both IntroDrop Solo & Live and auto-fetch any missing audio previews
+      void persistPackSilently(normalized).then((saved) => {
+        if (saved) {
+          notify(
+            `Published "${saved.name}" to IntroDrop Solo & Live (${saved.tracks.length} tracks). Syncing audio previews…`,
+            'success'
+          );
+        } else {
+          notify(
+            `Loaded "${normalized.name}" (${normalized.tracks.length} tracks). Syncing audio previews…`,
+            'info'
+          );
+        }
+        const needsAudio = normalized.tracks.some((t) => !t.selectedMatch?.previewUrl);
+        if (needsAudio) {
+          void startBatchFetch(normalized);
+        }
+      });
     },
-    [audio, notify]
+    [audio, notify, persistPackSilently, startBatchFetch]
   );
 
   return (
@@ -319,10 +393,10 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
           </div>
           <div>
             <div className="text-xs font-black text-[#FFE47A] uppercase tracking-wider">
-              IntroDrop Live · Site-Wide Quiz Builder
+              IntroDrop Solo &amp; Live · Site-Wide Quiz Builder
             </div>
             <div className="text-[11px] text-[#C8B2DE]">
-              Build, import from Spotify/CSV, audition previews, and publish permanent packs for all streamers.
+              Build, upload manual lists, or import from Spotify — published automatically to both IntroDrop Solo and IntroDrop Live.
             </div>
           </div>
         </div>

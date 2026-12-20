@@ -35,7 +35,7 @@ import {
   INTRODROP_ADMIN_PACKS_UPDATED_EVENT,
   fetchAdminIntroDropPacks,
 } from './utils/adminPacksApi';
-import { runSequentialTrackLookup } from './utils/itunesJsonp';
+import { runSequentialTrackLookup, searchTrackOnITunes } from './utils/itunesJsonp';
 import { playStudioFx } from './utils/soundFx';
 import {
   loadActivePackId,
@@ -155,13 +155,22 @@ export default function IntroDropApp() {
     });
   }, []);
 
-  // Load permanent admin-created packs from server and refresh when Site Admin Panel saves
+  // Load permanent admin-created packs from server and refresh when Site Admin Panel saves or tab focuses
   const refreshAdminPacks = useCallback(async () => {
     if (isOverlay) return;
     setIsLoadingAdminPacks(true);
     try {
       const packs = await fetchAdminIntroDropPacks();
       setAdminPacks(packs);
+      setActivePack((current) => {
+        if (!current.isAdminPack) return current;
+        const latest = packs.find((p) => p.id === current.id);
+        if (!latest) return current;
+        if (latest.updatedAt !== current.updatedAt || latest.tracks.length !== current.tracks.length) {
+          return clonePack(latest);
+        }
+        return current;
+      });
     } finally {
       setIsLoadingAdminPacks(false);
     }
@@ -173,9 +182,18 @@ export default function IntroDropApp() {
     const onUpdated = () => {
       void refreshAdminPacks();
     };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshAdminPacks();
+      }
+    };
     window.addEventListener(INTRODROP_ADMIN_PACKS_UPDATED_EVENT, onUpdated);
+    window.addEventListener('focus', onUpdated);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener(INTRODROP_ADMIN_PACKS_UPDATED_EVENT, onUpdated);
+      window.removeEventListener('focus', onUpdated);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [isOverlay, refreshAdminPacks]);
 
@@ -261,6 +279,38 @@ export default function IntroDropApp() {
       }
     },
     [activePack, notify, settings.country, settings.fetchDelayMs]
+  );
+
+  const handleRefreshTrackPreview = useCallback(
+    async (trackId: string): Promise<string | null> => {
+      const target = activePack.tracks.find((t) => t.id === trackId);
+      if (!target) return null;
+      const outcome = await searchTrackOnITunes(
+        target.queryArtist,
+        target.queryTitle,
+        settings.country,
+        { bypassCache: true }
+      );
+      if (outcome.selectedMatch?.previewUrl) {
+        setActivePack((prev) => ({
+          ...prev,
+          tracks: prev.tracks.map((t) =>
+            t.id === trackId
+              ? {
+                  ...t,
+                  status: outcome.status,
+                  selectedMatch: outcome.selectedMatch,
+                  alternatives: outcome.alternatives,
+                  statusNote: outcome.statusNote,
+                }
+              : t
+          ),
+        }));
+        return outcome.selectedMatch.previewUrl;
+      }
+      return null;
+    },
+    [activePack.tracks, settings.country]
   );
 
   // Auto-fetch starter pack previews on first visit so user can immediately press Play
@@ -577,6 +627,7 @@ export default function IntroDropApp() {
             onResumeAudio={audioEngine.resume}
             onStopAudio={audioEngine.stop}
             onSetClipDuration={audioEngine.setClipDuration}
+            onRefreshTrackPreview={handleRefreshTrackPreview}
             onSelectPack={handleSelectPack}
             onGoToBuilder={() => setActiveTab('builder')}
             onGoToScoreboard={() => setActiveTab('scoreboard')}

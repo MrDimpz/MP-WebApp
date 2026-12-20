@@ -19,6 +19,7 @@ export interface PlayClipOptions {
   startOffset?: number;
   duration?: number;
   onEnded?: () => void;
+  onResolveFreshUrl?: () => Promise<string | null>;
 }
 
 const FADE_OUT_SECONDS = 0.3;
@@ -226,6 +227,8 @@ export function useAudioClipEngine(masterVolume: number) {
     if (!audioRef.current) {
       const el = new Audio();
       el.preload = 'auto';
+      el.setAttribute('playsinline', 'true');
+      el.setAttribute('webkit-playsinline', 'true');
       el.addEventListener('ended', () => {
         finishClipRef.current();
       });
@@ -265,7 +268,14 @@ export function useAudioClipEngine(masterVolume: number) {
   );
 
   const playClip = useCallback(
-    async ({ url, trackId, startOffset = 0, duration = 5, onEnded }: PlayClipOptions) => {
+    async ({
+      url,
+      trackId,
+      startOffset = 0,
+      duration = 5,
+      onEnded,
+      onResolveFreshUrl,
+    }: PlayClipOptions) => {
       if (!url) {
         setState((prev) => ({
           ...prev,
@@ -301,18 +311,25 @@ export function useAudioClipEngine(masterVolume: number) {
         error: null,
       }));
 
-      try {
+      const toProxyUrl = (rawUrl: string): string | null => {
+        if (!/^https?:\/\//i.test(rawUrl)) return null;
+        return `/api/introdrop/audio-proxy?url=${encodeURIComponent(rawUrl)}`;
+      };
+
+      const attemptSourcePlayback = async (sourceUrl: string): Promise<void> => {
+        if (playNonceRef.current !== nonce) return;
         audio.pause();
         audio.volume = volumeRef.current;
-        const isNewSource = currentUrlRef.current !== url;
+
+        const isNewSource = currentUrlRef.current !== sourceUrl;
         if (isNewSource) {
-          currentUrlRef.current = url;
-          audio.src = url;
-          audio.load();
+          currentUrlRef.current = sourceUrl;
+          audio.src = sourceUrl;
         }
 
-        const seekAndPlay = async () => {
-          if (playNonceRef.current !== nonce) return;
+        // Pre-seek only when metadata is already loaded; otherwise play immediately inside the
+        // user tap gesture (mobile Safari refuses to fire loadedmetadata until play() is called)
+        if (audio.readyState >= 1) {
           const safeOffset =
             Number.isFinite(audio.duration) && audio.duration > 1
               ? Math.min(clampedStart, Math.max(0, audio.duration - 0.8))
@@ -322,55 +339,128 @@ export function useAudioClipEngine(masterVolume: number) {
           try {
             audio.currentTime = safeOffset;
           } catch {
-            // Some browsers require play before seek if metadata wasn't ready
+            // ignore
           }
-          audio.volume = volumeRef.current;
-          await audio.play();
-          if (playNonceRef.current !== nonce) {
-            audio.pause();
-            return;
-          }
-          if (Math.abs(audio.currentTime - safeOffset) > 0.35) {
-            seekSettlingUntilRef.current = Date.now() + 300;
-            try {
-              audio.currentTime = safeOffset;
-            } catch {
-              // ignore
-            }
-          }
-          clipFinishedRef.current = false;
-          startMonitorLoop();
-        };
+        }
 
-        if (audio.readyState >= 1) {
-          await seekAndPlay();
-        } else {
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
           await new Promise<void>((resolve, reject) => {
-            const onCanPlay = () => {
-              cleanupListeners();
-              resolve();
-            };
-            const onErr = () => {
-              cleanupListeners();
+            let settled = false;
+            const timeoutId = window.setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              reject(new Error('Audio clip timed out while loading.'));
+            }, 12000);
+
+            const onError = () => {
+              if (settled) return;
+              settled = true;
+              window.clearTimeout(timeoutId);
+              cleanup();
               reject(new Error('Audio clip failed to load from iTunes CDN.'));
             };
-            const cleanupListeners = () => {
-              audio.removeEventListener('loadedmetadata', onCanPlay);
-              audio.removeEventListener('canplay', onCanPlay);
-              audio.removeEventListener('error', onErr);
+
+            const cleanup = () => {
+              audio.removeEventListener('error', onError);
             };
-            audio.addEventListener('loadedmetadata', onCanPlay, { once: true });
-            audio.addEventListener('canplay', onCanPlay, { once: true });
-            audio.addEventListener('error', onErr, { once: true });
+
+            audio.addEventListener('error', onError, { once: true });
+
+            playPromise
+              .then(() => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeoutId);
+                cleanup();
+                resolve();
+              })
+              .catch((err) => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeoutId);
+                cleanup();
+                reject(err);
+              });
           });
-          await seekAndPlay();
+        }
+
+        if (playNonceRef.current !== nonce) {
+          audio.pause();
+          return;
+        }
+
+        const safeOffset =
+          Number.isFinite(audio.duration) && audio.duration > 1
+            ? Math.min(clampedStart, Math.max(0, audio.duration - 0.8))
+            : clampedStart;
+        clipStartRef.current = safeOffset;
+
+        if (Math.abs(audio.currentTime - safeOffset) > 0.35) {
+          seekSettlingUntilRef.current = Date.now() + 350;
+          try {
+            audio.currentTime = safeOffset;
+          } catch {
+            // ignore
+          }
+        }
+
+        audio.volume = volumeRef.current;
+        clipFinishedRef.current = false;
+        startMonitorLoop();
+      };
+
+      try {
+        try {
+          await attemptSourcePlayback(url);
+          return;
+        } catch (firstErr) {
+          if (playNonceRef.current !== nonce) return;
+          if (
+            firstErr instanceof Error &&
+            (firstErr.name === 'AbortError' || firstErr.name === 'NotAllowedError')
+          ) {
+            throw firstErr;
+          }
+
+          // Retry via same-origin server audio proxy (bypasses CDN/mobile referrer/network blocks)
+          const proxiedUrl = toProxyUrl(url);
+          if (proxiedUrl) {
+            try {
+              await attemptSourcePlayback(proxiedUrl);
+              return;
+            } catch (proxyErr) {
+              if (playNonceRef.current !== nonce) return;
+              if (
+                proxyErr instanceof Error &&
+                (proxyErr.name === 'AbortError' || proxyErr.name === 'NotAllowedError')
+              ) {
+                throw proxyErr;
+              }
+            }
+          }
+
+          // Final recovery: refresh a fresh preview URL from iTunes if the stored preview URL expired
+          if (onResolveFreshUrl) {
+            const freshUrl = await onResolveFreshUrl();
+            if (playNonceRef.current !== nonce) return;
+            if (freshUrl && freshUrl !== url) {
+              const freshProxy = toProxyUrl(freshUrl) ?? freshUrl;
+              await attemptSourcePlayback(freshProxy);
+              return;
+            }
+          }
+
+          throw firstErr;
         }
       } catch (err) {
         if (playNonceRef.current !== nonce) return;
         if (err instanceof Error && err.name === 'AbortError') return;
+        currentUrlRef.current = null;
         const msg =
           err instanceof Error && err.name === 'NotAllowedError'
-            ? 'Browser blocked playback. Click Play again to start audio.'
+            ? 'Browser blocked playback. Tap Play again to start audio.'
             : err instanceof Error
               ? err.message
               : 'Unable to play this audio clip.';

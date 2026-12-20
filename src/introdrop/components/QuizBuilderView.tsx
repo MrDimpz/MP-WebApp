@@ -381,11 +381,11 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-black text-white">
-              {adminMode ? 'IntroDrop Live — Official & Admin Quiz Packs' : 'Quiz Packs Library'}
+              {adminMode ? 'IntroDrop Solo & Live — Official & Admin Quiz Packs' : 'Quiz Packs Library'}
             </h2>
             <p className="text-xs text-[#C8B2DE]">
               {adminMode
-                ? 'Packs created and saved here are stored permanently and made available to all streamers in IntroDrop Live.'
+                ? 'Packs created, uploaded manually, or imported from Spotify here are stored permanently and available in both IntroDrop Solo and IntroDrop Live.'
                 : 'Choose a starter pack, load your saved packs, or import a custom Spotify/CSV list.'}
             </p>
           </div>

@@ -105,6 +105,7 @@ interface LivePlayViewProps {
   onTikTokUpdateConfig: (patch: Partial<TikTokScoringConfig>) => void;
   onTikTokResetLeaderboard: () => void;
   onStageSync: (state: LiveStageSyncState) => void;
+  onRefreshTrackPreview?: (trackId: string) => Promise<string | null>;
   soloOnly?: boolean;
 }
 
@@ -169,6 +170,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   onTikTokUpdateConfig,
   onTikTokResetLeaderboard,
   onStageSync,
+  onRefreshTrackPreview,
   soloOnly = false,
 }) => {
   const effectiveGameMode: GameMode = soloOnly
@@ -322,10 +324,22 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
           trackId: currentTrack.id,
           startOffset: currentTrack.startOffset,
           duration: 15,
+          onResolveFreshUrl: onRefreshTrackPreview
+            ? () => onRefreshTrackPreview(currentTrack.id)
+            : undefined,
         });
       }
     },
-    [currentMatch, currentTrack, effectiveGameMode, finalizeRound, isRevealed, onPlayClip, settings.soundFxEnabled]
+    [
+      currentMatch,
+      currentTrack,
+      effectiveGameMode,
+      finalizeRound,
+      isRevealed,
+      onPlayClip,
+      onRefreshTrackPreview,
+      settings.soundFxEnabled,
+    ]
   );
 
   const handlePlayCurrent = useCallback(
@@ -396,6 +410,9 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         trackId: currentTrack.id,
         startOffset: currentTrack.startOffset,
         duration: dur,
+        onResolveFreshUrl: onRefreshTrackPreview
+          ? () => onRefreshTrackPreview(currentTrack.id)
+          : undefined,
       });
     },
     [
@@ -411,6 +428,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       onBeforeStartRound,
       onPauseAudio,
       onPlayClip,
+      onRefreshTrackPreview,
       onResumeAudio,
       onTikTokStartRound,
       pack.id,
@@ -447,6 +465,12 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   const handleSelectClipDuration = useCallback(
     (sec: ClipDurationOption) => {
       setClipDuration(sec);
+      if (soloOnly) {
+        onUpdateSettings({
+          defaultClipDuration: sec,
+          heardleMode: false,
+        });
+      }
       if (currentTrack && audioState.activeTrackId === currentTrack.id) {
         if (audioState.isPlaying) {
           onSetClipDuration?.(sec);
@@ -462,8 +486,34 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       currentTrack,
       onSetClipDuration,
       onStopAudio,
+      onUpdateSettings,
+      soloOnly,
     ]
   );
+
+  const handleToggleSoloHeardle = useCallback(() => {
+    const nextHeardle = !settings.heardleMode;
+    const nextDuration: ClipDurationOption = nextHeardle ? 1 : settings.defaultClipDuration;
+    onUpdateSettings({ heardleMode: nextHeardle });
+    setClipDuration(nextDuration);
+    if (currentTrack && audioState.activeTrackId === currentTrack.id) {
+      if (audioState.isPlaying) {
+        onSetClipDuration?.(nextDuration);
+      } else if (audioState.progress > 0 && audioState.progress < 1) {
+        onStopAudio();
+      }
+    }
+  }, [
+    audioState.activeTrackId,
+    audioState.isPlaying,
+    audioState.progress,
+    currentTrack,
+    onSetClipDuration,
+    onStopAudio,
+    onUpdateSettings,
+    settings.defaultClipDuration,
+    settings.heardleMode,
+  ]);
 
   const handleExtendClip = useCallback(() => {
     const idx = CLIP_OPTIONS.indexOf(clipDuration);
@@ -894,20 +944,20 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         <div
           className={`bg-gradient-to-b from-[#23063A] via-[#1B052E] to-[#160524] border border-[#D4A437]/35 shadow-[0_18px_50px_rgba(0,0,0,0.5)] ${
             soloOnly
-              ? 'flex-1 min-h-0 flex flex-col justify-between rounded-2xl sm:rounded-3xl p-2.5 sm:p-6 gap-2 sm:gap-5'
+              ? 'flex-1 min-h-0 flex flex-col justify-between rounded-2xl sm:rounded-3xl p-3 sm:p-6 gap-2 sm:gap-5'
               : 'rounded-3xl p-4 sm:p-6 space-y-5'
           }`}
         >
           {/* HUD Row */}
           <div
             className={`flex items-center justify-between border-b border-[#D4A437]/20 shrink-0 ${
-              soloOnly ? 'flex-nowrap gap-1.5 pb-1.5 sm:pb-3' : 'flex-wrap gap-2 pb-3'
+              soloOnly ? 'flex-nowrap gap-1.5 pb-2 sm:pb-3' : 'flex-wrap gap-2 pb-3'
             }`}
           >
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <span
                 className={`rounded-lg bg-[#2B0948] border border-[#F6C915]/40 font-black font-mono tabular-nums text-[#FFE47A] whitespace-nowrap ${
-                  soloOnly ? 'px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs' : 'px-2.5 py-1 text-xs'
+                  soloOnly ? 'px-2.5 py-1 text-xs' : 'px-2.5 py-1 text-xs'
                 }`}
               >
                 <span className={soloOnly ? 'hidden sm:inline' : ''}>TRACK </span>
@@ -915,38 +965,30 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 {trackIndex + 1} / {playableTracks.length}
               </span>
               {settings.heardleMode && (
-                <span className="px-2 py-0.5 sm:py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-[10px] sm:text-[11px] font-bold text-emerald-200 whitespace-nowrap">
+                <span className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 whitespace-nowrap">
                   <span className={soloOnly ? 'hidden sm:inline' : ''}>Heardle Progressive</span>
                   {soloOnly && <span className="sm:hidden">Heardle</span>}
                 </span>
               )}
               {isBatchFetching && batchProgress && (
-                <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-[#11031D] text-[10px] sm:text-[11px] text-[#FFE47A] font-mono tabular-nums whitespace-nowrap">
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#11031D] text-[11px] text-[#FFE47A] font-mono tabular-nums whitespace-nowrap">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span className="hidden sm:inline">Syncing</span> {batchProgress.completed}/{batchProgress.total}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-3 text-[11px] sm:text-xs font-mono tabular-nums shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-3 text-xs font-mono tabular-nums shrink-0">
               {!isTikTokMode && effectiveGameMode !== 'host' && (
                 <>
-                  <div
-                    className={`rounded-lg bg-[#11031D] border border-[#D4A437]/25 text-[#FFE47A] font-bold whitespace-nowrap ${
-                      soloOnly ? 'px-2 sm:px-2.5 py-0.5 sm:py-1' : 'px-2.5 py-1'
-                    }`}
-                  >
+                  <div className="rounded-lg bg-[#11031D] border border-[#D4A437]/25 text-[#FFE47A] font-bold whitespace-nowrap px-2.5 py-1">
                     <span className={soloOnly ? 'hidden sm:inline' : ''}>Score: </span>
                     {sessionScore.toLocaleString()}
                     {soloOnly && <span className="sm:hidden"> pts</span>}
                   </div>
                   {sessionStreak >= 1 && (
-                    <div
-                      className={`rounded-lg bg-[#F6C915]/20 border border-[#F6C915]/40 text-[#FFE47A] font-bold flex items-center gap-0.5 sm:gap-1 ${
-                        soloOnly ? 'px-1.5 sm:px-2.5 py-0.5 sm:py-1' : 'px-2.5 py-1'
-                      }`}
-                    >
-                      <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F6C915]" />
+                    <div className="rounded-lg bg-[#F6C915]/20 border border-[#F6C915]/40 text-[#FFE47A] font-bold flex items-center gap-1 px-2 py-1">
+                      <Flame className="w-3.5 h-3.5 text-[#F6C915]" />
                       {sessionStreak}
                     </div>
                   )}
@@ -970,7 +1012,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   onResetSession();
                   resetForTrack(0);
                 }}
-                className="p-1 sm:p-1.5 rounded-lg bg-[#2B0948] hover:bg-[#3A0E61] text-[#C8B2DE] hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg bg-[#2B0948] hover:bg-[#3A0E61] text-[#C8B2DE] hover:text-white transition-colors cursor-pointer"
                 title="Restart pack from track 1"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -980,17 +1022,11 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
 
           {/* Vinyl & Track Reveal Centerpiece */}
           <div
-            className={`flex flex-col items-center ${
-              soloOnly ? 'space-y-2 sm:space-y-4 py-0 sm:py-1' : 'text-center space-y-4 py-1'
+            className={`flex flex-col items-center text-center ${
+              soloOnly ? 'flex-1 justify-center gap-2.5 sm:gap-4 py-0.5 sm:py-1 min-h-0' : 'space-y-4 py-1'
             }`}
           >
-            <div
-              className={
-                soloOnly
-                  ? 'w-full flex flex-row sm:flex-col items-center gap-3 sm:gap-4 text-left sm:text-center'
-                  : 'flex flex-col items-center text-center space-y-4 w-full'
-              }
-            >
+            <div className="flex flex-col items-center text-center gap-2 sm:gap-3.5 w-full">
               <VinylDisc
                 isPlaying={audioState.isPlaying}
                 isRevealed={isRevealed}
@@ -1000,23 +1036,26 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 clipDuration={clipDuration}
                 compact={effectivePortrait}
                 soloMobileCompact={soloOnly}
+                sizeClass={
+                  soloOnly
+                    ? effectiveGameMode === 'player_type'
+                      ? 'w-40 h-40 min-[390px]:w-48 min-[390px]:h-48 sm:w-60 sm:h-60'
+                      : 'w-28 h-28 min-[390px]:w-36 min-[390px]:h-36 sm:w-56 sm:h-56'
+                    : undefined
+                }
               />
 
               {isRevealed && currentMatch ? (
-                <div
-                  className={`${
-                    soloOnly ? 'flex-1 min-w-0 space-y-0.5 sm:space-y-1' : 'space-y-1'
-                  } introdrop-stage-reveal max-w-xl`}
-                >
-                  <div className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-0.5 rounded-full bg-[#F6C915]/20 border border-[#F6C915]/50 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-[#FFE47A]">
+                <div className="space-y-0.5 sm:space-y-1 introdrop-stage-reveal max-w-xl w-full px-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 rounded-full bg-[#F6C915]/20 border border-[#F6C915]/50 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-[#FFE47A]">
                     {roundOutcome === 'correct' ? (
                       <>
-                        <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                         <span>Correct!</span>
                       </>
                     ) : roundOutcome === 'missed' ? (
                       <>
-                        <XCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
+                        <XCircle className="w-3.5 h-3.5 text-rose-400" />
                         <span>Missed</span>
                       </>
                     ) : (
@@ -1026,7 +1065,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   <h2
                     className={`${
                       soloOnly
-                        ? 'text-base sm:text-3xl line-clamp-2'
+                        ? 'text-lg min-[390px]:text-xl sm:text-3xl line-clamp-1 sm:line-clamp-2'
                         : 'text-2xl sm:text-3xl'
                     } font-black text-white leading-tight`}
                   >
@@ -1034,14 +1073,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   </h2>
                   <p
                     className={`${
-                      soloOnly ? 'text-xs sm:text-lg truncate' : 'text-base sm:text-lg'
+                      soloOnly ? 'text-sm min-[390px]:text-base sm:text-lg truncate' : 'text-base sm:text-lg'
                     } font-bold text-[#FFE47A]`}
                   >
                     {currentMatch.artistName}
                   </p>
                   <p
                     className={`${
-                      soloOnly ? 'text-[10px] sm:text-xs truncate' : 'text-xs'
+                      soloOnly ? 'hidden sm:block text-xs truncate' : 'text-xs'
                     } text-[#C8B2DE]`}
                   >
                     {currentMatch.collectionName}
@@ -1051,10 +1090,12 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className={soloOnly ? 'flex-1 min-w-0 space-y-0.5 sm:space-y-1' : 'space-y-1'}>
+                <div className="space-y-0.5 sm:space-y-1 w-full px-1">
                   <h2
                     className={`${
-                      soloOnly ? 'text-base sm:text-2xl' : 'text-xl sm:text-2xl'
+                      soloOnly
+                        ? 'text-xl min-[390px]:text-2xl sm:text-3xl tracking-tight'
+                        : 'text-xl sm:text-2xl'
                     } font-black text-white leading-tight`}
                   >
                     {isTikTokMode
@@ -1065,7 +1106,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   </h2>
                   <p
                     className={`${
-                      soloOnly ? 'text-[11px] sm:text-sm leading-snug' : 'text-xs sm:text-sm'
+                      soloOnly ? 'hidden sm:block text-sm' : 'text-xs sm:text-sm'
                     } text-[#C8B2DE]`}
                   >
                     {isTikTokMode
@@ -1151,25 +1192,25 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
           {/* Primary Transport Deck */}
           <div
             className={`flex items-center justify-center shrink-0 ${
-              soloOnly ? 'flex-nowrap sm:flex-wrap gap-1.5 sm:gap-2.5' : 'flex-wrap gap-2.5'
+              soloOnly ? 'flex-nowrap sm:flex-wrap gap-2 sm:gap-3' : 'flex-wrap gap-2.5'
             }`}
           >
             <button
               type="button"
               onClick={() => void handlePlayCurrent()}
               disabled={audioState.isLoading}
-              className={`bg-[#F6C915] hover:bg-[#FFE47A] disabled:opacity-60 text-[#1D0830] font-black flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_0_24px_rgba(246,201,21,0.35)] transition-all cursor-pointer whitespace-nowrap ${
+              className={`bg-[#F6C915] hover:bg-[#FFE47A] disabled:opacity-60 text-[#1D0830] font-black flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(246,201,21,0.35)] transition-all cursor-pointer whitespace-nowrap ${
                 soloOnly
-                  ? 'flex-1 sm:flex-none px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm min-h-[40px]'
+                  ? 'flex-1 sm:flex-none px-4 sm:px-7 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
                   : 'px-6 py-3 rounded-2xl text-sm'
               }`}
             >
               {audioState.isLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin shrink-0" />
               ) : audioState.isPlaying ? (
-                <Pause className="w-4 h-4 fill-current shrink-0" />
+                <Pause className="w-4 h-4 sm:w-5 sm:h-5 fill-current shrink-0" />
               ) : (
-                <Play className="w-4 h-4 fill-current shrink-0" />
+                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current shrink-0" />
               )}
               <span>
                 {audioState.isLoading ? (
@@ -1190,14 +1231,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               type="button"
               onClick={handleExtendClip}
               disabled={clipDuration >= 30}
-              className={`bg-[#2B0948] hover:bg-[#3A0E61] disabled:opacity-40 border border-[#D4A437]/35 text-[#FFE47A] font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`bg-[#2B0948] hover:bg-[#3A0E61] disabled:opacity-40 border border-[#D4A437]/35 text-[#FFE47A] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 soloOnly
-                  ? 'px-2.5 sm:px-4 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm min-h-[40px]'
+                  ? 'px-3 sm:px-5 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-xs min-[390px]:text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
                   : 'px-4 py-3 rounded-2xl text-sm'
               }`}
               title="Extend clip length (E)"
             >
-              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>Extend</span>
             </button>
 
@@ -1205,23 +1246,23 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleReveal(true)}
-                className={`bg-[#3A0E61] hover:bg-[#4B167A] border border-[#F6C915]/50 text-white font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`bg-[#3A0E61] hover:bg-[#4B167A] border border-[#F6C915]/50 text-white font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   soloOnly
-                    ? 'px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm min-h-[40px]'
+                    ? 'px-3.5 sm:px-6 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-xs min-[390px]:text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
                     : 'px-5 py-3 rounded-2xl text-sm'
                 }`}
                 title="Reveal answer (R)"
               >
-                <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#F6C915] shrink-0" />
+                <Eye className="w-4 h-4 text-[#F6C915] shrink-0" />
                 <span>Reveal</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleNextTrack}
-                className={`bg-emerald-500 hover:bg-emerald-400 text-[#11031D] font-black flex items-center justify-center gap-1 sm:gap-1.5 shadow-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`bg-emerald-500 hover:bg-emerald-400 text-[#11031D] font-black flex items-center justify-center gap-1.5 shadow-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   soloOnly
-                    ? 'px-3.5 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm min-h-[40px]'
+                    ? 'px-4 sm:px-6 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-xs min-[390px]:text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
                     : 'px-6 py-3 rounded-2xl text-sm'
                 }`}
                 title="Next track (N or →)"
@@ -1255,7 +1296,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 onClick={handleNextTrack}
                 className={`bg-[#11031D] hover:bg-[#23063A] border border-[#D4A437]/20 text-[#C8B2DE] hover:text-white font-bold flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                   soloOnly
-                    ? 'px-2.5 sm:px-3.5 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm min-h-[40px]'
+                    ? 'px-3 sm:px-4 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-sm min-h-[44px] min-[390px]:min-h-[48px]'
                     : 'px-3.5 py-3 rounded-2xl text-sm gap-1'
                 }`}
                 title="Skip to next track"
@@ -1265,61 +1306,126 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
             )}
           </div>
 
-          {/* Clip Duration Selector Pills + Volume */}
+          {/* Clip Duration Selector Pills + Heardle Toggle (Solo) / Volume */}
           <div
-            className={`flex flex-wrap items-center justify-between border-t border-[#D4A437]/15 shrink-0 ${
-              soloOnly ? 'gap-2 pt-1.5 sm:pt-2' : 'gap-3 pt-2'
+            className={`border-t border-[#D4A437]/15 shrink-0 ${
+              soloOnly
+                ? 'flex flex-col gap-1.5 sm:gap-2.5 pt-2 sm:pt-3'
+                : 'flex flex-wrap items-center justify-between gap-3 pt-2'
             }`}
           >
             <div
               className={
                 soloOnly
-                  ? 'grid grid-cols-6 sm:flex sm:flex-wrap items-center gap-1 sm:gap-1.5 w-full sm:w-auto'
+                  ? 'flex items-center justify-between gap-3 w-full'
                   : 'flex flex-wrap items-center gap-1.5'
               }
             >
-              <span
-                className={`${
-                  soloOnly ? 'hidden sm:inline' : ''
-                } text-[11px] font-bold uppercase tracking-wider text-[#B89FD4] mr-1`}
+              <div
+                className={
+                  soloOnly
+                    ? 'grid grid-cols-6 gap-1.5 sm:gap-2 flex-1'
+                    : 'flex flex-wrap items-center gap-1.5'
+                }
               >
-                Clip:
-              </span>
-              {CLIP_OPTIONS.map((sec) => (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => handleSelectClipDuration(sec)}
-                  className={`rounded-lg font-mono font-bold transition-colors cursor-pointer text-center ${
-                    soloOnly ? 'py-1 px-1 sm:px-2.5 text-[11px] sm:text-xs' : 'px-2.5 py-1 text-xs'
-                  } ${
-                    clipDuration === sec
-                      ? 'bg-[#F6C915] text-[#1D0830]'
-                      : 'bg-[#11031D] text-[#C8B2DE] hover:text-white border border-[#D4A437]/20'
-                  }`}
+                <span
+                  className={`${
+                    soloOnly ? 'hidden' : ''
+                  } text-[11px] font-bold uppercase tracking-wider text-[#B89FD4] mr-1`}
                 >
-                  {sec}s
-                </button>
-              ))}
+                  Clip:
+                </span>
+                {CLIP_OPTIONS.map((sec) => {
+                  const isActiveLength = soloOnly
+                    ? !settings.heardleMode && clipDuration === sec
+                    : clipDuration === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => handleSelectClipDuration(sec)}
+                      className={`font-mono font-bold transition-colors cursor-pointer text-center ${
+                        soloOnly
+                          ? 'py-1.5 min-[390px]:py-2 sm:py-2.5 px-1 rounded-xl text-xs min-[390px]:text-sm'
+                          : 'px-2.5 py-1 rounded-lg text-xs'
+                      } ${
+                        isActiveLength
+                          ? 'bg-[#F6C915] text-[#1D0830] shadow-[0_0_12px_rgba(246,201,21,0.3)]'
+                          : 'bg-[#11031D] text-[#C8B2DE] hover:text-white border border-[#D4A437]/25'
+                      }`}
+                    >
+                      {sec}s
+                    </button>
+                  );
+                })}
+              </div>
+
+              {soloOnly && (
+                <div className="hidden sm:flex items-center gap-2 shrink-0 pl-2">
+                  <Volume2 className="w-4 h-4 text-[#F6C915] shrink-0" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.volume}
+                    onChange={(e) => onUpdateSettings({ volume: Number(e.target.value) })}
+                    aria-label="Master volume"
+                    className="introdrop-slider w-24"
+                  />
+                </div>
+              )}
             </div>
 
-            <div
-              className={`${
-                soloOnly ? 'hidden sm:flex' : 'flex'
-              } items-center gap-2 min-w-[140px]`}
-            >
-              <Volume2 className="w-4 h-4 text-[#F6C915] shrink-0" />
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={settings.volume}
-                onChange={(e) => onUpdateSettings({ volume: Number(e.target.value) })}
-                aria-label="Master volume"
-                className="introdrop-slider w-24"
-              />
-            </div>
+            {soloOnly && (
+              <button
+                type="button"
+                onClick={handleToggleSoloHeardle}
+                aria-pressed={settings.heardleMode}
+                className={`w-full flex items-center justify-between px-3 sm:px-4 py-1.5 min-[390px]:py-2 sm:py-2.5 rounded-xl border transition-all cursor-pointer ${
+                  settings.heardleMode
+                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
+                    : 'bg-[#11031D]/85 hover:bg-[#23063A] border-[#D4A437]/25 text-[#D6CBE2]'
+                }`}
+              >
+                <span className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+                  <Sparkles
+                    className={`w-4 h-4 shrink-0 ${
+                      settings.heardleMode ? 'text-emerald-300' : 'text-[#F6C915]'
+                    }`}
+                  />
+                  <span>Heardle Progressive</span>
+                  <span className="text-[11px] font-mono text-[#B89FD4] hidden min-[390px]:inline">
+                    (1s → 30s)
+                  </span>
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black uppercase tracking-wider ${
+                    settings.heardleMode
+                      ? 'bg-emerald-400 text-[#0B1E17]'
+                      : 'bg-[#2B0948] text-[#B89FD4] border border-[#D4A437]/25'
+                  }`}
+                >
+                  {settings.heardleMode ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            )}
+
+            {!soloOnly && (
+              <div className="flex items-center gap-2 min-w-[140px]">
+                <Volume2 className="w-4 h-4 text-[#F6C915] shrink-0" />
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.volume}
+                  onChange={(e) => onUpdateSettings({ volume: Number(e.target.value) })}
+                  aria-label="Master volume"
+                  className="introdrop-slider w-24"
+                />
+              </div>
+            )}
           </div>
 
           {/* TikTok Round Winners Spotlight */}
@@ -1389,14 +1495,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
           {/* Mode-Specific Interaction: Multiple Choice */}
           {effectiveGameMode === 'player_mc' && (
             <div
-              className={`grid grid-cols-1 sm:grid-cols-2 shrink-0 ${
-                soloOnly ? 'gap-1.5 sm:gap-2.5' : 'gap-2.5'
+              className={`grid shrink-0 ${
+                soloOnly ? 'grid-cols-2 gap-2 sm:gap-3' : 'grid-cols-1 sm:grid-cols-2 gap-2.5'
               }`}
             >
               {mcChoices.map((choice, idx) => {
                 const isSelected = selectedChoice === choice.id;
                 let style =
-                  'bg-[#11031D]/85 hover:bg-[#2B0948] border-[#D4A437]/25 hover:border-[#F6C915]/60 text-white';
+                  'bg-[#11031D]/85 hover:bg-[#2B0948] border-[#D4A437]/30 hover:border-[#F6C915]/65 text-white';
                 if (isRevealed) {
                   if (choice.isCorrect) {
                     style = 'bg-emerald-500/20 border-emerald-400 text-emerald-100';
@@ -1420,18 +1526,18 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     }
                     className={`${
                       soloOnly
-                        ? 'px-2.5 py-1.5 sm:p-3 min-h-[44px] flex items-center'
-                        : 'p-3'
-                    } rounded-xl border text-left transition-all cursor-pointer disabled:cursor-default ${style}`}
+                        ? 'p-2.5 min-[390px]:p-3 sm:p-3.5 min-h-[60px] min-[390px]:min-h-[68px] sm:min-h-[78px] rounded-xl sm:rounded-2xl flex items-center'
+                        : 'p-3 rounded-xl'
+                    } border text-left transition-all cursor-pointer disabled:cursor-default ${style}`}
                   >
                     <div
                       className={`flex ${
-                        soloOnly ? 'items-center gap-2 sm:gap-2.5 w-full min-w-0' : 'items-start gap-2.5'
+                        soloOnly ? 'items-center gap-2 sm:gap-3 w-full min-w-0' : 'items-start gap-2.5'
                       }`}
                     >
                       <span
-                        className={`w-6 h-6 rounded-lg bg-[#2B0948] border border-[#D4A437]/30 text-[11px] font-black text-[#FFE47A] flex items-center justify-center shrink-0 ${
-                          soloOnly ? '' : 'mt-0.5'
+                        className={`rounded-lg bg-[#2B0948] border border-[#D4A437]/35 font-black text-[#FFE47A] flex items-center justify-center shrink-0 ${
+                          soloOnly ? 'w-6 h-6 sm:w-8 sm:h-8 text-[11px] sm:text-xs' : 'w-6 h-6 text-[11px] mt-0.5'
                         }`}
                       >
                         {String.fromCharCode(65 + idx)}
@@ -1439,14 +1545,18 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                       <div className="min-w-0 flex-1">
                         <div
                           className={`${
-                            soloOnly ? 'text-xs sm:text-sm leading-tight' : 'text-sm leading-snug'
-                          } font-bold truncate`}
+                            soloOnly
+                              ? 'text-xs min-[390px]:text-sm sm:text-base leading-snug line-clamp-2'
+                              : 'text-sm leading-snug truncate'
+                          } font-bold`}
                         >
                           {choice.title}
                         </div>
                         <div
                           className={`${
-                            soloOnly ? 'text-[11px] sm:text-xs leading-tight' : 'text-xs'
+                            soloOnly
+                              ? 'text-[11px] sm:text-xs leading-tight mt-0.5'
+                              : 'text-xs'
                           } text-[#C8B2DE] truncate`}
                         >
                           {choice.artist}
@@ -1461,8 +1571,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
 
           {/* Mode-Specific Interaction: Type to Guess */}
           {effectiveGameMode === 'player_type' && !isRevealed && (
-            <form onSubmit={handleTypedSubmit} className="space-y-1.5 sm:space-y-2 shrink-0">
-              <div className="flex gap-1.5 sm:gap-2">
+            <form onSubmit={handleTypedSubmit} className="space-y-2 shrink-0">
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={typedGuess}
@@ -1471,24 +1581,46 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     if (closeHint) setCloseHint(null);
                   }}
                   placeholder={soloOnly ? 'Type song title…' : 'Type song title (fuzzy matching enabled)…'}
-                  className={`flex-1 min-w-0 rounded-xl bg-[#11031D] border border-[#D4A437]/35 focus:border-[#F6C915] focus:outline-none text-sm text-white placeholder-[#8D6EAE] ${
-                    soloOnly ? 'px-3 sm:px-4 py-2.5 sm:py-3 min-h-[44px]' : 'px-4 py-3'
+                  className={`flex-1 min-w-0 bg-[#11031D] border border-[#D4A437]/35 focus:border-[#F6C915] focus:outline-none text-white placeholder-[#8D6EAE] ${
+                    soloOnly
+                      ? 'px-4 py-3 sm:py-3.5 min-h-[50px] sm:min-h-[54px] rounded-2xl text-base'
+                      : 'px-4 py-3 rounded-xl text-sm'
                   }`}
                 />
                 <button
                   type="submit"
                   disabled={!typedGuess.trim()}
-                  className={`rounded-xl bg-[#F6C915] hover:bg-[#FFE47A] disabled:opacity-45 text-[#1D0830] font-black text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                    soloOnly ? 'px-4 sm:px-5 py-2.5 sm:py-3 min-h-[44px]' : 'px-5 py-3'
+                  className={`bg-[#F6C915] hover:bg-[#FFE47A] disabled:opacity-45 text-[#1D0830] font-black cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                    soloOnly
+                      ? 'px-5 sm:px-7 py-3 sm:py-3.5 min-h-[50px] sm:min-h-[54px] rounded-2xl text-base'
+                      : 'px-5 py-3 rounded-xl text-sm'
                   }`}
                 >
                   Guess
                 </button>
               </div>
               {closeHint && (
-                <p className="text-[11px] sm:text-xs font-semibold text-[#FFE47A] px-1">{closeHint}</p>
+                <p className="text-xs font-semibold text-[#FFE47A] px-1">{closeHint}</p>
               )}
             </form>
+          )}
+
+          {soloOnly && effectiveGameMode === 'player_type' && isRevealed && (
+            <div className="shrink-0 rounded-2xl bg-[#11031D]/80 border border-[#D4A437]/25 px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-xs sm:text-sm font-semibold text-[#D6CBE2]">
+                {roundOutcome === 'correct'
+                  ? 'Nailed it! Ready for the next intro?'
+                  : 'Clip unlocked — hit Next to keep going.'}
+              </span>
+              <button
+                type="button"
+                onClick={handleNextTrack}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#11031D] font-black text-xs sm:text-sm flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <span>{trackIndex + 1 < playableTracks.length ? 'Next' : 'Recap'}</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           )}
 
           {/* Subtle Keyboard Hint Footer */}

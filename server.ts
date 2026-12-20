@@ -17,7 +17,7 @@ import { mountPopup } from "./server/popup/mountPopup.ts";
 import { mountCollabCrossword } from "./server/collabcrossword/mountCollabCrossword.ts";
 import { mountCakePing } from "./server/cakeping/mountCakePing.ts";
 import { mountTtlu } from "./server/ttlu/mountTtlu.ts";
-import { getMysqlPool, getMysqlStatus } from "./server/mysql-db.ts";
+import { getMysqlPool, getMysqlStatus, initMysqlDatabase } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
   getMysqlTikTokAvatar,
@@ -3064,8 +3064,17 @@ async function startServer() {
     }
   };
 
+  const ensureIntroDropMysqlPool = async () => {
+    let pool = getMysqlPool();
+    if (!pool) {
+      await initMysqlDatabase();
+      pool = getMysqlPool();
+    }
+    return pool;
+  };
+
   const listAllIntroDropAdminPacks = async (): Promise<Record<string, any>[]> => {
-    const pool = await getMysqlPool();
+    const pool = await ensureIntroDropMysqlPool();
     if (pool) {
       try {
         const [rows] = (await pool.query(
@@ -3092,6 +3101,7 @@ async function startServer() {
   };
 
   app.get("/api/introdrop/packs", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
     try {
       const packs = await listAllIntroDropAdminPacks();
       res.json({ ok: true, packs });
@@ -3133,7 +3143,7 @@ async function startServer() {
     }
 
     const nowMs = Date.now();
-    const pool = await getMysqlPool();
+    const pool = await ensureIntroDropMysqlPool();
     if (pool) {
       try {
         await pool.query(
@@ -3189,7 +3199,7 @@ async function startServer() {
       return;
     }
 
-    const pool = await getMysqlPool();
+    const pool = await ensureIntroDropMysqlPool();
     if (pool) {
       try {
         await pool.query("DELETE FROM introdrop_packs WHERE pack_id = ?", [packId]);
@@ -3203,6 +3213,214 @@ async function startServer() {
 
     const packs = await listAllIntroDropAdminPacks();
     res.json({ ok: true, packs });
+  });
+
+  // ============================================================================
+  // IntroDrop — Server-Side iTunes Search Cache & Audio Preview Proxy
+  // Eliminates browser JSONP blocking, Apple rate-limit bursts, and CDN issues on live mobile sites
+  // ============================================================================
+  const INTRODROP_ITUNES_CACHE_FILE = path.join(DATA_DIR, "introdrop_itunes_cache.json");
+  const ITUNES_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  const ITUNES_MAX_CACHE_ITEMS = 1200;
+  const itunesServerCache = new Map<string, { timestamp: number; data: any }>();
+
+  try {
+    if (fs.existsSync(INTRODROP_ITUNES_CACHE_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(INTRODROP_ITUNES_CACHE_FILE, "utf8"));
+      if (raw && typeof raw === "object") {
+        const now = Date.now();
+        for (const [k, entry] of Object.entries(raw as Record<string, any>)) {
+          if (
+            entry &&
+            typeof entry.timestamp === "number" &&
+            now - entry.timestamp < ITUNES_CACHE_TTL_MS &&
+            entry.data &&
+            Array.isArray(entry.data.results) &&
+            entry.data.results.length > 0
+          ) {
+            itunesServerCache.set(k, { timestamp: entry.timestamp, data: entry.data });
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore corrupt cache file
+  }
+
+  let itunesCacheSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleItunesCacheSave = () => {
+    if (itunesCacheSaveTimer) return;
+    itunesCacheSaveTimer = setTimeout(() => {
+      itunesCacheSaveTimer = null;
+      try {
+        if (!fs.existsSync(DATA_DIR)) {
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+        }
+        if (itunesServerCache.size > ITUNES_MAX_CACHE_ITEMS) {
+          const entries = Array.from(itunesServerCache.entries()).sort(
+            (a, b) => a[1].timestamp - b[1].timestamp,
+          );
+          const toDelete = entries.length - ITUNES_MAX_CACHE_ITEMS;
+          for (let i = 0; i < toDelete; i++) {
+            itunesServerCache.delete(entries[i][0]);
+          }
+        }
+        const obj: Record<string, any> = {};
+        for (const [k, v] of itunesServerCache.entries()) {
+          obj[k] = v;
+        }
+        fs.writeFileSync(INTRODROP_ITUNES_CACHE_FILE, JSON.stringify(obj), "utf8");
+      } catch {
+        // ignore disk write errors
+      }
+    }, 1500);
+  };
+
+  const VALID_ITUNES_COUNTRIES = new Set(["GB", "US", "CA", "AU", "DE", "FR", "JP", "SE"]);
+
+  app.get("/api/introdrop/itunes-search", async (req, res) => {
+    const term = String(req.query.term || "").trim().slice(0, 180);
+    if (!term) {
+      res.status(400).json({ ok: false, error: "Missing term", resultCount: 0, results: [] });
+      return;
+    }
+    const rawCountry = String(req.query.country || "GB").trim().toUpperCase();
+    const country = VALID_ITUNES_COUNTRIES.has(rawCountry) ? rawCountry : "GB";
+    const rawLimit = Number(req.query.limit || 8);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(15, Math.floor(rawLimit))) : 8;
+    const bypassCache = String(req.query.bypassCache || "") === "1";
+
+    const cacheKey = `${country}:${term.toLowerCase().replace(/\s+/g, " ")}:${limit}`;
+    const cached = !bypassCache ? itunesServerCache.get(cacheKey) : undefined;
+    if (cached && Date.now() - cached.timestamp < ITUNES_CACHE_TTL_MS) {
+      res.setHeader("Cache-Control", "public, max-age=1800");
+      res.json({ ok: true, cached: true, ...cached.data });
+      return;
+    }
+
+    const params = new URLSearchParams({
+      term,
+      media: "music",
+      entity: "song",
+      limit: String(limit),
+      country,
+    });
+    const upstreamUrl = `https://itunes.apple.com/search?${params.toString()}`;
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 9000);
+      const upstream = await fetch(upstreamUrl, {
+        headers: {
+          Accept: "application/json, text/javascript, */*; q=0.01",
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        },
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeout));
+
+      if (!upstream.ok) {
+        res.status(502).json({
+          ok: false,
+          error: `iTunes API responded with ${upstream.status}`,
+          resultCount: 0,
+          results: [],
+        });
+        return;
+      }
+
+      const json = (await upstream.json()) as { resultCount?: number; results?: any[] };
+      const results = Array.isArray(json?.results) ? json.results : [];
+      const payload = {
+        resultCount: results.length,
+        results,
+      };
+
+      // Only cache responses that actually include playable previews
+      if (results.some((r) => Boolean(r?.previewUrl))) {
+        itunesServerCache.set(cacheKey, { timestamp: Date.now(), data: payload });
+        scheduleItunesCacheSave();
+      }
+
+      res.setHeader("Cache-Control", "public, max-age=1800");
+      res.json({ ok: true, cached: false, ...payload });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: "Failed to reach iTunes Search API",
+        resultCount: 0,
+        results: [],
+      });
+    }
+  });
+
+  const isAllowedAppleAudioUrl = (rawUrl: string): URL | null => {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === "audio-ssl.itunes.apple.com" ||
+        host.endsWith(".itunes.apple.com") ||
+        host.endsWith(".mzstatic.com")
+      ) {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  app.get("/api/introdrop/audio-proxy", async (req, res) => {
+    const rawUrl = String(req.query.url || "").trim();
+    const target = isAllowedAppleAudioUrl(rawUrl);
+    if (!target) {
+      res.status(400).json({ ok: false, error: "Invalid or disallowed audio preview URL." });
+      return;
+    }
+
+    try {
+      const headers: Record<string, string> = {
+        "User-Agent":
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+        Accept: "*/*",
+      };
+      if (typeof req.headers.range === "string" && req.headers.range.trim()) {
+        headers.Range = req.headers.range.trim();
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 14000);
+      const upstream = await fetch(target.toString(), {
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeout));
+
+      if (!upstream.ok && upstream.status !== 206) {
+        res.status(upstream.status === 404 ? 404 : 502).end();
+        return;
+      }
+
+      const contentType = upstream.headers.get("content-type") || "audio/mp4";
+      const contentLength = upstream.headers.get("content-length");
+      const contentRange = upstream.headers.get("content-range");
+      const acceptRanges = upstream.headers.get("accept-ranges") || "bytes";
+
+      res.status(upstream.status);
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Accept-Ranges", acceptRanges);
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      if (contentLength) res.setHeader("Content-Length", contentLength);
+      if (contentRange) res.setHeader("Content-Range", contentRange);
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.end(buf);
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).json({ ok: false, error: "Failed to proxy audio preview." });
+      }
+    }
   });
 
   setInterval(() => {

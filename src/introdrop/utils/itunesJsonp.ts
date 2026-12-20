@@ -19,6 +19,7 @@ interface RawITunesResponse {
 
 const CACHE_STORAGE_KEY = 'mp_introdrop_itunes_cache_v1';
 const MAX_CACHE_ENTRIES = 350;
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 interface CacheEntry {
   timestamp: number;
@@ -132,6 +133,52 @@ export function fetchITunesJsonp(
   });
 }
 
+async function fetchITunesViaServerProxy(
+  term: string,
+  country: StorefrontCountry = 'GB',
+  limit = 8,
+  bypassCache = false,
+  timeoutMs = 9500
+): Promise<{ response: RawITunesResponse; serverCached: boolean }> {
+  const params = new URLSearchParams({
+    term,
+    country,
+    limit: String(limit),
+  });
+  if (bypassCache) params.set('bypassCache', '1');
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`/api/introdrop/itunes-search?${params.toString()}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Proxy returned ${res.status}`);
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      cached?: boolean;
+      resultCount?: number;
+      results?: RawITunesItem[];
+    };
+    if (!data?.ok || !Array.isArray(data.results)) {
+      throw new Error('Invalid proxy payload');
+    }
+    return {
+      response: {
+        resultCount: data.resultCount ?? data.results.length,
+        results: data.results,
+      },
+      serverCached: Boolean(data.cached),
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 const PENALTY_VERSION_REGEX =
   /\b(karaoke|tribute|instrumental|cover|lullaby|ringtone|8-bit|piano version|acoustic cover|made famous by|originally performed)\b/i;
 const LIVE_REMIX_REGEX =
@@ -237,31 +284,27 @@ export async function searchTrackOnITunes(
 
   const cacheKey = `${country}:${normalizeMusicString(term)}`;
   const cache = loadCache();
-  if (!options?.bypassCache && cache[cacheKey]) {
-    const cached = cache[cacheKey].candidates;
-    if (cached.length === 0) {
+  const cachedEntry = cache[cacheKey];
+  if (
+    !options?.bypassCache &&
+    cachedEntry &&
+    Date.now() - (cachedEntry.timestamp ?? 0) < CACHE_TTL_MS &&
+    Array.isArray(cachedEntry.candidates) &&
+    cachedEntry.candidates.some((c) => Boolean(c.previewUrl))
+  ) {
+    const cached = cachedEntry.candidates;
+    const top = cached[0];
+    const hasAudio = Boolean(top?.previewUrl);
+    if (hasAudio) {
+      const status: MatchStatus =
+        top.confidenceScore >= 0.65 ? 'matched' : 'low_confidence';
       return {
-        status: 'not_found',
-        selectedMatch: null,
-        alternatives: [],
+        status,
+        selectedMatch: top,
+        alternatives: cached,
         fromCache: true,
-        statusNote: 'No iTunes preview found',
       };
     }
-    const top = cached[0];
-    const hasAudio = Boolean(top.previewUrl);
-    const status: MatchStatus = !hasAudio
-      ? 'not_found'
-      : top.confidenceScore >= 0.65
-        ? 'matched'
-        : 'low_confidence';
-    return {
-      status,
-      selectedMatch: hasAudio ? top : null,
-      alternatives: cached,
-      fromCache: true,
-      statusNote: !hasAudio ? 'Preview unavailable in region' : undefined,
-    };
   }
 
   let lastError: Error | null = null;
@@ -269,14 +312,33 @@ export async function searchTrackOnITunes(
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const response = await fetchITunesJsonp(term, country, 8);
+      let response: RawITunesResponse;
+      let serverCached = false;
+
+      try {
+        const proxied = await fetchITunesViaServerProxy(
+          term,
+          country,
+          8,
+          Boolean(options?.bypassCache) || attempt > 0
+        );
+        response = proxied.response;
+        serverCached = proxied.serverCached;
+      } catch {
+        // Fallback to direct JSONP if server proxy is unavailable
+        response = await fetchITunesJsonp(term, country, 8);
+      }
+
       const ranked = mapAndRankResults(response.results ?? [], queryArtist, queryTitle);
 
-      cache[cacheKey] = {
-        timestamp: Date.now(),
-        candidates: ranked,
-      };
-      saveCache(cache);
+      // Only cache lookups that returned at least one playable audio preview
+      if (ranked.some((c) => Boolean(c.previewUrl))) {
+        cache[cacheKey] = {
+          timestamp: Date.now(),
+          candidates: ranked,
+        };
+        saveCache(cache);
+      }
 
       if (ranked.length === 0) {
         return {
@@ -304,13 +366,13 @@ export async function searchTrackOnITunes(
         status,
         selectedMatch: best,
         alternatives: ranked,
-        fromCache: false,
+        fromCache: serverCached,
         statusNote: status === 'low_confidence' ? 'Check version or swap match' : undefined,
       };
     } catch (err) {
       lastError = err instanceof Error ? err : new Error('Lookup failed');
       if (attempt < maxAttempts - 1) {
-        const backoffMs = 900 * Math.pow(2, attempt);
+        const backoffMs = 700 * Math.pow(2, attempt);
         await sleep(backoffMs);
       }
     }
