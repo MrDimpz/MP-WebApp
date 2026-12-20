@@ -1097,6 +1097,57 @@ export function InteractiveGamesPage() {
               </div>
             </div>
           </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('introdrop')}
+                <span className="card-number">15 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/introdrop"
+              className="game-art game-art-thumb"
+              aria-label="Play IntroDrop Live interactive TikTok LIVE music intro quiz"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/introdrop-website-thumbnail.svg"
+                alt="Preview of IntroDrop Live royal plum and gold spinning vinyl disc, audio waveform, and TikTok LIVE chat speed-guess winners"
+              />
+            </Link>
+            <h3>IntroDrop Live</h3>
+            <p>
+              Drop 1s to 30s music intros live on stream and let your TikTok chat race to name the
+              track! Built with starter playlists, Spotify/CSV bulk tracklist import, Heardle
+              progressive clips, fuzzy chat matching with speed, podium &amp; streak bonuses,
+              anti-spoiler chat masking, and a synced 715×760 LIVE Studio Overlay.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/introdrop">
+                Play IntroDrop Live{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('introdrop', 'IntroDrop Live')}
+                <LiveOverlayButton
+                  gameTitle="IntroDrop Live"
+                  gameSlug="introdrop"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
+            </div>
+          </article>
         </div>
 
         <GorillaShackTile />

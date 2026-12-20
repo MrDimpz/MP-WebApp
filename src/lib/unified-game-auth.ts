@@ -85,6 +85,7 @@ export type SoloGameId =
   | "feud"
   | "pointless"
   | "flipgrid"
+  | "introdrop"
   | "cruciverbalist"
   | "crossword";
 
@@ -103,7 +104,8 @@ export type InteractiveGameId =
   | "grandwheelint"
   | "feudint"
   | "pointlessint"
-  | "flipgridint";
+  | "flipgridint"
+  | "introdrop";
 
 export { OperationType, handleFirestoreError };
 export type { FirestoreErrorInfo };
@@ -215,6 +217,10 @@ export const SOLO_GAME_LABELS: Record<
     title: "FlipGrid Solo",
     metric: "Memory Match Score",
   },
+  introdrop: {
+    title: "IntroDrop Solo",
+    metric: "Music Intro Quiz Score",
+  },
   cruciverbalist: {
     title: "Cruciverbalist Crossword",
     metric: "Crossword Rating",
@@ -241,6 +247,7 @@ export const INTERACTIVE_GAME_LABELS: Record<InteractiveGameId, string> = {
   feudint: "Feud Live",
   pointlessint: "Pointless Live",
   flipgridint: "FlipGrid Live",
+  introdrop: "IntroDrop Live",
 };
 
 const LOCAL_LEADERBOARD_STORAGE_KEY = "mp_unified_solo_leaderboards_v1";
@@ -2097,6 +2104,7 @@ export function creditInteractiveScoreByTikTokHandle(params: {
       feudint: 0,
       pointlessint: 0,
       flipgridint: 0,
+      introdrop: 0,
     },
     recentEvents: [],
     updatedAt: Date.now(),
@@ -2278,6 +2286,7 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
               feudint: 0,
               pointlessint: 0,
               flipgridint: 0,
+              introdrop: 0,
             },
             recentEvents: [],
             updatedAt: Date.now(),
@@ -3179,6 +3188,7 @@ export function subscribeToAllLeaderboards(
       feud: [],
       pointless: [],
       flipgrid: [],
+      introdrop: [],
       cruciverbalist: [],
       crossword: [],
     };

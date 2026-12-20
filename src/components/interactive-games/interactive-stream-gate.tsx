@@ -91,7 +91,8 @@ export function InteractiveStreamGate({
         {gameSlug !== "feudint" &&
           gameSlug !== "grandwheelint" &&
           gameSlug !== "pointlessint" &&
-          gameSlug !== "flipgridint" && (
+          gameSlug !== "flipgridint" &&
+          gameSlug !== "introdrop" && (
             <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
           )}
         <OverlayAllTimeModalShowcase gameId={gameSlug} />

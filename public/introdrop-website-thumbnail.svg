@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#160524"/>
+      <stop offset="48%" stop-color="#23063A"/>
+      <stop offset="100%" stop-color="#11031D"/>
+    </linearGradient>
+    <radialGradient id="goldGlow" cx="30%" cy="52%" r="42%">
+      <stop offset="0%" stop-color="#F6C915" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#A855F7" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#160524" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldBar" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#D4A437"/>
+      <stop offset="55%" stop-color="#F6C915"/>
+      <stop offset="100%" stop-color="#FFE47A"/>
+    </linearGradient>
+    <linearGradient id="titleGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFE47A"/>
+      <stop offset="50%" stop-color="#F6C915"/>
+      <stop offset="100%" stop-color="#D4A437"/>
+    </linearGradient>
+    <linearGradient id="vinylGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2B0948"/>
+      <stop offset="50%" stop-color="#12031E"/>
+      <stop offset="100%" stop-color="#23063A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="720" fill="url(#bgGrad)"/>
+  <rect width="1200" height="720" fill="url(#goldGlow)"/>
+
+  <!-- Subtle diagonal broadcast lines -->
+  <g stroke="#D4A437" stroke-opacity="0.08" stroke-width="1.5">
+    <line x1="0" y1="120" x2="1200" y2="120"/>
+    <line x1="0" y1="600" x2="1200" y2="600"/>
+    <line x1="600" y1="0" x2="600" y2="720"/>
+  </g>
+
+  <!-- Outer Gold Frame Accent -->
+  <rect x="26" y="26" width="1148" height="668" rx="34" fill="none" stroke="#D4A437" stroke-opacity="0.35" stroke-width="3"/>
+
+  <!-- Left: Vinyl Platter -->
+  <g transform="translate(330 370)">
+    <!-- Outer vinyl -->
+    <circle r="215" fill="url(#vinylGrad)" stroke="#F6C915" stroke-width="5" stroke-opacity="0.75"/>
+    <!-- Grooves -->
+    <circle r="192" fill="none" stroke="#A855F7" stroke-opacity="0.22" stroke-width="2"/>
+    <circle r="172" fill="none" stroke="#F6C915" stroke-opacity="0.18" stroke-width="1.5"/>
+    <circle r="152" fill="none" stroke="#A855F7" stroke-opacity="0.22" stroke-width="2"/>
+    <circle r="132" fill="none" stroke="#F6C915" stroke-opacity="0.18" stroke-width="1.5"/>
+    <circle r="112" fill="none" stroke="#A855F7" stroke-opacity="0.25" stroke-width="2"/>
+    <!-- Specular sheen arc -->
+    <path d="M -150 -130 A 198 198 0 0 1 130 -150" fill="none" stroke="#FFE47A" stroke-opacity="0.35" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 150 130 A 198 198 0 0 1 -130 150" fill="none" stroke="#D4A437" stroke-opacity="0.25" stroke-width="10" stroke-linecap="round"/>
+    <!-- Inner Label -->
+    <circle r="84" fill="#2B0948" stroke="#F6C915" stroke-width="4"/>
+    <circle r="68" fill="#1B052E" stroke="#D4A437" stroke-opacity="0.45" stroke-width="2"/>
+    <text x="0" y="-16" text-anchor="middle" fill="#FFE47A" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" letter-spacing="3">CLIP</text>
+    <text x="0" y="20" text-anchor="middle" fill="#F6C915" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="900">5s</text>
+    <circle r="10" cy="48" fill="#11031D" stroke="#F6C915" stroke-width="2.5"/>
+  </g>
+
+  <!-- Right Content Column -->
+  <g transform="translate(610 120)">
+    <!-- LIVE Badge -->
+    <rect x="0" y="0" width="236" height="42" rx="21" fill="#10B981" fill-opacity="0.2" stroke="#34D399" stroke-width="2"/>
+    <circle cx="28" cy="21" r="7" fill="#34D399"/>
+    <text x="48" y="27" fill="#A7F3D0" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" letter-spacing="2">TIKTOK LIVE QUIZ</text>
+
+    <!-- Main Title -->
+    <text x="0" y="122" fill="url(#titleGold)" font-family="system-ui, -apple-system, sans-serif" font-size="74" font-weight="900" letter-spacing="1">INTRODROP</text>
+    <text x="0" y="168" fill="#F5F3F7" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="700">Name That Track from the Opening Beat</text>
+
+    <!-- Equalizer Bars Card -->
+    <rect x="0" y="204" width="510" height="122" rx="24" fill="#11031D" fill-opacity="0.85" stroke="#D4A437" stroke-opacity="0.4" stroke-width="2"/>
+    <g transform="translate(28 296)">
+      <rect x="0" y="-36" width="14" height="36" rx="7" fill="url(#goldBar)"/>
+      <rect x="26" y="-62" width="14" height="62" rx="7" fill="url(#goldBar)"/>
+      <rect x="52" y="-48" width="14" height="48" rx="7" fill="url(#goldBar)"/>
+      <rect x="78" y="-76" width="14" height="76" rx="7" fill="url(#goldBar)"/>
+      <rect x="104" y="-54" width="14" height="54" rx="7" fill="url(#goldBar)"/>
+      <rect x="130" y="-82" width="14" height="82" rx="7" fill="url(#goldBar)"/>
+      <rect x="156" y="-42" width="14" height="42" rx="7" fill="url(#goldBar)"/>
+      <rect x="182" y="-70" width="14" height="70" rx="7" fill="url(#goldBar)"/>
+      <rect x="208" y="-60" width="14" height="60" rx="7" fill="url(#goldBar)"/>
+      <rect x="234" y="-86" width="14" height="86" rx="7" fill="url(#goldBar)"/>
+      <rect x="260" y="-50" width="14" height="50" rx="7" fill="url(#goldBar)"/>
+      <rect x="286" y="-74" width="14" height="74" rx="7" fill="#A855F7"/>
+      <rect x="312" y="-44" width="14" height="44" rx="7" fill="#A855F7"/>
+      <rect x="338" y="-68" width="14" height="68" rx="7" fill="#7E22CE"/>
+      <rect x="364" y="-38" width="14" height="38" rx="7" fill="#6B21A8"/>
+      <rect x="390" y="-58" width="14" height="58" rx="7" fill="#581C87"/>
+      <rect x="416" y="-32" width="14" height="32" rx="7" fill="#4C1D95"/>
+      <rect x="442" y="-48" width="14" height="48" rx="7" fill="#3B0764"/>
+    </g>
+
+    <!-- Chat Podium Winner Card -->
+    <rect x="0" y="348" width="510" height="126" rx="24" fill="#23063A" fill-opacity="0.92" stroke="#F6C915" stroke-opacity="0.55" stroke-width="2"/>
+    <circle cx="44" cy="390" r="18" fill="#F6C915"/>
+    <text x="44" y="396" text-anchor="middle" fill="#1D0830" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900">1</text>
+    <text x="78" y="388" fill="#FFE47A" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="900">@SpeedGuesser</text>
+    <text x="78" y="410" fill="#D6CBE2" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600">Bohemian Rhapsody · 1.8s</text>
+    <rect x="374" y="370" width="112" height="40" rx="12" fill="#10B981" fill-opacity="0.25" stroke="#34D399" stroke-width="1.5"/>
+    <text x="430" y="397" text-anchor="middle" fill="#A7F3D0" font-family="ui-monospace, monospace" font-size="20" font-weight="900">+245</text>
+
+    <text x="26" y="454" fill="#C8B2DE" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700">1s · 2s · 5s · 10s Clips   •   Spotify CSV Importer   •   LIVE Overlay</text>
+  </g>
+</svg>

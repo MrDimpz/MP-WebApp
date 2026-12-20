@@ -422,7 +422,7 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
                   onChange={(e) => handleScopeChange(e.target.value as ScoreboardScope)}
                   className="px-2.5 py-1.5 rounded-lg bg-[#24083D] border border-[#F6C915]/35 text-xs font-bold text-[#FFE47A] focus:outline-none focus:border-[#F6C915] cursor-pointer"
                 >
-                  <option value="all">All 14 Interactive Games</option>
+                  <option value="all">All {INTERACTIVE_GAMES_META.length} Interactive Games</option>
                   {INTERACTIVE_GAMES_META.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.title}
@@ -482,7 +482,7 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
                 <span>·</span>
                 <span>
                   <strong className="text-[#FFE47A] tabular-nums">
-                    {totalPointsInScope.toLocaleString()}
+                    {(Number(totalPointsInScope) || 0).toLocaleString()}
                   </strong>{' '}
                   pts
                 </span>
@@ -501,7 +501,7 @@ export const InteractiveAllTimeModal: React.FC<InteractiveAllTimeModalProps> = (
                 <p className="text-xs sm:text-sm text-[#C8B2DE] max-w-md mx-auto leading-relaxed">
                   {activeMeta
                     ? `Play rounds of ${activeMeta.title} with TikTok LIVE chat or solo practice. Every point scored and round won automatically saves to this All-Time Scoreboard.`
-                    : 'Play any interactive game and every viewer point and victory will automatically accumulate here across all 14 games.'}
+                    : `Play any interactive game and every viewer point and victory will automatically accumulate here across all ${INTERACTIVE_GAMES_META.length} games.`}
                 </p>
               </div>
             ) : (

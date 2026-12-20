@@ -2003,6 +2003,7 @@ function mergeBucketWithLocal(
         feudint: 0,
         pointlessint: 0,
         flipgridint: 0,
+        introdrop: 0,
       };
       const localGames = isPlainObject(localSummary?.gamesPlayed)
         ? (localSummary!.gamesPlayed as Record<string, unknown>)

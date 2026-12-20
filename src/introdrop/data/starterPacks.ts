@@ -1,0 +1,80 @@
+import type { QuizPack, QuizTrack } from '../types/quiz';
+
+function makeStarterTracks(packSlug: string, entries: Array<[string, string]>): QuizTrack[] {
+  return entries.map(([artist, title], idx) => ({
+    id: `${packSlug}_${idx + 1}`,
+    rawInput: `${artist} - ${title}`,
+    queryArtist: artist,
+    queryTitle: title,
+    status: 'pending',
+    selectedMatch: null,
+    alternatives: [],
+    startOffset: 0,
+  }));
+}
+
+export const STARTER_PACKS: QuizPack[] = [
+  {
+    id: 'starter_classic_rock',
+    name: 'Classic Rock Anthems',
+    description: '10 unmistakable guitar riffs, piano hooks, and stadium intros from the 70s & 80s.',
+    coverImage: '/introdrop/pack_classic_rock_1797777591012.jpg',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    isStarter: true,
+    tracks: makeStarterTracks('rock', [
+      ['Queen', 'Bohemian Rhapsody'],
+      ['AC/DC', 'Back in Black'],
+      ["Guns N' Roses", "Sweet Child O' Mine"],
+      ['Fleetwood Mac', 'The Chain'],
+      ['Nirvana', 'Smells Like Teen Spirit'],
+      ['Dire Straits', 'Money for Nothing'],
+      ['Bon Jovi', "Livin' on a Prayer"],
+      ['Boston', 'More Than a Feeling'],
+      ['Eagles', 'Hotel California'],
+      ['Toto', 'Africa'],
+    ]),
+  },
+  {
+    id: 'starter_80s_synth',
+    name: '80s Synth & Pop',
+    description: '10 analog drum machines, bright synth leads, and dancefloor classics.',
+    coverImage: '/introdrop/pack_eighties_synth_1797777591533.jpg',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    isStarter: true,
+    tracks: makeStarterTracks('synth80s', [
+      ['a-ha', 'Take On Me'],
+      ['Tears for Fears', 'Everybody Wants to Rule the World'],
+      ['Depeche Mode', 'Enjoy the Silence'],
+      ['New Order', 'Blue Monday'],
+      ['Eurythmics', 'Sweet Dreams (Are Made of This)'],
+      ['Michael Jackson', 'Billie Jean'],
+      ['Soft Cell', 'Tainted Love'],
+      ['Whitney Houston', 'I Wanna Dance with Somebody'],
+      ['Journey', "Don't Stop Believin'"],
+      ['Cyndi Lauper', 'Girls Just Want to Have Fun'],
+    ]),
+  },
+  {
+    id: 'starter_90s_00s',
+    name: '90s & 00s Throwbacks',
+    description: '10 golden-era cassette & MP3 bangers built for fast-buzz intros.',
+    coverImage: '/introdrop/pack_nineties_throwback_1797777604850.jpg',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    isStarter: true,
+    tracks: makeStarterTracks('throwback90s', [
+      ['Outkast', 'Hey Ya!'],
+      ['The Killers', 'Mr. Brightside'],
+      ['Daft Punk', 'Around the World'],
+      ['Oasis', 'Wonderwall'],
+      ['Britney Spears', 'Toxic'],
+      ['The White Stripes', 'Seven Nation Army'],
+      ['Gorillaz', 'Feel Good Inc.'],
+      ['Backstreet Boys', 'I Want It That Way'],
+      ['Amy Winehouse', 'Rehab'],
+      ['Franz Ferdinand', 'Take Me Out'],
+    ]),
+  },
+];

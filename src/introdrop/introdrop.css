@@ -1,0 +1,104 @@
+/* IntroDrop Live — Missing Piece Royal Plum & Metallic Gold animations */
+@keyframes introdrop-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.introdrop-vinyl-spin {
+  animation: introdrop-vinyl-spin 14s linear infinite;
+}
+
+.introdrop-vinyl-paused {
+  animation-play-state: paused;
+}
+
+@keyframes introdrop-eq-dance {
+  0%, 100% {
+    transform: scaleY(0.18);
+  }
+  25% {
+    transform: scaleY(0.88);
+  }
+  50% {
+    transform: scaleY(0.42);
+  }
+  75% {
+    transform: scaleY(1);
+  }
+}
+
+.introdrop-eq-active {
+  animation: introdrop-eq-dance var(--bar-dur, 0.75s) cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation-delay: var(--bar-delay, 0s);
+  transform-origin: bottom;
+}
+
+@keyframes introdrop-stage-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.introdrop-stage-reveal {
+  animation: introdrop-stage-reveal 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .introdrop-vinyl-spin,
+  .introdrop-eq-active,
+  .introdrop-stage-reveal {
+    animation: none !important;
+  }
+}
+
+input[type="range"].introdrop-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].introdrop-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(212, 164, 55, 0.25);
+}
+
+input[type="range"].introdrop-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: #f6c915;
+  border: 2px solid #1d0830;
+  transition: transform 150ms ease;
+}
+
+input[type="range"].introdrop-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="range"].introdrop-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(212, 164, 55, 0.25);
+}
+
+input[type="range"].introdrop-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #f6c915;
+  border: 2px solid #1d0830;
+}

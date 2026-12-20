@@ -203,6 +203,12 @@ const SOLO_GAME_META: Record<
     shortTitle: 'FlipGrid Solo',
     subtitle: 'Single-Player 4×4 & 6×6 Coordinate Memory Match — Classic, Daily & Blitz Scores',
   },
+  introdrop: {
+    number: '24',
+    title: 'IntroDrop Solo — Music Intro Quiz',
+    shortTitle: 'IntroDrop Solo',
+    subtitle: 'Single-Player Music Intro Quiz — 4-Choice & Type-to-Guess High Scores',
+  },
 };
 
 const ALLOWED_GAMES: SoloGameId[] = [
@@ -229,6 +235,7 @@ const ALLOWED_GAMES: SoloGameId[] = [
   'feud',
   'pointless',
   'flipgrid',
+  'introdrop',
 ];
 
 export function UnifiedLeaderboardPanel({
@@ -270,6 +277,7 @@ export function UnifiedLeaderboardPanel({
     feud: [],
     pointless: [],
     flipgrid: [],
+    introdrop: [],
     cruciverbalist: [],
     crossword: [],
   });

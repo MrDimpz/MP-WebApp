@@ -174,6 +174,15 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
     virtualHeight: 760,
     sizeLabel: '715 × 760 · 1430 × 1520',
   },
+  {
+    id: 'introdrop',
+    title: 'IntroDrop Live',
+    hostPath: '/interactive-games/introdrop',
+    overlaySlug: 'introdrop',
+    virtualWidth: 715,
+    virtualHeight: 760,
+    sizeLabel: '715 × 760 · 1430 × 1520',
+  },
 ];
 
 interface ScaledOverlayStageProps {

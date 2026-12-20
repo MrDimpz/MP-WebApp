@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  Disc3,
   Eye,
   EyeOff,
   KeyRound,
@@ -31,6 +32,12 @@ import {
 import { RegisteredUsersDirectoryView } from '../admin-panel-modal';
 import { useRegisteredUsersDirectory } from '../../lib/unified-game-auth';
 
+const AdminIntroDropBuilderSection = lazy(() =>
+  import('../../introdrop/components/AdminIntroDropBuilderSection').then((m) => ({
+    default: m.AdminIntroDropBuilderSection,
+  })),
+);
+
 interface AdminPortalModalProps {
   open?: boolean;
   isOpen?: boolean;
@@ -51,7 +58,7 @@ export function AdminPortalModal({ open, isOpen, onClose }: AdminPortalModalProp
   const [loginError, setLoginError] = useState<string | null>(null);
 
   // Active Tab inside Admin Portal
-  const [activeTab, setActiveTab] = useState<'users' | 'admins' | 'registered'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'admins' | 'registered' | 'introdrop'>('users');
 
   // Generate Key for New User State
   const [newUserHandle, setNewUserHandle] = useState('');
@@ -238,7 +245,11 @@ export function AdminPortalModal({ open, isOpen, onClose }: AdminPortalModalProp
       <div
         style={{
           width: '100%',
-          maxWidth: authenticatedAdmin ? '780px' : '440px',
+          maxWidth: authenticatedAdmin
+            ? activeTab === 'introdrop'
+              ? '1240px'
+              : '780px'
+            : '440px',
           maxHeight: '90vh',
           backgroundColor: '#12131a',
           color: '#f5f2eb',
@@ -628,6 +639,32 @@ export function AdminPortalModal({ open, isOpen, onClose }: AdminPortalModalProp
                   <Shield size={14} />
                   Manage Admins ({admins.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('introdrop')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.45rem 0.78rem',
+                    borderRadius: '9px',
+                    border:
+                      activeTab === 'introdrop'
+                        ? '1px solid rgba(246, 201, 21, 0.65)'
+                        : '1px solid rgba(255,255,255,0.1)',
+                    backgroundColor:
+                      activeTab === 'introdrop'
+                        ? 'rgba(139, 92, 246, 0.24)'
+                        : 'rgba(255,255,255,0.03)',
+                    color: activeTab === 'introdrop' ? '#F6C915' : '#94a3b8',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Disc3 size={14} />
+                  IntroDrop Quiz Builder
+                </button>
               </div>
 
               <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
@@ -649,7 +686,32 @@ export function AdminPortalModal({ open, isOpen, onClose }: AdminPortalModalProp
                 minHeight: 0,
               }}
             >
-              {activeTab === 'registered' ? (
+              {activeTab === 'introdrop' ? (
+                <div style={{ flexShrink: 0 }}>
+                  <Suspense
+                    fallback={
+                      <div
+                        style={{
+                          padding: '2.5rem',
+                          textAlign: 'center',
+                          color: '#cbd5e1',
+                          fontSize: '0.86rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Loading IntroDrop Quiz Builder…
+                      </div>
+                    }
+                  >
+                    <AdminIntroDropBuilderSection
+                      adminCredentials={{
+                        username: authenticatedAdmin.username,
+                        password: authenticatedAdmin.password,
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              ) : activeTab === 'registered' ? (
                 <div style={{ flexShrink: 0 }}>
                   <RegisteredUsersDirectoryView
                     enabled={isModalOpen && Boolean(authenticatedAdmin)}

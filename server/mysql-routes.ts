@@ -80,8 +80,26 @@ const ALLOWED_INTERACTIVE_GAMES = new Set([
   "grandwheelint",
   "feudint",
   "pointlessint",
+  "flipgridint",
+  "introdrop",
   "lexi",
 ]);
+
+const INTERACTIVE_GAME_ALIAS_MAP: Record<string, string> = {
+  "short-fuse": "wbr",
+  grandwheel: "grandwheelint",
+  feud: "feudint",
+  pointless: "pointlessint",
+  flipgrid: "flipgridint",
+  squared: "squaredint",
+  destack: "destackint",
+  mpsearch: "mpsearchint",
+};
+
+function normalizeInteractiveGameId(raw: unknown): string {
+  const cleaned = String(raw || "").trim().toLowerCase();
+  return INTERACTIVE_GAME_ALIAS_MAP[cleaned] || cleaned;
+}
 
 const ALLOWED_SHORT_FUSE_HATS = new Set([
   "none",
@@ -2537,7 +2555,7 @@ export function registerMysqlRoutes(app: Express): void {
     const pool = await requirePool(res);
     if (!pool) return;
 
-    const rawGameId = String(req.query.gameId || "").trim().toLowerCase();
+    const rawGameId = normalizeInteractiveGameId(req.query.gameId);
     try {
       let rows: RowDataPacket[] = [];
       if (rawGameId) {
@@ -2611,7 +2629,7 @@ export function registerMysqlRoutes(app: Express): void {
     if (!pool) return;
 
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
-    const gameId = String(body.gameId || "").trim().toLowerCase();
+    const gameId = normalizeInteractiveGameId(body.gameId);
     if (!ALLOWED_INTERACTIVE_GAMES.has(gameId)) {
       res.status(400).json({ ok: false, error: "Invalid interactive gameId" });
       return;
@@ -2695,7 +2713,7 @@ export function registerMysqlRoutes(app: Express): void {
     if (!pool) return;
 
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
-    const gameId = String(body.gameId || "").trim().toLowerCase();
+    const gameId = normalizeInteractiveGameId(body.gameId);
 
     try {
       if (gameId && gameId !== "all") {
@@ -2734,7 +2752,7 @@ export function registerMysqlRoutes(app: Express): void {
     }
     const normalizedHandle = `@${cleaned}`;
 
-    const gameId = String(body.gameId || "").trim().toLowerCase();
+    const gameId = normalizeInteractiveGameId(body.gameId);
     if (!ALLOWED_INTERACTIVE_GAMES.has(gameId)) {
       res.status(400).json({ ok: false, error: "Invalid interactive gameId" });
       return;

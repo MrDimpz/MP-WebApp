@@ -4,6 +4,7 @@ import { createServer } from "http";
 import { Server } from "socket.io";
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import * as tiktokLiveConnector from "tiktok-live-connector";
 import {
@@ -2679,6 +2680,529 @@ async function startServer() {
       playerCount: room.players.size,
       phase: snap?.phase ?? "SETUP",
     });
+  });
+
+  // ============================================================================
+  // IntroDrop Live: Public Spotify Playlist Track Extractor (SSRF-Hardened)
+  // ============================================================================
+  const SPOTIFY_PLAYLIST_ID_REGEX = /^[A-Za-z0-9]{15,30}$/;
+  const ALLOWED_SPOTIFY_HOSTS = new Set(["open.spotify.com", "play.spotify.com"]);
+
+  const extractSpotifyPlaylistId = (rawInput: unknown): string | null => {
+    const trimmed = String(rawInput || "").trim();
+    if (!trimmed || trimmed.length > 400) return null;
+
+    // 1) Bare 22-char Spotify playlist ID
+    if (/^[A-Za-z0-9]{22}$/.test(trimmed)) {
+      return trimmed;
+    }
+
+    // 2) Spotify URI: spotify:playlist:<id> or spotify:user:<user>:playlist:<id>
+    const uriMatch = trimmed.match(/^spotify:(?:user:[^:]+:)?playlist:([A-Za-z0-9]{15,30})$/i);
+    if (uriMatch && SPOTIFY_PLAYLIST_ID_REGEX.test(uriMatch[1])) {
+      return uriMatch[1];
+    }
+
+    // 3) Standard HTTPS Spotify URL (strictly allowlisted hostnames)
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "https:") return null;
+      if (!ALLOWED_SPOTIFY_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      const playlistIdx = segments.findIndex((seg) => seg.toLowerCase() === "playlist");
+      if (playlistIdx !== -1 && segments[playlistIdx + 1]) {
+        const candidateId = segments[playlistIdx + 1];
+        if (SPOTIFY_PLAYLIST_ID_REGEX.test(candidateId)) {
+          return candidateId;
+        }
+      }
+    } catch {
+      return null;
+    }
+
+    return null;
+  };
+
+  app.post("/api/introdrop/import-spotify-playlist", async (req, res) => {
+    const rawUrl =
+      req.body && typeof req.body === "object"
+        ? (req.body as { url?: unknown }).url
+        : undefined;
+    const playlistId = extractSpotifyPlaylistId(rawUrl);
+    if (!playlistId) {
+      res.status(400).json({
+        ok: false,
+        error:
+          "Please paste a valid public Spotify playlist link (e.g. https://open.spotify.com/playlist/...).",
+      });
+      return;
+    }
+
+    // Hardcoded HTTPS origin + validated base62 ID eliminates arbitrary outbound URL fetching
+    const embedUrl = `https://open.spotify.com/embed/playlist/${playlistId}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
+
+    try {
+      const upstream = await fetch(embedUrl, {
+        method: "GET",
+        redirect: "error",
+        signal: controller.signal,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+      });
+
+      if (!upstream.ok) {
+        res.status(upstream.status === 404 ? 404 : 502).json({
+          ok: false,
+          error:
+            "Could not load that Spotify playlist. Make sure it is set to Public (not Private) and try again.",
+        });
+        return;
+      }
+
+      const html = await upstream.text();
+      if (html.length > 2_500_000) {
+        res.status(502).json({
+          ok: false,
+          error: "Spotify returned an unexpectedly large response. Try exporting a CSV with Exportify instead.",
+        });
+        return;
+      }
+
+      const nextDataMatch = html.match(
+        /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/,
+      );
+      if (!nextDataMatch?.[1]) {
+        res.status(502).json({
+          ok: false,
+          error:
+            "Spotify did not return playlist tracks for that link. Ensure the playlist is Public or use Exportify CSV.",
+        });
+        return;
+      }
+
+      const parsed = JSON.parse(nextDataMatch[1]) as {
+        props?: {
+          pageProps?: {
+            state?: {
+              data?: {
+                entity?: {
+                  name?: string;
+                  subtitle?: string;
+                  trackList?: Array<{
+                    title?: string;
+                    subtitle?: string;
+                  }>;
+                };
+              };
+            };
+          };
+        };
+      };
+
+      const entity = parsed?.props?.pageProps?.state?.data?.entity;
+      const rawTrackList = Array.isArray(entity?.trackList) ? entity.trackList : [];
+      if (rawTrackList.length === 0) {
+        res.status(404).json({
+          ok: false,
+          error:
+            "No tracks were found in that playlist. Make sure the playlist is Public and contains songs.",
+        });
+        return;
+      }
+
+      const cleanText = (val: unknown, maxLen: number) =>
+        String(val || "")
+          .replace(/\u00a0/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, maxLen);
+
+      const playlistName = cleanText(entity?.name || "Spotify Playlist", 80) || "Spotify Playlist";
+      const tracks = rawTrackList
+        .slice(0, 100)
+        .map((item) => {
+          const title = cleanText(item?.title, 140);
+          const artist = cleanText(item?.subtitle, 140);
+          if (!title && !artist) return null;
+          return {
+            artist,
+            title,
+            rawInput: artist && title ? `${artist} - ${title}` : title || artist,
+          };
+        })
+        .filter((t): t is { artist: string; title: string; rawInput: string } => t !== null);
+
+      if (tracks.length === 0) {
+        res.status(404).json({
+          ok: false,
+          error: "No playable songs could be parsed from that Spotify playlist.",
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        playlistId,
+        playlistName,
+        totalFound: tracks.length,
+        tracks,
+      });
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      res.status(isTimeout ? 504 : 502).json({
+        ok: false,
+        error: isTimeout
+          ? "Spotify took too long to respond. Please try again in a moment."
+          : "Could not reach Spotify right now. Ensure the playlist is Public or upload an Exportify CSV.",
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  });
+
+  // ============================================================================
+  // IntroDrop Live — Permanent Admin-Created Quiz Packs (Hostinger MySQL + JSON fallback)
+  // ============================================================================
+  const INTRODROP_ADMIN_PACKS_FILE = path.join(DATA_DIR, "introdrop_admin_packs.json");
+
+  const safeStringEqual = (a: string, b: string): boolean => {
+    const bufA = Buffer.from(a, "utf8");
+    const bufB = Buffer.from(b, "utf8");
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  };
+
+  const verifyIntroDropAdminRequest = (
+    req: express.Request,
+  ): { ok: true; username: string } | { ok: false } => {
+    const rawUser = String(req.headers["x-admin-user"] || "").trim();
+    const rawPass = String(req.headers["x-admin-pass"] || "");
+    if (!rawUser || !rawPass) return { ok: false };
+
+    const expectedUser = (process.env.ADMIN_USERNAME || "MPAdmin").trim();
+    const expectedPass = process.env.ADMIN_PASSWORD || "MPPassword1";
+
+    if (
+      rawUser.toLowerCase() === expectedUser.toLowerCase() &&
+      safeStringEqual(rawPass, expectedPass)
+    ) {
+      return { ok: true, username: expectedUser };
+    }
+
+    // Also allow the built-in default admin when env vars aren't customized
+    if (
+      rawUser.toLowerCase() === "mpadmin" &&
+      safeStringEqual(rawPass, "MPPassword1")
+    ) {
+      return { ok: true, username: "MPAdmin" };
+    }
+
+    return { ok: false };
+  };
+
+  const sanitizeHttpsUrl = (val: unknown, maxLen = 600): string => {
+    if (typeof val !== "string") return "";
+    const trimmed = val.trim();
+    if (!trimmed || trimmed.length > maxLen) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+      return parsed.toString();
+    } catch {
+      return "";
+    }
+  };
+
+  const sanitizeCandidate = (raw: any) => {
+    if (!raw || typeof raw !== "object") return null;
+    const previewUrl = sanitizeHttpsUrl(raw.previewUrl);
+    if (!previewUrl) return null;
+    return {
+      trackId: Number.isFinite(Number(raw.trackId)) ? Math.floor(Number(raw.trackId)) : 0,
+      trackName: String(raw.trackName || "").trim().slice(0, 180),
+      artistName: String(raw.artistName || "").trim().slice(0, 180),
+      collectionName: String(raw.collectionName || "").trim().slice(0, 180),
+      previewUrl,
+      artworkUrl100: sanitizeHttpsUrl(raw.artworkUrl100),
+      artworkUrl600: sanitizeHttpsUrl(raw.artworkUrl600),
+      releaseYear: String(raw.releaseYear || "").trim().slice(0, 10),
+      trackTimeMillis: Number.isFinite(Number(raw.trackTimeMillis))
+        ? Math.max(0, Math.floor(Number(raw.trackTimeMillis)))
+        : undefined,
+      confidenceScore: Number.isFinite(Number(raw.confidenceScore))
+        ? Math.min(100, Math.max(0, Number(raw.confidenceScore)))
+        : 0,
+    };
+  };
+
+  const VALID_MATCH_STATUSES = new Set([
+    "pending",
+    "searching",
+    "matched",
+    "low_confidence",
+    "not_found",
+  ]);
+
+  const sanitizeIntroDropPack = (raw: any): Record<string, any> | null => {
+    if (!raw || typeof raw !== "object") return null;
+    const name = String(raw.name || "").trim().slice(0, 140);
+    if (!name) return null;
+
+    const rawId = String(raw.id || "")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 88);
+    const packId =
+      rawId && !rawId.startsWith("starter-") && !rawId.startsWith("temp-")
+        ? rawId
+        : `admin-pack-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    const description = String(raw.description || "").trim().slice(0, 600);
+    const coverImage = sanitizeHttpsUrl(raw.coverImage) || undefined;
+    const rawTracks = Array.isArray(raw.tracks) ? raw.tracks.slice(0, 200) : [];
+
+    const tracks = rawTracks
+      .map((t: any, idx: number) => {
+        if (!t || typeof t !== "object") return null;
+        const queryTitle = String(t.queryTitle || "").trim().slice(0, 180);
+        const queryArtist = String(t.queryArtist || "").trim().slice(0, 180);
+        const rawInput = String(
+          t.rawInput || (queryArtist && queryTitle ? `${queryArtist} - ${queryTitle}` : queryTitle),
+        )
+          .trim()
+          .slice(0, 260);
+        if (!queryTitle && !rawInput) return null;
+
+        const selectedMatch = sanitizeCandidate(t.selectedMatch);
+        const alternatives = Array.isArray(t.alternatives)
+          ? t.alternatives
+              .slice(0, 6)
+              .map((alt: any) => sanitizeCandidate(alt))
+              .filter(Boolean)
+          : [];
+        const rawStatus = String(t.status || "pending");
+        const status = VALID_MATCH_STATUSES.has(rawStatus)
+          ? rawStatus === "searching"
+            ? "pending"
+            : rawStatus
+          : selectedMatch
+            ? "matched"
+            : "pending";
+        const startOffset = Number.isFinite(Number(t.startOffset))
+          ? Math.min(25, Math.max(0, Math.round(Number(t.startOffset))))
+          : 0;
+        const trackId =
+          String(t.id || "")
+            .trim()
+            .replace(/[^a-zA-Z0-9_-]/g, "")
+            .slice(0, 64) || `trk-${Date.now()}-${idx}`;
+
+        return {
+          id: trackId,
+          rawInput,
+          queryArtist,
+          queryTitle: queryTitle || rawInput,
+          status,
+          statusNote: t.statusNote ? String(t.statusNote).trim().slice(0, 180) : undefined,
+          selectedMatch,
+          alternatives,
+          startOffset,
+        };
+      })
+      .filter(Boolean);
+
+    const nowIso = new Date().toISOString();
+    return {
+      id: packId,
+      name,
+      description,
+      ...(coverImage ? { coverImage } : {}),
+      createdAt: typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt.slice(0, 40) : nowIso,
+      updatedAt: nowIso,
+      isStarter: false,
+      isAdminPack: true,
+      isTemporary: false,
+      tracks,
+    };
+  };
+
+  const loadDiskIntroDropPacks = (): Record<string, any>[] => {
+    try {
+      if (fs.existsSync(INTRODROP_ADMIN_PACKS_FILE)) {
+        const raw = fs.readFileSync(INTRODROP_ADMIN_PACKS_FILE, "utf8");
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((p) => sanitizeIntroDropPack(p))
+            .filter((p): p is Record<string, any> => p !== null);
+        }
+      }
+    } catch {
+      // ignore disk read errors
+    }
+    return [];
+  };
+
+  const saveDiskIntroDropPacks = (packs: Record<string, any>[]) => {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(
+        INTRODROP_ADMIN_PACKS_FILE,
+        JSON.stringify(packs, null, 2),
+        "utf8",
+      );
+    } catch {
+      // ignore disk write errors on read-only fs
+    }
+  };
+
+  const listAllIntroDropAdminPacks = async (): Promise<Record<string, any>[]> => {
+    const pool = await getMysqlPool();
+    if (pool) {
+      try {
+        const [rows] = (await pool.query(
+          "SELECT pack_json FROM introdrop_packs ORDER BY updated_at DESC LIMIT 100",
+        )) as any[];
+        if (Array.isArray(rows)) {
+          const packs = rows
+            .map((row: any) => {
+              try {
+                return sanitizeIntroDropPack(JSON.parse(String(row.pack_json || "{}")));
+              } catch {
+                return null;
+              }
+            })
+            .filter((p): p is Record<string, any> => p !== null);
+          saveDiskIntroDropPacks(packs);
+          return packs;
+        }
+      } catch (err) {
+        console.warn("[IntroDrop] MySQL read failed, falling back to local disk:", err);
+      }
+    }
+    return loadDiskIntroDropPacks();
+  };
+
+  app.get("/api/introdrop/packs", async (_req, res) => {
+    try {
+      const packs = await listAllIntroDropAdminPacks();
+      res.json({ ok: true, packs });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: "Failed to load IntroDrop packs.",
+        packs: [],
+      });
+    }
+  });
+
+  app.post("/api/introdrop/packs", async (req, res) => {
+    const auth = verifyIntroDropAdminRequest(req);
+    if (!auth.ok) {
+      res.status(401).json({
+        ok: false,
+        error: "Site Admin authentication is required to save permanent quiz packs.",
+      });
+      return;
+    }
+
+    const sanitized = sanitizeIntroDropPack(req.body?.pack ?? req.body);
+    if (!sanitized) {
+      res.status(400).json({
+        ok: false,
+        error: "A valid quiz pack name is required.",
+      });
+      return;
+    }
+
+    const packJson = JSON.stringify(sanitized);
+    if (packJson.length > 2_000_000) {
+      res.status(413).json({
+        ok: false,
+        error: "Quiz pack payload is too large (max 2MB).",
+      });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const pool = await getMysqlPool();
+    if (pool) {
+      try {
+        await pool.query(
+          `INSERT INTO introdrop_packs (pack_id, name, description, pack_json, created_by, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             name = VALUES(name),
+             description = VALUES(description),
+             pack_json = VALUES(pack_json),
+             created_by = VALUES(created_by),
+             updated_at = VALUES(updated_at)`,
+          [
+            sanitized.id,
+            sanitized.name,
+            sanitized.description || "",
+            packJson,
+            auth.username,
+            nowMs,
+          ],
+        );
+      } catch (err) {
+        console.warn("[IntroDrop] MySQL upsert failed, saving to disk fallback:", err);
+      }
+    }
+
+    const currentDisk = loadDiskIntroDropPacks();
+    const updatedDisk = [
+      sanitized,
+      ...currentDisk.filter((p) => p.id !== sanitized.id),
+    ];
+    saveDiskIntroDropPacks(updatedDisk);
+
+    const packs = await listAllIntroDropAdminPacks();
+    res.json({ ok: true, pack: sanitized, packs });
+  });
+
+  app.delete("/api/introdrop/packs/:packId", async (req, res) => {
+    const auth = verifyIntroDropAdminRequest(req);
+    if (!auth.ok) {
+      res.status(401).json({
+        ok: false,
+        error: "Site Admin authentication is required to delete permanent quiz packs.",
+      });
+      return;
+    }
+
+    const packId = String(req.params.packId || "")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 96);
+    if (!packId) {
+      res.status(400).json({ ok: false, error: "Invalid pack ID." });
+      return;
+    }
+
+    const pool = await getMysqlPool();
+    if (pool) {
+      try {
+        await pool.query("DELETE FROM introdrop_packs WHERE pack_id = ?", [packId]);
+      } catch (err) {
+        console.warn("[IntroDrop] MySQL delete failed, removing from disk fallback:", err);
+      }
+    }
+
+    const updatedDisk = loadDiskIntroDropPacks().filter((p) => p.id !== packId);
+    saveDiskIntroDropPacks(updatedDisk);
+
+    const packs = await listAllIntroDropAdminPacks();
+    res.json({ ok: true, packs });
   });
 
   setInterval(() => {

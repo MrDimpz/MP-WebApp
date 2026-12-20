@@ -958,6 +958,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "FlipGrid Solo", path: "/solo-games/flipgrid" },
     ],
   },
+  "/solo-games/introdrop": {
+    canonicalPath: "/solo-games/introdrop",
+    title: "IntroDrop Solo — Music Intro Guessing Game | The Missing Piece",
+    description:
+      "Play IntroDrop Solo free in your browser! Name the song from 1s to 30s opening clips in 4-Choice or fuzzy Type-to-Guess mode with Heardle Progressive clips and solo leaderboards.",
+    keywords:
+      "introdrop solo, guess the song game, music intro quiz, heardle game, single player music trivia, name that tune browser game, the missing piece",
+    ogImagePath: "/introdrop-website-thumbnail.svg",
+    ogImageAlt: "IntroDrop Solo single-player music intro quiz on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "IntroDrop Solo — Music Intro Quiz",
+    summary:
+      "Single-player music intro quiz featuring 1s to 30s song clip drops, 4-Choice and Type-to-Guess modes, Heardle Progressive mode, curated site packs, and global solo leaderboards.",
+    gameGenre: "Single-Player Music Quiz",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "IntroDrop Solo", path: "/solo-games/introdrop" },
+    ],
+  },
   "/solo-games/crossjig/daymo": {
     canonicalPath: "/solo-games/crossjig/daymo",
     title: "CrossJig Daymo — Special Edition Crossword Jigsaw",
@@ -1022,6 +1044,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Home", path: "/" },
       { name: "Interactive Games", path: "/interactive-games" },
       { name: "FlipGrid Live", path: "/interactive-games/flipgrid" },
+    ],
+  },
+  "/interactive-games/introdrop": {
+    canonicalPath: "/interactive-games/introdrop",
+    title: "IntroDrop Live — Interactive TikTok LIVE Music Intro Quiz | The Missing Piece",
+    description:
+      "Host IntroDrop Live on TikTok LIVE! Drop 1s to 30s music intros, import Spotify/CSV tracklists, score live chat guesses with speed & podium bonuses, and broadcast on a synced 715 × 760 LIVE Studio Overlay.",
+    keywords:
+      "introdrop live, tiktok live music quiz, guess the song live game, heardle tiktok live, spotify csv music quiz, tiktok live studio overlay, the missing piece",
+    ogImagePath: "/introdrop-website-thumbnail.svg",
+    ogImageAlt: "IntroDrop Live interactive TikTok LIVE music intro quiz on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "IntroDrop Live — Music Intro Quiz",
+    summary:
+      "Real-time TikTok LIVE music intro quiz with 1s–30s clip drops, Heardle progressive mode, Spotify/CSV bulk tracklist importer, fuzzy chat matching with speed/podium/streak scoring, and a synced 715 × 760 LIVE Studio Overlay.",
+    gameGenre: "Interactive Live Music Quiz",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Interactive Games", path: "/interactive-games" },
+      { name: "IntroDrop Live", path: "/interactive-games/introdrop" },
     ],
   },
   "/about": {
@@ -1354,6 +1398,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 13, name: "Feud Live", url: `${origin}/interactive-games/feud` },
           { "@type": "ListItem", position: 14, name: "Pointless Live", url: `${origin}/interactive-games/pointless` },
           { "@type": "ListItem", position: 15, name: "FlipGrid Live", url: `${origin}/interactive-games/flipgrid` },
+          { "@type": "ListItem", position: 16, name: "IntroDrop Live", url: `${origin}/interactive-games/introdrop` },
         ],
       },
     });
@@ -1390,6 +1435,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 21, name: "Feud Solo", url: `${origin}/solo-games/feud` },
           { "@type": "ListItem", position: 22, name: "Pointless Solo", url: `${origin}/solo-games/pointless` },
           { "@type": "ListItem", position: 23, name: "FlipGrid Solo", url: `${origin}/solo-games/flipgrid` },
+          { "@type": "ListItem", position: 24, name: "IntroDrop Solo", url: `${origin}/solo-games/introdrop` },
         ],
       },
     });

@@ -18,6 +18,7 @@ import { isMysqlBackendActiveSync, shouldUseMysqlBackend } from './mysql-client'
 import {
   getOverlayAllTimeTopEntries,
   mergeRemoteInteractiveAllTimeEntries,
+  subscribeInteractiveAllTime,
   type OverlayAllTimeSyncEntry,
 } from './interactive-all-time';
 
@@ -61,7 +62,7 @@ function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
-): never {
+): void {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -79,8 +80,10 @@ function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  console.warn('[OverlaySync] Firestore fallback warning:', errInfo.error, {
+    operationType: errInfo.operationType,
+    path: errInfo.path,
+  });
 }
 
 const OVERLAY_CHANNEL_STORAGE_KEY = 'mp_overlay_channel_v1';
@@ -103,10 +106,27 @@ const ALLOWED_FIRESTORE_GAMES = new Set([
   'feudint',
   'pointlessint',
   'flipgridint',
+  'introdrop',
 ]);
 const MAX_FIRESTORE_STATE_BYTES = 48_000;
 
 let inMemoryFallbackChannel = '';
+
+const INTERACTIVE_GAME_ALIAS_MAP: Record<string, string> = {
+  'short-fuse': 'wbr',
+  grandwheel: 'grandwheelint',
+  feud: 'feudint',
+  pointless: 'pointlessint',
+  flipgrid: 'flipgridint',
+  squared: 'squaredint',
+  destack: 'destackint',
+  mpsearch: 'mpsearchint',
+};
+
+function canonicalizeOverlayGameId(raw: unknown): string {
+  const cleaned = String(raw || '').trim().toLowerCase();
+  return INTERACTIVE_GAME_ALIAS_MAP[cleaned] || cleaned;
+}
 
 function sanitizeChannelToken(raw: unknown): string {
   return String(raw || '')
@@ -516,7 +536,7 @@ export function useOverlaySync<T>({
 }: UseOverlaySyncOptions<T>): { isReceivingHostSync: boolean } {
   const [isReceivingHostSync, setIsReceivingHostSync] = useState(false);
   const hasReceivingSyncRef = useRef<boolean>(false);
-  const cleanGameId = String(gameId || '').trim().toLowerCase();
+  const cleanGameId = canonicalizeOverlayGameId(gameId);
   const cleanStreamer = sanitizeStreamerHandle(streamer);
 
   const locationChannel =
@@ -1315,6 +1335,11 @@ export function useOverlaySync<T>({
           }
         }
 
+        // Always merge live All-Time rankings even when game state bytes are unchanged
+        if (Array.isArray(packet.allTimeTop) && packet.allTimeTop.length > 0) {
+          mergeRemoteInteractiveAllTimeEntries(cleanGameId, packet.allTimeTop);
+        }
+
         // Skip React re-renders if an on-demand resend or reconnect delivers identical state bytes
         if (pktHash && prev.stateHash && pktHash === prev.stateHash && prev.hasDelivered) {
           const nextServerVer =
@@ -1807,6 +1832,18 @@ export function useOverlaySync<T>({
           }
         }
       };
+      // Push refreshed allTimeTop to overlays whenever All-Time records change on the host
+      let allTimePushTimer: ReturnType<typeof setTimeout> | null = null;
+      const unsubHostAllTime = subscribeInteractiveAllTime(() => {
+        if (!isMountedRef.current || localStateRef.current === null) return;
+        if (allTimePushTimer) clearTimeout(allTimePushTimer);
+        allTimePushTimer = setTimeout(() => {
+          allTimePushTimer = null;
+          if (!isMountedRef.current || localStateRef.current === null) return;
+          pushHostSnapshotNow(true, undefined, false);
+        }, 500);
+      });
+
       if (typeof window !== 'undefined') {
         window.addEventListener('focus', handleHostWake);
         window.addEventListener('pagehide', handleHostHide);
@@ -1816,6 +1853,11 @@ export function useOverlaySync<T>({
       return () => {
         isMountedRef.current = false;
         clearInterval(hostHeartbeat);
+        unsubHostAllTime();
+        if (allTimePushTimer) {
+          clearTimeout(allTimePushTimer);
+          allTimePushTimer = null;
+        }
         if (pendingTimerRef.current) {
           clearTimeout(pendingTimerRef.current);
           pendingTimerRef.current = null;
@@ -1916,6 +1958,7 @@ export function useOverlaySync<T>({
 
       const seq = ++seqRef.current;
       const updatedAt = Date.now();
+      const allTimeTop = getOverlayAllTimeTopEntries(cleanGameId);
       const packet: OverlaySyncPacket<T> = {
         type: 'state-sync',
         gameId: cleanGameId,
@@ -1926,9 +1969,10 @@ export function useOverlaySync<T>({
         seq,
         stateHash,
         updatedAt,
+        ...(allTimeTop.length > 0 ? { allTimeTop } : {}),
       };
       const serialized = buildSerializedFromStateJson(
-        { seq, stateHash, updatedAt },
+        { seq, stateHash, updatedAt, allTimeTop },
         stateJson
       );
       lastPacketRef.current = packet;
@@ -2079,7 +2123,7 @@ export function publishOverlayAllTimeModal(params: {
   modalState: OverlayAllTimeModalState;
 }): void {
   if (typeof window === 'undefined') return;
-  const cleanGameId = String(params.gameId || '').trim().toLowerCase();
+  const cleanGameId = canonicalizeOverlayGameId(params.gameId);
   if (!cleanGameId) return;
   const cleanStreamer = sanitizeStreamerHandle(params.streamer);
   const resolvedChannel =
@@ -2171,7 +2215,7 @@ export function useOverlayAllTimeModalReceiver(
   gameId: string
 ): OverlayAllTimeModalState | null {
   const { isOverlay, streamer, channel, embed } = useOverlayConfig();
-  const cleanGameId = String(gameId || '').trim().toLowerCase();
+  const cleanGameId = canonicalizeOverlayGameId(gameId);
   const cleanStreamer = sanitizeStreamerHandle(streamer);
   const cleanChannel = sanitizeChannelToken(channel);
   const [modalState, setModalState] = useState<OverlayAllTimeModalState | null>(null);
@@ -2195,9 +2239,7 @@ export function useOverlayAllTimeModalReceiver(
         serverVersion?: number;
         bootId?: string;
       };
-      const pktGame = String(pkt.gameId || pkt.modalState?.gameId || '')
-        .trim()
-        .toLowerCase();
+      const pktGame = canonicalizeOverlayGameId(pkt.gameId || pkt.modalState?.gameId || '');
       if (pktGame && pktGame !== cleanGameId) return;
 
       const pktChannel = sanitizeChannelToken(pkt.channel);

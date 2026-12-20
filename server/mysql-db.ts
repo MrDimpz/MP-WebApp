@@ -386,6 +386,16 @@ const SCHEMA_STATEMENTS = [
     PRIMARY KEY (setting_key),
     KEY idx_ttlu_settings_updated (updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS introdrop_packs (
+    pack_id VARCHAR(96) NOT NULL,
+    name VARCHAR(160) NOT NULL,
+    description TEXT,
+    pack_json LONGTEXT NOT NULL,
+    created_by VARCHAR(80) NOT NULL DEFAULT 'MPAdmin',
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (pack_id),
+    KEY idx_introdrop_packs_updated (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 let pool: Pool | null = null;

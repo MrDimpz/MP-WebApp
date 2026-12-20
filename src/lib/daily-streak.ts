@@ -38,7 +38,8 @@ export type DailyStreakGameId =
   | 'feud'
   | 'pointless'
   | 'flipgridint'
-  | 'flipgrid';
+  | 'flipgrid'
+  | 'introdrop';
 
 export interface StoredGameStreak {
   solvedDates: string[];

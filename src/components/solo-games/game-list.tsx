@@ -110,8 +110,8 @@ export function SoloGameList() {
                   Welcome back, {getCleanDisplayName(user)}
                 </div>
                 <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5 leading-relaxed">
-                  Your account is synced across all 22 solo puzzle &amp; trivia games with automatic
-                  cloud saves and public leaderboard rankings.
+                  Your account is synced across all 24 solo puzzle, trivia &amp; music games with
+                  automatic cloud saves and public leaderboard rankings.
                 </p>
               </>
             ) : (
@@ -1312,6 +1312,51 @@ export function SoloGameList() {
             <button
               type="button"
               onClick={() => openModal('flipgrid', 'leaderboards')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
+            >
+              <Trophy size={13} />
+              <span>Leaderboard</span>
+            </button>
+          </div>
+        </article>
+
+        <article className="game-card">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> NOW PLAYING
+            </span>
+            <span className="card-number">24 /</span>
+          </div>
+          <Link
+            to="/solo-games/introdrop"
+            className="game-art game-art-thumb"
+            aria-label="Open IntroDrop Solo single-player music intro guessing game"
+          >
+            <img
+              className="game-thumbnail"
+              loading="lazy"
+              decoding="async"
+              src="/introdrop-website-thumbnail.svg"
+              alt="IntroDrop Solo — Single-Player Music Intro Quiz website thumbnail"
+              referrerPolicy="no-referrer"
+            />
+          </Link>
+          <h3>IntroDrop Solo — Music Intro Quiz</h3>
+          <p>
+            Name the song from its opening beat in single-player 4-Choice or fuzzy Type-to-Guess
+            mode! Drop 1s to 30s music clips, test your ear in Heardle Progressive mode, chase hot
+            streaks across curated packs, and climb the solo leaderboard.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+            <Link className="game-link flex-1" to="/solo-games/introdrop">
+              Play IntroDrop Solo{' '}
+              <span>
+                <ArrowUpRight size={22} />
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openModal('introdrop', 'leaderboards')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2B0938] text-[#F6C915] hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer mt-3"
             >
               <Trophy size={13} />

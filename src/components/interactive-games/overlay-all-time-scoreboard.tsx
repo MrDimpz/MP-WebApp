@@ -41,7 +41,35 @@ function shouldHideOverlayAllTime(): boolean {
   }
 }
 
-export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> = ({
+function safeNum(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+class OverlayScoreboardErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('[OverlayAllTimeScoreboard] Recovered from render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
+const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = ({
   gameId,
   variant = 'dock',
   fallbackEntries,
@@ -55,11 +83,13 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
     let active = true;
 
     const refresh = () => {
-      void hydrateInteractiveAllTimeFromMysql(gameId).then((changed) => {
-        if (active && changed) {
-          setTick((n) => n + 1);
-        }
-      });
+      void hydrateInteractiveAllTimeFromMysql(gameId)
+        .then((changed) => {
+          if (active && changed) {
+            setTick((n) => n + 1);
+          }
+        })
+        .catch(() => {});
     };
 
     refresh();
@@ -83,7 +113,12 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
   const rankedEntries = useMemo<InteractiveAllTimePlayerRecord[]>(() => {
     void tick;
     const primarySort = meta.defaultSort;
-    const base = getInteractiveAllTimeLeaderboard(gameId, primarySort);
+    let base: InteractiveAllTimePlayerRecord[] = [];
+    try {
+      base = getInteractiveAllTimeLeaderboard(gameId, primarySort);
+    } catch {
+      base = [];
+    }
 
     const byKey = new Map<string, InteractiveAllTimePlayerRecord>();
     for (const entry of base) {
@@ -232,20 +267,20 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
                   {showPointsFirst ? (
                     <>
                       <span className="text-[#FFE47A]">
-                        {entry.points.toLocaleString()}
+                        {safeNum(entry.points).toLocaleString()}
                       </span>
-                      {entry.wins > 0 && (
+                      {safeNum(entry.wins) > 0 && (
                         <span className="text-emerald-300 text-[9px]">
-                          {entry.wins}W
+                          {safeNum(entry.wins)}W
                         </span>
                       )}
                     </>
                   ) : (
                     <>
-                      <span className="text-emerald-300">{entry.wins}W</span>
-                      {entry.points > 0 && (
+                      <span className="text-emerald-300">{safeNum(entry.wins)}W</span>
+                      {safeNum(entry.points) > 0 && (
                         <span className="text-[#FFE47A]/90 text-[9px]">
-                          {entry.points.toLocaleString()}
+                          {safeNum(entry.points).toLocaleString()}
                         </span>
                       )}
                     </>
@@ -265,7 +300,7 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
 
   return (
     <div
-      className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[999] w-[calc(100%-16px)] max-w-[695px] pointer-events-none"
+      className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[9990] w-[calc(100%-16px)] max-w-[695px] pointer-events-none"
       aria-label={`${meta.title} All-Time Scoreboard`}
     >
       {barContent}
@@ -273,18 +308,24 @@ export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> =
   );
 };
 
+export const OverlayAllTimeScoreboard: React.FC<OverlayAllTimeScoreboardProps> = (props) => (
+  <OverlayScoreboardErrorBoundary>
+    <OverlayAllTimeScoreboardInner {...props} />
+  </OverlayScoreboardErrorBoundary>
+);
+
 /**
  * Full-visibility broadcast showcase rendered on any LIVE Overlay whenever
  * the host clicks the "All-Time" button (with "Live on Overlay" enabled).
  */
-export const OverlayAllTimeModalShowcase: React.FC<{
+const OverlayAllTimeModalShowcaseInner: React.FC<{
   gameId: InteractiveGameSlug;
 }> = ({ gameId }) => {
   const modalState = useOverlayAllTimeModalReceiver(gameId);
 
   if (!modalState || !modalState.isOpen) return null;
 
-  const entries = modalState.entries || [];
+  const entries = Array.isArray(modalState.entries) ? modalState.entries.filter(Boolean) : [];
   const champion = entries[0];
   const runnersUp = entries.slice(1, 3);
   const restEntries = entries.slice(3, 10);
@@ -316,13 +357,13 @@ export const OverlayAllTimeModalShowcase: React.FC<{
 
             <div className="text-right font-mono text-[11px] tabular-nums shrink-0 text-[#D6CBE2]">
               <div>
-                <strong className="text-white">{modalState.totalPlayers}</strong> players
+                <strong className="text-white">{safeNum(modalState.totalPlayers)}</strong> players
               </div>
               <div>
                 <strong className="text-[#FFE47A]">
-                  {modalState.totalPoints.toLocaleString()}
+                  {safeNum(modalState.totalPoints).toLocaleString()}
                 </strong>{' '}
-                pts · <strong className="text-emerald-300">{modalState.totalWins}</strong>W
+                pts · <strong className="text-emerald-300">{safeNum(modalState.totalWins)}</strong>W
               </div>
             </div>
           </div>
@@ -377,19 +418,21 @@ export const OverlayAllTimeModalShowcase: React.FC<{
                           {showWinsPrimary ? (
                             <>
                               <span className="text-xl font-black text-emerald-300">
-                                {champion.wins} {champion.wins === 1 ? 'Win' : 'Wins'}
+                                {safeNum(champion.wins)}{' '}
+                                {safeNum(champion.wins) === 1 ? 'Win' : 'Wins'}
                               </span>
                               <span className="text-sm font-extrabold text-[#F6C915]">
-                                {champion.points.toLocaleString()} pts
+                                {safeNum(champion.points).toLocaleString()} pts
                               </span>
                             </>
                           ) : (
                             <>
                               <span className="text-2xl font-black bg-gradient-to-b from-[#FFF3B0] via-[#F6C915] to-[#D4A437] bg-clip-text text-transparent">
-                                {champion.points.toLocaleString()} pts
+                                {safeNum(champion.points).toLocaleString()} pts
                               </span>
                               <span className="text-xs font-extrabold text-emerald-300">
-                                {champion.wins} {champion.wins === 1 ? 'Win' : 'Wins'}
+                                {safeNum(champion.wins)}{' '}
+                                {safeNum(champion.wins) === 1 ? 'Win' : 'Wins'}
                               </span>
                             </>
                           )}
@@ -450,9 +493,9 @@ export const OverlayAllTimeModalShowcase: React.FC<{
                             </div>
                             <div className="flex items-center gap-2 font-mono text-xs font-extrabold tabular-nums">
                               <span className="text-[#F6C915]">
-                                {entry.points.toLocaleString()} pts
+                                {safeNum(entry.points).toLocaleString()} pts
                               </span>
-                              <span className="text-emerald-300">{entry.wins}W</span>
+                              <span className="text-emerald-300">{safeNum(entry.wins)}W</span>
                             </div>
                           </div>
                         </div>
@@ -490,10 +533,10 @@ export const OverlayAllTimeModalShowcase: React.FC<{
                           <div className="flex items-center gap-2 font-mono text-xs font-extrabold tabular-nums shrink-0">
                             <span className="inline-flex items-center gap-0.5 text-emerald-300">
                               <Award className="w-3 h-3" />
-                              {entry.wins}
+                              {safeNum(entry.wins)}
                             </span>
                             <span className="text-[#F6C915]">
-                              {entry.points.toLocaleString()}
+                              {safeNum(entry.points).toLocaleString()}
                             </span>
                           </div>
                         </div>
@@ -509,3 +552,11 @@ export const OverlayAllTimeModalShowcase: React.FC<{
     </div>
   );
 };
+
+export const OverlayAllTimeModalShowcase: React.FC<{
+  gameId: InteractiveGameSlug;
+}> = (props) => (
+  <OverlayScoreboardErrorBoundary>
+    <OverlayAllTimeModalShowcaseInner {...props} />
+  </OverlayScoreboardErrorBoundary>
+);

@@ -153,6 +153,15 @@ export const INTERACTIVE_GAMES_META: InteractiveGameMeta[] = [
     winsLabel: 'Wins',
   },
   {
+    id: 'introdrop',
+    title: 'IntroDrop Live',
+    shortTitle: 'IntroDrop',
+    route: '/interactive-games/introdrop',
+    defaultSort: 'points',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
     id: 'lexi',
     title: 'Lexi Tiles',
     shortTitle: 'Lexi Tiles',
@@ -660,13 +669,36 @@ export function recordInteractiveAllTimeWins(
   }
 }
 
+function sanitizeAllTimeRecord(
+  rec: Partial<InteractiveAllTimePlayerRecord> | null | undefined
+): InteractiveAllTimePlayerRecord | null {
+  if (!rec || typeof rec !== 'object') return null;
+  const key = String(rec.key || rec.name || '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase();
+  if (!key) return null;
+  return {
+    key,
+    name: String(rec.name || key),
+    avatarUrl: typeof rec.avatarUrl === 'string' && rec.avatarUrl.trim() ? rec.avatarUrl : undefined,
+    wins: Math.max(0, Math.floor(Number(rec.wins) || 0)),
+    points: Math.max(0, Math.floor(Number(rec.points) || 0)),
+    bestScore: Math.max(0, Math.floor(Number(rec.bestScore) || 0)),
+    roundsScored: Math.max(0, Math.floor(Number(rec.roundsScored) || 0)),
+    lastActiveAt: Math.max(0, Number(rec.lastActiveAt) || 0),
+  };
+}
+
 export function getInteractiveAllTimeLeaderboard(
   gameId: InteractiveGameSlug,
   sortBy?: 'points' | 'wins'
 ): InteractiveAllTimePlayerRecord[] {
   const store = readStoreWithMigration();
   const gameMap = store.games[gameId] || {};
-  const list = Object.values(gameMap);
+  const list = Object.values(gameMap)
+    .map((rec) => sanitizeAllTimeRecord(rec))
+    .filter((rec): rec is InteractiveAllTimePlayerRecord => rec !== null);
   const mode = sortBy || getInteractiveGameMeta(gameId).defaultSort;
 
   return list.sort((a, b) => {
@@ -694,8 +726,9 @@ export function getCombinedInteractiveAllTimeLeaderboard(
   for (const meta of INTERACTIVE_GAMES_META) {
     const gameMap = store.games[meta.id];
     if (!gameMap) continue;
-    for (const rec of Object.values(gameMap)) {
-      if (!rec || !rec.key) continue;
+    for (const rawRec of Object.values(gameMap)) {
+      const rec = sanitizeAllTimeRecord(rawRec);
+      if (!rec) continue;
       if (rec.wins <= 0 && rec.points <= 0) continue;
       const existing = combined.get(rec.key);
       if (!existing) {
