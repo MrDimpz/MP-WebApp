@@ -81,7 +81,7 @@ async function waitForFirebaseAuthReady(): Promise<void> {
     if (typeof auth.authStateReady === 'function') {
       await Promise.race([
         auth.authStateReady(),
-        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+        new Promise<void>((resolve) => setTimeout(resolve, 4000)),
       ]);
     }
   } catch {
@@ -137,14 +137,17 @@ async function getCollabAuthHeaders(forceRefresh = false): Promise<Record<string
 
 async function postCollabApiWithRetry(
   url: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  options?: { keepalive?: boolean }
 ): Promise<Response> {
   const body = JSON.stringify(payload);
+  const keepalive = Boolean(options?.keepalive);
   const headers = await getCollabAuthHeaders(false);
   let res = await fetch(url, {
     method: 'POST',
     headers,
     credentials: 'same-origin',
+    keepalive,
     body,
   });
   if (res.status === 401 && auth.currentUser && !auth.currentUser.isAnonymous) {
@@ -153,6 +156,7 @@ async function postCollabApiWithRetry(
       method: 'POST',
       headers: refreshedHeaders,
       credentials: 'same-origin',
+      keepalive,
       body,
     });
   }
@@ -392,39 +396,123 @@ export async function updateCollabSeatStats(
   });
 }
 
+export interface CollabCellEditPayload {
+  row: number;
+  col: number;
+  letter: string;
+  wordId?: string | null;
+}
+
+export class CollabCellWriteError extends Error {
+  status: number;
+  reason: string;
+  retryable: boolean;
+  appliedPatch?: Record<string, CollabCellEntry | null>;
+
+  constructor(
+    message: string,
+    status: number,
+    reason: string,
+    retryable: boolean,
+    appliedPatch?: Record<string, CollabCellEntry | null>
+  ) {
+    super(message);
+    this.name = 'CollabCellWriteError';
+    this.status = status;
+    this.reason = reason;
+    this.retryable = retryable;
+    this.appliedPatch = appliedPatch;
+  }
+}
+
 /**
  * Persist one or more cell edits to Hostinger MySQL (or preview server relay)
- * and broadcast via Socket.IO.
+ * and broadcast via Socket.IO. Returns the authoritative applied patch so the
+ * posting client locks saved cells immediately without relying on Socket.IO bounce-back.
  */
 export async function writeCollabSectorCells(
   _sectorIndex: number,
-  edits: Array<{ row: number; col: number; letter: string }>,
+  edits: CollabCellEditPayload[],
   user: UnifiedPlayerUser,
   colorId: string,
   activeWordId?: string | null,
-  edition?: CollabEditionId
-): Promise<{ v1JustCompleted?: boolean }> {
-  if (edits.length === 0) return {};
+  edition?: CollabEditionId,
+  options?: { keepalive?: boolean }
+): Promise<{
+  appliedPatch: Record<string, CollabCellEntry | null>;
+  v1JustCompleted?: boolean;
+}> {
+  if (edits.length === 0) return { appliedPatch: {} };
   await waitForFirebaseAuthReady();
-  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return {};
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) {
+    throw new CollabCellWriteError(
+      'Your sign-in session needs a quick refresh before letters can be saved.',
+      401,
+      'AUTH_REQUIRED',
+      false
+    );
+  }
 
   const palette = getCollabColor(colorId);
-  if (!palette) return {};
-
-  const res = await postCollabApiWithRetry('/api/collab-crossword/cells', {
-    edition,
-    userId: user.uid,
-    displayName: sanitizeDisplayName(user),
-    colorId,
-    colorHex: palette.inkHex,
-    activeWordId: activeWordId || null,
-    edits,
-  });
-  if (!res.ok) {
-    throw new Error(`Cell write failed (${res.status})`);
+  if (!palette) {
+    throw new CollabCellWriteError('Invalid ink colour selected.', 400, 'INVALID_COLOR', false);
   }
-  const data = (await res.json().catch(() => ({}))) as { v1JustCompleted?: boolean };
-  return { v1JustCompleted: Boolean(data.v1JustCompleted) };
+
+  let res: Response;
+  try {
+    res = await postCollabApiWithRetry(
+      '/api/collab-crossword/cells',
+      {
+        edition,
+        userId: user.uid,
+        displayName: sanitizeDisplayName(user),
+        colorId,
+        colorHex: palette.inkHex,
+        activeWordId: activeWordId || null,
+        edits,
+      },
+      options
+    );
+  } catch {
+    throw new CollabCellWriteError(
+      'Connection interrupted — retrying your letters automatically.',
+      0,
+      'NETWORK_ERROR',
+      true
+    );
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    reason?: string;
+    message?: string;
+    appliedPatch?: Record<string, CollabCellEntry | null>;
+    v1JustCompleted?: boolean;
+  };
+
+  if (!res.ok) {
+    const reason = String(
+      data.reason || (res.status === 401 ? 'AUTH_REQUIRED' : res.status >= 500 ? 'DB_RETRY' : 'ERROR')
+    );
+    const retryable =
+      res.status === 408 ||
+      res.status === 429 ||
+      res.status >= 500 ||
+      reason === 'DB_RETRY';
+    throw new CollabCellWriteError(
+      data.message || `Cell write failed (${res.status})`,
+      res.status,
+      reason,
+      retryable,
+      data.appliedPatch && typeof data.appliedPatch === 'object' ? data.appliedPatch : undefined
+    );
+  }
+
+  return {
+    appliedPatch:
+      data.appliedPatch && typeof data.appliedPatch === 'object' ? data.appliedPatch : {},
+    v1JustCompleted: Boolean(data.v1JustCompleted),
+  };
 }
 
 /**

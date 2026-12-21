@@ -12,6 +12,10 @@ import colossalCoopV2Thumb from '@/assets/images/colossal_coop_v2_graffiti_17970
 import { UserProfileIcon } from '../user-profile-icon';
 import { GorillaShackTile } from '../gorilla-shack-tile';
 import { SeoGuideSection } from '../seo-guide-section';
+import {
+  MobileGameSelector,
+  type MobileGameSelectorItem,
+} from '../mobile-game-selector';
 
 const UnifiedAuthModal = lazy(() =>
   import('./unified-auth-modal').then((m) => ({ default: m.UnifiedAuthModal }))
@@ -46,6 +50,161 @@ export function SoloGameList() {
     setAuthModalTab(tab);
     setAuthModalOpen(true);
   };
+
+  const mobileGameItems: MobileGameSelectorItem[] = [
+    {
+      id: 'crossword',
+      title: 'Cruciverbalist Daily Crossword',
+      href: CRUCI_URL,
+      thumbnail: '/cruci-website-thumbnail.svg',
+    },
+    {
+      id: 'rebus',
+      title: 'Missing Rebus',
+      to: '/solo-games/rebus',
+      thumbnail: '/rebus-website-thumbnail.svg',
+    },
+    {
+      id: 'squared',
+      title: 'Squared — Daily Word Grid',
+      to: '/solo-games/squared',
+      thumbnail: '/squared-website-thumbnail.svg',
+    },
+    {
+      id: 'thematix',
+      title: 'Thematix — Word Association',
+      to: '/solo-games/thematix',
+      thumbnail: '/thematix-website-thumbnail.svg',
+    },
+    {
+      id: 'destack',
+      title: 'DeStack — Word Unstacking',
+      to: '/solo-games/destack',
+      thumbnail: '/destack-website-thumbnail.svg',
+    },
+    {
+      id: 'colossal-coop',
+      title: collabV1Completed
+        ? 'Colossal Co-Op — All New 10,173-Clue Atlas'
+        : 'Colossal Co-Op — Live Shared Atlas',
+      to: '/solo-games/colossal-coop',
+      thumbnail: collabV1Completed ? colossalCoopV2Thumb : '/colossal-coop-website-thumbnail.svg',
+    },
+    {
+      id: 'mpcolossal',
+      title: 'MP Colossal — Giant Atlas',
+      to: '/solo-games/mpcolossal',
+      thumbnail: '/mpcolossal-website-thumbnail.svg?v=320',
+    },
+    {
+      id: 'unolingo',
+      title: 'Unolingo — 26-Letter Crossword',
+      to: '/solo-games/unolingo',
+      thumbnail: '/unolingo-website-thumbnail.svg',
+    },
+    {
+      id: 'wikirec',
+      title: 'WiKirecTangled',
+      to: '/solo-games/wikirec',
+      thumbnail: '/wikirec-website-thumbnail.svg',
+    },
+    {
+      id: 'wikicon',
+      title: 'WikiContexto',
+      to: '/solo-games/wikicon',
+      thumbnail: '/wikicon-website-thumbnail.svg',
+    },
+    {
+      id: 'mpsearch',
+      title: 'MP Search — Daily Word Search',
+      to: '/solo-games/mpsearch',
+      thumbnail: '/mpsearch-website-thumbnail.svg',
+    },
+    {
+      id: 'mpdifference',
+      title: 'MP Difference — Spot the Difference',
+      to: '/solo-games/mpdifference',
+      thumbnail: '/mpdifference-website-thumbnail.svg',
+    },
+    {
+      id: 'tekscodle',
+      title: 'TEKSCOdle — Price Guesser',
+      to: '/solo-games/tekscodle',
+      thumbnail: '/tekscodle-website-thumbnail.svg',
+    },
+    {
+      id: 'wordhunt',
+      title: 'Word Hunt — Alphabetical Ladder',
+      to: '/solo-games/wordhunt',
+      thumbnail: '/mpwh-website-thumbnail.svg',
+    },
+    {
+      id: 'goingdeep',
+      title: 'Going Deep — 4-in-1 Layered Puzzle',
+      to: '/solo-games/goingdeep',
+      thumbnail: '/goingdeep-website-thumbnail.svg',
+    },
+    {
+      id: 'wordlock',
+      title: 'WORDLOCK — 3D Mechanical Vault',
+      to: '/solo-games/wordlock',
+      thumbnail: '/wordlock-website-thumbnail.svg',
+    },
+    {
+      id: 'crossjig',
+      title: 'CrossJig — Tactile Crossword Jigsaw',
+      to: '/solo-games/crossjig',
+      thumbnail: '/crossjig-website-thumbnail.svg',
+    },
+    {
+      id: 'grandwheel',
+      title: 'Grand Wheel — Studio Prize Wheel',
+      to: '/solo-games/grandwheel',
+      thumbnail: '/grandwheel-website-thumbnail.svg',
+    },
+    {
+      id: 'lexicube',
+      title: 'LexiCube — 3D Word Cube',
+      to: '/solo-games/lexicube',
+      thumbnail: '/lexicube-website-thumbnail.svg',
+    },
+    {
+      id: 'grandtier',
+      title: 'Grand Tier — Radial Word Cake',
+      to: '/solo-games/grandtier',
+      thumbnail: '/grandtier-website-thumbnail.svg',
+    },
+    {
+      id: 'strata',
+      title: 'Strata — 3D Physics Anagrams',
+      to: '/solo-games/strata',
+      thumbnail: '/strata-website-thumbnail.svg',
+    },
+    {
+      id: 'feud',
+      title: 'Feud Solo — 100-Person Survey',
+      to: '/solo-games/feud',
+      thumbnail: '/feudint-website-thumbnail.svg',
+    },
+    {
+      id: 'pointless',
+      title: 'Pointless Solo — Obscure Trivia',
+      to: '/solo-games/pointless',
+      thumbnail: '/pointlessint-website-thumbnail.svg',
+    },
+    {
+      id: 'flipgrid',
+      title: 'FlipGrid Solo — Memory Match',
+      to: '/solo-games/flipgrid',
+      thumbnail: '/flipgrid-website-thumbnail.svg',
+    },
+    {
+      id: 'introdrop',
+      title: 'IntroDrop Solo — Music Intro Quiz',
+      to: '/solo-games/introdrop',
+      thumbnail: '/introdrop-website-thumbnail.svg',
+    },
+  ];
 
   return (
     <section className="solo-page" aria-labelledby="solo-title">
@@ -181,6 +340,8 @@ export function SoloGameList() {
           )}
         </div>
       </div>
+
+      <MobileGameSelector items={mobileGameItems} label="Select a Solo Game" />
 
       <div className="game-list">
         <article className="game-card is-first">

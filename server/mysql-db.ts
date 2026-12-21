@@ -528,6 +528,8 @@ function buildPoolConfig(): ResolvedPoolConfig | null {
         connectionLimit: 10,
         queueLimit: 0,
         connectTimeout: 8000,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000,
         ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
       },
     };
@@ -583,6 +585,8 @@ function buildPoolConfig(): ResolvedPoolConfig | null {
       connectionLimit: 10,
       queueLimit: 0,
       connectTimeout: 8000,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     },
   };

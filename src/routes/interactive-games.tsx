@@ -25,6 +25,10 @@ import { UserProfileIcon } from '@/components/user-profile-icon';
 import { GorillaShackTile } from '@/components/gorilla-shack-tile';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
 import { SeoGuideSection } from '@/components/seo-guide-section';
+import {
+  MobileGameSelector,
+  type MobileGameSelectorItem,
+} from '@/components/mobile-game-selector';
 
 const AdminPortalModal = lazy(() =>
   import('@/components/interactive-games/admin-portal-modal').then((m) => ({
@@ -46,6 +50,99 @@ const InteractiveAllTimeModal = lazy(() =>
     default: m.InteractiveAllTimeModal,
   }))
 );
+
+const INTERACTIVE_MOBILE_GAMES: MobileGameSelectorItem[] = [
+  {
+    id: 'short-fuse',
+    title: 'Short Fuse — Live Word Battle Royale',
+    to: '/interactive-games/short-fuse',
+    thumbnail: '/shortfuse-website-thumbnail.svg',
+  },
+  {
+    id: 'wikirec',
+    title: 'WiKirecTangled',
+    to: '/interactive-games/wikirec',
+    thumbnail: '/wikirecint-website-thumbnail.svg',
+  },
+  {
+    id: 'wikicon',
+    title: 'WikiContexto',
+    to: '/interactive-games/wikicon',
+    thumbnail: '/wikiconint-website-thumbnail.svg',
+  },
+  {
+    id: 'squared',
+    title: 'Squared Interactive',
+    to: '/interactive-games/squared',
+    thumbnail: '/squaredint-website-thumbnail.svg',
+  },
+  {
+    id: 'destack',
+    title: 'DeStack Interactive',
+    to: '/interactive-games/destack',
+    thumbnail: '/destackint-website-thumbnail.svg',
+  },
+  {
+    id: 'crowdle',
+    title: 'Crowdle',
+    to: '/interactive-games/crowdle',
+    thumbnail: '/crowdle-website-thumbnail.svg',
+  },
+  {
+    id: 'mpsearch',
+    title: 'MP Search Interactive',
+    to: '/interactive-games/mpsearch',
+    thumbnail: '/mpsearch-website-thumbnail.svg',
+  },
+  {
+    id: 'inkstream',
+    title: 'InkStream',
+    to: '/interactive-games/inkstream',
+    thumbnail: '/inkstream-website-thumbnail.svg',
+  },
+  {
+    id: 'mpwh',
+    title: 'Word Hunt Extreme',
+    to: '/interactive-games/mpwh',
+    thumbnail: '/mpwh-website-thumbnail.svg',
+  },
+  {
+    id: 'tow',
+    title: 'Tug of Words',
+    to: '/interactive-games/tow',
+    thumbnail: '/tow-website-thumbnail.svg',
+  },
+  {
+    id: 'grandwheel',
+    title: 'Grand Wheel Live',
+    to: '/interactive-games/grandwheel',
+    thumbnail: '/grandwheelint-website-thumbnail.svg',
+  },
+  {
+    id: 'feud',
+    title: 'Feud Live',
+    to: '/interactive-games/feud',
+    thumbnail: '/feudint-website-thumbnail.svg',
+  },
+  {
+    id: 'pointless',
+    title: 'Pointless Live',
+    to: '/interactive-games/pointless',
+    thumbnail: '/pointlessint-website-thumbnail.svg',
+  },
+  {
+    id: 'flipgrid',
+    title: 'FlipGrid Live',
+    to: '/interactive-games/flipgrid',
+    thumbnail: '/flipgrid-website-thumbnail.svg',
+  },
+  {
+    id: 'introdrop',
+    title: 'IntroDrop Live',
+    to: '/interactive-games/introdrop',
+    thumbnail: '/introdrop-website-thumbnail.svg',
+  },
+];
 
 export function InteractiveGamesPage() {
   const { activeStreamer } = useInteractiveAuthStore();
@@ -374,6 +471,8 @@ export function InteractiveGamesPage() {
             </div>
           )}
         </div>
+
+        <MobileGameSelector items={INTERACTIVE_MOBILE_GAMES} label="Select an Interactive Game" />
 
         <div className="game-list">
           <article className="game-card is-featured">

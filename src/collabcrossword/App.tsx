@@ -48,11 +48,13 @@ import {
   adminResetCollabBoard,
   adminRestoreCollabFromFirestore,
   claimCollabColorSeat,
+  CollabCellWriteError,
   fetchCollabEditionStatus,
   fetchCollabState,
   sendCollabChatMessage,
   updateCollabSeatStats,
   writeCollabSectorCells,
+  type CollabCellEditPayload,
   type CollabCellEntry,
   type CollabChatMessage,
   type CollabEditionStatus,
@@ -354,8 +356,13 @@ function CollabCrosswordWorkspace({
   // Real-time collaborative state from Hostinger MySQL / server API + Socket.IO
   const [relaySeats, setRelaySeats] = useState<CollabPlayerSeat[]>([]);
   const [relayCells, setRelayCells] = useState<Record<string, CollabCellEntry>>({});
-  const [optimisticCells, setOptimisticCells] = useState<
+  // Sub-50ms previews from OTHER online players (superseded by collab:cells-patch)
+  const [remoteOptimisticCells, setRemoteOptimisticCells] = useState<
     Record<string, { entry: CollabCellEntry | null; ts: number }>
+  >({});
+  // THIS player's unsaved / in-flight edits — never expire on a timer until server confirms or rejects
+  const [localPendingCells, setLocalPendingCells] = useState<
+    Record<string, { entry: CollabCellEntry | null; seq: number }>
   >({});
   const [relayChat, setRelayChat] = useState<CollabChatMessage[]>([]);
   const [remotePlayers, setRemotePlayers] = useState<LiveCollabPresence[]>([]);
@@ -377,17 +384,21 @@ function CollabCrosswordWorkspace({
     [relayChat]
   );
 
-  // Merge authoritative server cells and fresh optimistic cells (<4s)
+  // Merge authoritative server cells, fresh remote previews (<10s), and local unsaved/in-flight edits (always preserved)
   const collabCells = useMemo(() => {
     const merged: Record<string, CollabCellEntry> = { ...relayCells };
     const now = Date.now();
-    for (const [k, opt] of Object.entries(optimisticCells)) {
-      if (now - opt.ts > 4000) continue;
+    for (const [k, opt] of Object.entries(remoteOptimisticCells)) {
+      if (now - opt.ts > 10000) continue;
       if (opt.entry) merged[k] = opt.entry;
       else delete merged[k];
     }
+    for (const [k, pending] of Object.entries(localPendingCells)) {
+      if (pending.entry) merged[k] = pending.entry;
+      else delete merged[k];
+    }
     return merged;
-  }, [relayCells, optimisticCells]);
+  }, [relayCells, remoteOptimisticCells, localPendingCells]);
 
   // Identify current signed-in player's claimed color seat
   const mySeat = useMemo(() => {
@@ -457,13 +468,22 @@ function CollabCrosswordWorkspace({
   const lastReadChatCountRef = useRef<number>(0);
   const didAutoPromptPaletteRef = useRef<boolean>(false);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastMobileBackspaceAtRef = useRef<number>(0);
   const socketRef = useRef<Socket | null>(null);
 
-  // Pending batched Firestore writes per sector so rapid typing merges cleanly
+  // Serialized, sequence-tracked pending cell write queue (atomic across sectors with automatic retries)
+  const editSeqRef = useRef<number>(0);
   const pendingWritesRef = useRef<
-    Map<number, Map<string, { row: number; col: number; letter: string }>>
+    Map<string, { row: number; col: number; letter: string; wordId: string | null; seq: number }>
   >(new Map());
   const flushTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const firstQueuedAtRef = useRef<number | null>(null);
+  const flushInFlightRef = useRef<boolean>(false);
+  const retryAttemptRef = useRef<number>(0);
+  const flushPendingWritesRef = useRef<((options?: { keepalive?: boolean }) => Promise<void>) | null>(
+    null
+  );
   const mySeatRef = useRef<CollabPlayerSeat | null>(null);
   const currentUserRef = useRef(currentUser);
   mySeatRef.current = mySeat;
@@ -674,22 +694,43 @@ function CollabCrosswordWorkspace({
   // Hydrate authoritative board state from Hostinger MySQL / server API (live deltas arrive via Socket.IO)
   useEffect(() => {
     let active = true;
-    fetchCollabState(viewingEdition)
-      .then((snap) => {
-        if (!active) return;
-        if (snap) {
-          setRelaySeats(snap.seats);
-          setRelayCells(snap.cells);
-          setRelayChat(snap.chat);
-        }
-        setSeatsLoaded(true);
-      })
-      .catch(() => {
-        if (active) setSeatsLoaded(true);
-      });
+    let retryTimer: number | null = null;
+    const retryDelays = [1500, 3000, 5000, 8000];
+
+    const hydrate = (attempt: number) => {
+      fetchCollabState(viewingEdition)
+        .then((snap) => {
+          if (!active) return;
+          if (snap) {
+            setRelaySeats(snap.seats);
+            setRelayCells(snap.cells);
+            setRelayChat(snap.chat);
+            setSeatsLoaded(true);
+            return;
+          }
+          if (attempt < retryDelays.length) {
+            retryTimer = window.setTimeout(() => hydrate(attempt + 1), retryDelays[attempt]);
+          } else {
+            setSeatsLoaded(true);
+          }
+        })
+        .catch(() => {
+          if (!active) return;
+          if (attempt < retryDelays.length) {
+            retryTimer = window.setTimeout(() => hydrate(attempt + 1), retryDelays[attempt]);
+          } else {
+            setSeatsLoaded(true);
+          }
+        });
+    };
+
+    hydrate(0);
 
     return () => {
       active = false;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, [viewingEdition]);
 
@@ -840,7 +881,7 @@ function CollabCrosswordWorkspace({
         if (payload?.edition && payload.edition !== viewingEdition) return;
         if (!payload || typeof payload.row !== 'number' || typeof payload.col !== 'number') return;
         const key = `${payload.row},${payload.col}`;
-        setOptimisticCells((prev) => ({
+        setRemoteOptimisticCells((prev) => ({
           ...prev,
           [key]: {
             entry: payload.letter
@@ -870,13 +911,28 @@ function CollabCrosswordWorkspace({
       (payload: { edition?: CollabEditionId; patch?: Record<string, CollabCellEntry | null> }) => {
         if (payload?.edition && payload.edition !== viewingEdition) return;
         if (!payload?.patch || typeof payload.patch !== 'object') return;
+        const patchEntries = Object.entries(payload.patch);
+        if (patchEntries.length === 0) return;
+
         setRelayCells((prev) => {
           const next = { ...prev };
-          for (const [k, v] of Object.entries(payload.patch!)) {
+          for (const [k, v] of patchEntries) {
             if (v) next[k] = v;
             else delete next[k];
           }
           return next;
+        });
+
+        setRemoteOptimisticCells((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [k] of patchEntries) {
+            if (k in next) {
+              delete next[k];
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
         });
       }
     );
@@ -907,8 +963,11 @@ function CollabCrosswordWorkspace({
 
     socket.on('collab:board-reset', (payload?: { edition?: CollabEditionId }) => {
       if (payload?.edition && payload.edition !== viewingEdition) return;
+      pendingWritesRef.current.clear();
+      firstQueuedAtRef.current = null;
       setRelayCells({});
-      setOptimisticCells({});
+      setRemoteOptimisticCells({});
+      setLocalPendingCells({});
     });
 
     socket.io.on('reconnect', () => {
@@ -921,6 +980,10 @@ function CollabCrosswordWorkspace({
           setRelayChat(snap.chat);
         })
         .catch(() => {});
+      // Flush any letters queued while offline/disconnected
+      if (pendingWritesRef.current.size > 0 && flushPendingWritesRef.current) {
+        void flushPendingWritesRef.current();
+      }
     });
 
     return () => {
@@ -977,51 +1040,192 @@ function CollabCrosswordWorkspace({
     isReadOnlyArchive,
   ]);
 
-  // Flush queued sector cell writes in batches
-  const flushPendingWrites = useCallback(async () => {
-    if (isReadOnlyArchive) return;
-    const user = currentUserRef.current;
-    const seat = mySeatRef.current;
-    if (!user || !seat) return;
-    const queued = pendingWritesRef.current;
-    if (queued.size === 0) return;
+  // Serialized, atomic, retry-safe cell write flush (prevents out-of-order HTTP races & silent drops)
+  const flushPendingWrites = useCallback(
+    async (options?: { keepalive?: boolean }) => {
+      if (isReadOnlyArchive) return;
+      const user = currentUserRef.current;
+      const seat = mySeatRef.current;
+      if (!user || !seat) return;
 
-    const batches = Array.from(queued.entries()).map(([sectorIdx, cellMap]) => ({
-      sectorIdx,
-      edits: Array.from(cellMap.values()),
-    }));
-    queued.clear();
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
 
-    let totalLettersAdded = 0;
-    for (const batch of batches) {
-      totalLettersAdded += batch.edits.filter((e) => e.letter !== '').length;
+      if (flushInFlightRef.current && !options?.keepalive) {
+        return;
+      }
+
+      const queued = pendingWritesRef.current;
+      if (queued.size === 0) return;
+
+      const batchEntries = Array.from(queued.entries());
+      queued.clear();
+      firstQueuedAtRef.current = null;
+
+      const editsPayload: CollabCellEditPayload[] = batchEntries.map(([, item]) => ({
+        row: item.row,
+        col: item.col,
+        letter: item.letter,
+        wordId: item.wordId,
+      }));
+      const fallbackWordId =
+        batchEntries[batchEntries.length - 1]?.[1].wordId ?? activeWordRef.current?.id ?? null;
+
+      flushInFlightRef.current = true;
+      let scheduledRetry = false;
+
       try {
-        await writeCollabSectorCells(
-          batch.sectorIdx,
-          batch.edits,
+        const result = await writeCollabSectorCells(
+          0,
+          editsPayload,
           user,
           seat.colorId,
-          activeWordRef.current?.id || null,
-          viewingEdition
+          fallbackWordId,
+          viewingEdition,
+          options
         );
-      } catch {
-        setSyncNotice('Could not save a letter edit — please check your connection.');
-      }
-    }
 
-    if (totalLettersAdded > 0) {
-      updateCollabSeatStats(
-        user,
-        seat.colorId,
-        seat.lettersPlaced + totalLettersAdded,
-        seat.wordsSolved,
-        viewingEdition
-      ).catch(() => {});
-    }
-  }, [viewingEdition, isReadOnlyArchive]);
+        retryAttemptRef.current = 0;
+
+        // Immediately merge authoritative server patch into relayCells so saved letters
+        // never depend on Socket.IO bounce-back or expire from an optimistic cache
+        const patchEntries = Object.entries(result.appliedPatch || {});
+        if (patchEntries.length > 0) {
+          setRelayCells((prev) => {
+            const next = { ...prev };
+            for (const [k, v] of patchEntries) {
+              if (v) next[k] = v;
+              else delete next[k];
+            }
+            return next;
+          });
+        }
+
+        // Clear confirmed edits from localPendingCells ONLY if no newer local edit replaced them
+        setLocalPendingCells((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [key, item] of batchEntries) {
+            if (next[key] && next[key].seq === item.seq) {
+              delete next[key];
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+
+        setRemoteOptimisticCells((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [key] of batchEntries) {
+            if (key in next) {
+              delete next[key];
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+
+        setSyncNotice((prev) =>
+          prev && (prev.includes('retrying') || prev.includes('Could not save') || prev.includes('Connection'))
+            ? null
+            : prev
+        );
+
+        const totalLettersAdded = batchEntries.filter(([, item]) => item.letter !== '').length;
+        if (totalLettersAdded > 0 && !options?.keepalive) {
+          updateCollabSeatStats(
+            user,
+            seat.colorId,
+            seat.lettersPlaced + totalLettersAdded,
+            seat.wordsSolved,
+            viewingEdition
+          ).catch(() => {});
+        }
+      } catch (err) {
+        const isTypedErr = err instanceof CollabCellWriteError;
+        const appliedPatch = isTypedErr ? err.appliedPatch : undefined;
+        if (appliedPatch && Object.keys(appliedPatch).length > 0) {
+          setRelayCells((prev) => {
+            const next = { ...prev };
+            for (const [k, v] of Object.entries(appliedPatch)) {
+              if (v) next[k] = v;
+              else delete next[k];
+            }
+            return next;
+          });
+        }
+
+        const shouldRetry = !isTypedErr || err.retryable;
+        if (shouldRetry) {
+          // Re-queue unsuperseded edits so no player answers are ever lost on transient errors
+          for (const [key, item] of batchEntries) {
+            const newer = pendingWritesRef.current.get(key);
+            if (!newer || newer.seq < item.seq) {
+              pendingWritesRef.current.set(key, item);
+            }
+          }
+          retryAttemptRef.current = Math.min(6, retryAttemptRef.current + 1);
+          const delayMs = Math.min(15000, 900 * Math.pow(2, retryAttemptRef.current - 1));
+          scheduledRetry = true;
+          if (!options?.keepalive) {
+            setSyncNotice('Connection hiccup — retrying your saved letters automatically...');
+            retryTimerRef.current = window.setTimeout(() => {
+              retryTimerRef.current = null;
+              void flushPendingWritesRef.current?.();
+            }, delayMs);
+          }
+        } else if (isTypedErr && err.reason === 'AUTH_REQUIRED') {
+          // Preserve typed letters in the queue and prompt sign-in refresh so nothing is silently dropped
+          for (const [key, item] of batchEntries) {
+            const newer = pendingWritesRef.current.get(key);
+            if (!newer || newer.seq < item.seq) {
+              pendingWritesRef.current.set(key, item);
+            }
+          }
+          setSyncNotice(err.message || 'Please sign in again to save your letters.');
+          setAuthModalOpen(true);
+        } else {
+          // Non-retryable rejection (e.g., clue locked by another player or archived board):
+          // remove rejected local pending edits so UI reconciles cleanly with server state
+          setLocalPendingCells((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const [key, item] of batchEntries) {
+              if (next[key] && next[key].seq === item.seq) {
+                delete next[key];
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+          setSyncNotice(
+            isTypedErr
+              ? err.message
+              : 'Could not save a letter edit — please check your connection.'
+          );
+        }
+      } finally {
+        flushInFlightRef.current = false;
+        // Drain any new edits typed while this POST was in flight
+        if (!scheduledRetry && !options?.keepalive && pendingWritesRef.current.size > 0) {
+          void flushPendingWritesRef.current?.();
+        }
+      }
+    },
+    [viewingEdition, isReadOnlyArchive]
+  );
+
+  flushPendingWritesRef.current = flushPendingWrites;
 
   const scheduleSectorCellWrite = useCallback(
-    (row: number, col: number, letter: string) => {
+    (row: number, col: number, letter: string, flushImmediately = false) => {
       const user = currentUserRef.current;
       const seat = mySeatRef.current;
       const palette = seat ? getCollabColor(seat.colorId) : null;
@@ -1032,9 +1236,11 @@ function CollabCrosswordWorkspace({
 
       const key = `${row},${col}`;
       const displayName = getCleanDisplayName(user);
+      const seq = ++editSeqRef.current;
+      const wordIdAtEdit = activeWordRef.current?.id || null;
 
-      // Optimistic local state
-      setOptimisticCells((prev) => ({
+      // Pin local pending state (never expires until server confirms or rejects this exact seq)
+      setLocalPendingCells((prev) => ({
         ...prev,
         [key]: {
           entry: letter
@@ -1046,7 +1252,7 @@ function CollabCrosswordWorkspace({
                 displayName,
               }
             : null,
-          ts: Date.now(),
+          seq,
         },
       }));
 
@@ -1055,37 +1261,80 @@ function CollabCrosswordWorkspace({
         row,
         col,
         letter,
-        wordId: activeWordRef.current?.id || null,
+        wordId: wordIdAtEdit,
       });
 
-      // Queue batched Firestore sector persistence
-      let sectorMap = pendingWritesRef.current.get(cell.sectorId);
-      if (!sectorMap) {
-        sectorMap = new Map();
-        pendingWritesRef.current.set(cell.sectorId, sectorMap);
+      // Queue atomic server persistence with per-cell wordId captured at keystroke time
+      pendingWritesRef.current.set(key, { row, col, letter, wordId: wordIdAtEdit, seq });
+      const now = Date.now();
+      if (firstQueuedAtRef.current === null) {
+        firstQueuedAtRef.current = now;
       }
-      sectorMap.set(key, { row, col, letter });
 
       if (flushTimerRef.current !== null) {
         window.clearTimeout(flushTimerRef.current);
-      }
-      flushTimerRef.current = window.setTimeout(() => {
         flushTimerRef.current = null;
+      }
+
+      // Flush right away when completing a word or when continuous typing exceeds max-wait (550ms)
+      if (flushImmediately || now - firstQueuedAtRef.current >= 550) {
         void flushPendingWrites();
-      }, 180);
+      } else {
+        flushTimerRef.current = window.setTimeout(() => {
+          flushTimerRef.current = null;
+          void flushPendingWrites();
+        }, 160);
+      }
     },
     [puzzle.cells, flushPendingWrites]
   );
 
-  // Flush on unmount
+  // Flush pending edits automatically on reconnect, online event, auth recovery, tab hide, pagehide, and unmount
   useEffect(() => {
-    return () => {
-      if (flushTimerRef.current !== null) {
-        window.clearTimeout(flushTimerRef.current);
+    const handleOnline = () => {
+      if (pendingWritesRef.current.size > 0) {
         void flushPendingWrites();
       }
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && pendingWritesRef.current.size > 0) {
+        void flushPendingWrites({ keepalive: true });
+      }
+    };
+    const handlePageHide = () => {
+      if (pendingWritesRef.current.size > 0) {
+        void flushPendingWrites({ keepalive: true });
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (pendingWritesRef.current.size > 0) {
+        void flushPendingWrites({ keepalive: true });
+      }
+    };
   }, [flushPendingWrites]);
+
+  // If user re-authenticated or claimed a seat while edits were queued, flush them right away
+  useEffect(() => {
+    if (currentUser && mySeat && pendingWritesRef.current.size > 0) {
+      void flushPendingWrites();
+    }
+  }, [currentUser?.uid, mySeat?.colorId, flushPendingWrites]);
 
   // Require sign-in, claimed color, and an unlocked clue before editing cells
   const ensureCanType = useCallback((): boolean => {
@@ -1309,10 +1558,8 @@ function CollabCrosswordWorkspace({
 
       const key = `${row},${col}`;
       if (!lockedCells.has(key)) {
-        scheduleSectorCellWrite(row, col, ch);
-        sound.playKeyPress(ch.charCodeAt(0));
-
-        // Check if this letter completes the active word cleanly
+        // Check if this letter completes the active word cleanly so we flush immediately
+        let completesActiveWord = false;
         if (activeWord) {
           const dr = activeWord.direction === 'down' ? 1 : 0;
           const dc = activeWord.direction === 'across' ? 1 : 0;
@@ -1326,17 +1573,22 @@ function CollabCrosswordWorkspace({
               break;
             }
           }
-          if (completesWord && !solvedWordIds.has(activeWord.id)) {
-            sound.playWordSolved();
-            if (currentUser && mySeat) {
-              updateCollabSeatStats(
-                currentUser,
-                mySeat.colorId,
-                mySeat.lettersPlaced + 1,
-                mySeat.wordsSolved + 1,
-                viewingEdition
-              ).catch(() => {});
-            }
+          completesActiveWord = completesWord;
+        }
+
+        scheduleSectorCellWrite(row, col, ch, completesActiveWord);
+        sound.playKeyPress(ch.charCodeAt(0));
+
+        if (activeWord && completesActiveWord && !solvedWordIds.has(activeWord.id)) {
+          sound.playWordSolved();
+          if (currentUser && mySeat) {
+            updateCollabSeatStats(
+              currentUser,
+              mySeat.colorId,
+              mySeat.lettersPlaced + 1,
+              mySeat.wordsSolved + 1,
+              viewingEdition
+            ).catch(() => {});
           }
         }
       }
@@ -1574,7 +1826,20 @@ function CollabCrosswordWorkspace({
             return changed ? next : prev;
           });
         }
-        setOptimisticCells((prev) => {
+        setLocalPendingCells((prev) => {
+          if (Object.keys(prev).length === 0) return prev;
+          const next = { ...prev };
+          for (const [k, item] of Object.entries(prev)) {
+            if (item.entry && item.entry.userId === currentUser.uid) {
+              next[k] = {
+                ...item,
+                entry: { ...item.entry, colorId: newColorId, colorHex: newColorHex },
+              };
+            }
+          }
+          return next;
+        });
+        setRemoteOptimisticCells((prev) => {
           if (Object.keys(prev).length === 0) return prev;
           const next = { ...prev };
           for (const [k, item] of Object.entries(prev)) {
@@ -1635,7 +1900,10 @@ function CollabCrosswordWorkspace({
     setResetBusy(true);
     try {
       await adminResetCollabBoard(viewingEdition);
-      setOptimisticCells({});
+      pendingWritesRef.current.clear();
+      firstQueuedAtRef.current = null;
+      setRemoteOptimisticCells({});
+      setLocalPendingCells({});
       setSyncNotice('Shared board has been reset.');
     } catch {
       setSyncNotice('Unable to reset board right now.');
@@ -1654,7 +1922,7 @@ function CollabCrosswordWorkspace({
         setRelaySeats(res.state.seats);
         setRelayCells(res.state.cells);
         setRelayChat(res.state.chat);
-        setOptimisticCells({});
+        setRemoteOptimisticCells({});
       }
       setSyncNotice(res.message);
     } catch {
@@ -1699,13 +1967,18 @@ function CollabCrosswordWorkspace({
         onKeyDown={(e) => {
           if (e.key === 'Backspace') {
             e.preventDefault();
+            lastMobileBackspaceAtRef.current = Date.now();
             handleBackspace();
           }
         }}
         onChange={(e) => {
           const raw = e.target.value;
           if (raw === '') {
-            handleBackspace();
+            // Prevent Android/iOS soft keyboards from double-firing Backspace on both keydown & change
+            if (Date.now() - lastMobileBackspaceAtRef.current > 60) {
+              lastMobileBackspaceAtRef.current = Date.now();
+              handleBackspace();
+            }
           } else {
             const val = raw.replace(/[^a-zA-Z]/g, '');
             if (val) handleLetterInput(val.slice(-1).toUpperCase());

@@ -131,26 +131,128 @@ function roomForEdition(edition: CollabEditionId): string {
   return `edition:${edition}`;
 }
 
-let cachedV1SolutionMap: Map<string, string> | null = null;
+interface EditionPuzzleLookup {
+  solutionMap: Map<string, string>;
+  cellWords: Map<string, string[]>;
+  wordCells: Map<string, Array<{ key: string; letter: string }>>;
+  totalWords: number;
+  totalWhiteCells: number;
+}
+
+const cachedPuzzleLookups: Partial<Record<CollabEditionId, EditionPuzzleLookup>> = {};
 let cachedV1TotalWords = 4535;
 let cachedV1TotalWhiteCells = 22849;
 
-function getV1SolutionMap(): Map<string, string> {
-  if (cachedV1SolutionMap) return cachedV1SolutionMap;
-  const puzzle = generateCollabCrossword('v1');
-  const map = new Map<string, string>();
+function getEditionPuzzleLookup(edition: CollabEditionId): EditionPuzzleLookup {
+  const existing = cachedPuzzleLookups[edition];
+  if (existing) return existing;
+
+  const puzzle = generateCollabCrossword(edition);
+  const solutionMap = new Map<string, string>();
+  const cellWords = new Map<string, string[]>();
+  const wordCells = new Map<string, Array<{ key: string; letter: string }>>();
+
   for (let r = 0; r < puzzle.rows; r++) {
     for (let c = 0; c < puzzle.cols; c++) {
-      const sol = puzzle.cells[r][c].solution;
-      if (sol) {
-        map.set(`${r},${c}`, sol.toUpperCase());
-      }
+      const cell = puzzle.cells[r][c];
+      if (!cell.solution) continue;
+      const key = `${r},${c}`;
+      solutionMap.set(key, cell.solution.toUpperCase());
+      const ids: string[] = [];
+      if (cell.acrossWordId) ids.push(cell.acrossWordId);
+      if (cell.downWordId) ids.push(cell.downWordId);
+      if (ids.length > 0) cellWords.set(key, ids);
     }
   }
-  cachedV1TotalWords = puzzle.words.length;
-  cachedV1TotalWhiteCells = map.size;
-  cachedV1SolutionMap = map;
-  return map;
+
+  for (const w of puzzle.words) {
+    const dr = w.direction === 'down' ? 1 : 0;
+    const dc = w.direction === 'across' ? 1 : 0;
+    const list: Array<{ key: string; letter: string }> = [];
+    for (let i = 0; i < w.length; i++) {
+      list.push({
+        key: `${w.row + dr * i},${w.col + dc * i}`,
+        letter: w.word[i].toUpperCase(),
+      });
+    }
+    wordCells.set(w.id, list);
+  }
+
+  const lookup: EditionPuzzleLookup = {
+    solutionMap,
+    cellWords,
+    wordCells,
+    totalWords: puzzle.words.length,
+    totalWhiteCells: solutionMap.size,
+  };
+  cachedPuzzleLookups[edition] = lookup;
+  if (edition === 'v1') {
+    cachedV1TotalWords = lookup.totalWords;
+    cachedV1TotalWhiteCells = lookup.totalWhiteCells;
+  }
+  return lookup;
+}
+
+function getV1SolutionMap(): Map<string, string> {
+  return getEditionPuzzleLookup('v1').solutionMap;
+}
+
+function isCellLockedBySolvedWord(
+  edition: CollabEditionId,
+  cellKey: string,
+  cells: Record<string, RelayCollabCell>
+): boolean {
+  const current = cells[cellKey];
+  if (!current || !current.letter) return false;
+  const lookup = getEditionPuzzleLookup(edition);
+  const expectedLetter = lookup.solutionMap.get(cellKey);
+  if (!expectedLetter || current.letter.toUpperCase() !== expectedLetter) {
+    return false;
+  }
+  const wordIds = lookup.cellWords.get(cellKey);
+  if (!wordIds || wordIds.length === 0) return false;
+
+  for (const wordId of wordIds) {
+    const expectedCells = lookup.wordCells.get(wordId);
+    if (!expectedCells || expectedCells.length === 0) continue;
+    let allCorrect = true;
+    for (let i = 0; i < expectedCells.length; i++) {
+      const item = expectedCells[i];
+      const placed = cells[item.key];
+      if (!placed || placed.letter.toUpperCase() !== item.letter) {
+        allCorrect = false;
+        break;
+      }
+    }
+    if (allCorrect) return true;
+  }
+  return false;
+}
+
+const TRANSIENT_MYSQL_CODES = new Set([
+  'ECONNRESET',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ECONNREFUSED',
+  'ER_LOCK_DEADLOCK',
+  'ER_LOCK_WAIT_TIMEOUT',
+  'ER_QUERY_INTERRUPTED',
+]);
+
+function isTransientMysqlError(err: unknown): boolean {
+  const errObj = err as { code?: string; errno?: number; message?: string } | null;
+  const code = String(errObj?.code || '').toUpperCase();
+  if (TRANSIENT_MYSQL_CODES.has(code)) return true;
+  const msg = String(errObj?.message || '').toLowerCase();
+  return (
+    msg.includes('connection lost') ||
+    msg.includes('closed state') ||
+    msg.includes('deadlock') ||
+    msg.includes('lock wait timeout') ||
+    msg.includes('econnreset')
+  );
 }
 
 function countV1SolvedWhiteCells(cells: Record<string, RelayCollabCell>): number {
@@ -332,8 +434,14 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     v1: loadRelayState('v1'),
     v2: loadRelayState('v2'),
   };
+  const editionCellMeta: Record<CollabEditionId, { count: number; maxUpdatedAtMs: number }> = {
+    v1: { count: Object.keys(editionStates.v1.cells).length, maxUpdatedAtMs: 0 },
+    v2: { count: Object.keys(editionStates.v2.cells).length, maxUpdatedAtMs: 0 },
+  };
   let editionMeta: PersistedEditionMeta = loadEditionMeta();
   let mysqlHydrated = false;
+  let hydrationPromise: Promise<ReturnType<typeof getMysqlPool>> | null = null;
+  const editionSyncPromises: Partial<Record<CollabEditionId, Promise<void>>> = {};
 
   async function resolveMysqlPool() {
     if (!isMysqlConfigured()) return null;
@@ -459,18 +567,21 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       };
     }
 
+    let maxUpdatedAtMs = 0;
     const cells: Record<string, RelayCollabCell> = {};
     for (const r of cellRows) {
       const key = String(r.cell_key || '');
       const letter = String(r.letter || '').toUpperCase().slice(0, 1);
       if (!key || !letter) continue;
+      const updatedAtMs = Number(r.updated_at_ms) || Date.now();
+      if (updatedAtMs > maxUpdatedAtMs) maxUpdatedAtMs = updatedAtMs;
       cells[key] = {
         letter,
         colorId: String(r.color_id || 'c01'),
         colorHex: String(r.color_hex || '#1F2937'),
         userId: String(r.user_id || ''),
         displayName: String(r.display_name || 'Player'),
-        updatedAtMs: Number(r.updated_at_ms) || Date.now(),
+        updatedAtMs,
       };
     }
 
@@ -491,38 +602,86 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     editionStates[edition].seats = seats;
     editionStates[edition].cells = cells;
     editionStates[edition].chat = chat;
+    editionCellMeta[edition] = {
+      count: Object.keys(cells).length,
+      maxUpdatedAtMs,
+    };
   }
 
-  async function ensureMysqlHydrated() {
+  async function ensureMysqlHydrated(): Promise<ReturnType<typeof getMysqlPool>> {
     const pool = await resolveMysqlPool();
-    if (!pool || mysqlHydrated) return pool;
-    try {
-      const [metaRows] = await pool.query<RowDataPacket[]>(
-        `SELECT active_edition, v1_completed, v1_completed_at_ms, updated_at_ms
-           FROM collab_crossword_meta
-          WHERE meta_key = 'primary'
-          LIMIT 1`
-      );
-      if (metaRows.length > 0) {
-        const m = metaRows[0];
-        const v1Completed = Boolean(m.v1_completed);
-        editionMeta = {
-          activeEdition: v1Completed ? 'v2' : 'v1',
-          v1Completed,
-          v1CompletedAtMs:
-            v1Completed && m.v1_completed_at_ms != null ? Number(m.v1_completed_at_ms) : null,
-          updatedAtMs: Number(m.updated_at_ms) || Date.now(),
-        };
-      }
+    if (!pool) return null;
+    if (mysqlHydrated) return pool;
+    if (hydrationPromise) return hydrationPromise;
 
-      await hydrateEditionFromMysql(pool, 'v1');
-      await hydrateEditionFromMysql(pool, 'v2');
-      mysqlHydrated = true;
-      await checkAndPromoteV1Completion(pool);
-    } catch (err) {
-      console.error('[CollabCrossword] Failed hydrating from MySQL:', err);
+    hydrationPromise = (async () => {
+      try {
+        const [metaRows] = await pool.query<RowDataPacket[]>(
+          `SELECT active_edition, v1_completed, v1_completed_at_ms, updated_at_ms
+             FROM collab_crossword_meta
+            WHERE meta_key = 'primary'
+            LIMIT 1`
+        );
+        if (metaRows.length > 0) {
+          const m = metaRows[0];
+          const v1Completed = Boolean(m.v1_completed);
+          editionMeta = {
+            activeEdition: v1Completed ? 'v2' : 'v1',
+            v1Completed,
+            v1CompletedAtMs:
+              v1Completed && m.v1_completed_at_ms != null ? Number(m.v1_completed_at_ms) : null,
+            updatedAtMs: Number(m.updated_at_ms) || Date.now(),
+          };
+        }
+
+        await hydrateEditionFromMysql(pool, 'v1');
+        await hydrateEditionFromMysql(pool, 'v2');
+        mysqlHydrated = true;
+        await checkAndPromoteV1Completion(pool);
+        return pool;
+      } catch (err) {
+        console.error('[CollabCrossword] Failed hydrating from MySQL:', err);
+        return null;
+      } finally {
+        hydrationPromise = null;
+      }
+    })();
+
+    return hydrationPromise;
+  }
+
+  /**
+   * Fast O(1) freshness check against MySQL so multi-worker deployments or external
+   * database updates never serve a stale in-memory cell cache on /state fetches.
+   */
+  async function syncEditionFromMysqlIfStale(
+    pool: NonNullable<ReturnType<typeof getMysqlPool>>,
+    edition: CollabEditionId
+  ): Promise<void> {
+    if (editionSyncPromises[edition]) {
+      await editionSyncPromises[edition];
+      return;
     }
-    return pool;
+    const tables = getEditionTables(edition);
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT COUNT(*) AS cnt, COALESCE(MAX(updated_at_ms), 0) AS max_ts FROM ${tables.cells}`
+      );
+      const dbCount = Number(rows[0]?.cnt) || 0;
+      const dbMaxTs = Number(rows[0]?.max_ts) || 0;
+      const localMeta = editionCellMeta[edition];
+      const localCount = Object.keys(editionStates[edition].cells).length;
+      if (dbCount === localCount && dbMaxTs === localMeta.maxUpdatedAtMs) {
+        return;
+      }
+      const syncTask = hydrateEditionFromMysql(pool, edition).finally(() => {
+        delete editionSyncPromises[edition];
+      });
+      editionSyncPromises[edition] = syncTask;
+      await syncTask;
+    } catch (err) {
+      console.error('[CollabCrossword] Freshness check failed:', err);
+    }
   }
 
   function resolveRequestedEdition(raw: unknown): CollabEditionId {
@@ -700,6 +859,9 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       }
     }
 
+    if (pool) {
+      await syncEditionFromMysqlIfStale(pool, edition);
+    }
     const state = editionStates[edition];
     if (!pool && !isPreviewRelayHost(req)) {
       res.status(503).json({
@@ -1115,12 +1277,13 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     const state = editionStates[edition];
     const tables = getEditionTables(edition);
     const room = roomForEdition(edition);
+    const lookup = getEditionPuzzleLookup(edition);
 
     const colorId = String(body.colorId || '').trim();
     const colorHex = String(body.colorHex || '').trim();
     const displayName = sanitizeDisplayName(body.displayName);
     const edits = Array.isArray(body.edits) ? body.edits.slice(0, 200) : [];
-    const activeWordId =
+    const fallbackWordId =
       typeof body.activeWordId === 'string' && body.activeWordId.trim()
         ? body.activeWordId.trim().slice(0, 32)
         : null;
@@ -1130,20 +1293,11 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       return;
     }
 
-    const clueOwner = findClueOwner(edition, activeWordId, userId);
-    if (clueOwner) {
-      res.status(409).json({
-        ok: false,
-        reason: 'CLUE_IN_USE',
-        message: `That clue is currently being used by ${clueOwner.displayName}.`,
-      });
-      return;
-    }
-
-    const patch: Record<string, RelayCollabCell | null> = {};
-    const upserts: Array<{ key: string; entry: RelayCollabCell }> = [];
-    const deletes: string[] = [];
-    const now = Date.now();
+    // Deduplicate edits by cell key (last edit in batch wins) while preserving per-edit wordId
+    const dedupedEdits = new Map<
+      string,
+      { row: number; col: number; letter: string; wordId: string | null }
+    >();
     for (const rawEdit of edits) {
       if (!rawEdit || typeof rawEdit !== 'object') continue;
       const e = rawEdit as Record<string, unknown>;
@@ -1152,71 +1306,192 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       if (!Number.isFinite(row) || !Number.isFinite(col)) continue;
       const r = Math.max(0, Math.min(400, Math.floor(row)));
       const c = Math.max(0, Math.min(400, Math.floor(col)));
-      const letter = String(e.letter || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
       const key = `${r},${c}`;
-      if (letter) {
+      if (!lookup.solutionMap.has(key)) continue;
+      const letter = String(e.letter || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
+      const editWordId =
+        typeof e.wordId === 'string' && e.wordId.trim()
+          ? e.wordId.trim().slice(0, 32)
+          : fallbackWordId;
+      dedupedEdits.set(key, { row: r, col: c, letter, wordId: editWordId });
+    }
+
+    const broadcastPatch: Record<string, RelayCollabCell | null> = {};
+    const appliedPatch: Record<string, RelayCollabCell | null> = {};
+    const upserts: Array<{ key: string; entry: RelayCollabCell }> = [];
+    const deletes: string[] = [];
+    const now = Date.now();
+    let blockedByClueOwner: LiveCollabPresence | null = null;
+    let blockedCount = 0;
+
+    for (const [key, edit] of dedupedEdits.entries()) {
+      // Never allow erasing or overwriting a cell that already belongs to a solved word
+      if (isCellLockedBySolvedWord(edition, key, state.cells)) {
+        appliedPatch[key] = state.cells[key] ?? null;
+        continue;
+      }
+
+      // Check per-cell clue lock (only block if the specific word containing this cell is actively locked by someone else
+      // AND the cell isn't also part of an unlocked intersecting word the player may be working on)
+      const containingWords = lookup.cellWords.get(key) || [];
+      const relevantWordId =
+        edit.wordId && containingWords.includes(edit.wordId) ? edit.wordId : null;
+      const clueOwner = relevantWordId ? findClueOwner(edition, relevantWordId, userId) : null;
+      if (clueOwner) {
+        const hasOtherOpenWord = containingWords.some(
+          (wid) => wid !== relevantWordId && !findClueOwner(edition, wid, userId)
+        );
+        if (!hasOtherOpenWord) {
+          blockedByClueOwner = clueOwner;
+          blockedCount++;
+          appliedPatch[key] = state.cells[key] ?? null;
+          continue;
+        }
+      }
+
+      if (edit.letter) {
         const entry: RelayCollabCell = {
-          letter,
+          letter: edit.letter,
           colorId,
           colorHex,
           userId,
           displayName,
           updatedAtMs: now,
         };
-        state.cells[key] = entry;
-        patch[key] = entry;
+        broadcastPatch[key] = entry;
+        appliedPatch[key] = entry;
         upserts.push({ key, entry });
       } else {
-        delete state.cells[key];
-        patch[key] = null;
+        broadcastPatch[key] = null;
+        appliedPatch[key] = null;
         deletes.push(key);
       }
     }
 
+    // If every submitted edit was blocked by another player's active clue lock, return 409 with authoritative cells
+    if (upserts.length === 0 && deletes.length === 0 && blockedCount > 0 && blockedByClueOwner) {
+      res.status(409).json({
+        ok: false,
+        reason: 'CLUE_IN_USE',
+        message: `That clue is currently being used by ${blockedByClueOwner.displayName}.`,
+        appliedPatch,
+      });
+      return;
+    }
+
+    // Persist to MySQL atomically BEFORE mutating in-memory state or broadcasting to clients
     const pool = authRes.useMysql ? getMysqlPool() : null;
-    if (pool) {
-      try {
-        for (const item of upserts) {
-          await pool.execute(
-            `INSERT INTO ${tables.cells}
-               (cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-               letter = VALUES(letter),
-               color_id = VALUES(color_id),
-               color_hex = VALUES(color_hex),
-               user_id = VALUES(user_id),
-               display_name = VALUES(display_name),
-               updated_at_ms = VALUES(updated_at_ms)`,
-            [
-              item.key,
-              item.entry.letter,
-              item.entry.colorId,
-              item.entry.colorHex,
-              item.entry.userId,
-              item.entry.displayName,
-              item.entry.updatedAtMs,
-            ]
-          );
+    if (pool && (upserts.length > 0 || deletes.length > 0)) {
+      const MAX_ATTEMPTS = 3;
+      let lastWriteErr: unknown = null;
+      let persisted = false;
+
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        let conn: Awaited<ReturnType<typeof pool.getConnection>> | null = null;
+        try {
+          conn = await pool.getConnection();
+          await conn.beginTransaction();
+
+          const CHUNK_SIZE = 100;
+          for (let i = 0; i < upserts.length; i += CHUNK_SIZE) {
+            const chunk = upserts.slice(i, i + CHUNK_SIZE);
+            const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+            const params: Array<string | number> = [];
+            for (const item of chunk) {
+              params.push(
+                item.key,
+                item.entry.letter,
+                item.entry.colorId,
+                item.entry.colorHex,
+                item.entry.userId,
+                item.entry.displayName,
+                item.entry.updatedAtMs
+              );
+            }
+            await conn.execute(
+              `INSERT INTO ${tables.cells}
+                 (cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms)
+               VALUES ${placeholders}
+               ON DUPLICATE KEY UPDATE
+                 letter = VALUES(letter),
+                 color_id = VALUES(color_id),
+                 color_hex = VALUES(color_hex),
+                 user_id = VALUES(user_id),
+                 display_name = VALUES(display_name),
+                 updated_at_ms = VALUES(updated_at_ms)`,
+              params
+            );
+          }
+
+          for (let i = 0; i < deletes.length; i += CHUNK_SIZE) {
+            const chunk = deletes.slice(i, i + CHUNK_SIZE);
+            const placeholders = chunk.map(() => '?').join(', ');
+            await conn.execute(
+              `DELETE FROM ${tables.cells} WHERE cell_key IN (${placeholders})`,
+              chunk
+            );
+          }
+
+          await conn.commit();
+          persisted = true;
+          break;
+        } catch (err) {
+          lastWriteErr = err;
+          if (conn) {
+            await conn.rollback().catch(() => {});
+          }
+          if (attempt < MAX_ATTEMPTS && isTransientMysqlError(err)) {
+            await new Promise((resolve) => setTimeout(resolve, attempt * 140));
+            continue;
+          }
+          break;
+        } finally {
+          if (conn) {
+            conn.release();
+          }
         }
-        for (const key of deletes) {
-          await pool.execute(`DELETE FROM ${tables.cells} WHERE cell_key = ?`, [key]);
-        }
-      } catch (err) {
-        console.error('[CollabCrossword] MySQL cells write error:', err);
       }
-    } else {
+
+      if (!persisted) {
+        console.error('[CollabCrossword] MySQL cells write failed after retries:', lastWriteErr);
+        res.status(503).json({
+          ok: false,
+          reason: 'DB_RETRY',
+          message: 'Database temporarily busy — retrying your letters automatically.',
+        });
+        return;
+      }
+    }
+
+    // Apply confirmed mutations to in-memory state after durable persistence succeeded
+    for (const item of upserts) {
+      state.cells[item.key] = item.entry;
+    }
+    for (const key of deletes) {
+      delete state.cells[key];
+    }
+    editionCellMeta[edition] = {
+      count: Object.keys(state.cells).length,
+      maxUpdatedAtMs:
+        upserts.length > 0
+          ? Math.max(editionCellMeta[edition].maxUpdatedAtMs, now)
+          : editionCellMeta[edition].maxUpdatedAtMs,
+    };
+
+    if (!pool && (upserts.length > 0 || deletes.length > 0)) {
       saveRelayState(edition, state);
     }
 
-    nsp.to(room).emit('collab:cells-patch', { edition, patch });
+    if (Object.keys(broadcastPatch).length > 0) {
+      nsp.to(room).emit('collab:cells-patch', { edition, patch: broadcastPatch });
+    }
 
     let v1JustCompleted = false;
     if (edition === 'v1' && upserts.length > 0) {
       v1JustCompleted = await checkAndPromoteV1Completion(pool);
     }
 
-    res.json({ ok: true, v1JustCompleted });
+    res.json({ ok: true, appliedPatch, v1JustCompleted });
   });
 
   app.post('/api/collab-crossword/chat', async (req, res) => {
@@ -1382,6 +1657,7 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     }
 
     state.cells = {};
+    editionCellMeta[edition] = { count: 0, maxUpdatedAtMs: 0 };
     if (!pool) {
       saveRelayState(edition, state);
     }
@@ -1813,10 +2089,16 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       const col = Number(payload.col);
       const letter = String(payload.letter || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
       if (!Number.isFinite(row) || !Number.isFinite(col)) return;
+      const safeRow = Math.max(0, Math.min(400, Math.floor(row)));
+      const safeCol = Math.max(0, Math.min(400, Math.floor(col)));
+      // Never broadcast optimistic overwrites/deletes for cells already locked by a solved word
+      if (isCellLockedBySolvedWord(currentEdition, `${safeRow},${safeCol}`, editionStates[currentEdition].cells)) {
+        return;
+      }
       socket.to(roomForEdition(currentEdition)).emit('cell:remote', {
         edition: currentEdition,
-        row: Math.max(0, Math.min(400, Math.floor(row))),
-        col: Math.max(0, Math.min(400, Math.floor(col))),
+        row: safeRow,
+        col: safeCol,
         letter,
         userId: existing.userId,
         displayName: existing.displayName,
