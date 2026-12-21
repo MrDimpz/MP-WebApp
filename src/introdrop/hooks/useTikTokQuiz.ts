@@ -15,7 +15,7 @@ import {
 } from '@/lib/unified-game-auth';
 import { recordInteractiveAllTimePoints } from '@/lib/interactive-all-time';
 import { recordInteractiveWin } from '@/lib/interactive-win-tally';
-import { evaluateTypedGuess } from '../utils/fuzzyMatch';
+import { evaluateTypedGuess, normalizeMusicString } from '../utils/fuzzyMatch';
 import type {
   TikTokChatMessage,
   TikTokConnectionStatus,
@@ -24,6 +24,7 @@ import type {
   TikTokRoundWinner,
   TikTokScoringConfig,
   TikTokViewerStanding,
+  TikTokVoteOption,
 } from '../types/tiktok';
 
 const MAX_CHAT_HISTORY = 120;
@@ -45,6 +46,25 @@ interface InternalRound extends TikTokRoundState {
   trackTitle: string;
   artistName: string;
   winnerIds: Set<string>;
+}
+
+interface InternalVote {
+  isOpen: boolean;
+  options: TikTokVoteOption[];
+  votesByUser: Map<string, number>;
+  winnerPackId: string | null;
+  winnerPackName: string | null;
+}
+
+function recomputeVoteCounts(v: InternalVote): void {
+  const counts = new Map<number, number>();
+  for (const choice of v.votesByUser.values()) {
+    counts.set(choice, (counts.get(choice) ?? 0) + 1);
+  }
+  v.options = v.options.map((opt) => ({
+    ...opt,
+    votes: counts.get(opt.index) ?? 0,
+  }));
 }
 
 function sanitizeText(value: unknown, maxLen: number): string {
@@ -126,6 +146,14 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
     winnerIds: new Set<string>(),
   });
 
+  const voteRef = useRef<InternalVote>({
+    isOpen: false,
+    options: [],
+    votesByUser: new Map<string, number>(),
+    winnerPackId: null,
+    winnerPackName: null,
+  });
+
   const connStatusRef = useRef<TikTokConnectionStatus>('disconnected');
   const channelUsernameRef = useRef<string>(activeStreamer?.username || '');
   const roomIdRef = useRef<string | null>(null);
@@ -133,6 +161,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
 
   const buildSnapshot = useCallback((): TikTokRoomSnapshot => {
     const r = roundRef.current;
+    const v = voteRef.current;
     return {
       connectionStatus: connStatusRef.current,
       channelUsername: channelUsernameRef.current,
@@ -148,6 +177,13 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         startedAt: r.startedAt,
         revealedAt: r.revealedAt,
         winners: [...r.winners],
+      },
+      vote: {
+        isOpen: v.isOpen,
+        options: v.options.map((o) => ({ ...o })),
+        totalVotes: v.votesByUser.size,
+        winnerPackId: v.winnerPackId,
+        winnerPackName: v.winnerPackName,
       },
       leaderboard: sortStandings(standingsRef.current),
       chatFeed: [...chatFeedRef.current],
@@ -175,12 +211,42 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
       if (!comment) return;
 
       const round = roundRef.current;
+      const vote = voteRef.current;
       const config = configRef.current;
       let isCorrect = false;
       let isClose = false;
       let winnerPayload: TikTokRoundWinner | null = null;
+      let votedOption: TikTokVoteOption | null = null;
+
+      // Next-round playlist voting listener (takes precedence while poll is open)
+      if (vote.isOpen && vote.options.length > 0) {
+        const numMatch = comment.match(/^\s*[!#]?\s*(?:vote\s*)?([1-9])\b/i);
+        if (numMatch) {
+          const idx = Number(numMatch[1]);
+          const found = vote.options.find((o) => o.index === idx);
+          if (found) votedOption = found;
+        } else {
+          const normComment = normalizeMusicString(comment);
+          if (normComment.length >= 3) {
+            votedOption =
+              vote.options.find((o) => {
+                const normName = normalizeMusicString(o.name);
+                return (
+                  normName === normComment ||
+                  (normComment.length >= 5 && normName.includes(normComment)) ||
+                  (normName.length >= 5 && normComment.includes(normName))
+                );
+              }) ?? null;
+          }
+        }
+        if (votedOption) {
+          vote.votesByUser.set(uniqueId, votedOption.index);
+          recomputeVoteCounts(vote);
+        }
+      }
 
       if (
+        !vote.isOpen &&
         round.isOpen &&
         round.roundId &&
         round.startedAt &&
@@ -278,7 +344,11 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         nickname,
         avatarUrl: input.avatarUrl,
         comment,
-        displayComment: maskNow ? 'Locked in the right answer!' : comment,
+        displayComment: maskNow
+          ? 'Locked in the right answer!'
+          : votedOption
+            ? `Voted #${votedOption.index} — ${votedOption.name}`
+            : comment,
         timestamp: now,
         source: input.source,
         isCorrect,
@@ -536,6 +606,51 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
     syncSnapshot();
   }, [syncSnapshot]);
 
+  const startVote = useCallback(
+    (options: Array<{ packId: string; name: string; trackCount: number }>) => {
+      const normalized: TikTokVoteOption[] = options.slice(0, 4).map((o, idx) => ({
+        index: idx + 1,
+        packId: o.packId,
+        name: sanitizeText(o.name, 80) || `Option ${idx + 1}`,
+        trackCount: Math.max(0, Number(o.trackCount) || 0),
+        votes: 0,
+      }));
+      voteRef.current = {
+        isOpen: normalized.length > 0,
+        options: normalized,
+        votesByUser: new Map<string, number>(),
+        winnerPackId: null,
+        winnerPackName: null,
+      };
+      syncSnapshot();
+    },
+    [syncSnapshot]
+  );
+
+  const closeVote = useCallback((): { packId: string; name: string } | null => {
+    const v = voteRef.current;
+    if (!v.isOpen || v.options.length === 0) return null;
+    const maxVotes = Math.max(...v.options.map((o) => o.votes));
+    const tied = v.options.filter((o) => o.votes === maxVotes);
+    const winner = tied[Math.floor(Math.random() * tied.length)] ?? v.options[0];
+    v.isOpen = false;
+    v.winnerPackId = winner.packId;
+    v.winnerPackName = winner.name;
+    syncSnapshot();
+    return { packId: winner.packId, name: winner.name };
+  }, [syncSnapshot]);
+
+  const cancelVote = useCallback(() => {
+    voteRef.current = {
+      isOpen: false,
+      options: [],
+      votesByUser: new Map<string, number>(),
+      winnerPackId: null,
+      winnerPackName: null,
+    };
+    syncSnapshot();
+  }, [syncSnapshot]);
+
   return {
     snapshot,
     wsConnected: true,
@@ -548,5 +663,8 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
     sendLocalChat,
     updateConfig,
     resetLeaderboard,
+    startVote,
+    closeVote,
+    cancelVote,
   };
 }

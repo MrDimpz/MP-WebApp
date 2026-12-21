@@ -65,6 +65,22 @@ export interface TikTokRoundState {
   winners: TikTokRoundWinner[];
 }
 
+export interface TikTokVoteOption {
+  index: number;
+  packId: string;
+  name: string;
+  trackCount: number;
+  votes: number;
+}
+
+export interface TikTokNextRoundVoteState {
+  isOpen: boolean;
+  options: TikTokVoteOption[];
+  totalVotes: number;
+  winnerPackId: string | null;
+  winnerPackName: string | null;
+}
+
 export interface TikTokRoomSnapshot {
   connectionStatus: TikTokConnectionStatus;
   channelUsername: string;
@@ -73,6 +89,7 @@ export interface TikTokRoomSnapshot {
   errorMessage: string | null;
   config: TikTokScoringConfig;
   round: TikTokRoundState;
+  vote: TikTokNextRoundVoteState;
   leaderboard: TikTokViewerStanding[];
   chatFeed: TikTokChatMessage[];
 }

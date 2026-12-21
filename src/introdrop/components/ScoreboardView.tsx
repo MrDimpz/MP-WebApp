@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Shuffle,
   Trophy,
+  Vote,
   XCircle,
 } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
@@ -29,6 +30,7 @@ interface ScoreboardViewProps {
   onShuffleAndPlay: () => void;
   onOpenAllTime: () => void;
   onResetTikTokBoard: () => void;
+  onStartNextRoundVote?: () => void;
   soloOnly?: boolean;
 }
 
@@ -45,6 +47,7 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({
   onShuffleAndPlay,
   onOpenAllTime,
   onResetTikTokBoard,
+  onStartNextRoundVote,
   soloOnly = false,
 }) => {
   const correctCount = results.filter((r) => r.outcome === 'correct').length;
@@ -71,6 +74,16 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({
               <Trophy className="w-4 h-4 text-[#F6C915]" />
               <span>{soloOnly ? 'Solo Leaderboard' : 'Global All-Time Scoreboard'}</span>
             </button>
+            {!soloOnly && onStartNextRoundVote && (
+              <button
+                type="button"
+                onClick={onStartNextRoundVote}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#11031D] text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <Vote className="w-4 h-4" />
+                <span>Vote Next Round</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onShuffleAndPlay}
@@ -85,7 +98,7 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({
               className="px-4 py-2 rounded-xl bg-[#F6C915] hover:bg-[#FFE47A] text-[#1D0830] text-xs font-black flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Play Again</span>
+              <span>Next 10 Songs</span>
             </button>
           </div>
         </div>

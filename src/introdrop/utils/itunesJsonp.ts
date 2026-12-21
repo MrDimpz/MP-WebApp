@@ -415,9 +415,7 @@ export async function runSequentialTrackLookup(
     }
 
     const track = queue[i];
-    const label = track.queryArtist
-      ? `${track.queryArtist} — ${track.queryTitle}`
-      : track.queryTitle;
+    const label = `Loading audio clip ${i + 1} of ${total}…`;
 
     callbacks.onTrackUpdate(track.id, { status: 'searching', statusNote: undefined });
     callbacks.onProgress(i, total, label);
@@ -440,7 +438,7 @@ export async function runSequentialTrackLookup(
     else if (outcome.status === 'low_confidence') lowConfidence++;
     else failed++;
 
-    callbacks.onProgress(i + 1, total, label);
+    callbacks.onProgress(i + 1, total, `Loaded ${i + 1} of ${total} audio clips`);
 
     if (!outcome.fromCache && i < queue.length - 1) {
       await sleep(Math.max(250, delayMs));

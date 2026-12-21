@@ -8,6 +8,7 @@ import {
   EyeOff,
   Flame,
   Gamepad2,
+  Headphones,
   Keyboard,
   ListMusic,
   Loader2,
@@ -22,9 +23,12 @@ import {
   SkipForward,
   Smartphone,
   Sparkles,
+  Square,
   Timer,
   Trophy,
   Volume2,
+  Vote,
+  X,
   XCircle,
 } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
@@ -35,6 +39,7 @@ import type {
   ClipDurationOption,
   GameMode,
   GameSettings,
+  IntroDropOverlayVoteState,
   LiveTimerPhase,
   QuizPack,
   QuizTrack,
@@ -42,6 +47,12 @@ import type {
 } from '../types/quiz';
 import type { TikTokRoomSnapshot, TikTokScoringConfig } from '../types/tiktok';
 import { evaluateTypedGuess } from '../utils/fuzzyMatch';
+import {
+  SONGS_PER_ROUND,
+  dealRoundTracks,
+  markTrackUsedInPack,
+  shuffleArray,
+} from '../utils/roundDeck';
 import { playStudioFx } from '../utils/soundFx';
 import { VinylDisc } from './VinylDisc';
 import { AudioWaveform } from './AudioWaveform';
@@ -62,6 +73,7 @@ export interface LiveStageSyncState {
   artworkUrl: string;
   liveGuessLeft: number | null;
   liveTimerPhase: LiveTimerPhase;
+  nextRoundVote?: IntroDropOverlayVoteState | null;
 }
 
 interface LivePlayViewProps {
@@ -104,8 +116,16 @@ interface LivePlayViewProps {
   onTikTokSendLocalChat: (username: string, comment: string) => void;
   onTikTokUpdateConfig: (patch: Partial<TikTokScoringConfig>) => void;
   onTikTokResetLeaderboard: () => void;
+  onTikTokStartVote?: (
+    options: Array<{ packId: string; name: string; trackCount: number }>
+  ) => void;
+  onTikTokCloseVote?: () => { packId: string; name: string } | null;
+  onTikTokCancelVote?: () => void;
   onStageSync: (state: LiveStageSyncState) => void;
   onRefreshTrackPreview?: (trackId: string) => Promise<string | null>;
+  onNotify?: (message: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
+  roundSeed?: number;
+  autoOpenVoteSignal?: number;
   soloOnly?: boolean;
 }
 
@@ -169,8 +189,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   onTikTokSendLocalChat,
   onTikTokUpdateConfig,
   onTikTokResetLeaderboard,
+  onTikTokStartVote,
+  onTikTokCloseVote,
+  onTikTokCancelVote,
   onStageSync,
   onRefreshTrackPreview,
+  onNotify,
+  roundSeed = 0,
+  autoOpenVoteSignal = 0,
   soloOnly = false,
 }) => {
   const effectiveGameMode: GameMode = soloOnly
@@ -184,7 +210,19 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     () => pack.tracks.filter((t) => Boolean(t.selectedMatch?.previewUrl)),
     [pack.tracks]
   );
+  const playableTracksRef = useRef<QuizTrack[]>(playableTracks);
+  playableTracksRef.current = playableTracks;
 
+  const allPacks = useMemo(() => [...starterPacks, ...savedPacks], [savedPacks, starterPacks]);
+  const eligibleVotePacks = useMemo(
+    () => allPacks.filter((p) => p.id !== pack.id && p.tracks.length > 0),
+    [allPacks, pack.id]
+  );
+
+  const [localRoundSeed, setLocalRoundSeed] = useState(0);
+  const [roundTrackIds, setRoundTrackIds] = useState<string[]>(() =>
+    dealRoundTracks(pack.id, playableTracks, soloOnly, SONGS_PER_ROUND).roundTracks.map((t) => t.id)
+  );
   const [trackIndex, setTrackIndex] = useState(0);
   const [clipDuration, setClipDuration] = useState<ClipDurationOption>(
     settings.heardleMode ? 1 : settings.defaultClipDuration
@@ -200,15 +238,35 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   const [liveGuessLeft, setLiveGuessLeft] = useState<number | null>(null);
   const [liveTimerPhase, setLiveTimerPhase] = useState<LiveTimerPhase>('idle');
   const [showStreamerSongHint, setShowStreamerSongHint] = useState(true);
+  const [isPlayingFullClip, setIsPlayingFullClip] = useState(false);
+  const [voteSecondsLeft, setVoteSecondsLeft] = useState<number | null>(null);
 
   const roundStartRef = useRef<number>(Date.now());
   const roundRecordedRef = useRef<boolean>(false);
   const lastHandledClipEndRef = useRef<number>(audioState.clipEndedCount);
-  const currentTrack: QuizTrack | undefined = playableTracks[trackIndex];
-  const currentMatch = currentTrack?.selectedMatch ?? null;
 
-  // Reset stage when pack changes
+  const roundTracks = useMemo(() => {
+    const byId = new Map(playableTracks.map((t) => [t.id, t]));
+    const resolved = roundTrackIds
+      .map((id) => byId.get(id))
+      .filter((t): t is QuizTrack => Boolean(t));
+    if (resolved.length > 0) return resolved;
+    return playableTracks.slice(0, SONGS_PER_ROUND);
+  }, [playableTracks, roundTrackIds]);
+
+  const currentTrack: QuizTrack | undefined = roundTracks[trackIndex];
+  const currentMatch = currentTrack?.selectedMatch ?? null;
+  const isFullClipActive = isPlayingFullClip && (audioState.isPlaying || audioState.isLoading);
+
+  // Deal a fresh randomized non-repeating 10-song round when pack or roundSeed changes
   useEffect(() => {
+    const fresh = dealRoundTracks(
+      pack.id,
+      playableTracksRef.current,
+      soloOnly,
+      SONGS_PER_ROUND
+    ).roundTracks.map((t) => t.id);
+    setRoundTrackIds(fresh);
     setTrackIndex(0);
     setIsRevealed(false);
     setRoundOutcome('idle');
@@ -218,18 +276,56 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     setSoloCountdownLeft(null);
     setLiveGuessLeft(null);
     setLiveTimerPhase('idle');
+    setIsPlayingFullClip(false);
+    setVoteSecondsLeft(null);
     setClipDuration(settings.heardleMode ? 1 : settings.defaultClipDuration);
     roundRecordedRef.current = false;
     onStopAudio();
     onTikTokResetRound();
-  }, [pack.id]);
+    onTikTokCancelVote?.();
+  }, [pack.id, roundSeed, localRoundSeed, soloOnly]);
+
+  // Top up roundTrackIds as previews stream in during initial batch fetch without shifting currentTrack
+  useEffect(() => {
+    if (playableTracks.length === 0) return;
+    setRoundTrackIds((prev) => {
+      const validSet = new Set(playableTracks.map((t) => t.id));
+      const kept = prev.filter((id) => validSet.has(id));
+      const targetLen = Math.min(SONGS_PER_ROUND, playableTracks.length);
+      if (kept.length >= targetLen) {
+        return kept.length === prev.length ? prev : kept;
+      }
+      if (kept.length === 0) {
+        return dealRoundTracks(pack.id, playableTracks, soloOnly, SONGS_PER_ROUND).roundTracks.map(
+          (t) => t.id
+        );
+      }
+      const existingSet = new Set(kept);
+      const nextIds = [...kept];
+      for (const track of playableTracks) {
+        if (nextIds.length >= targetLen) break;
+        if (!existingSet.has(track.id)) {
+          existingSet.add(track.id);
+          nextIds.push(track.id);
+        }
+      }
+      return nextIds;
+    });
+  }, [pack.id, playableTracks, soloOnly]);
 
   // Keep trackIndex in bounds
   useEffect(() => {
-    if (trackIndex >= playableTracks.length && playableTracks.length > 0) {
+    if (trackIndex >= roundTracks.length && roundTracks.length > 0) {
       setTrackIndex(0);
     }
-  }, [playableTracks.length, trackIndex]);
+  }, [roundTracks.length, trackIndex]);
+
+  // Clear full-clip flag if playback stops externally
+  useEffect(() => {
+    if (isPlayingFullClip && !audioState.isPlaying && !audioState.isLoading) {
+      setIsPlayingFullClip(false);
+    }
+  }, [audioState.isLoading, audioState.isPlaying, isPlayingFullClip]);
 
   // Keep clipDuration synced if user changes default setting while idle
   useEffect(() => {
@@ -251,6 +347,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       setSoloCountdownLeft(null);
       setLiveGuessLeft(null);
       setLiveTimerPhase('idle');
+      setIsPlayingFullClip(false);
       setClipDuration(settings.heardleMode ? 1 : settings.defaultClipDuration);
       roundStartRef.current = Date.now();
       roundRecordedRef.current = false;
@@ -276,6 +373,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
 
       if (!currentTrack || !currentMatch || roundRecordedRef.current) return;
       roundRecordedRef.current = true;
+      markTrackUsedInPack(pack.id, currentTrack, soloOnly);
 
       const roundToken = `${pack.id}_${currentTrack.id}_${trackIndex}`;
       onRoundCompleted(roundToken);
@@ -299,12 +397,13 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       clipDuration,
       currentMatch,
       currentTrack,
+      effectiveGameMode,
       onRecordRoundResult,
       onRoundCompleted,
       onTikTokRevealRound,
       pack.id,
       sessionStreak,
-      settings.gameMode,
+      soloOnly,
       trackIndex,
     ]
   );
@@ -359,6 +458,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         audioState.activeTrackId === currentTrack.id &&
         overrideDuration === undefined
       ) {
+        setIsPlayingFullClip(false);
         onPauseAudio();
         return;
       }
@@ -371,6 +471,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         Math.abs(audioState.clipDuration - dur) < 0.05 &&
         overrideDuration === undefined
       ) {
+        setIsPlayingFullClip(false);
         if (effectiveGameMode === 'tiktok_live' && !isRevealed && settings.liveGuessSeconds > 0) {
           setLiveTimerPhase('playing_intro');
           setLiveGuessLeft((prev) =>
@@ -381,6 +482,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         return;
       }
 
+      setIsPlayingFullClip(false);
       roundStartRef.current = Date.now();
 
       if (effectiveGameMode === 'tiktok_live' && !isRevealed) {
@@ -439,10 +541,15 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     ]
   );
 
-  // Always start the live player guess countdown whenever the active clip hits its duration limit
+  // Always start the live player guess countdown whenever the active intro clip hits its duration limit
   useEffect(() => {
     if (audioState.clipEndedCount === lastHandledClipEndRef.current) return;
     lastHandledClipEndRef.current = audioState.clipEndedCount;
+
+    if (isPlayingFullClip) {
+      setIsPlayingFullClip(false);
+      return;
+    }
 
     if (!currentTrack || audioState.lastEndedTrackId !== currentTrack.id) return;
     if (isRevealed) return;
@@ -458,6 +565,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     audioState.lastEndedTrackId,
     currentTrack,
     effectiveGameMode,
+    isPlayingFullClip,
     isRevealed,
     settings.liveGuessSeconds,
   ]);
@@ -522,18 +630,137 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     void handlePlayCurrent(nextDur);
   }, [clipDuration, handlePlayCurrent]);
 
+  const handleToggleFullClip = useCallback(async () => {
+    if (!currentTrack || !currentMatch?.previewUrl) return;
+    if (isFullClipActive) {
+      setIsPlayingFullClip(false);
+      onPauseAudio();
+      return;
+    }
+    setIsPlayingFullClip(true);
+    await onPlayClip({
+      url: currentMatch.previewUrl,
+      trackId: currentTrack.id,
+      startOffset: 0,
+      duration: 30,
+      onResolveFreshUrl: onRefreshTrackPreview
+        ? () => onRefreshTrackPreview(currentTrack.id)
+        : undefined,
+    });
+  }, [
+    currentMatch,
+    currentTrack,
+    isFullClipActive,
+    onPauseAudio,
+    onPlayClip,
+    onRefreshTrackPreview,
+  ]);
+
+  const openNextRoundVote = useCallback(() => {
+    if (soloOnly) return;
+    if (eligibleVotePacks.length === 0) {
+      onNotify?.('No other playlists available to vote on.', 'warning');
+      return;
+    }
+    const picked = shuffleArray(eligibleVotePacks)
+      .slice(0, 4)
+      .map((p) => ({
+        packId: p.id,
+        name: p.name,
+        trackCount: p.tracks.length,
+      }));
+    onTikTokResetRound();
+    onTikTokStartVote?.(picked);
+    setVoteSecondsLeft(settings.voteDurationSeconds ?? 20);
+  }, [
+    eligibleVotePacks,
+    onNotify,
+    onTikTokResetRound,
+    onTikTokStartVote,
+    settings.voteDurationSeconds,
+    soloOnly,
+  ]);
+
+  const handleFinishVote = useCallback(
+    (forcedPackId?: string) => {
+      let targetPackId = forcedPackId;
+      let targetName = '';
+      if (forcedPackId) {
+        const opt = tiktokSnapshot.vote.options.find((o) => o.packId === forcedPackId);
+        targetName = opt?.name || '';
+        onTikTokCancelVote?.();
+      } else {
+        const winner = onTikTokCloseVote?.();
+        if (winner) {
+          targetPackId = winner.packId;
+          targetName = winner.name;
+        }
+      }
+      setVoteSecondsLeft(null);
+      setIsPlayingFullClip(false);
+      if (targetPackId) {
+        playStudioFx('correct', settings.soundFxEnabled);
+        if (targetName) {
+          onNotify?.(`Next round locked in: ${targetName}!`, 'success');
+        }
+        onSelectPack(targetPackId, true);
+      }
+    },
+    [
+      onNotify,
+      onSelectPack,
+      onTikTokCancelVote,
+      onTikTokCloseVote,
+      settings.soundFxEnabled,
+      tiktokSnapshot.vote.options,
+    ]
+  );
+
+  const handleCancelVote = useCallback(() => {
+    setVoteSecondsLeft(null);
+    onTikTokCancelVote?.();
+  }, [onTikTokCancelVote]);
+
+  // Trigger next-round vote when requested from Scoreboard
+  const lastVoteSignalRef = useRef(autoOpenVoteSignal);
+  useEffect(() => {
+    if (autoOpenVoteSignal > 0 && autoOpenVoteSignal !== lastVoteSignalRef.current) {
+      lastVoteSignalRef.current = autoOpenVoteSignal;
+      openNextRoundVote();
+    }
+  }, [autoOpenVoteSignal, openNextRoundVote]);
+
   const handleNextTrack = useCallback(() => {
-    if (trackIndex + 1 < playableTracks.length) {
+    if (currentTrack && !roundRecordedRef.current) {
+      markTrackUsedInPack(pack.id, currentTrack, soloOnly);
+    }
+    if (trackIndex + 1 < roundTracks.length) {
       resetForTrack(trackIndex + 1);
+    } else if (!soloOnly && settings.nextRoundVotingEnabled && eligibleVotePacks.length > 0) {
+      openNextRoundVote();
     } else {
+      setIsPlayingFullClip(false);
       onStopAudio();
       onGoToScoreboard();
     }
-  }, [onGoToScoreboard, onStopAudio, playableTracks.length, resetForTrack, trackIndex]);
+  }, [
+    currentTrack,
+    eligibleVotePacks.length,
+    onGoToScoreboard,
+    onStopAudio,
+    openNextRoundVote,
+    pack.id,
+    resetForTrack,
+    roundTracks.length,
+    settings.nextRoundVotingEnabled,
+    soloOnly,
+    trackIndex,
+  ]);
 
-  // Live Viewer Guess Countdown Timer effect
+  // Live Viewer Guess Countdown Timer effect (paused/overridden while playing full clip!)
   useEffect(() => {
     if (liveTimerPhase !== 'counting' || isRevealed) return;
+    if (isFullClipActive) return;
     if (liveGuessLeft === null) return;
     if (liveGuessLeft <= 0) {
       handleReveal(true);
@@ -551,7 +778,42 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       }
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [handleReveal, isRevealed, liveGuessLeft, liveTimerPhase, settings.soundFxEnabled]);
+  }, [
+    handleReveal,
+    isFullClipActive,
+    isRevealed,
+    liveGuessLeft,
+    liveTimerPhase,
+    settings.soundFxEnabled,
+  ]);
+
+  // Next-Round Vote Countdown Timer effect (paused/overridden while playing full clip!)
+  useEffect(() => {
+    if (soloOnly || !tiktokSnapshot.vote.isOpen || voteSecondsLeft === null) return;
+    if (isFullClipActive) return;
+    if (voteSecondsLeft <= 0) {
+      handleFinishVote();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const next = voteSecondsLeft - 1;
+      setVoteSecondsLeft(next);
+      if (next > 0 && next <= 5) {
+        playStudioFx('tick', settings.soundFxEnabled);
+      }
+      if (next <= 0) {
+        handleFinishVote();
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    handleFinishVote,
+    isFullClipActive,
+    settings.soundFxEnabled,
+    soloOnly,
+    tiktokSnapshot.vote.isOpen,
+    voteSecondsLeft,
+  ]);
 
   // Solo Mode Countdown Timer effect
   useEffect(() => {
@@ -652,6 +914,11 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     }
   };
 
+  const isTikTokMode = !soloOnly && effectiveGameMode === 'tiktok_live';
+  const hasCorrectAnswer =
+    roundOutcome === 'correct' || (isTikTokMode && tiktokSnapshot.round.winners.length > 0);
+  const showFullClipButton = hasCorrectAnswer || isRevealed;
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -670,7 +937,11 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         void handlePlayCurrent();
       } else if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
-        handleExtendClip();
+        if (showFullClipButton) {
+          void handleToggleFullClip();
+        } else {
+          handleExtendClip();
+        }
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handleReveal(true);
@@ -681,14 +952,33 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleExtendClip, handleNextTrack, handlePlayCurrent, handleReveal]);
+  }, [
+    handleExtendClip,
+    handleNextTrack,
+    handlePlayCurrent,
+    handleReveal,
+    handleToggleFullClip,
+    showFullClipButton,
+  ]);
 
   // Publish live stage state up to App for LIVE Overlay sync
   useEffect(() => {
+    const voteState: IntroDropOverlayVoteState | null = tiktokSnapshot.vote.isOpen
+      ? {
+          isOpen: true,
+          options: tiktokSnapshot.vote.options,
+          totalVotes: tiktokSnapshot.vote.totalVotes,
+          secondsLeft: voteSecondsLeft,
+          totalSeconds: settings.voteDurationSeconds ?? 20,
+          pausedForFullClip: isFullClipActive,
+          winnerPackName: tiktokSnapshot.vote.winnerPackName,
+        }
+      : null;
+
     onStageSync({
-      trackNumber: Math.min(playableTracks.length || 1, trackIndex + 1),
-      totalTracks: playableTracks.length,
-      clipDuration,
+      trackNumber: Math.min(roundTracks.length || 1, trackIndex + 1),
+      totalTracks: roundTracks.length,
+      clipDuration: isFullClipActive ? 30 : clipDuration,
       isRevealed,
       roundOutcome,
       revealedTitle: isRevealed ? currentMatch?.trackName ?? '' : '',
@@ -697,21 +987,24 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       revealedYear: isRevealed ? currentMatch?.releaseYear ?? '' : '',
       artworkUrl: isRevealed ? currentMatch?.artworkUrl600 || currentMatch?.artworkUrl100 || '' : '',
       liveGuessLeft,
-      liveTimerPhase,
+      liveTimerPhase: isFullClipActive && liveTimerPhase === 'counting' ? 'paused' : liveTimerPhase,
+      nextRoundVote: voteState,
     });
   }, [
     clipDuration,
     currentMatch,
+    isFullClipActive,
     isRevealed,
     liveGuessLeft,
     liveTimerPhase,
     onStageSync,
-    playableTracks.length,
     roundOutcome,
+    roundTracks.length,
+    settings.voteDurationSeconds,
+    tiktokSnapshot.vote,
     trackIndex,
+    voteSecondsLeft,
   ]);
-
-  const allPacks = useMemo(() => [...starterPacks, ...savedPacks], [savedPacks, starterPacks]);
 
   // Empty / loading tracks state
   if (playableTracks.length === 0) {
@@ -814,7 +1107,6 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     );
   }
 
-  const isTikTokMode = !soloOnly && effectiveGameMode === 'tiktok_live';
   const showTikTokDock = isTikTokMode && !effectivePortrait;
   const modeOptions: Array<{
     id: GameMode;
@@ -865,7 +1157,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
           >
             {allPacks.map((p) => (
               <option key={p.id} value={p.id}>
-                {!soloOnly && p.isTemporary ? '[Temp] ' : p.isAdminPack ? '[Site] ' : ''}
+                {!soloOnly && p.isTemporary ? '[Temp] ' : ''}
                 {p.name} ({p.tracks.length})
               </option>
             ))}
@@ -877,26 +1169,58 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
             className={`bg-[#2B0948] hover:bg-[#3A0E61] border border-[#D4A437]/25 text-xs font-bold text-[#E5DBF0] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               soloOnly ? 'p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl' : 'px-2.5 py-1.5 rounded-xl'
             }`}
-            title="Shuffle tracklist order"
+            title="Deal a fresh shuffled 10-song round"
           >
             <Shuffle className="w-3.5 h-3.5 text-[#F6C915]" />
             <span className="hidden sm:inline">Shuffle</span>
           </button>
 
           {!soloOnly && (
-            <button
-              type="button"
-              onClick={() => onUpdateSettings({ portraitLayout: !settings.portraitLayout })}
-              className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                settings.portraitLayout
-                  ? 'bg-[#F6C915] text-[#1D0830] border-[#F6C915]'
-                  : 'bg-[#2B0948] hover:bg-[#3A0E61] text-[#E5DBF0] border-[#D4A437]/25'
-              }`}
-              title="Toggle 9:16 TikTok vertical frame"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">9:16</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ nextRoundVotingEnabled: !settings.nextRoundVotingEnabled })
+                }
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.nextRoundVotingEnabled
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/55'
+                    : 'bg-[#2B0948] hover:bg-[#3A0E61] text-[#E5DBF0] border-[#D4A437]/25'
+                }`}
+                title="Toggle live chat voting for the next playlist after each 10-song round"
+              >
+                <Vote className="w-3.5 h-3.5" />
+                <span>Vote: {settings.nextRoundVotingEnabled ? 'ON' : 'OFF'}</span>
+              </button>
+
+              {settings.nextRoundVotingEnabled &&
+                eligibleVotePacks.length > 0 &&
+                !tiktokSnapshot.vote.isOpen && (
+                  <button
+                    type="button"
+                    onClick={openNextRoundVote}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE47A] text-[#1D0830] text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Open a next-round playlist vote in chat right now"
+                  >
+                    <Vote className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Vote Next</span>
+                  </button>
+                )}
+
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ portraitLayout: !settings.portraitLayout })}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.portraitLayout
+                    ? 'bg-[#F6C915] text-[#1D0830] border-[#F6C915]'
+                    : 'bg-[#2B0948] hover:bg-[#3A0E61] text-[#E5DBF0] border-[#D4A437]/25'
+                }`}
+                title="Toggle 9:16 TikTok vertical frame"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">9:16</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -962,7 +1286,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               >
                 <span className={soloOnly ? 'hidden sm:inline' : ''}>TRACK </span>
                 {soloOnly && <span className="sm:hidden">#</span>}
-                {trackIndex + 1} / {playableTracks.length}
+                {trackIndex + 1} / {roundTracks.length}
               </span>
               {settings.heardleMode && (
                 <span className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 whitespace-nowrap">
@@ -1010,15 +1334,120 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 type="button"
                 onClick={() => {
                   onResetSession();
-                  resetForTrack(0);
+                  setLocalRoundSeed((s) => s + 1);
                 }}
                 className="p-1.5 rounded-lg bg-[#2B0948] hover:bg-[#3A0E61] text-[#C8B2DE] hover:text-white transition-colors cursor-pointer"
-                title="Restart pack from track 1"
+                title="Deal a fresh 10-song round"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
+
+          {/* Live Next-Round Chat Voting Card */}
+          {!soloOnly && tiktokSnapshot.vote.isOpen && (
+            <div className="rounded-2xl bg-gradient-to-br from-[#2B0948] via-[#1B052E] to-[#11031D] border-2 border-[#F6C915]/65 p-4 space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.55)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Vote className="w-5 h-5 text-[#F6C915]" />
+                  <div>
+                    <div className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#FFE47A]">
+                      Next Round Vote — Type 1–{tiktokSnapshot.vote.options.length} in Chat
+                    </div>
+                    <div className="text-[11px] text-[#C8B2DE]">
+                      Excluding &ldquo;{pack.name}&rdquo; · {tiktokSnapshot.vote.totalVotes} vote
+                      {tiktokSnapshot.vote.totalVotes === 1 ? '' : 's'} cast
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {isFullClipActive ? (
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-[#F6C915]/55 text-[#FFE47A] text-xs font-black flex items-center gap-1.5">
+                      <Headphones className="w-3.5 h-3.5" />
+                      Timer paused for full clip
+                    </span>
+                  ) : voteSecondsLeft !== null ? (
+                    <span
+                      className={`px-3 py-1 rounded-lg font-mono text-sm font-black flex items-center gap-1 ${
+                        voteSecondsLeft <= 5
+                          ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                          : 'bg-emerald-500/20 text-emerald-200'
+                      }`}
+                    >
+                      <Timer className="w-3.5 h-3.5" />
+                      {voteSecondsLeft}s
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {tiktokSnapshot.vote.options.map((opt) => {
+                  const pct =
+                    tiktokSnapshot.vote.totalVotes > 0
+                      ? Math.round((opt.votes / tiktokSnapshot.vote.totalVotes) * 100)
+                      : 0;
+                  return (
+                    <button
+                      key={opt.packId}
+                      type="button"
+                      onClick={() => handleFinishVote(opt.packId)}
+                      className="relative overflow-hidden text-left p-3 rounded-xl bg-[#11031D]/90 hover:bg-[#23063A] border border-[#D4A437]/35 hover:border-[#F6C915] transition-colors cursor-pointer"
+                      title="Click to start this playlist immediately"
+                    >
+                      <div
+                        className="absolute inset-y-0 left-0 bg-[#F6C915]/15 transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                      <div className="relative flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#F6C915] text-[#1D0830] font-black font-mono text-sm flex items-center justify-center shrink-0">
+                            {opt.index}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-black text-white truncate">{opt.name}</div>
+                            <div className="text-[11px] text-[#C8B2DE]">{opt.trackCount} tracks</div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 font-mono">
+                          <div className="text-sm font-black text-[#FFE47A]">{opt.votes}</div>
+                          <div className="text-[10px] text-[#C8B2DE]">{pct}%</div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleFinishVote()}
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#11031D] text-xs font-black cursor-pointer"
+                  >
+                    Start Winner Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNextRoundVote}
+                    className="px-3 py-1.5 rounded-xl bg-[#2B0948] hover:bg-[#3A0E61] border border-[#D4A437]/30 text-[#FFE47A] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    Re-Roll
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelVote}
+                  className="px-3 py-1.5 rounded-xl bg-[#11031D] hover:bg-[#23063A] border border-[#D4A437]/25 text-[#C8B2DE] hover:text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Close Vote
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Vinyl & Track Reveal Centerpiece */}
           <div
@@ -1127,11 +1556,13 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span className="text-[#FFE47A] flex items-center gap-1.5">
                     <Timer className="w-3.5 h-3.5 text-[#F6C915]" />
-                    {liveTimerPhase === 'playing_intro'
-                      ? 'Waiting for intro clip to finish…'
-                      : liveTimerPhase === 'paused'
-                        ? 'Guess Timer Paused'
-                        : 'Live Viewer Guess Countdown'}
+                    {isFullClipActive
+                      ? 'Timer paused — playing full clip'
+                      : liveTimerPhase === 'playing_intro'
+                        ? 'Waiting for intro clip to finish…'
+                        : liveTimerPhase === 'paused'
+                          ? 'Guess Timer Paused'
+                          : 'Live Viewer Guess Countdown'}
                   </span>
                   <div className="flex items-center gap-2">
                     <span
@@ -1227,20 +1658,54 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleExtendClip}
-              disabled={clipDuration >= 30}
-              className={`bg-[#2B0948] hover:bg-[#3A0E61] disabled:opacity-40 border border-[#D4A437]/35 text-[#FFE47A] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                soloOnly
-                  ? 'px-3 sm:px-5 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-xs min-[390px]:text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
-                  : 'px-4 py-3 rounded-2xl text-sm'
-              }`}
-              title="Extend clip length (E)"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>Extend</span>
-            </button>
+            {showFullClipButton ? (
+              <button
+                type="button"
+                onClick={() => void handleToggleFullClip()}
+                disabled={!currentMatch?.previewUrl}
+                className={`${
+                  isFullClipActive
+                    ? 'bg-amber-500 hover:bg-amber-400 text-[#1D0830] border-[#FFE47A]'
+                    : 'bg-[#2B0948] hover:bg-[#3A0E61] text-[#FFE47A] border-[#F6C915]/55'
+                } disabled:opacity-40 border font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  soloOnly
+                    ? 'px-3 sm:px-5 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-xs min-[390px]:text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
+                    : 'px-4 py-3 rounded-2xl text-sm'
+                }`}
+                title={
+                  isFullClipActive
+                    ? 'Stop full 30s clip (E)'
+                    : 'Listen to the full 30s preview clip (E)'
+                }
+              >
+                {isFullClipActive ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span>Stop Full</span>
+                  </>
+                ) : (
+                  <>
+                    <Headphones className="w-4 h-4 shrink-0" />
+                    <span>Full Clip</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleExtendClip}
+                disabled={clipDuration >= 30}
+                className={`bg-[#2B0948] hover:bg-[#3A0E61] disabled:opacity-40 border border-[#D4A437]/35 text-[#FFE47A] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  soloOnly
+                    ? 'px-3 sm:px-5 py-2.5 min-[390px]:py-3 sm:py-3.5 rounded-2xl text-xs min-[390px]:text-sm sm:text-base min-h-[44px] min-[390px]:min-h-[48px]'
+                    : 'px-4 py-3 rounded-2xl text-sm'
+                }`}
+                title="Extend clip length (E)"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Extend</span>
+              </button>
+            )}
 
             {!isRevealed ? (
               <button
@@ -1268,7 +1733,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 title="Next track (N or →)"
               >
                 <span>
-                  {trackIndex + 1 < playableTracks.length ? (
+                  {trackIndex + 1 < roundTracks.length ? (
                     soloOnly ? (
                       <>
                         Next<span className="hidden sm:inline"> Track</span>
@@ -1276,14 +1741,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     ) : (
                       'Next Track'
                     )
+                  ) : !soloOnly && settings.nextRoundVotingEnabled && eligibleVotePacks.length > 0 ? (
+                    'Vote Next Round'
+                  ) : soloOnly ? (
+                    <>
+                      Recap<span className="hidden sm:inline"> &amp; Score</span>
+                    </>
                   ) : (
-                    soloOnly ? (
-                      <>
-                        Recap<span className="hidden sm:inline"> &amp; Score</span>
-                      </>
-                    ) : (
-                      'View Scoreboard'
-                    )
+                    'View Scoreboard'
                   )}
                 </span>
                 <ChevronRight className="w-4 h-4 shrink-0" />
@@ -1617,7 +2082,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 onClick={handleNextTrack}
                 className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#11031D] font-black text-xs sm:text-sm flex items-center gap-1 cursor-pointer shrink-0"
               >
-                <span>{trackIndex + 1 < playableTracks.length ? 'Next' : 'Recap'}</span>
+                <span>{trackIndex + 1 < roundTracks.length ? 'Next' : 'Recap'}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
@@ -1625,7 +2090,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
 
           {/* Subtle Keyboard Hint Footer */}
           <div className="hidden sm:flex items-center justify-between text-[11px] text-[#9E84BA] pt-1">
-            <span>Shortcuts: Space Play/Pause · E Extend · R Reveal · N / → Next</span>
+            <span>Shortcuts: Space Play/Pause · E Extend/Full Clip · R Reveal · N / → Next</span>
             <button
               type="button"
               onClick={onOpenAllTime}
@@ -1667,7 +2132,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="px-1.5 py-0.5 rounded bg-[#11031D] border border-[#D4A437]/25 text-[10px] font-mono text-[#C8B2DE]">
-                      #{trackIndex + 1}/{playableTracks.length}
+                      #{trackIndex + 1}/{roundTracks.length}
                     </span>
                     <button
                       type="button"

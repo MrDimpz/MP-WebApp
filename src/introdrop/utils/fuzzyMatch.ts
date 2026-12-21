@@ -1,26 +1,92 @@
 /**
  * Music-aware string normalization and Levenshtein fuzzy matching.
- * Handles leading "The", "&" vs "and", remaster/feat parentheticals,
- * diacritics, punctuation, and minor spelling typos.
+ * Aggressively strips extraneous edition/version suffixes (remastered, live,
+ * radio edit, anniversary, acoustic, deluxe, feat., years, etc.),
+ * parenthetical/bracketed tags, diacritics, and all punctuation.
  */
-export function normalizeMusicString(raw: string): string {
-  if (!raw) return '';
+
+const EXTRANEOUS_KEYWORDS =
+  '(?:remaster(?:ed)?|live|radio\\s+edit|single\\s+(?:edit|version|mix)|album\\s+(?:edit|version|mix)|original\\s+(?:mix|version|motion\\s+picture|soundtrack|recording)|extended(?:\\s+(?:mix|version|edit))?|club\\s+mix|dub\\s+mix|acoustic(?:\\s+version)?|unplugged|demo(?:\\s+version)?|deluxe(?:\\s+edition)?|bonus(?:\\s+track)?|anniversary(?:\\s+(?:edition|mix|remaster))?|special\\s+edition|expanded\\s+edition|collector\'?s?\\s+edition|mono|stereo|explicit|clean|instrumental|karaoke|remix|mix|edit|version|re-?recorded|taylor\'?s?\\s+version|from\\s+the\\s+vault|official(?:\\s+(?:audio|video|lyric))?|soundtrack|motion\\s+picture|feat\\.?|ft\\.?|featuring|with\\s+[^\\)\\]\\}]+|session|mtv\\s+unplugged|bbc\\s+session|in\\s+concert|at\\s+the\\s+[^\\)\\]\\}]+|\\d{4}(?:\\s+remaster(?:ed)?|\\s+mix|\\s+version|\\s+edit)?)';
+
+const BRACKET_CONTENT_REGEX = /\s*[\(\[\{][^)\]\}]*[\)\]\}]\s*/g;
+const UNCLOSED_BRACKET_REGEX = /\s*[\(\[\{][^)\]\}]*$/;
+
+const EXTRANEOUS_BRACKET_REGEX = new RegExp(
+  `\\s*[\\(\\[\\{][^)\\]\\}]*\\b${EXTRANEOUS_KEYWORDS}\\b[^)\\]\\}]*[\\)\\]\\}]\\s*`,
+  'gi'
+);
+
+const DASH_SUFFIX_REGEX = new RegExp(
+  `\\s*[-–—/:]\\s*(?:(?:19|20)\\d{2}\\s+)?(?:\\d+(?:st|nd|rd|th)\\s+)?(?:${EXTRANEOUS_KEYWORDS}|from\\s+["'“”]?.*|live\\s+(?:at|in|from|on)\\b.*).*$`,
+  'i'
+);
+
+const TRAILING_EXTRANEOUS_REGEX = new RegExp(
+  `\\s+(?:(?:19|20)\\d{2}\\s+)?(?:remastered|remaster|live\\s+version|radio\\s+edit|single\\s+version|album\\s+version|acoustic\\s+version|deluxe\\s+edition|bonus\\s+track|anniversary\\s+edition|mono\\s+version|stereo\\s+version|original\\s+mix|extended\\s+mix|taylor'?s?\\s+version)(?:\\s+(?:19|20)\\d{2})?\\s*$`,
+  'i'
+);
+
+function finalizeNormalizedTokens(text: string): string {
+  return text
+    .replace(/\b(feat\.?|ft\.?|featuring)\b.*$/i, '')
+    .replace(/[&+]/g, ' and ')
+    .replace(/['’`´"]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/^\s*(the|a|an)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripBaseDiacriticsAndLower(raw: string): string {
   return raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s*[\(\[\{][^)\]\}]*[\)\]\}]\s*/g, ' ')
-    .replace(
-      /\s+[-–—]\s*(remaster|radio edit|single version|album version|mono|stereo|live|deluxe|bonus|anniversary).*$/i,
-      ''
-    )
-    .replace(/\b(feat\.?|ft\.?|featuring)\b.*$/i, '')
-    .replace(/[&+]/g, ' and ')
-    .replace(/['’`]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/^\s*(the|a)\s+/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .toLowerCase();
+}
+
+/**
+ * Primary music normalizer: removes ALL bracketed/parenthetical content,
+ * extraneous dash/colon edition suffixes (remastered, live, etc.),
+ * featured artists, and punctuation.
+ */
+export function normalizeMusicString(raw: string): string {
+  if (!raw) return '';
+  let text = stripBaseDiacriticsAndLower(raw);
+  // Iteratively strip brackets (handles nested/multiple parentheticals)
+  let prev = '';
+  while (prev !== text) {
+    prev = text;
+    text = text.replace(BRACKET_CONTENT_REGEX, ' ');
+  }
+  text = text.replace(UNCLOSED_BRACKET_REGEX, ' ');
+  text = text.replace(DASH_SUFFIX_REGEX, '');
+  text = text.replace(TRAILING_EXTRANEOUS_REGEX, '');
+  const cleaned = finalizeNormalizedTokens(text);
+
+  // Fallback if the entire title was wrapped in brackets (e.g. "(Everything I Do)")
+  if (!cleaned) {
+    return normalizeMusicStringKeepNonExtraneousBrackets(raw);
+  }
+  return cleaned;
+}
+
+/**
+ * Secondary normalizer: strips extraneous brackets like "(2011 Remaster)" or "[Live]",
+ * but keeps words from meaningful brackets like "(I Can't Get No) Satisfaction"
+ * with the bracket punctuation removed so both "Satisfaction" and
+ * "I Can't Get No Satisfaction" are accepted.
+ */
+export function normalizeMusicStringKeepNonExtraneousBrackets(raw: string): string {
+  if (!raw) return '';
+  let text = stripBaseDiacriticsAndLower(raw);
+  let prev = '';
+  while (prev !== text) {
+    prev = text;
+    text = text.replace(EXTRANEOUS_BRACKET_REGEX, ' ');
+  }
+  text = text.replace(DASH_SUFFIX_REGEX, '');
+  text = text.replace(TRAILING_EXTRANEOUS_REGEX, '');
+  return finalizeNormalizedTokens(text);
 }
 
 export function levenshteinDistance(a: string, b: string): number {
@@ -47,9 +113,7 @@ export function levenshteinDistance(a: string, b: string): number {
   return prev[n];
 }
 
-export function stringSimilarity(a: string, b: string): number {
-  const na = normalizeMusicString(a);
-  const nb = normalizeMusicString(b);
+function similarityNormalized(na: string, nb: string): number {
   if (!na && !nb) return 1;
   if (!na || !nb) return 0;
   if (na === nb) return 1;
@@ -77,6 +141,12 @@ export function stringSimilarity(a: string, b: string): number {
   return Math.max(levSim, levSim * 0.65 + jaccard * 0.35);
 }
 
+export function stringSimilarity(a: string, b: string): number {
+  const na = normalizeMusicString(a);
+  const nb = normalizeMusicString(b);
+  return similarityNormalized(na, nb);
+}
+
 export interface GuessEvaluation {
   isCorrect: boolean;
   matchedPart: 'title' | 'artist_and_title' | 'close' | 'none';
@@ -88,34 +158,63 @@ export function evaluateTypedGuess(
   targetTitle: string,
   targetArtist: string
 ): GuessEvaluation {
-  const cleanGuess = normalizeMusicString(userGuess);
-  const cleanTitle = normalizeMusicString(targetTitle);
-  const cleanArtist = normalizeMusicString(targetArtist);
+  const guessVariants = Array.from(
+    new Set(
+      [
+        normalizeMusicString(userGuess),
+        normalizeMusicStringKeepNonExtraneousBrackets(userGuess),
+      ].filter((s) => s.length >= 2)
+    )
+  );
 
-  if (!cleanGuess || cleanGuess.length < 2) {
+  if (guessVariants.length === 0) {
     return { isCorrect: false, matchedPart: 'none', similarity: 0 };
   }
 
-  const titleSim = stringSimilarity(cleanGuess, cleanTitle);
-  const combined1 = stringSimilarity(cleanGuess, `${cleanArtist} ${cleanTitle}`);
-  const combined2 = stringSimilarity(cleanGuess, `${cleanTitle} ${cleanArtist}`);
-  const bestCombined = Math.max(combined1, combined2);
+  const titleVariants = Array.from(
+    new Set(
+      [
+        normalizeMusicString(targetTitle),
+        normalizeMusicStringKeepNonExtraneousBrackets(targetTitle),
+      ].filter(Boolean)
+    )
+  );
+  const cleanArtist = normalizeMusicString(targetArtist);
 
-  let splitTitleSim = 0;
-  const dashMatch = userGuess.split(/\s+[-–—]\s+|\s+by\s+/i);
-  if (dashMatch.length === 2) {
-    splitTitleSim = Math.max(
-      stringSimilarity(dashMatch[0], cleanTitle),
-      stringSimilarity(dashMatch[1], cleanTitle)
-    );
+  let bestTitleSim = 0;
+  let bestCombined = 0;
+  let passedTypoTolerance = false;
+
+  const dashSplit = userGuess.split(/\s+[-–—]\s+|\s+by\s+/i);
+
+  for (const cleanGuess of guessVariants) {
+    for (const cleanTitle of titleVariants) {
+      const titleSim = similarityNormalized(cleanGuess, cleanTitle);
+      if (titleSim > bestTitleSim) bestTitleSim = titleSim;
+
+      const distToTitle = levenshteinDistance(cleanGuess, cleanTitle);
+      if (
+        (cleanTitle.length >= 4 && cleanTitle.length <= 8 && distToTitle <= 1) ||
+        (cleanTitle.length > 8 && distToTitle <= 2)
+      ) {
+        passedTypoTolerance = true;
+      }
+
+      if (cleanArtist) {
+        const c1 = similarityNormalized(cleanGuess, `${cleanArtist} ${cleanTitle}`);
+        const c2 = similarityNormalized(cleanGuess, `${cleanTitle} ${cleanArtist}`);
+        bestCombined = Math.max(bestCombined, c1, c2);
+      }
+
+      if (dashSplit.length === 2) {
+        const s0 = similarityNormalized(normalizeMusicString(dashSplit[0]), cleanTitle);
+        const s1 = similarityNormalized(normalizeMusicString(dashSplit[1]), cleanTitle);
+        bestTitleSim = Math.max(bestTitleSim, s0, s1);
+      }
+    }
   }
 
-  const bestTitleSim = Math.max(titleSim, splitTitleSim);
-  const distToTitle = levenshteinDistance(cleanGuess, cleanTitle);
-  const shortTitleTolerance = cleanTitle.length >= 4 && cleanTitle.length <= 8 && distToTitle <= 1;
-  const medTitleTolerance = cleanTitle.length > 8 && distToTitle <= 2;
-
-  if (bestTitleSim >= 0.78 || shortTitleTolerance || medTitleTolerance) {
+  if (bestTitleSim >= 0.78 || passedTypoTolerance) {
     return { isCorrect: true, matchedPart: 'title', similarity: Math.max(bestTitleSim, 0.85) };
   }
 
@@ -123,9 +222,13 @@ export function evaluateTypedGuess(
     return { isCorrect: true, matchedPart: 'artist_and_title', similarity: bestCombined };
   }
 
-  const artistSim = stringSimilarity(cleanGuess, cleanArtist);
-  if (artistSim >= 0.8) {
-    return { isCorrect: false, matchedPart: 'close', similarity: artistSim };
+  if (cleanArtist) {
+    const artistSim = Math.max(
+      ...guessVariants.map((g) => similarityNormalized(g, cleanArtist))
+    );
+    if (artistSim >= 0.8) {
+      return { isCorrect: false, matchedPart: 'close', similarity: artistSim };
+    }
   }
 
   const maxSim = Math.max(bestTitleSim, bestCombined);

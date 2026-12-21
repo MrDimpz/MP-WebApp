@@ -29,6 +29,7 @@ import {
   fetchAdminIntroDropPacks,
 } from './utils/adminPacksApi';
 import { runSequentialTrackLookup, searchTrackOnITunes } from './utils/itunesJsonp';
+import { prepareRandomizedPackOrder } from './utils/roundDeck';
 import {
   loadSoloActivePackId,
   loadSoloActivePackSnapshot,
@@ -74,6 +75,13 @@ const EMPTY_TIKTOK_SNAPSHOT: TikTokRoomSnapshot = {
     revealedAt: null,
     winners: [],
   },
+  vote: {
+    isOpen: false,
+    options: [],
+    totalVotes: 0,
+    winnerPackId: null,
+    winnerPackName: null,
+  },
   chatFeed: [],
   leaderboard: [],
 };
@@ -106,14 +114,15 @@ export default function IntroDropSoloApp() {
       !snap.isTemporary &&
       !snap.id.startsWith('temp-')
     ) {
-      return snap;
+      return prepareRandomizedPackOrder(snap, true);
     }
     const savedId = loadSoloActivePackId();
     const match =
       STARTER_PACKS.find((p) => p.id === savedId) || STARTER_PACKS[0];
-    return clonePack(match);
+    return prepareRandomizedPackOrder(clonePack(match), true);
   });
 
+  const [roundSeed, setRoundSeed] = useState(1);
   const [results, setResults] = useState<RoundResult[]>([]);
   const [sessionScore, setSessionScore] = useState(0);
   const [sessionStreak, setSessionStreak] = useState(0);
@@ -166,7 +175,7 @@ export default function IntroDropSoloApp() {
       const latest = packs.find((p) => p.id === current.id);
       if (!latest) return current;
       if (latest.updatedAt !== current.updatedAt || latest.tracks.length !== current.tracks.length) {
-        return clonePack(latest);
+        return prepareRandomizedPackOrder(clonePack(latest), true);
       }
       return current;
     });
@@ -224,7 +233,7 @@ export default function IntroDropSoloApp() {
       setBatchProgress({
         completed: 0,
         total: needsLookup.length,
-        label: 'Loading song previews…',
+        label: 'Loading audio clips…',
       });
 
       try {
@@ -317,8 +326,9 @@ export default function IntroDropSoloApp() {
         adminPacks.find((p) => p.id === packId) ||
         STARTER_PACKS.find((p) => p.id === packId);
       if (!found) return;
-      const nextPack = clonePack(found);
+      const nextPack = prepareRandomizedPackOrder(clonePack(found), true);
       setActivePack(nextPack);
+      setRoundSeed((s) => s + 1);
       setResults([]);
       setSessionScore(0);
       setSessionStreak(0);
@@ -335,17 +345,9 @@ export default function IntroDropSoloApp() {
   );
 
   const handleShufflePack = useCallback(() => {
-    setActivePack((prev) => {
-      const arr = [...prev.tracks];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = arr[i];
-        arr[i] = arr[j];
-        arr[j] = tmp;
-      }
-      return { ...prev, tracks: arr };
-    });
-    notify('Shuffled tracklist order.', 'info');
+    setActivePack((prev) => prepareRandomizedPackOrder(prev, true));
+    setRoundSeed((s) => s + 1);
+    notify('Dealt a fresh shuffled round of up to 10 songs.', 'info');
   }, [notify]);
 
   const handleRecordRoundResult = useCallback(
@@ -514,6 +516,8 @@ export default function IntroDropSoloApp() {
             onTikTokUpdateConfig={NOOP}
             onTikTokResetLeaderboard={NOOP}
             onStageSync={NOOP}
+            roundSeed={roundSeed}
+            onNotify={notify}
           />
         )}
 
@@ -530,6 +534,8 @@ export default function IntroDropSoloApp() {
             onPauseAudio={audioEngine.pause}
             onPlayAgain={() => {
               handleResetSession();
+              setActivePack((prev) => prepareRandomizedPackOrder(prev, true));
+              setRoundSeed((s) => s + 1);
               setActiveTab('play');
             }}
             onShuffleAndPlay={() => {

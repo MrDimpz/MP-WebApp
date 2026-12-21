@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Database, Globe, Sliders, Trash2, Volume2 } from 'lucide-react';
+import { Database, Globe, RotateCcw, Sliders, Trash2, Vote, Volume2 } from 'lucide-react';
 import type {
   ClipDurationOption,
   CountdownTimerOption,
@@ -9,6 +9,7 @@ import type {
   StorefrontCountry,
 } from '../types/quiz';
 import { clearITunesCache, getITunesCacheCount } from '../utils/itunesJsonp';
+import { clearAllUsedTracks } from '../utils/roundDeck';
 
 interface SettingsViewProps {
   settings: GameSettings;
@@ -31,6 +32,7 @@ const COUNTRIES: Array<{ code: StorefrontCountry; label: string }> = [
 const CLIP_OPTIONS: ClipDurationOption[] = [1, 2, 5, 10, 15, 30];
 const LIVE_TIMER_OPTIONS: LiveGuessTimerOption[] = [0, 10, 15, 20, 30, 45, 60];
 const SOLO_TIMER_OPTIONS: CountdownTimerOption[] = [0, 10, 15, 20, 30];
+const VOTE_DURATION_OPTIONS: Array<15 | 20 | 30 | 45> = [15, 20, 30, 45];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
@@ -44,6 +46,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     clearITunesCache();
     setCacheCount(0);
     onNotify('Cleared local iTunes preview lookup cache.', 'success');
+  };
+
+  const handleResetPlayedHistory = () => {
+    clearAllUsedTracks(soloOnly);
+    onNotify('Reset played-song history for all playlists.', 'success');
   };
 
   return (
@@ -137,10 +144,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </select>
             </label>
           )}
+          {!soloOnly && (
+            <label className="space-y-1.5">
+              <span className="text-xs font-bold text-[#FFE47A] flex items-center gap-1.5">
+                <Vote className="w-3.5 h-3.5 text-[#F6C915]" />
+                Next-Round Vote Duration
+              </span>
+              <select
+                value={settings.voteDurationSeconds ?? 20}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    voteDurationSeconds: Number(e.target.value) as 15 | 20 | 30 | 45,
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl bg-[#11031D] border border-[#D4A437]/30 text-sm text-white"
+              >
+                {VOTE_DURATION_OPTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec} seconds
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         {/* Toggles */}
-        <div className={`grid grid-cols-1 ${soloOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
+        <div className={`grid grid-cols-1 ${soloOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'} gap-3`}>
           <button
             type="button"
             onClick={() => onUpdateSettings({ heardleMode: !settings.heardleMode })}
@@ -166,6 +196,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="text-xs font-black text-[#FFE47A]">Studio Sound FX</div>
             <p className="text-[11px] mt-0.5">Chimes for wins, reveals, and final-5s ticks.</p>
           </button>
+
+          {!soloOnly && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ nextRoundVotingEnabled: !settings.nextRoundVotingEnabled })
+              }
+              className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
+                settings.nextRoundVotingEnabled
+                  ? 'bg-[#F6C915]/15 border-[#F6C915] text-white'
+                  : 'bg-[#11031D] border-[#D4A437]/20 text-[#C8B2DE]'
+              }`}
+            >
+              <div className="text-xs font-black text-[#FFE47A]">Next-Round Chat Vote</div>
+              <p className="text-[11px] mt-0.5">
+                Let chat vote on randomized playlists after each 10-song round.
+              </p>
+            </button>
+          )}
 
           {!soloOnly && (
             <button
@@ -249,21 +298,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center gap-2.5">
             <Database className="w-4 h-4 text-[#F6C915]" />
             <div>
-              <div className="text-xs font-bold text-white">Local iTunes Preview Cache</div>
+              <div className="text-xs font-bold text-white">Local Cache &amp; Non-Repeat History</div>
               <div className="text-[11px] text-[#C8B2DE]">
-                {cacheCount} cached song lookups for instant pack loading.
+                {cacheCount} cached song lookups · Played songs won&apos;t repeat until every track in a category is used.
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleClearCache}
-            disabled={cacheCount === 0}
-            className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 disabled:opacity-40 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear Cache</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetPlayedHistory}
+              className="px-3.5 py-2 rounded-xl bg-[#2B0948] hover:bg-[#3A0E61] border border-[#D4A437]/35 text-[#FFE47A] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Played History</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClearCache}
+              disabled={cacheCount === 0}
+              className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 disabled:opacity-40 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear Cache</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

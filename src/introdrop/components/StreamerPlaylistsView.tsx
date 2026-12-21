@@ -550,7 +550,7 @@ export const StreamerPlaylistsView: React.FC<StreamerPlaylistsViewProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-black text-white flex items-center gap-2">
             <ListMusic className="w-4 h-4 text-[#F6C915]" />
-            <span>Site Created Playlists ({adminPacks.length})</span>
+            <span>Custom Playlists ({adminPacks.length})</span>
           </h3>
           <button
             type="button"
@@ -569,14 +569,14 @@ export const StreamerPlaylistsView: React.FC<StreamerPlaylistsViewProps> = ({
 
         {adminPacks.length === 0 ? (
           <div className="rounded-2xl bg-[#1B052E]/65 border border-[#D4A437]/20 p-5 text-center text-xs text-[#C8B2DE]">
-            No custom site playlists have been published by an admin yet. Pick a Starter Pack below or import a temporary Spotify playlist above.
+            No custom playlists have been published yet. Pick a Starter Pack below or import a temporary Spotify playlist above.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {adminPacks.map((ap) =>
               renderPackCard(
                 ap,
-                'Site Pack',
+                'Playlist',
                 'bg-[#F6C915]/20 border-[#F6C915]/50 text-[#FFE47A]'
               )
             )}

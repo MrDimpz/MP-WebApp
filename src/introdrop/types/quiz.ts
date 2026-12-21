@@ -64,6 +64,8 @@ export interface GameSettings {
   portraitLayout: boolean;
   soundFxEnabled: boolean;
   volume: number;
+  nextRoundVotingEnabled: boolean;
+  voteDurationSeconds: 15 | 20 | 30 | 45;
 }
 
 export interface RoundResult {
@@ -118,6 +120,24 @@ export interface IntroDropOverlayChatItem {
   rank?: number;
 }
 
+export interface IntroDropOverlayVoteOption {
+  index: number;
+  packId: string;
+  name: string;
+  trackCount?: number;
+  votes: number;
+}
+
+export interface IntroDropOverlayVoteState {
+  isOpen: boolean;
+  secondsLeft: number | null;
+  totalSeconds: number;
+  totalVotes: number;
+  pausedForFullClip: boolean;
+  winnerPackName?: string | null;
+  options: IntroDropOverlayVoteOption[];
+}
+
 export interface IntroDropOverlaySnapshot {
   packName: string;
   trackNumber: number;
@@ -146,4 +166,5 @@ export interface IntroDropOverlaySnapshot {
   channelUsername: string;
   hostScore: number;
   hostStreak: number;
+  nextRoundVote?: IntroDropOverlayVoteState | null;
 }

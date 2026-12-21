@@ -10,6 +10,7 @@ import {
   type IntroDropAdminCredentials,
 } from '../utils/adminPacksApi';
 import { runSequentialTrackLookup } from '../utils/itunesJsonp';
+import { sortTracksNeedsAttentionFirst } from '../utils/roundDeck';
 import { loadSettings } from '../utils/storage';
 import { QuizBuilderView } from './QuizBuilderView';
 
@@ -162,11 +163,15 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
               }
               setActivePack((prev) => {
                 if (prev.id !== targetPack.id) return prev;
+                const nextTracks = prev.tracks.map((t) =>
+                  t.id === trackId ? { ...t, ...patch } : t
+                );
                 return {
                   ...prev,
-                  tracks: prev.tracks.map((t) =>
-                    t.id === trackId ? { ...t, ...patch } : t
-                  ),
+                  tracks:
+                    patch.status === 'not_found' || patch.status === 'low_confidence'
+                      ? sortTracksNeedsAttentionFirst(nextTracks)
+                      : nextTracks,
                   updatedAt: new Date().toISOString(),
                 };
               });
@@ -175,6 +180,7 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
         );
 
         if (!outcome.cancelled) {
+          const sortedTracks = sortTracksNeedsAttentionFirst(workingTracks);
           const updatedSnapshot: QuizPack = {
             ...targetPack,
             name: activePackRef.current.id === targetPack.id ? activePackRef.current.name : targetPack.name,
@@ -182,9 +188,12 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
               activePackRef.current.id === targetPack.id
                 ? activePackRef.current.description
                 : targetPack.description,
-            tracks: workingTracks,
+            tracks: sortedTracks,
             updatedAt: new Date().toISOString(),
           };
+          setActivePack((prev) =>
+            prev.id === targetPack.id ? { ...prev, tracks: sortedTracks } : prev
+          );
           const autoPublished =
             !updatedSnapshot.isStarter &&
             !updatedSnapshot.id.startsWith('starter-') &&
@@ -192,12 +201,13 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
               ? await persistPackSilently(updatedSnapshot)
               : null;
 
+          const needsAttentionCount = outcome.lowConfidence + outcome.failed;
           notify(
             `Audio sync done: ${outcome.matched} matched${
               outcome.lowConfidence ? `, ${outcome.lowConfidence} to review` : ''
             }${outcome.failed ? `, ${outcome.failed} unavailable` : ''}${
-              autoPublished ? ' — published to IntroDrop Solo & Live!' : '.'
-            }`,
+              needsAttentionCount > 0 ? ' (moved to top of list)' : ''
+            }${autoPublished ? ' — published to IntroDrop Solo & Live!' : '.'}`,
             outcome.matched > 0 ? 'success' : 'warning'
           );
         }
@@ -355,6 +365,7 @@ export const AdminIntroDropBuilderSection: React.FC<AdminIntroDropBuilderSection
           imported.id.startsWith('starter-') || imported.id.startsWith('temp-')
             ? `admin-pack-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
             : imported.id,
+        tracks: sortTracksNeedsAttentionFirst(imported.tracks),
         isStarter: false,
         isAdminPack: true,
         isTemporary: false,

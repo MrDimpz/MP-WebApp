@@ -20,6 +20,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   portraitLayout: false,
   soundFxEnabled: true,
   volume: 0.85,
+  nextRoundVotingEnabled: false,
+  voteDurationSeconds: 20,
 };
 
 export const DEFAULT_SOLO_SETTINGS: GameSettings = {
@@ -33,6 +35,8 @@ export const DEFAULT_SOLO_SETTINGS: GameSettings = {
   portraitLayout: false,
   soundFxEnabled: true,
   volume: 0.85,
+  nextRoundVotingEnabled: false,
+  voteDurationSeconds: 20,
 };
 
 function stripTrackAlternatives(pack: QuizPack): QuizPack {

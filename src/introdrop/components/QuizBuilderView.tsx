@@ -30,6 +30,7 @@ import type {
   QuizTrack,
 } from '../types/quiz';
 import { searchTrackOnITunes } from '../utils/itunesJsonp';
+import { sortTracksNeedsAttentionFirst } from '../utils/roundDeck';
 import { exportPackAsJsonFile, parseImportedPackJson } from '../utils/storage';
 import {
   createPendingTracks,
@@ -144,7 +145,7 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
     const updated: QuizPack = {
       ...pack,
       updatedAt: new Date().toISOString(),
-      tracks: replaceExisting ? added : [...pack.tracks, ...added],
+      tracks: sortTracksNeedsAttentionFirst(replaceExisting ? added : [...pack.tracks, ...added]),
     };
     onUpdatePack(updated);
     setBulkText('');
@@ -232,7 +233,7 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
         const updated: QuizPack = {
           ...pack,
           updatedAt: new Date().toISOString(),
-          tracks: [...pack.tracks, ...added],
+          tracks: sortTracksNeedsAttentionFirst([...pack.tracks, ...added]),
         };
         onUpdatePack(updated);
         setSpotifyUrl('');
@@ -283,7 +284,10 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
     try {
       const text = await file.text();
       const imported = parseImportedPackJson(text);
-      onImportPack(imported);
+      onImportPack({
+        ...imported,
+        tracks: sortTracksNeedsAttentionFirst(imported.tracks),
+      });
       onNotify(`Imported "${imported.name}" (${imported.tracks.length} tracks).`, 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Invalid JSON quiz pack.', 'error');
@@ -342,20 +346,21 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
 
   const applySwapCandidate = (candidate: ITunesTrackCandidate) => {
     if (!swapTrack) return;
+    const nextTracks = pack.tracks.map((t) =>
+      t.id === swapTrack.id
+        ? {
+            ...t,
+            status: candidate.previewUrl ? ('matched' as const) : ('not_found' as const),
+            statusNote: undefined,
+            selectedMatch: candidate,
+            alternatives: swapResults.length > 0 ? swapResults : t.alternatives,
+          }
+        : t
+    );
     onUpdatePack({
       ...pack,
       updatedAt: new Date().toISOString(),
-      tracks: pack.tracks.map((t) =>
-        t.id === swapTrack.id
-          ? {
-              ...t,
-              status: candidate.previewUrl ? 'matched' : 'not_found',
-              statusNote: undefined,
-              selectedMatch: candidate,
-              alternatives: swapResults.length > 0 ? swapResults : t.alternatives,
-            }
-          : t
-      ),
+      tracks: sortTracksNeedsAttentionFirst(nextTracks),
     });
     setSwapTrack(null);
     onNotify(`Updated match to "${candidate.trackName}" by ${candidate.artistName}.`, 'success');
@@ -648,9 +653,9 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
               </h3>
               <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono mt-0.5">
                 <span className="text-emerald-300 font-bold">{stats.matched} matched</span>
-                {stats.low > 0 && <span className="text-[#FFE47A]">{stats.low} review</span>}
+                {stats.low > 0 && <span className="text-[#FFE47A] font-bold">{stats.low} review (top)</span>}
                 {stats.pending > 0 && <span className="text-[#C8B2DE]">{stats.pending} pending</span>}
-                {stats.missing > 0 && <span className="text-rose-300">{stats.missing} missing</span>}
+                {stats.missing > 0 && <span className="text-rose-300 font-bold">{stats.missing} missing (top)</span>}
               </div>
             </div>
 
@@ -741,10 +746,18 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
               pack.tracks.map((track, idx) => {
                 const match = track.selectedMatch;
                 const isThisPlaying = audioState.isPlaying && audioState.activeTrackId === track.id;
+                const isMissing = track.status === 'not_found';
+                const isReview = track.status === 'low_confidence';
                 return (
                   <div
                     key={track.id}
-                    className="p-3 rounded-xl bg-[#23063A]/65 border border-[#D4A437]/20 flex flex-col sm:flex-row sm:items-center gap-3"
+                    className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center gap-3 ${
+                      isMissing
+                        ? 'bg-rose-950/35 border-rose-400/50'
+                        : isReview
+                          ? 'bg-amber-950/30 border-[#F6C915]/55'
+                          : 'bg-[#23063A]/65 border-[#D4A437]/20'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <span className="w-6 text-center text-xs font-mono font-bold text-[#B89FD4] shrink-0">
@@ -763,11 +776,17 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                           {track.status === 'matched' && (
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                           )}
-                          {track.status === 'low_confidence' && (
-                            <AlertTriangle className="w-3.5 h-3.5 text-[#F6C915] shrink-0" />
+                          {isReview && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[#FFE47A] shrink-0">
+                              <AlertTriangle className="w-3.5 h-3.5 text-[#F6C915]" />
+                              Review
+                            </span>
                           )}
-                          {track.status === 'not_found' && (
-                            <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          {isMissing && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-rose-300 shrink-0">
+                              <XCircle className="w-3.5 h-3.5 text-rose-400" />
+                              Missing
+                            </span>
                           )}
                           {track.status === 'searching' && (
                             <Loader2 className="w-3.5 h-3.5 text-[#F6C915] animate-spin shrink-0" />

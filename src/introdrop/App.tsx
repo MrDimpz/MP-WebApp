@@ -36,6 +36,7 @@ import {
   fetchAdminIntroDropPacks,
 } from './utils/adminPacksApi';
 import { runSequentialTrackLookup, searchTrackOnITunes } from './utils/itunesJsonp';
+import { SONGS_PER_ROUND, prepareRandomizedPackOrder } from './utils/roundDeck';
 import { playStudioFx } from './utils/soundFx';
 import {
   loadActivePackId,
@@ -81,15 +82,17 @@ export default function IntroDropApp() {
       !snap.isTemporary &&
       !snap.id.startsWith('temp-')
     ) {
-      return snap;
+      return prepareRandomizedPackOrder(snap, false);
     }
     const savedId = loadActivePackId();
     const match =
       STARTER_PACKS.find((p) => p.id === savedId) ||
       STARTER_PACKS[0];
-    return clonePack(match);
+    return prepareRandomizedPackOrder(clonePack(match), false);
   });
 
+  const [roundSeed, setRoundSeed] = useState(1);
+  const [autoOpenVoteSignal, setAutoOpenVoteSignal] = useState(0);
   const [results, setResults] = useState<RoundResult[]>([]);
   const [sessionScore, setSessionScore] = useState(0);
   const [sessionStreak, setSessionStreak] = useState(0);
@@ -108,7 +111,7 @@ export default function IntroDropApp() {
   // Synced overlay state
   const [stageSync, setStageSync] = useState<LiveStageSyncState>({
     trackNumber: 1,
-    totalTracks: activePack.tracks.length,
+    totalTracks: Math.min(SONGS_PER_ROUND, activePack.tracks.length),
     clipDuration: settings.defaultClipDuration,
     isRevealed: false,
     roundOutcome: 'idle',
@@ -119,6 +122,7 @@ export default function IntroDropApp() {
     artworkUrl: '',
     liveGuessLeft: null,
     liveTimerPhase: 'idle',
+    nextRoundVote: null,
   });
   const [syncedOverlaySnapshot, setSyncedOverlaySnapshot] =
     useState<IntroDropOverlaySnapshot | null>(null);
@@ -167,7 +171,7 @@ export default function IntroDropApp() {
         const latest = packs.find((p) => p.id === current.id);
         if (!latest) return current;
         if (latest.updatedAt !== current.updatedAt || latest.tracks.length !== current.tracks.length) {
-          return clonePack(latest);
+          return prepareRandomizedPackOrder(clonePack(latest), false);
         }
         return current;
       });
@@ -227,7 +231,7 @@ export default function IntroDropApp() {
       const controller = new AbortController();
       fetchAbortRef.current = controller;
       setIsBatchFetching(true);
-      setBatchProgress({ completed: 0, total: needsLookup.length, label: 'Starting iTunes lookup…' });
+      setBatchProgress({ completed: 0, total: needsLookup.length, label: 'Loading audio clips…' });
 
       try {
         const outcome = await runSequentialTrackLookup(
@@ -332,8 +336,9 @@ export default function IntroDropApp() {
         adminPacks.find((p) => p.id === packId) ||
         STARTER_PACKS.find((p) => p.id === packId);
       if (!found) return;
-      const nextPack = clonePack(found);
+      const nextPack = prepareRandomizedPackOrder(clonePack(found), false);
       setActivePack(nextPack);
+      setRoundSeed((s) => s + 1);
       setResults([]);
       setSessionScore(0);
       setSessionStreak(0);
@@ -352,14 +357,18 @@ export default function IntroDropApp() {
     (tempPack: QuizPack, autoFetch = true) => {
       cancelBatchFetch();
       audioEngine.stop();
-      const normalized: QuizPack = {
-        ...clonePack(tempPack),
-        isStarter: false,
-        isAdminPack: false,
-        isTemporary: true,
-      };
+      const normalized: QuizPack = prepareRandomizedPackOrder(
+        {
+          ...clonePack(tempPack),
+          isStarter: false,
+          isAdminPack: false,
+          isTemporary: true,
+        },
+        false
+      );
       setTempPacks((prev) => [normalized, ...prev]);
       setActivePack(normalized);
+      setRoundSeed((s) => s + 1);
       setResults([]);
       setSessionScore(0);
       setSessionStreak(0);
@@ -378,7 +387,8 @@ export default function IntroDropApp() {
         cancelBatchFetch();
         audioEngine.stop();
         const fallback = adminPacks[0] ?? STARTER_PACKS[0];
-        setActivePack(clonePack(fallback));
+        setActivePack(prepareRandomizedPackOrder(clonePack(fallback), false));
+        setRoundSeed((s) => s + 1);
       }
       notify('Removed temporary playlist.', 'info');
     },
@@ -391,17 +401,9 @@ export default function IntroDropApp() {
   );
 
   const handleShufflePack = useCallback(() => {
-    setActivePack((prev) => {
-      const arr = [...prev.tracks];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = arr[i];
-        arr[i] = arr[j];
-        arr[j] = tmp;
-      }
-      return { ...prev, tracks: arr };
-    });
-    notify('Shuffled tracklist order.', 'info');
+    setActivePack((prev) => prepareRandomizedPackOrder(prev, false));
+    setRoundSeed((s) => s + 1);
+    notify('Dealt a fresh shuffled round of up to 10 songs.', 'info');
   }, [notify]);
 
   const handleRecordRoundResult = useCallback((res: RoundResult) => {
@@ -498,6 +500,7 @@ export default function IntroDropApp() {
       channelUsername: snap.channelUsername,
       hostScore: sessionScore,
       hostStreak: sessionStreak,
+      nextRoundVote: stageSync.nextRoundVote ?? null,
     };
   }, [
     activePack.name,
@@ -651,7 +654,13 @@ export default function IntroDropApp() {
             onTikTokSendLocalChat={tiktokQuiz.sendLocalChat}
             onTikTokUpdateConfig={tiktokQuiz.updateConfig}
             onTikTokResetLeaderboard={tiktokQuiz.resetLeaderboard}
+            onTikTokStartVote={tiktokQuiz.startVote}
+            onTikTokCloseVote={tiktokQuiz.closeVote}
+            onTikTokCancelVote={tiktokQuiz.cancelVote}
             onStageSync={setStageSync}
+            onNotify={notify}
+            roundSeed={roundSeed}
+            autoOpenVoteSignal={autoOpenVoteSignal}
           />
         )}
 
@@ -688,6 +697,8 @@ export default function IntroDropApp() {
             onPauseAudio={audioEngine.pause}
             onPlayAgain={() => {
               handleResetSession();
+              setActivePack((prev) => prepareRandomizedPackOrder(prev, false));
+              setRoundSeed((s) => s + 1);
               setActiveTab('play');
             }}
             onShuffleAndPlay={() => {
@@ -695,6 +706,14 @@ export default function IntroDropApp() {
               handleShufflePack();
               setActiveTab('play');
             }}
+            onStartNextRoundVote={
+              settings.nextRoundVotingEnabled
+                ? () => {
+                    setActiveTab('play');
+                    setAutoOpenVoteSignal((n) => n + 1);
+                  }
+                : undefined
+            }
             onOpenAllTime={handleOpenAllTime}
             onResetTikTokBoard={tiktokQuiz.resetLeaderboard}
           />

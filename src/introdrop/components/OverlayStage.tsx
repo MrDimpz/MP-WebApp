@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, Disc3, Flame, Music2, Radio, Timer, Trophy } from 'lucide-react';
+import { Crown, Disc3, Flame, Headphones, Music2, Radio, Timer, Trophy, Vote } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
 import { OverlayAllTimeScoreboard } from '@/components/interactive-games/overlay-all-time-scoreboard';
@@ -48,6 +48,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
     channelUsername: '',
     hostScore: 0,
     hostStreak: 0,
+    nextRoundVote: null,
   };
 
   const timerPct =
@@ -112,10 +113,113 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
           </div>
         )}
 
-        {/* Full-Height Body: Top 2/3 Stage & Winners + Bottom 1/3 Session Leaders */}
+        {/* Full-Height Body: Top 2/3 Stage & Winners (or Next-Round Vote) + Bottom 1/3 Session Leaders */}
         <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-3.5 p-3 sm:p-4 overflow-hidden">
-          {/* TOP TWO-THIRDS: Enlarged Core Stage + Round Winners */}
+          {/* TOP TWO-THIRDS: Next-Round Vote OR Enlarged Core Stage + Round Winners */}
           <div className="flex-[2] min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
+            {s.nextRoundVote?.isOpen ? (
+              <div className="flex-1 min-h-0 flex flex-col justify-between rounded-2xl bg-[#11031D]/90 border-2 border-[#F6C915]/65 p-4 sm:p-5 gap-3 shadow-[0_12px_34px_rgba(0,0,0,0.5)]">
+                <div className="shrink-0 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-[#F6C915]/20 border border-[#F6C915]/55 flex items-center justify-center text-[#F6C915] shrink-0">
+                        <Vote className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-lg sm:text-2xl font-black uppercase tracking-wide text-[#FFE47A] leading-tight">
+                          Vote For Next Round!
+                        </h2>
+                        <p className="text-xs sm:text-sm font-bold text-[#D6CBE2]">
+                          Type 1–{s.nextRoundVote.options.length} in chat · {s.nextRoundVote.totalVotes}{' '}
+                          vote{s.nextRoundVote.totalVotes === 1 ? '' : 's'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {s.nextRoundVote.pausedForFullClip ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-[#F6C915]/55 text-xs sm:text-sm font-black text-[#FFE47A] shrink-0">
+                        <Headphones className="w-4 h-4" />
+                        Full Clip Playing
+                      </span>
+                    ) : s.nextRoundVote.secondsLeft !== null ? (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-mono text-base sm:text-lg font-black shrink-0 ${
+                          s.nextRoundVote.secondsLeft <= 5
+                            ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                            : 'bg-emerald-500/20 text-emerald-200'
+                        }`}
+                      >
+                        <Timer className="w-4 h-4" />
+                        {s.nextRoundVote.secondsLeft}s
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {s.nextRoundVote.totalSeconds > 0 && s.nextRoundVote.secondsLeft !== null && (
+                    <div className="h-2.5 w-full rounded-full bg-[#23063A] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          s.nextRoundVote.secondsLeft <= 5
+                            ? 'bg-gradient-to-r from-rose-500 to-amber-400'
+                            : 'bg-gradient-to-r from-emerald-400 to-[#F6C915]'
+                        }`}
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.min(
+                              100,
+                              (s.nextRoundVote.secondsLeft / s.nextRoundVote.totalSeconds) * 100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 content-center">
+                  {s.nextRoundVote.options.map((opt) => {
+                    const pct =
+                      s.nextRoundVote && s.nextRoundVote.totalVotes > 0
+                        ? Math.round((opt.votes / s.nextRoundVote.totalVotes) * 100)
+                        : 0;
+                    return (
+                      <div
+                        key={opt.packId}
+                        className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-[#1B052E]/95 border border-[#D4A437]/45 px-3.5 py-3 flex items-center justify-between gap-3"
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#F6C915]/28 to-[#F6C915]/10 transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                        <div className="relative flex items-center gap-3 min-w-0">
+                          <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#F6C915] text-[#1D0830] font-black font-mono text-lg sm:text-xl flex items-center justify-center shrink-0 shadow">
+                            {opt.index}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm sm:text-base font-black text-white leading-tight line-clamp-2">
+                              {opt.name}
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#C8B2DE]">
+                              {opt.trackCount} tracks
+                            </div>
+                          </div>
+                        </div>
+                        <div className="relative text-right shrink-0 font-mono">
+                          <div className="text-lg sm:text-xl font-black text-[#FFE47A] tabular-nums">
+                            {opt.votes}
+                          </div>
+                          <div className="text-[11px] font-bold text-[#C8B2DE] tabular-nums">
+                            {pct}%
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+            <>
             {/* Hero Stage: Vinyl + Prompt/Reveal + Full-Size Audio Waveform */}
             <div className="flex-1 min-h-0 grid grid-cols-[165px_1fr] sm:grid-cols-[220px_1fr] md:grid-cols-[248px_1fr] gap-4 sm:gap-6 items-center">
               <div className="flex items-center justify-center">
@@ -260,6 +364,8 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
                   ))}
                 </div>
               </div>
+            )}
+            </>
             )}
           </div>
 
