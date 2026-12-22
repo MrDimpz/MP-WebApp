@@ -162,6 +162,15 @@ export const INTERACTIVE_GAMES_META: InteractiveGameMeta[] = [
     winsLabel: 'Wins',
   },
   {
+    id: 'multiworm',
+    title: 'MultiWorm Live',
+    shortTitle: 'MultiWorm',
+    route: '/interactive-games/multiworm',
+    defaultSort: 'wins',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
     id: 'lexi',
     title: 'Lexi Tiles',
     shortTitle: 'Lexi Tiles',

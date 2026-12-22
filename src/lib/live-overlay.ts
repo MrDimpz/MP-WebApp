@@ -107,6 +107,7 @@ const ALLOWED_FIRESTORE_GAMES = new Set([
   'pointlessint',
   'flipgridint',
   'introdrop',
+  'multiworm',
 ]);
 const MAX_FIRESTORE_STATE_BYTES = 48_000;
 

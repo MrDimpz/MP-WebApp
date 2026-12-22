@@ -142,6 +142,12 @@ const INTERACTIVE_MOBILE_GAMES: MobileGameSelectorItem[] = [
     to: '/interactive-games/introdrop',
     thumbnail: '/introdrop-website-thumbnail.svg',
   },
+  {
+    id: 'multiworm',
+    title: 'MultiWorm Live',
+    to: '/interactive-games/multiworm',
+    thumbnail: '/multiworm-website-thumbnail.svg',
+  },
 ];
 
 export function InteractiveGamesPage() {
@@ -1239,6 +1245,59 @@ export function InteractiveGamesPage() {
                 <LiveOverlayButton
                   gameTitle="IntroDrop Live"
                   gameSlug="introdrop"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="715 × 760 or 1430 × 1520"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
+            </div>
+          </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('multiworm')}
+                <span className="card-number">16 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/multiworm"
+              className="game-art game-art-thumb"
+              aria-label="Play MultiWorm Live interactive TikTok LIVE artillery battle royale"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/multiworm-website-thumbnail.svg"
+                alt="Preview of MultiWorm Live destructible green hills, 60-player worms with bazookas, trajectory arcs, wind gauge, and 715x760 TikTok LIVE overlay"
+              />
+            </Link>
+            <h3>MultiWorm Live</h3>
+            <p>
+              Launch a 60-player destructible-terrain artillery battle royale live in TikTok chat!
+              Viewers type <code>!join</code> to parachute onto the island, switch aim with{' '}
+              <code>left</code>/<code>right</code>, and fire bazookas with{' '}
+              <code>angle power</code> (like <code>45 80</code>) across Simultaneous or Sequential
+              rounds with live wind, scorched craters, roster tethers, bots, and a synced 715×760
+              LIVE Studio Overlay.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/multiworm">
+                Play MultiWorm Live{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('multiworm', 'MultiWorm Live')}
+                <LiveOverlayButton
+                  gameTitle="MultiWorm Live"
+                  gameSlug="multiworm"
                   streamerHandle={activeStreamer?.username}
                   recommendedSize="715 × 760 or 1430 × 1520"
                   label="LIVE Overlay"

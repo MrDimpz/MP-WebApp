@@ -48,11 +48,42 @@ export interface LiveGiftEvent {
   _seq?: number;
 }
 
+export interface LiveRoomMember {
+  id: string;
+  userId: string;
+  uniqueId: string;
+  nickname: string;
+  avatar: string;
+  isPrivate: boolean;
+  isAnonymous?: boolean;
+  isModerator?: boolean;
+  isSubscriber?: boolean;
+  isFollower?: boolean;
+  rank?: number;
+  score?: number;
+  source: "ranked" | "joined" | "chat" | "gift" | "like" | "social" | "private";
+  joinedAt: number;
+  lastSeenAt: number;
+  messageCount: number;
+}
+
+export interface LiveRoomPresenceEvent {
+  viewerCount: number;
+  anonymousCount: number;
+  totalViewerCount: number;
+  members: LiveRoomMember[];
+  updatedAt: number;
+  gameId?: string;
+}
+
 export interface LiveStatusEvent {
   connected: boolean;
   reconnecting?: boolean;
   directConnected?: boolean;
   connectionMode?: "direct" | "relay" | "test";
+  viewerCount?: number;
+  anonymousCount?: number;
+  roomPresence?: LiveRoomPresenceEvent | null;
   rateLimited?: boolean;
   rateLimitResetAt?: number;
   username?: string;
@@ -293,6 +324,7 @@ export function attachResilientChatListeners(params: {
   onLike?: (data: any) => void;
   onGift?: (data: any) => void;
   onStatus?: (status: LiveStatusEvent) => void;
+  onPresence?: (presence: LiveRoomPresenceEvent) => void;
   deduplicator?: EventDeduplicator;
 }): () => void {
   if (params.gameId) {
@@ -350,6 +382,15 @@ export function attachResilientChatListeners(params: {
       }),
     );
   }
+  if (params.onPresence) {
+    unsubs.push(
+      liveChatBridge.onPresence((presence) => {
+        if (!params.gameId || !presence.gameId || presence.gameId === params.gameId) {
+          params.onPresence?.(presence);
+        }
+      }),
+    );
+  }
 
   return () => {
     unsubs.forEach((u) => u());
@@ -372,8 +413,10 @@ class LiveChatBridge {
   private chatListeners = new Set<Listener<LiveChatCommentEvent>>();
   private likeListeners = new Set<Listener<LiveLikeEvent>>();
   private giftListeners = new Set<Listener<LiveGiftEvent>>();
+  private presenceListeners = new Set<Listener<LiveRoomPresenceEvent>>();
 
   private currentStatus: LiveStatusEvent = { connected: false };
+  private currentPresence: LiveRoomPresenceEvent | null = null;
   private initialized = false;
   private sessionId = "isolated_default";
   private customSessionId: string | null = null;
@@ -429,6 +472,7 @@ class LiveChatBridge {
     this.lastSeq = 0;
     this.seenSeqs.clear();
     this.currentStatus = { connected: false, gameId: clean };
+    this.currentPresence = null;
     this.sessionId = getLiveConnectionSessionId(clean);
     this.syncSocketMembership();
   }
@@ -453,7 +497,8 @@ class LiveChatBridge {
       this.statusListeners.size > 0 ||
       this.chatListeners.size > 0 ||
       this.likeListeners.size > 0 ||
-      this.giftListeners.size > 0
+      this.giftListeners.size > 0 ||
+      this.presenceListeners.size > 0
     );
   }
 
@@ -560,12 +605,19 @@ class LiveChatBridge {
         this.activeUsername = "";
         this.activeIsTestMode = false;
         this.explicitlyDisconnected = true;
+        this.currentPresence = null;
         this.updateStatus({
           connected: false,
           username: "",
           roomId: "",
           gameId: this.activeGameId,
         });
+      });
+
+      this.socket.on("room-presence", (data: LiveRoomPresenceEvent) => {
+        if (this.explicitlyDisconnected) return;
+        if (this.activeGameId && data?.gameId && data.gameId !== this.activeGameId) return;
+        this.updatePresence(data);
       });
 
       this.socket.on("chat-message", (data: LiveChatCommentEvent) => {
@@ -657,6 +709,11 @@ class LiveChatBridge {
     this.statusListeners.forEach((cb) => cb(status));
   }
 
+  private updatePresence(presence: LiveRoomPresenceEvent) {
+    this.currentPresence = presence;
+    this.presenceListeners.forEach((cb) => cb(presence));
+  }
+
   private async pollEvents() {
     const now = Date.now();
     if (this.pollInFlight || now < this.httpCooldownUntil || this.explicitlyDisconnected) return;
@@ -719,6 +776,8 @@ class LiveChatBridge {
             reconnecting: Boolean(data.reconnecting),
             directConnected: Boolean(data.directConnected),
             connectionMode: data.connectionMode,
+            viewerCount: typeof data.viewerCount === "number" ? data.viewerCount : undefined,
+            anonymousCount: typeof data.anonymousCount === "number" ? data.anonymousCount : undefined,
             rateLimited: Boolean(data.rateLimited),
             rateLimitResetAt: data.rateLimitResetAt,
             notice: data.notice,
@@ -758,6 +817,13 @@ class LiveChatBridge {
             });
           }
         }
+      }
+
+      if (data.roomPresence && typeof data.roomPresence === "object") {
+        this.updatePresence({
+          ...data.roomPresence,
+          gameId: this.activeGameId,
+        });
       }
 
       if (Array.isArray(data.events)) {
@@ -858,6 +924,12 @@ class LiveChatBridge {
           return { connected: false, gameId: targetGameId };
         }
         this.updateStatus(data);
+        if (data.roomPresence && typeof data.roomPresence === "object") {
+          this.updatePresence({
+            ...data.roomPresence,
+            gameId: targetGameId,
+          });
+        }
         return data;
       }
     } catch {
@@ -885,6 +957,7 @@ class LiveChatBridge {
     this.explicitlyDisconnected = true;
     this.activeUsername = "";
     this.activeIsTestMode = false;
+    this.currentPresence = null;
     this.updateStatus({
       connected: false,
       username: "",
@@ -951,6 +1024,15 @@ class LiveChatBridge {
     this.init();
     this.giftListeners.add(cb);
     return () => this.giftListeners.delete(cb);
+  }
+
+  public onPresence(cb: Listener<LiveRoomPresenceEvent>): () => void {
+    this.init();
+    this.presenceListeners.add(cb);
+    if (this.currentPresence) {
+      cb(this.currentPresence);
+    }
+    return () => this.presenceListeners.delete(cb);
   }
 
   public emitSimulatedChat(username: string, comment: string) {

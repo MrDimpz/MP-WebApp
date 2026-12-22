@@ -9,6 +9,7 @@ import { fileURLToPath } from "url";
 import * as tiktokLiveConnector from "tiktok-live-connector";
 import {
   tiktokLivePool,
+  type NormalizedRoomPresence,
   type UpstreamStatusSnapshot,
 } from "./server/tiktok-live-pool.ts";
 import { mountInkStream } from "./server/inkstream/mountInkStream.ts";
@@ -1605,6 +1606,9 @@ async function startServer() {
     session.connectedRoomId = null;
     session.directConnected = false;
     session.reconnecting = false;
+    session.viewerCount = 0;
+    session.anonymousCount = 0;
+    session.roomPresence = null;
     session.rateLimited = false;
     session.rateLimitResetAt = 0;
     session.lastNotice = "";
@@ -1665,6 +1669,8 @@ async function startServer() {
       reconnecting: Boolean(session.reconnecting),
       directConnected: Boolean(session.directConnected),
       connectionMode,
+      viewerCount: isConnected ? Number(session.viewerCount) || 0 : 0,
+      anonymousCount: isConnected ? Number(session.anonymousCount) || 0 : 0,
       rateLimited: Boolean(session.rateLimited),
       rateLimitResetAt: session.rateLimitResetAt || undefined,
       notice: session.lastNotice || undefined,
@@ -1688,6 +1694,8 @@ async function startServer() {
       provider: statusPayload.provider,
       directConnected: statusPayload.directConnected,
       connectionMode: statusPayload.connectionMode,
+      viewerCount: statusPayload.viewerCount,
+      anonymousCount: statusPayload.anonymousCount,
       rateLimited: statusPayload.rateLimited,
       notice: statusPayload.notice,
     };
@@ -1711,6 +1719,8 @@ async function startServer() {
     session.directConnected = snap.directConnected;
     session.reconnecting = snap.reconnecting;
     session.connectedRoomId = snap.roomId || `LIVE_${session.connectedUsername}`;
+    session.viewerCount = Number(snap.viewerCount) || 0;
+    session.anonymousCount = Number(snap.anonymousCount) || 0;
     session.rateLimited = snap.rateLimited;
     session.rateLimitResetAt = snap.rateLimitResetAt || 0;
     session.lastNotice = snap.notice || "";
@@ -1806,15 +1816,33 @@ async function startServer() {
         onStatus: (nextSnap) => {
           applyUpstreamSnapshotToSession(session, nextSnap, gameId);
         },
+        onRoomPresence: (presence: NormalizedRoomPresence) => {
+          if (session.explicitlyDisconnected || session.isTestMode) return;
+          session.viewerCount = presence.viewerCount;
+          session.anonymousCount = presence.anonymousCount;
+          session.roomPresence = presence;
+          session.lastActiveAt = Date.now();
+          io.to(`session:${session.sessionId}`).emit("room-presence", {
+            ...presence,
+            ...(gameId ? { gameId } : {}),
+          });
+        },
       },
       { forceReconnect },
     );
 
     applyUpstreamSnapshotToSession(session, snap, gameId);
+    const initialPresence = tiktokLivePool.getRoomPresence(cleanUsername);
+    if (initialPresence) {
+      session.roomPresence = initialPresence;
+      session.viewerCount = initialPresence.viewerCount;
+      session.anonymousCount = initialPresence.anonymousCount;
+    }
 
     return {
       ok: true,
       ...buildSessionStatusPayload(session, gameId),
+      roomPresence: session.roomPresence || null,
     };
   }
 
@@ -2123,6 +2151,7 @@ async function startServer() {
     res.json({
       ok: true,
       ...buildSessionStatusPayload(session, gameId),
+      roomPresence: session.roomPresence || null,
       seq: session.eventSeq,
       events,
     });
@@ -3503,6 +3532,12 @@ async function startServer() {
           "tiktok-status",
           buildSessionStatusPayload(switched, socketGameId || undefined),
         );
+        if (switched.roomPresence) {
+          socket.emit("room-presence", {
+            ...switched.roomPresence,
+            ...(socketGameId ? { gameId: socketGameId } : {}),
+          });
+        }
       }
     });
 

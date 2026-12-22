@@ -109,10 +109,12 @@ const FeudGamePage = lazyWithRetry(() => import('@/routes/feud-game'));
 const PointlessGamePage = lazyWithRetry(() => import('@/routes/pointless-game'));
 const FlipGridGamePage = lazyWithRetry(() => import('@/routes/flipgrid-game'));
 const IntroDropGamePage = lazyWithRetry(() => import('@/routes/introdrop-game'));
+const MultiWormGamePage = lazyWithRetry(() => import('@/routes/multiworm-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
 const CakePingPage = lazyWithRetry(() => import('@/routes/cakeping'));
 const TtluPage = lazyWithRetry(() => import('@/routes/ttlu'));
+const ChatPage = lazyWithRetry(() => import('@/routes/chat'));
 const AboutPage = lazyWithRetry(() => import('@/routes/about'));
 const ContactPage = lazyWithRetry(() => import('@/routes/contact'));
 const TermsPage = lazyWithRetry(() => import('@/routes/terms'));
@@ -200,8 +202,11 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/flipgridint/overlay',
   '/interactive-games/introdrop',
   '/interactive-games/introdrop/overlay',
+  '/interactive-games/multiworm',
+  '/interactive-games/multiworm/overlay',
   '/popup',
   '/popup/overlay',
+  '/chat',
 ]);
 
 function RouteFallback({ transparent = false }: { transparent?: boolean }) {
@@ -250,6 +255,7 @@ function AppShell() {
   const isStandaloneGame =
     STANDALONE_GAME_PATHS.has(normalizedPathname) || isCakePingRoute || isTtluRoute;
   const isPopupRoute = normalizedPathname === '/popup' || normalizedPathname === '/popup/overlay';
+  const isChatRoute = normalizedPathname === '/chat';
   const isOverlayRoute =
     normalizedPathname.endsWith('/overlay') ||
     (isPopupRoute && new URLSearchParams(location.search).get('mode') === 'overlay');
@@ -314,9 +320,10 @@ function AppShell() {
   if (isStandaloneGame) {
     return (
       <>
-        {!isPopupRoute && !isCakePingRoute && !isTtluRoute && <MobileHeaderDrawer />}
+        {!isPopupRoute && !isCakePingRoute && !isTtluRoute && !isChatRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>
+          <Route path="/chat" element={<ChatPage />} />
           <Route path="/popup" element={<PopupPage />} />
           <Route path="/popup/overlay" element={<PopupPage />} />
           <Route path="/cakeping" element={<CakePingPage />} />
@@ -399,6 +406,8 @@ function AppShell() {
           <Route path="/interactive-games/flipgridint/overlay" element={<FlipGridGamePage />} />
           <Route path="/interactive-games/introdrop" element={<IntroDropGamePage />} />
           <Route path="/interactive-games/introdrop/overlay" element={<IntroDropGamePage />} />
+          <Route path="/interactive-games/multiworm" element={<MultiWormGamePage />} />
+          <Route path="/interactive-games/multiworm/overlay" element={<MultiWormGamePage />} />
           </Routes>
         </Suspense>
       </>
@@ -436,6 +445,7 @@ function AppShell() {
           <Route path="/interactive-games/flipgrid" element={<FlipGridGamePage />} />
           <Route path="/interactive-games/flipgridint" element={<FlipGridGamePage />} />
           <Route path="/interactive-games/introdrop" element={<IntroDropGamePage />} />
+          <Route path="/interactive-games/multiworm" element={<MultiWormGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />

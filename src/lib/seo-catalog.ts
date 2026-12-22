@@ -1068,6 +1068,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "IntroDrop Live", path: "/interactive-games/introdrop" },
     ],
   },
+  "/interactive-games/multiworm": {
+    canonicalPath: "/interactive-games/multiworm",
+    title: "MultiWorm Live — Interactive TikTok LIVE Artillery Battle Royale | The Missing Piece",
+    description:
+      "Host MultiWorm Live on TikTok LIVE! Up to 60 chat viewers deploy worms on destructible terrain with !join, aim bazookas with angle and power commands, battle wind & craters, and broadcast on a synced 715 × 760 LIVE Studio Overlay.",
+    keywords:
+      "multiworm live, worms tiktok live game, tiktok live artillery battle royale, interactive chat game, destructible terrain stream game, tiktok live studio overlay, the missing piece",
+    ogImagePath: "/multiworm-website-thumbnail.svg",
+    ogImageAlt: "MultiWorm Live interactive TikTok LIVE destructible terrain artillery battle royale on The Missing Piece",
+    robots: DEFAULT_ROBOTS,
+    heading: "MultiWorm Live — Artillery Battle Royale",
+    summary:
+      "Real-time 60-player TikTok LIVE destructible-terrain artillery battle royale where chat types !join, left/right, and angle + power commands to blast rivals into the ocean on a synced 715 × 760 LIVE Studio Overlay.",
+    gameGenre: "Interactive Live Artillery Battle Royale",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Interactive Games", path: "/interactive-games" },
+      { name: "MultiWorm Live", path: "/interactive-games/multiworm" },
+    ],
+  },
   "/about": {
     canonicalPath: "/about",
     title: "About The Missing Piece — Independent Puzzle Studio",
@@ -1152,7 +1174,7 @@ export function isKnownSiteRoute(rawPath: string): boolean {
   ) {
     return true;
   }
-  if (normalized === "/ttlu") {
+  if (normalized === "/ttlu" || normalized === "/chat") {
     return true;
   }
   if (normalized.endsWith("/overlay")) {
@@ -1204,6 +1226,24 @@ export function resolveSeoForPath(rawPath: string, origin = SITE_ORIGIN): RouteS
       heading: "TikTok Team Level-Up Discord Bot Studio",
       summary:
         "Real-time TikTok Live Team Membership Level-Up detector and customizable Discord Bot alert studio.",
+      breadcrumbs: [],
+    };
+  }
+
+  // Unlisted TikTok LIVE Chat Viewer route (noindex, no site links)
+  if (normalized === "/chat") {
+    return {
+      canonicalPath: normalized,
+      title: "TikTok Live Chat Viewer",
+      description:
+        "Connect to and view a TikTok LIVE chat stream in real time with filtering, search, and message pinning.",
+      keywords: "tiktok live chat viewer, live chat monitor",
+      ogImagePath: DEFAULT_OG_IMAGE_PATH,
+      ogImageAlt: "TikTok Live Chat Viewer",
+      robots: "noindex, nofollow",
+      heading: "TikTok Live Chat Viewer",
+      summary:
+        "Real-time TikTok LIVE chat, gifts, and likes viewer with search, filtering, and message pinning.",
       breadcrumbs: [],
     };
   }
@@ -1399,6 +1439,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 14, name: "Pointless Live", url: `${origin}/interactive-games/pointless` },
           { "@type": "ListItem", position: 15, name: "FlipGrid Live", url: `${origin}/interactive-games/flipgrid` },
           { "@type": "ListItem", position: 16, name: "IntroDrop Live", url: `${origin}/interactive-games/introdrop` },
+          { "@type": "ListItem", position: 17, name: "MultiWorm Live", url: `${origin}/interactive-games/multiworm` },
         ],
       },
     });

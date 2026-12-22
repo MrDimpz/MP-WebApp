@@ -8,6 +8,9 @@ const WebcastEvent = (tlc.WebcastEvent ?? {
   CHAT: "chat",
   LIKE: "like",
   GIFT: "gift",
+  MEMBER: "member",
+  SOCIAL: "social",
+  UNAUTHORIZED_MEMBER: "unauthorizedMember",
   ROOM_USER: "roomUser",
   STREAM_END: "streamEnd",
 }) as typeof import("tiktok-live-connector").WebcastEvent;
@@ -16,6 +19,8 @@ const ControlEvent = (tlc.ControlEvent ?? {
   ERROR: "error",
 }) as typeof import("tiktok-live-connector").ControlEvent;
 const SignConfig = tlc.SignConfig as Record<string, any> | undefined;
+const CookieSessionBundleCtor =
+  typeof tlc.CookieSessionBundle === "function" ? tlc.CookieSessionBundle : null;
 const SignatureRateLimitErrorCtor =
   typeof tlc.SignatureRateLimitError === "function" ? tlc.SignatureRateLimitError : null;
 const UserOfflineErrorCtor =
@@ -75,12 +80,40 @@ export interface NormalizedTikTokGift {
   timestamp: number;
 }
 
+export interface NormalizedTikTokMember {
+  id: string;
+  userId: string;
+  uniqueId: string;
+  nickname: string;
+  avatar: string;
+  isPrivate: boolean;
+  isAnonymous?: boolean;
+  isModerator?: boolean;
+  isSubscriber?: boolean;
+  isFollower?: boolean;
+  rank?: number;
+  score?: number;
+  source: "ranked" | "joined" | "chat" | "gift" | "like" | "social" | "private";
+  joinedAt: number;
+  lastSeenAt: number;
+  messageCount: number;
+}
+
+export interface NormalizedRoomPresence {
+  viewerCount: number;
+  anonymousCount: number;
+  totalViewerCount: number;
+  members: NormalizedTikTokMember[];
+  updatedAt: number;
+}
+
 export interface UpstreamStatusSnapshot {
   username: string;
   directConnected: boolean;
   reconnecting: boolean;
   roomId: string;
   viewerCount: number;
+  anonymousCount: number;
   errorKind: TikTokErrorKind;
   rateLimited: boolean;
   rateLimitResetAt?: number;
@@ -95,6 +128,7 @@ export interface UpstreamRoomSubscriber {
   onGift: (payload: NormalizedTikTokGift) => void;
   onStatus: (snapshot: UpstreamStatusSnapshot) => void;
   onViewerCount?: (viewerCount: number) => void;
+  onRoomPresence?: (presence: NormalizedRoomPresence) => void;
   onStreamEnd?: () => void;
 }
 
@@ -105,12 +139,17 @@ interface UpstreamRoom {
   connectingPromise: Promise<UpstreamStatusSnapshot> | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   lingerTimer: ReturnType<typeof setTimeout> | null;
+  presenceTimer: ReturnType<typeof setTimeout> | null;
   retryCount: number;
   lastAttemptAt: number;
   directConnected: boolean;
   reconnecting: boolean;
   roomId: string;
   viewerCount: number;
+  anonymousCount: number;
+  totalViewerCount: number;
+  adminUserIds: Set<string>;
+  members: Map<string, NormalizedTikTokMember>;
   errorKind: TikTokErrorKind;
   rateLimited: boolean;
   rateLimitResetAt: number;
@@ -120,6 +159,7 @@ interface UpstreamRoom {
 
 const PASSIVE_LINGER_MS = 20_000;
 const FORCE_RECONNECT_MIN_INTERVAL_MS = 4_000;
+const MAX_TRACKED_MEMBERS = 400;
 
 function cleanUrl(val: unknown): string {
   if (!val || typeof val !== "string") return "";
@@ -187,9 +227,11 @@ export function resolveTikTokSignConfig(): TikTokSignConfigInfo {
 
   if (SignConfig && apiKey && SignConfig.apiKey !== apiKey) {
     SignConfig.apiKey = apiKey;
+    SignConfig.cachedInstance = undefined;
   }
   if (SignConfig && signServerUrl && SignConfig.basePath !== signServerUrl) {
     SignConfig.basePath = signServerUrl;
+    SignConfig.cachedInstance = undefined;
   }
 
   const sessionConfigured = Boolean(
@@ -217,14 +259,148 @@ export function createConfiguredTikTokConnection(
     options.signApiKey = cfg.apiKey;
   }
   if (cfg.sessionConfigured) {
-    options.session = {
-      cookie: {
-        sessionId: String(process.env.TIKTOK_SESSION_ID).trim(),
-        ttTargetIdc: String(process.env.TIKTOK_TT_TARGET_IDC).trim(),
-      },
-    };
+    const sessionId = String(process.env.TIKTOK_SESSION_ID).trim();
+    const ttTargetIdc = String(process.env.TIKTOK_TT_TARGET_IDC).trim();
+    const cookieBundle = CookieSessionBundleCtor
+      ? new CookieSessionBundleCtor({ sessionId, ttTargetIdc })
+      : { value: { sessionId, ttTargetIdc } };
+    options.session = { cookie: cookieBundle };
   }
   return new TikTokLiveConnectionCtor(cleanUsername, options as any);
+}
+
+const FALLBACK_USER_AGENTS = [
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+];
+
+function extractRoomIdFromHtml(html: string): { roomId: string | null; confirmedOffline: boolean } {
+  if (!html) return { roomId: null, confirmedOffline: false };
+
+  // 1. Classic SIGI_STATE script block
+  const sigiMatch = html.match(/<script id="SIGI_STATE" type="application\/json">(.*?)<\/script>/);
+  if (sigiMatch?.[1]) {
+    try {
+      const parsed = JSON.parse(sigiMatch[1]);
+      const liveRoom = parsed?.LiveRoom?.liveRoomUserInfo;
+      const status = liveRoom?.liveRoom?.status;
+      const roomId = liveRoom?.user?.roomId ? String(liveRoom.user.roomId).trim() : "";
+      if (status === 4) {
+        return { roomId: null, confirmedOffline: true };
+      }
+      if (/^\d{10,}$/.test(roomId)) {
+        return { roomId, confirmedOffline: false };
+      }
+    } catch {
+      // fall through to regex extraction
+    }
+  }
+
+  // 2. __UNIVERSAL_DATA_FOR_REHYDRATION__ or inline JSON roomId pattern
+  const roomIdMatch =
+    html.match(/"roomId"\s*:\s*"(\d{10,})"/) ||
+    html.match(/"room_id"\s*:\s*"(\d{10,})"/) ||
+    html.match(/room_id=(\d{10,})/);
+  if (roomIdMatch?.[1]) {
+    return { roomId: roomIdMatch[1], confirmedOffline: false };
+  }
+
+  return { roomId: null, confirmedOffline: false };
+}
+
+async function fetchTikTokRoomIdFallback(
+  cleanUsername: string,
+): Promise<{ roomId: string | null; confirmedOffline: boolean }> {
+  const ua =
+    FALLBACK_USER_AGENTS[Math.floor(Math.random() * FALLBACK_USER_AGENTS.length)];
+  const baseHeaders: Record<string, string> = {
+    "User-Agent": ua,
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    Referer: `https://www.tiktok.com/@${encodeURIComponent(cleanUsername)}/live`,
+  };
+
+  // Source A: TikTok Web API live room endpoint
+  try {
+    const apiUrl = `https://www.tiktok.com/api-live/user/room/?aid=1988&sourceType=54&uniqueId=${encodeURIComponent(cleanUsername)}`;
+    const res = await fetch(apiUrl, {
+      headers: baseHeaders,
+      signal: AbortSignal.timeout(7_000),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as any;
+      const status = json?.data?.liveRoom?.status;
+      const roomId = json?.data?.user?.roomId ? String(json.data.user.roomId).trim() : "";
+      if (status === 4) {
+        return { roomId: null, confirmedOffline: true };
+      }
+      if (/^\d{10,}$/.test(roomId)) {
+        return { roomId, confirmedOffline: false };
+      }
+      if (json?.statusCode === 0 && json?.data?.user && !roomId) {
+        return { roomId: null, confirmedOffline: true };
+      }
+    }
+  } catch {
+    // Fall through to HTML scrape
+  }
+
+  // Source B: TikTok Live page HTML
+  try {
+    const htmlUrl = `https://www.tiktok.com/@${encodeURIComponent(cleanUsername)}/live`;
+    const res = await fetch(htmlUrl, {
+      headers: {
+        ...baseHeaders,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (res.ok) {
+      const html = await res.text();
+      return extractRoomIdFromHtml(html);
+    }
+  } catch {
+    // Ignore fallback errors
+  }
+
+  return { roomId: null, confirmedOffline: false };
+}
+
+function collectAllErrorMessages(err: unknown): string {
+  const parts: string[] = [];
+  const visited = new Set<unknown>();
+  const visit = (node: any, depth: number) => {
+    if (!node || depth > 4 || visited.has(node)) return;
+    visited.add(node);
+    if (typeof node === "string") {
+      parts.push(node);
+      return;
+    }
+    if (typeof node.message === "string" && node.message) {
+      parts.push(node.message);
+    }
+    if (typeof node.info === "string" && node.info) {
+      parts.push(node.info);
+    }
+    if (node.cause) visit(node.cause, depth + 1);
+    if (node.exception) visit(node.exception, depth + 1);
+    if (Array.isArray(node.requestErrs)) {
+      for (const inner of node.requestErrs) visit(inner, depth + 1);
+    }
+  };
+  visit(err, 0);
+  return parts.join(" | ");
+}
+
+function isTransientRoomIdFailure(err: unknown): boolean {
+  const combined = collectAllErrorMessages(err).toLowerCase();
+  return (
+    combined.includes("failed to retrieve room id") ||
+    combined.includes("failed to extract the sigi_state") ||
+    combined.includes("failed to extract room id") ||
+    combined.includes("failed to parse sigi_state")
+  );
 }
 
 export function classifyTikTokConnectError(
@@ -240,7 +416,8 @@ export function classifyTikTokConnectError(
   const cfg = resolveTikTokSignConfig();
   const rawMessage =
     err instanceof Error ? err.message : String(err || "Unknown error");
-  const lower = rawMessage.toLowerCase();
+  const combined = collectAllErrorMessages(err) || rawMessage;
+  const lower = combined.toLowerCase();
 
   const isRateLimited =
     (SignatureRateLimitErrorCtor && err instanceof SignatureRateLimitErrorCtor) ||
@@ -278,7 +455,8 @@ export function classifyTikTokConnectError(
     lower.includes("is not online") ||
     lower.includes("user offline") ||
     lower.includes("offline") ||
-    lower.includes("room_id") && lower.includes("not live");
+    lower.includes("failed to extract room id from api") ||
+    (lower.includes("room_id") && lower.includes("not live"));
 
   if (isOffline) {
     return {
@@ -286,6 +464,17 @@ export function classifyTikTokConnectError(
       rateLimited: false,
       retryAfterMs: 45_000,
       friendlyMessage: `@${cleanUsername} is not currently live on TikTok — listening in relay mode and checking again automatically.`,
+      rawMessage,
+    };
+  }
+
+  const isRoomIdLookupError = isTransientRoomIdFailure(err);
+  if (isRoomIdLookupError) {
+    return {
+      kind: "connect_error",
+      rateLimited: false,
+      retryAfterMs: 15_000,
+      friendlyMessage: `Could not resolve live room for @${cleanUsername} (user may be offline or TikTok temporarily blocked the lookup) — retrying automatically.`,
       rawMessage,
     };
   }
@@ -345,11 +534,184 @@ class SharedTikTokLivePool {
       reconnecting: room.reconnecting,
       roomId: room.roomId,
       viewerCount: room.viewerCount,
+      anonymousCount: room.anonymousCount,
       errorKind: room.errorKind,
       rateLimited: room.rateLimited,
       rateLimitResetAt: room.rateLimitResetAt || undefined,
       notice: room.notice || undefined,
     };
+  }
+
+  private buildPresenceSnapshot(room: UpstreamRoom): NormalizedRoomPresence {
+    const sorted = Array.from(room.members.values()).sort((a, b) => {
+      const aRanked = typeof a.rank === "number" && a.rank > 0;
+      const bRanked = typeof b.rank === "number" && b.rank > 0;
+      if (aRanked && bRanked) return (a.rank as number) - (b.rank as number);
+      if (aRanked) return -1;
+      if (bRanked) return 1;
+      return b.lastSeenAt - a.lastSeenAt;
+    });
+    return {
+      viewerCount: room.viewerCount,
+      anonymousCount: room.anonymousCount,
+      totalViewerCount: room.totalViewerCount,
+      members: sorted.slice(0, 250),
+      updatedAt: Date.now(),
+    };
+  }
+
+  private emitRoomPresenceNow(room: UpstreamRoom) {
+    if (room.presenceTimer) {
+      clearTimeout(room.presenceTimer);
+      room.presenceTimer = null;
+    }
+    const presence = this.buildPresenceSnapshot(room);
+    for (const sub of room.subscribers.values()) {
+      try {
+        sub.onRoomPresence?.(presence);
+      } catch {
+        // ignore subscriber errors
+      }
+    }
+  }
+
+  private scheduleRoomPresenceEmit(room: UpstreamRoom) {
+    if (room.presenceTimer) return;
+    room.presenceTimer = setTimeout(() => {
+      room.presenceTimer = null;
+      this.emitRoomPresenceNow(room);
+    }, 350);
+    room.presenceTimer.unref?.();
+  }
+
+  private upsertRoomMember(
+    room: UpstreamRoom,
+    rawUser: any,
+    opts: {
+      source: NormalizedTikTokMember["source"];
+      rank?: number;
+      score?: number;
+      incrementMessageCount?: boolean;
+      isPrivate?: boolean;
+      isAnonymous?: boolean;
+      fallbackNickname?: string;
+      fallbackUniqueId?: string;
+      fallbackAvatar?: string;
+    },
+  ): void {
+    const user = rawUser && typeof rawUser === "object" ? rawUser : {};
+    const userIdRaw = String(
+      user?.idStr || user?.id_str || user?.id || user?.userId || user?.user_id || "",
+    ).trim();
+    const userId = userIdRaw && userIdRaw !== "0" ? userIdRaw : "";
+    const handleRaw = String(
+      user?.displayId ||
+        user?.display_id ||
+        user?.uniqueId ||
+        user?.unique_id ||
+        user?.username ||
+        opts.fallbackUniqueId ||
+        "",
+    )
+      .trim()
+      .replace(/^@+/, "");
+    const nicknameRaw = String(
+      user?.nickname || user?.displayName || user?.display_name || opts.fallbackNickname || handleRaw || "",
+    )
+      .trim()
+      .replace(/^@+/, "");
+
+    if (!userId && !handleRaw && !nicknameRaw) return;
+
+    const key = userId
+      ? `uid:${userId}`
+      : handleRaw
+        ? `handle:${handleRaw.toLowerCase()}`
+        : `anon:${nicknameRaw.toLowerCase()}`;
+
+    const now = Date.now();
+    const existing = room.members.get(key);
+    const snakeThumb = Array.isArray(user?.avatar_thumb?.url_list)
+      ? user.avatar_thumb.url_list[0]
+      : "";
+    const extractedPfp =
+      extractTikTokProfilePicture(user) ||
+      cleanUrl(snakeThumb) ||
+      cleanUrl(opts.fallbackAvatar);
+
+    const isSecret = Number(user?.secret) > 0 || Boolean(user?.secret === true);
+    const isEnigma = Boolean(
+      user?.enigmaInfo?.isEnigmaMaskOn || user?.enigma_info?.is_enigma_mask_on,
+    );
+    const isPrivate = Boolean(
+      opts.isPrivate ||
+        opts.isAnonymous ||
+        isSecret ||
+        isEnigma ||
+        existing?.isPrivate,
+    );
+
+    const isModerator = Boolean(
+      user?.userAttr?.isAdmin ||
+        user?.userAttr?.isSuperAdmin ||
+        user?.user_attr?.is_admin ||
+        user?.user_attr?.is_super_admin ||
+        (userId && room.adminUserIds.has(userId)) ||
+        existing?.isModerator,
+    );
+    const isSubscriber = Boolean(
+      user?.isSubscribe ||
+        user?.is_subscribe ||
+        user?.subscribeInfo?.isSubscribed ||
+        user?.subscribe_info?.is_subscribed ||
+        existing?.isSubscriber,
+    );
+    const isFollower = Boolean(
+      user?.isFollower ||
+        user?.is_follower ||
+        Number(user?.followInfo?.followStatus) > 0 ||
+        Number(user?.follow_info?.follow_status) > 0 ||
+        existing?.isFollower,
+    );
+
+    const nextUniqueId =
+      (handleRaw && handleRaw.toLowerCase() !== "viewer" ? handleRaw : "") ||
+      existing?.uniqueId ||
+      handleRaw ||
+      (opts.isAnonymous ? "private" : nicknameRaw || "viewer");
+    const nextNickname = nicknameRaw || existing?.nickname || nextUniqueId || "Viewer";
+
+    const merged: NormalizedTikTokMember = {
+      id: key,
+      userId: userId || existing?.userId || nextUniqueId,
+      uniqueId: nextUniqueId,
+      nickname: nextNickname,
+      avatar: extractedPfp || existing?.avatar || "",
+      isPrivate,
+      isAnonymous: Boolean(opts.isAnonymous || existing?.isAnonymous),
+      isModerator,
+      isSubscriber,
+      isFollower,
+      rank: typeof opts.rank === "number" ? opts.rank : existing?.rank,
+      score: typeof opts.score === "number" ? opts.score : existing?.score,
+      source: opts.source === "ranked" ? "ranked" : opts.source || existing?.source || "joined",
+      joinedAt: existing?.joinedAt || now,
+      lastSeenAt: now,
+      messageCount: (existing?.messageCount || 0) + (opts.incrementMessageCount ? 1 : 0),
+    };
+
+    room.members.set(key, merged);
+
+    // Keep bounded roster size by pruning oldest non-ranked members
+    if (room.members.size > MAX_TRACKED_MEMBERS) {
+      const candidates = Array.from(room.members.entries())
+        .filter(([, m]) => !(typeof m.rank === "number" && m.rank > 0))
+        .sort((a, b) => a[1].lastSeenAt - b[1].lastSeenAt);
+      const excess = room.members.size - MAX_TRACKED_MEMBERS;
+      for (let i = 0; i < Math.min(excess, candidates.length); i += 1) {
+        room.members.delete(candidates[i][0]);
+      }
+    }
   }
 
   private notifySubscribers(room: UpstreamRoom) {
@@ -384,12 +746,20 @@ class SharedTikTokLivePool {
       clearTimeout(room.lingerTimer);
       room.lingerTimer = null;
     }
+    if (room.presenceTimer) {
+      clearTimeout(room.presenceTimer);
+      room.presenceTimer = null;
+    }
   }
 
   private closeRoomConnection(room: UpstreamRoom) {
     if (room.retryTimer) {
       clearTimeout(room.retryTimer);
       room.retryTimer = null;
+    }
+    if (room.presenceTimer) {
+      clearTimeout(room.presenceTimer);
+      room.presenceTimer = null;
     }
     if (room.conn) {
       const old = room.conn;
@@ -468,6 +838,15 @@ class SharedTikTokLivePool {
         timestamp: Date.now(),
       };
 
+      this.upsertRoomMember(room, userObj, {
+        source: "chat",
+        incrementMessageCount: true,
+        fallbackUniqueId: uniqueId,
+        fallbackNickname: nickname,
+        fallbackAvatar: extractedPfp,
+      });
+      this.scheduleRoomPresenceEmit(room);
+
       for (const sub of room.subscribers.values()) {
         try {
           sub.onChat(chatPayload);
@@ -480,7 +859,7 @@ class SharedTikTokLivePool {
     activeConn.on(WebcastEvent.LIKE, (data: any) => {
       if (room.conn !== activeConn) return;
       const uniqueId = String(
-        data?.user?.uniqueId || data?.uniqueId || "viewer",
+        data?.user?.displayId || data?.user?.uniqueId || data?.uniqueId || "viewer",
       )
         .trim()
         .replace(/^@+/, "");
@@ -515,6 +894,14 @@ class SharedTikTokLivePool {
         timestamp: Date.now(),
       };
 
+      this.upsertRoomMember(room, data?.user || data, {
+        source: "like",
+        fallbackUniqueId: uniqueId,
+        fallbackNickname: nickname,
+        fallbackAvatar: extractedPfp,
+      });
+      this.scheduleRoomPresenceEmit(room);
+
       for (const sub of room.subscribers.values()) {
         try {
           sub.onLike(likePayload);
@@ -528,7 +915,7 @@ class SharedTikTokLivePool {
       if (room.conn !== activeConn) return;
       if (data?.giftType === 1 && !data?.repeatEnd) return;
       const uniqueId = String(
-        data?.user?.uniqueId || data?.uniqueId || "viewer",
+        data?.user?.displayId || data?.user?.uniqueId || data?.uniqueId || "viewer",
       )
         .trim()
         .replace(/^@+/, "");
@@ -566,6 +953,14 @@ class SharedTikTokLivePool {
         timestamp: Date.now(),
       };
 
+      this.upsertRoomMember(room, data?.user || data, {
+        source: "gift",
+        fallbackUniqueId: uniqueId,
+        fallbackNickname: nickname,
+        fallbackAvatar: extractedPfp,
+      });
+      this.scheduleRoomPresenceEmit(room);
+
       for (const sub of room.subscribers.values()) {
         try {
           sub.onGift(giftPayload);
@@ -575,10 +970,52 @@ class SharedTikTokLivePool {
       }
     });
 
+    activeConn.on(WebcastEvent.MEMBER, (data: any) => {
+      if (room.conn !== activeConn) return;
+      const memberCount = Number(data?.memberCount);
+      if (Number.isFinite(memberCount) && memberCount > 0) {
+        room.viewerCount = memberCount;
+      }
+      if (data?.user) {
+        this.upsertRoomMember(room, data.user, {
+          source: "joined",
+        });
+      }
+      this.scheduleRoomPresenceEmit(room);
+    });
+
+    if (WebcastEvent.UNAUTHORIZED_MEMBER) {
+      activeConn.on(WebcastEvent.UNAUTHORIZED_MEMBER, (data: any) => {
+        if (room.conn !== activeConn) return;
+        const nick = String(data?.nickName || "").trim() || "Private Viewer";
+        this.upsertRoomMember(room, {}, {
+          source: "private",
+          isPrivate: true,
+          isAnonymous: true,
+          fallbackUniqueId: `private_${nick.toLowerCase().replace(/[^a-z0-9_]+/g, "") || "guest"}`,
+          fallbackNickname: nick,
+        });
+        this.scheduleRoomPresenceEmit(room);
+      });
+    }
+
+    if (WebcastEvent.SOCIAL) {
+      activeConn.on(WebcastEvent.SOCIAL, (data: any) => {
+        if (room.conn !== activeConn) return;
+        if (data?.user) {
+          this.upsertRoomMember(room, data.user, {
+            source: "social",
+          });
+          this.scheduleRoomPresenceEmit(room);
+        }
+      });
+    }
+
     activeConn.on(WebcastEvent.ROOM_USER, (data: any) => {
       if (room.conn !== activeConn) return;
-      if (typeof data?.viewerCount === "number") {
-        room.viewerCount = data.viewerCount;
+      const parsedViewers = Number(data?.viewerCount ?? data?.total);
+      if (Number.isFinite(parsedViewers) && parsedViewers >= 0) {
+        room.viewerCount = parsedViewers;
         for (const sub of room.subscribers.values()) {
           try {
             sub.onViewerCount?.(room.viewerCount);
@@ -587,6 +1024,49 @@ class SharedTikTokLivePool {
           }
         }
       }
+      const parsedAnon = Number(data?.anonymous);
+      if (Number.isFinite(parsedAnon) && parsedAnon >= 0) {
+        room.anonymousCount = parsedAnon;
+      }
+      const parsedTotalUser = Number(data?.totalUser);
+      if (Number.isFinite(parsedTotalUser) && parsedTotalUser >= 0) {
+        room.totalViewerCount = parsedTotalUser;
+      }
+
+      const rawRanks = Array.isArray(data?.ranks)
+        ? data.ranks
+        : Array.isArray(data?.ranksList)
+          ? data.ranksList
+          : [];
+      const rawSeats = Array.isArray(data?.seats) ? data.seats : [];
+
+      if (rawRanks.length > 0 || rawSeats.length > 0) {
+        for (const m of room.members.values()) {
+          if (m.rank !== undefined) {
+            m.rank = undefined;
+          }
+        }
+        for (let idx = 0; idx < rawRanks.length; idx += 1) {
+          const entry = rawRanks[idx];
+          if (!entry?.user) continue;
+          const rankNum = Number(entry?.rank) || idx + 1;
+          const scoreNum = Number(entry?.score) || 0;
+          this.upsertRoomMember(room, entry.user, {
+            source: "ranked",
+            rank: rankNum,
+            score: scoreNum,
+          });
+        }
+        for (const seat of rawSeats) {
+          if (!seat?.user) continue;
+          this.upsertRoomMember(room, seat.user, {
+            source: "ranked",
+            score: Number(seat?.score) || undefined,
+          });
+        }
+      }
+
+      this.emitRoomPresenceNow(room);
     });
 
     activeConn.on(WebcastEvent.STREAM_END, () => {
@@ -753,15 +1233,71 @@ class SharedTikTokLivePool {
 
     const connectTask = (async (): Promise<UpstreamStatusSnapshot> => {
       try {
-        const conn = createConfiguredTikTokConnection(room.displayUsername);
-        room.conn = conn;
+        let activeConn: TikTokLiveConnectionInstance | null = null;
+        let state: any = null;
+        let lastErr: unknown = null;
+        let fallbackRoomId: string | undefined = undefined;
 
-        const state = await conn.connect();
-        if (room.conn !== conn || room.subscribers.size === 0) {
+        // Up to 3 rapid attempts when TikTok intermittently drops Room ID HTML/API lookups
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          if (room.subscribers.size === 0) break;
+          const conn = createConfiguredTikTokConnection(room.displayUsername);
+          room.conn = conn;
+          activeConn = conn;
           try {
-            conn.disconnect();
-          } catch {
-            // ignore
+            state = fallbackRoomId ? await conn.connect(fallbackRoomId) : await conn.connect();
+            lastErr = null;
+            break;
+          } catch (attemptErr) {
+            lastErr = attemptErr;
+            try {
+              conn.disconnect();
+            } catch {
+              // ignore
+            }
+            if (room.conn === conn) {
+              room.conn = null;
+            }
+            activeConn = null;
+
+            const shouldRetryRoomId =
+              attempt < 3 &&
+              room.subscribers.size > 0 &&
+              isTransientRoomIdFailure(attemptErr) &&
+              !collectAllErrorMessages(attemptErr).toLowerCase().includes("429");
+
+            if (!shouldRetryRoomId) {
+              throw attemptErr;
+            }
+
+            // Try direct fallback Room ID resolution before next retry
+            const fallback = await fetchTikTokRoomIdFallback(room.displayUsername);
+            if (fallback.confirmedOffline) {
+              const offlineErr = UserOfflineErrorCtor
+                ? new UserOfflineErrorCtor(`@${room.displayUsername} is not online`)
+                : new Error(`@${room.displayUsername} is not online`);
+              throw offlineErr;
+            }
+            if (fallback.roomId) {
+              fallbackRoomId = fallback.roomId;
+            } else {
+              await new Promise((resolve) => setTimeout(resolve, attempt * 400));
+            }
+          }
+        }
+
+        if (lastErr) {
+          throw lastErr;
+        }
+
+        const conn = activeConn;
+        if (!conn || room.conn !== conn || room.subscribers.size === 0) {
+          if (conn) {
+            try {
+              conn.disconnect();
+            } catch {
+              // ignore
+            }
           }
           if (room.conn === conn) {
             room.conn = null;
@@ -789,19 +1325,39 @@ class SharedTikTokLivePool {
         room.roomId = state?.roomId
           ? String(state.roomId)
           : `LIVE_${room.displayUsername}`;
-        const initialViewers = Number(
-          (state as { roomInfo?: { user_count?: number } } | null)?.roomInfo
-            ?.user_count,
-        );
-        if (Number.isFinite(initialViewers) && initialViewers > 0) {
+        const roomInfoData = (state as any)?.roomInfo?.data || (state as any)?.roomInfo || {};
+        const initialViewers = Number(roomInfoData?.user_count);
+        if (Number.isFinite(initialViewers) && initialViewers >= 0) {
           room.viewerCount = initialViewers;
+        }
+        const initialTotalViewers = Number(roomInfoData?.stats?.total_user);
+        if (Number.isFinite(initialTotalViewers) && initialTotalViewers > 0) {
+          room.totalViewerCount = initialTotalViewers;
+        }
+        if (Array.isArray(roomInfoData?.admin_user_ids)) {
+          room.adminUserIds.clear();
+          for (const id of roomInfoData.admin_user_ids) {
+            if (id) room.adminUserIds.add(String(id));
+          }
+        }
+        if (Array.isArray(roomInfoData?.top_fans)) {
+          for (let idx = 0; idx < roomInfoData.top_fans.length; idx += 1) {
+            const fan = roomInfoData.top_fans[idx];
+            if (!fan?.user) continue;
+            this.upsertRoomMember(room, fan.user, {
+              source: "ranked",
+              rank: idx + 1,
+              score: Number(fan?.fan_ticket) || undefined,
+            });
+          }
         }
 
         this.attachListeners(room, conn);
         console.log(
-          `[TikTokPool] Connected directly to @${room.displayUsername} (roomId=${room.roomId}, subscribers=${room.subscribers.size})`,
+          `[TikTokPool] Connected directly to @${room.displayUsername} (roomId=${room.roomId}, viewers=${room.viewerCount}, subscribers=${room.subscribers.size})`,
         );
         this.notifySubscribers(room);
+        this.emitRoomPresenceNow(room);
         return this.getSnapshot(room);
       } catch (err) {
         if (room.conn) {
@@ -833,12 +1389,12 @@ class SharedTikTokLivePool {
             resetAt,
           );
           this.globalLastRateLimitMessage = classified.friendlyMessage;
-          console.warn(
+          console.log(
             `[TikTokPool] Rate-limited connecting to @${room.displayUsername} (cooldown ${Math.round(classified.retryAfterMs / 1000)}s, signKeyConfigured=${resolveTikTokSignConfig().apiKeyConfigured})`,
           );
         } else {
           room.rateLimitResetAt = 0;
-          console.warn(
+          console.log(
             `[TikTokPool] Direct connect fallback (${classified.kind}) for @${room.displayUsername}: ${classified.rawMessage.split("\n")[0]}`,
           );
         }
@@ -881,12 +1437,17 @@ class SharedTikTokLivePool {
         connectingPromise: null,
         retryTimer: null,
         lingerTimer: null,
+        presenceTimer: null,
         retryCount: 0,
         lastAttemptAt: 0,
         directConnected: false,
         reconnecting: false,
         roomId: `LIVE_${cleanUsername}`,
         viewerCount: 0,
+        anonymousCount: 0,
+        totalViewerCount: 0,
+        adminUserIds: new Set(),
+        members: new Map(),
         errorKind: "none",
         rateLimited: false,
         rateLimitResetAt: 0,
@@ -900,7 +1461,25 @@ class SharedTikTokLivePool {
     }
 
     room.subscribers.set(subscriber.id, subscriber);
-    return this.attemptDirectConnect(room, Boolean(options.forceReconnect));
+    const snap = await this.attemptDirectConnect(room, Boolean(options.forceReconnect));
+    if (room.directConnected) {
+      try {
+        subscriber.onRoomPresence?.(this.buildPresenceSnapshot(room));
+      } catch {
+        // ignore
+      }
+    }
+    return snap;
+  }
+
+  public getRoomPresence(rawUsername: string): NormalizedRoomPresence | null {
+    const key = String(rawUsername || "")
+      .trim()
+      .replace(/^@+/, "")
+      .toLowerCase();
+    const room = this.rooms.get(key);
+    if (!room) return null;
+    return this.buildPresenceSnapshot(room);
   }
 
   public unsubscribe(

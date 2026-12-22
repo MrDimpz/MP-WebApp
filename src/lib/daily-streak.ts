@@ -39,7 +39,8 @@ export type DailyStreakGameId =
   | 'pointless'
   | 'flipgridint'
   | 'flipgrid'
-  | 'introdrop';
+  | 'introdrop'
+  | 'multiworm';
 
 export interface StoredGameStreak {
   solvedDates: string[];

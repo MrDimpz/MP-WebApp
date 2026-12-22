@@ -19,7 +19,8 @@ export type InteractiveGameSlug =
   | 'feudint'
   | 'pointlessint'
   | 'flipgridint'
-  | 'introdrop';
+  | 'introdrop'
+  | 'multiworm';
 
 export const MAX_FREE_INTERACTIVE_ROUNDS_PER_DAY = 3;
 export const FREE_ROUND_PROMO_DURATION_MS = 5000;
@@ -404,6 +405,7 @@ export function useAllInteractiveDailyLimits(): Record<
     pointlessint: getInteractiveGameDailyUsage('pointlessint'),
     flipgridint: getInteractiveGameDailyUsage('flipgridint'),
     introdrop: getInteractiveGameDailyUsage('introdrop'),
+    multiworm: getInteractiveGameDailyUsage('multiworm'),
   });
 
   const [allUsage, setAllUsage] = useState<
