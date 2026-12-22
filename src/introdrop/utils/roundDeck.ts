@@ -2,9 +2,11 @@ import type { QuizPack, QuizTrack } from '../types/quiz';
 import { normalizeMusicString } from './fuzzyMatch';
 
 export const SONGS_PER_ROUND = 10;
+export const VOTE_COOLDOWN_ROUNDS = 3;
 
 const LIVE_USED_TRACKS_KEY = 'mp_introdrop_live_used_tracks_v1';
 const SOLO_USED_TRACKS_KEY = 'mp_introdrop_solo_used_tracks_v1';
+const LIVE_RECENT_PACKS_KEY = 'mp_introdrop_live_recent_packs_v1';
 
 type UsedTrackMap = Record<string, string[]>;
 
@@ -84,9 +86,88 @@ export function resetUsedTracksForPack(packId: string, soloOnly: boolean): void 
 export function clearAllUsedTracks(soloOnly: boolean): void {
   try {
     localStorage.removeItem(getStorageKey(soloOnly));
+    if (!soloOnly) {
+      localStorage.removeItem(LIVE_RECENT_PACKS_KEY);
+    }
   } catch {
     // noop
   }
+}
+
+export function loadRecentPlayedPackIds(): string[] {
+  try {
+    const raw = localStorage.getItem(LIVE_RECENT_PACKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      .slice(0, VOTE_COOLDOWN_ROUNDS);
+  } catch {
+    return [];
+  }
+}
+
+export function recordPlayedPackForVoteCooldown(packId: string): string[] {
+  if (!packId) return loadRecentPlayedPackIds();
+  const prev = loadRecentPlayedPackIds();
+  const next = [packId, ...prev.filter((id) => id !== packId)].slice(0, VOTE_COOLDOWN_ROUNDS);
+  try {
+    localStorage.setItem(LIVE_RECENT_PACKS_KEY, JSON.stringify(next));
+  } catch {
+    // noop
+  }
+  return next;
+}
+
+/**
+ * Picks randomized next-round vote options while excluding the last played category
+ * for at least 3 consecutive votes (i.e. keeping the most recent 3 played categories off
+ * the ballot). Only relaxes the oldest cooled-down category if fewer than 2 options
+ * would otherwise exist on a very small playlist library.
+ */
+export function pickNextRoundVotePacks(
+  allPacks: QuizPack[],
+  currentPackId: string,
+  recentPackIds: string[],
+  maxOptions = 4
+): { picked: QuizPack[]; excludedIds: string[] } {
+  const nonEmptyOtherPacks = allPacks.filter((p) => p.id !== currentPackId && p.tracks.length > 0);
+  if (nonEmptyOtherPacks.length === 0) {
+    return { picked: [], excludedIds: currentPackId ? [currentPackId] : [] };
+  }
+
+  const cooldownOrder = [
+    ...(currentPackId ? [currentPackId] : []),
+    ...recentPackIds.filter((id) => id !== currentPackId),
+  ].slice(0, VOTE_COOLDOWN_ROUNDS);
+  const cooldownSet = new Set(cooldownOrder);
+
+  const strictlyEligible = nonEmptyOtherPacks.filter((p) => !cooldownSet.has(p.id));
+  const picked: QuizPack[] = shuffleArray(strictlyEligible).slice(0, maxOptions);
+
+  if (picked.length < 2 && nonEmptyOtherPacks.length >= 2) {
+    const pickedIds = new Set(picked.map((p) => p.id));
+    const oldestFirstCooldown = [...cooldownOrder]
+      .reverse()
+      .filter((id) => id !== currentPackId);
+    for (const oldId of oldestFirstCooldown) {
+      if (picked.length >= 2) break;
+      const candidate = nonEmptyOtherPacks.find((p) => p.id === oldId && !pickedIds.has(p.id));
+      if (candidate) {
+        picked.push(candidate);
+        pickedIds.add(candidate.id);
+      }
+    }
+  }
+
+  if (picked.length === 0) {
+    picked.push(shuffleArray(nonEmptyOtherPacks)[0]);
+  }
+
+  const pickedSet = new Set(picked.map((p) => p.id));
+  const excludedIds = cooldownOrder.filter((id) => !pickedSet.has(id));
+  return { picked: shuffleArray(picked), excludedIds };
 }
 
 /**

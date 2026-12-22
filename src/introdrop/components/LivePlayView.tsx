@@ -60,9 +60,12 @@ import type {
 import { evaluateTypedGuess } from '../utils/fuzzyMatch';
 import {
   SONGS_PER_ROUND,
+  VOTE_COOLDOWN_ROUNDS,
   dealRoundTracks,
+  loadRecentPlayedPackIds,
   markTrackUsedInPack,
-  shuffleArray,
+  pickNextRoundVotePacks,
+  recordPlayedPackForVoteCooldown,
 } from '../utils/roundDeck';
 import { playStudioFx } from '../utils/soundFx';
 import { VinylDisc } from './VinylDisc';
@@ -242,6 +245,16 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     () => allPacks.filter((p) => p.id !== pack.id && p.tracks.length > 0),
     [allPacks, pack.id]
   );
+
+  const [recentVotePackIds, setRecentVotePackIds] = useState<string[]>(() =>
+    soloOnly ? [] : loadRecentPlayedPackIds()
+  );
+
+  // Record each played category so it stays excluded from chat votes for at least 3 votes
+  useEffect(() => {
+    if (soloOnly || !pack.id) return;
+    setRecentVotePackIds(recordPlayedPackForVoteCooldown(pack.id));
+  }, [pack.id, soloOnly]);
 
   const [localRoundSeed, setLocalRoundSeed] = useState(0);
   const [roundTrackIds, setRoundTrackIds] = useState<string[]>(() =>
@@ -808,27 +821,33 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
 
   const openNextRoundVote = useCallback(() => {
     if (soloOnly) return;
-    if (eligibleVotePacks.length === 0) {
+    const { picked: pickedPacks } = pickNextRoundVotePacks(
+      allPacks,
+      pack.id,
+      recentVotePackIds,
+      4
+    );
+    if (pickedPacks.length === 0) {
       onNotify?.('No other playlists available to vote on.', 'warning');
       return;
     }
-    const picked = shuffleArray(eligibleVotePacks)
-      .slice(0, 4)
-      .map((p) => ({
-        packId: p.id,
-        name: p.name,
-        trackCount: p.tracks.length,
-      }));
+    const picked = pickedPacks.map((p) => ({
+      packId: p.id,
+      name: p.name,
+      trackCount: p.tracks.length,
+    }));
     setSetFinale(null);
     setFinaleSecondsLeft(null);
     onTikTokResetRound();
     onTikTokStartVote?.(picked);
     setVoteSecondsLeft(settings.voteDurationSeconds ?? 20);
   }, [
-    eligibleVotePacks,
+    allPacks,
     onNotify,
     onTikTokResetRound,
     onTikTokStartVote,
+    pack.id,
+    recentVotePackIds,
     settings.voteDurationSeconds,
     soloOnly,
   ]);
@@ -1836,7 +1855,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                       Next Round Vote — Type 1–{tiktokSnapshot.vote.options.length} in Chat
                     </div>
                     <div className="text-[11px] text-[#C8B2DE]">
-                      Excluding &ldquo;{pack.name}&rdquo; · {tiktokSnapshot.vote.totalVotes} vote
+                      Excluding last {Math.min(VOTE_COOLDOWN_ROUNDS, Math.max(1, recentVotePackIds.length))} played ({VOTE_COOLDOWN_ROUNDS}-vote cooldown) ·{' '}
+                      {tiktokSnapshot.vote.totalVotes} vote
                       {tiktokSnapshot.vote.totalVotes === 1 ? '' : 's'} cast
                     </div>
                   </div>
