@@ -14,7 +14,7 @@ import {
   getLiveConnectionSessionId,
 } from '@/lib/unified-game-auth';
 import { recordInteractiveAllTimePoints } from '@/lib/interactive-all-time';
-import { recordInteractiveWin } from '@/lib/interactive-win-tally';
+import { recordInteractiveWins } from '@/lib/interactive-win-tally';
 import { evaluateTypedGuess, normalizeMusicString } from '../utils/fuzzyMatch';
 import type {
   TikTokChatMessage,
@@ -38,7 +38,7 @@ export const DEFAULT_TIKTOK_CONFIG: TikTokScoringConfig = {
   firstPlaceBonus: 50,
   secondPlaceBonus: 25,
   thirdPlaceBonus: 10,
-  maxWinnersPerRound: 5,
+  maxWinnersPerRound: 0, // 0 = unlimited (score every correct guesser)
   maskWinningChat: true,
 };
 
@@ -141,6 +141,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
     clipDuration: 5,
     isOpen: false,
     startedAt: null,
+    firstCorrectAt: null,
     revealedAt: null,
     winners: [],
     winnerIds: new Set<string>(),
@@ -175,6 +176,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         clipDuration: r.clipDuration,
         isOpen: r.isOpen,
         startedAt: r.startedAt,
+        firstCorrectAt: r.firstCorrectAt,
         revealedAt: r.revealedAt,
         winners: [...r.winners],
       },
@@ -245,13 +247,13 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         }
       }
 
+      // Unlimited guesses allowed until a viewer gets the track right; ALL correct players score (no top-5 cap)
       if (
         !vote.isOpen &&
         round.isOpen &&
         round.roundId &&
         round.startedAt &&
-        !round.winnerIds.has(uniqueId) &&
-        round.winners.length < config.maxWinnersPerRound
+        !round.winnerIds.has(uniqueId)
       ) {
         const evaluation = evaluateTypedGuess(comment, round.trackTitle, round.artistName);
         if (evaluation.isCorrect) {
@@ -261,6 +263,9 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
           const elapsedMs = Math.max(100, now - round.startedAt);
           const elapsedSec = elapsedMs / 1000;
           const rank = round.winners.length + 1;
+          if (rank === 1 && round.firstCorrectAt === null) {
+            round.firstCorrectAt = now;
+          }
 
           const basePoints = config.basePoints;
           const speedRatio = Math.max(0, 1 - elapsedSec / config.speedWindowSec);
@@ -311,7 +316,8 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
 
           round.winners = [...round.winners, winnerPayload];
 
-          // Record to Missing Piece Hostinger MySQL All-Time Scoreboard, Win Tally & Linked Account
+          // Record points to Missing Piece All-Time Scoreboard & Linked Account.
+          // NOTE: Wins are ONLY awarded for winning a full set of 10 songs (via awardSessionSetWin), never per single song.
           if (!isOverlay) {
             recordInteractiveAllTimePoints(
               'introdrop',
@@ -319,9 +325,6 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
               totalPointsAwarded,
               updatedStanding.avatarUrl
             );
-            if (rank === 1) {
-              recordInteractiveWin('introdrop', nickname, updatedStanding.avatarUrl);
-            }
             if (input.source === 'tiktok') {
               creditInteractiveScoreByTikTokHandle({
                 tiktokUsername: uniqueId,
@@ -505,6 +508,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         clipDuration,
         isOpen: true,
         startedAt: Date.now(),
+        firstCorrectAt: null,
         revealedAt: null,
         winners: [],
         winnerIds: new Set<string>(),
@@ -548,6 +552,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
       clipDuration: 5,
       isOpen: false,
       startedAt: null,
+      firstCorrectAt: null,
       revealedAt: null,
       winners: [],
       winnerIds: new Set<string>(),
@@ -606,6 +611,33 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
     syncSnapshot();
   }, [syncSnapshot]);
 
+  // Reset ONLY the 10-song Session Leaderboard (keeps live chat history flowing)
+  const resetSessionStandings = useCallback(() => {
+    standingsRef.current.clear();
+    persistStandings(standingsRef.current);
+    syncSnapshot();
+  }, [syncSnapshot]);
+
+  // Award 1 Overall Win to the #1 Session Leader(s) when a 10-song set completes
+  const awardSessionSetWin = useCallback((): {
+    winners: TikTokViewerStanding[];
+    standings: TikTokViewerStanding[];
+  } => {
+    const standings = sortStandings(standingsRef.current);
+    if (standings.length === 0 || standings[0].totalPoints <= 0) {
+      return { winners: [], standings };
+    }
+    const topPoints = standings[0].totalPoints;
+    const winners = standings.filter((s) => s.totalPoints === topPoints);
+    if (!isOverlay && winners.length > 0) {
+      recordInteractiveWins(
+        'introdrop',
+        winners.map((w) => ({ name: w.nickname, avatarUrl: w.avatarUrl }))
+      );
+    }
+    return { winners, standings };
+  }, [isOverlay]);
+
   const startVote = useCallback(
     (options: Array<{ packId: string; name: string; trackCount: number }>) => {
       const normalized: TikTokVoteOption[] = options.slice(0, 4).map((o, idx) => ({
@@ -663,6 +695,8 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
     sendLocalChat,
     updateConfig,
     resetLeaderboard,
+    resetSessionStandings,
+    awardSessionSetWin,
     startVote,
     closeVote,
     cancelVote,

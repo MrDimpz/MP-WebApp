@@ -180,6 +180,9 @@ export default defineConfig(() => {
         '@': path.resolve(ROOT_DIR, './src'),
       },
     },
+    build: {
+      sourcemap: false,
+    },
     server: {
       // HMR is disabled in AI Studio.
       hmr: false as const,

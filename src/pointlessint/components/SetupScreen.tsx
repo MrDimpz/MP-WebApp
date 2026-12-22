@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
-import { POINTLESS_CATEGORIES, QUESTION_BANK } from '../data/questions';
+import { POINTLESS_CATEGORIES, usePointlessMeta } from '../lib/questionApi';
 import type { GameConfig, GameMode } from '../types/game';
 
 const STAGE_IMG = '/assets/pointless/studio-stage.jpg';
@@ -67,6 +67,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   autoPlay,
   onToggleAutoPlay,
 }) => {
+  const pointlessMeta = usePointlessMeta();
   const toggleCategory = (cat: string) => {
     const exists = config.selectedCategories.includes(cat);
     const next = exists
@@ -285,7 +286,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   1. Choose Play Mode
                 </label>
                 <span className={`text-[11px] font-semibold ${mutedText}`}>
-                  {QUESTION_BANK.length} curated 100-person boards
+                  {pointlessMeta.totalCount} curated 100-person boards
                 </span>
               </div>
 
@@ -626,7 +627,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
 
             <div className="flex items-center justify-between text-[11px]">
               <span className={mutedText}>
-                Non-repeating shuffled deck active across all {QUESTION_BANK.length} boards.
+                Non-repeating shuffled deck active across all {pointlessMeta.totalCount} boards.
               </span>
               <button
                 type="button"

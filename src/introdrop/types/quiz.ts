@@ -8,6 +8,10 @@ export type CountdownTimerOption = 0 | 10 | 15 | 20 | 30;
 
 export type LiveGuessTimerOption = 0 | 10 | 15 | 20 | 30 | 45 | 60;
 
+export type AutoNextTrackOption = 5 | 8 | 10 | 12 | 15 | 20;
+
+export type VinylShieldMode = 'off' | 'drift' | 'pitch';
+
 export type GameMode = 'host' | 'tiktok_live' | 'player_mc' | 'player_type';
 
 export type AppTab = 'play' | 'builder' | 'scoreboard' | 'settings';
@@ -66,6 +70,9 @@ export interface GameSettings {
   volume: number;
   nextRoundVotingEnabled: boolean;
   voteDurationSeconds: 15 | 20 | 30 | 45;
+  autoModeEnabled: boolean;
+  autoNextTrackSeconds: AutoNextTrackOption;
+  vinylShieldMode: VinylShieldMode;
 }
 
 export interface RoundResult {
@@ -106,6 +113,7 @@ export interface IntroDropOverlayStanding {
   totalPoints: number;
   correctCount: number;
   currentStreak: number;
+  wins?: number;
 }
 
 export interface IntroDropOverlayChatItem {
@@ -138,11 +146,23 @@ export interface IntroDropOverlayVoteState {
   options: IntroDropOverlayVoteOption[];
 }
 
+export interface IntroDropOverlaySetFinale {
+  isActive: boolean;
+  packName: string;
+  tracksPlayed: number;
+  secondsLeft: number | null;
+  pausedForFullClip: boolean;
+  sessionWinner: IntroDropOverlayStanding | null;
+  sessionStandings: IntroDropOverlayStanding[];
+  overallStandings: IntroDropOverlayStanding[];
+}
+
 export interface IntroDropOverlaySnapshot {
   packName: string;
   trackNumber: number;
   totalTracks: number;
   gameMode: GameMode;
+  heardleMode?: boolean;
   clipDuration: number;
   isPlaying: boolean;
   isLoadingAudio: boolean;
@@ -158,7 +178,11 @@ export interface IntroDropOverlaySnapshot {
   liveGuessSeconds: number;
   liveGuessLeft: number | null;
   liveTimerPhase: LiveTimerPhase;
+  firstCorrectDelayLeft?: number | null;
+  autoModeEnabled?: boolean;
+  autoAdvanceLeft?: number | null;
   roundIsOpen: boolean;
+  totalCorrectCount?: number;
   roundWinners: IntroDropOverlayWinner[];
   topStandings: IntroDropOverlayStanding[];
   recentChat: IntroDropOverlayChatItem[];
@@ -167,4 +191,5 @@ export interface IntroDropOverlaySnapshot {
   hostScore: number;
   hostStreak: number;
   nextRoundVote?: IntroDropOverlayVoteState | null;
+  setFinale?: IntroDropOverlaySetFinale | null;
 }

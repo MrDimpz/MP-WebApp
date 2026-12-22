@@ -18,7 +18,9 @@ import {
   Play,
   Plus,
   Radio,
+  Repeat,
   RotateCcw,
+  Shield,
   Shuffle,
   SkipForward,
   Smartphone,
@@ -33,19 +35,28 @@ import {
 } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
+import { getInteractiveAllTimeLeaderboard } from '@/lib/interactive-all-time';
 import { getInteractiveWinCount } from '@/lib/interactive-win-tally';
 import type { AudioClipState, PlayClipOptions } from '../hooks/useAudioClipEngine';
 import type {
+  AutoNextTrackOption,
   ClipDurationOption,
   GameMode,
   GameSettings,
+  IntroDropOverlaySetFinale,
+  IntroDropOverlayStanding,
   IntroDropOverlayVoteState,
   LiveTimerPhase,
   QuizPack,
   QuizTrack,
   RoundResult,
+  VinylShieldMode,
 } from '../types/quiz';
-import type { TikTokRoomSnapshot, TikTokScoringConfig } from '../types/tiktok';
+import type {
+  TikTokRoomSnapshot,
+  TikTokScoringConfig,
+  TikTokViewerStanding,
+} from '../types/tiktok';
 import { evaluateTypedGuess } from '../utils/fuzzyMatch';
 import {
   SONGS_PER_ROUND,
@@ -59,6 +70,9 @@ import { AudioWaveform } from './AudioWaveform';
 import { TikTokLivePanel } from './TikTokLivePanel';
 
 const CLIP_OPTIONS: ClipDurationOption[] = [1, 2, 5, 10, 15, 30];
+const AUTO_NEXT_OPTIONS: AutoNextTrackOption[] = [5, 8, 10, 12, 15, 20];
+const FIRST_CORRECT_LAG_SECONDS = 4;
+const SET_FINALE_AUTO_SECONDS = 16;
 
 export interface LiveStageSyncState {
   trackNumber: number;
@@ -73,7 +87,10 @@ export interface LiveStageSyncState {
   artworkUrl: string;
   liveGuessLeft: number | null;
   liveTimerPhase: LiveTimerPhase;
+  firstCorrectDelayLeft?: number | null;
+  autoAdvanceLeft?: number | null;
   nextRoundVote?: IntroDropOverlayVoteState | null;
+  setFinale?: IntroDropOverlaySetFinale | null;
 }
 
 interface LivePlayViewProps {
@@ -116,6 +133,11 @@ interface LivePlayViewProps {
   onTikTokSendLocalChat: (username: string, comment: string) => void;
   onTikTokUpdateConfig: (patch: Partial<TikTokScoringConfig>) => void;
   onTikTokResetLeaderboard: () => void;
+  onTikTokResetSessionStandings?: () => void;
+  onTikTokAwardSetWin?: () => {
+    winners: TikTokViewerStanding[];
+    standings: TikTokViewerStanding[];
+  };
   onTikTokStartVote?: (
     options: Array<{ packId: string; name: string; trackCount: number }>
   ) => void;
@@ -189,6 +211,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   onTikTokSendLocalChat,
   onTikTokUpdateConfig,
   onTikTokResetLeaderboard,
+  onTikTokResetSessionStandings,
+  onTikTokAwardSetWin,
   onTikTokStartVote,
   onTikTokCloseVote,
   onTikTokCancelVote,
@@ -240,10 +264,17 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   const [showStreamerSongHint, setShowStreamerSongHint] = useState(true);
   const [isPlayingFullClip, setIsPlayingFullClip] = useState(false);
   const [voteSecondsLeft, setVoteSecondsLeft] = useState<number | null>(null);
+  const [firstCorrectDelayLeft, setFirstCorrectDelayLeft] = useState<number | null>(null);
+  const [autoAdvanceLeft, setAutoAdvanceLeft] = useState<number | null>(null);
+  const [setFinale, setSetFinale] = useState<IntroDropOverlaySetFinale | null>(null);
+  const [finaleSecondsLeft, setFinaleSecondsLeft] = useState<number | null>(null);
 
   const roundStartRef = useRef<number>(Date.now());
   const roundRecordedRef = useRef<boolean>(false);
   const lastHandledClipEndRef = useRef<number>(audioState.clipEndedCount);
+  const lagStartedForRoundRef = useRef<string | null>(null);
+  const autoPlayPendingRef = useRef<boolean>(false);
+  const setWinAwardedKeyRef = useRef<string | null>(null);
 
   const roundTracks = useMemo(() => {
     const byId = new Map(playableTracks.map((t) => [t.id, t]));
@@ -278,8 +309,13 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     setLiveTimerPhase('idle');
     setIsPlayingFullClip(false);
     setVoteSecondsLeft(null);
+    setFirstCorrectDelayLeft(null);
+    setAutoAdvanceLeft(null);
+    setSetFinale(null);
+    setFinaleSecondsLeft(null);
     setClipDuration(settings.heardleMode ? 1 : settings.defaultClipDuration);
     roundRecordedRef.current = false;
+    lagStartedForRoundRef.current = null;
     onStopAudio();
     onTikTokResetRound();
     onTikTokCancelVote?.();
@@ -347,10 +383,13 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       setSoloCountdownLeft(null);
       setLiveGuessLeft(null);
       setLiveTimerPhase('idle');
+      setFirstCorrectDelayLeft(null);
+      setAutoAdvanceLeft(null);
       setIsPlayingFullClip(false);
       setClipDuration(settings.heardleMode ? 1 : settings.defaultClipDuration);
       roundStartRef.current = Date.now();
       roundRecordedRef.current = false;
+      lagStartedForRoundRef.current = null;
     },
     [onStopAudio, onTikTokResetRound, settings.defaultClipDuration, settings.heardleMode]
   );
@@ -366,6 +405,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       setSoloCountdownLeft(null);
       setLiveTimerPhase('ended');
       setLiveGuessLeft(null);
+      setFirstCorrectDelayLeft(null);
 
       if (effectiveGameMode === 'tiktok_live') {
         onTikTokRevealRound();
@@ -423,6 +463,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
           trackId: currentTrack.id,
           startOffset: currentTrack.startOffset,
           duration: 15,
+          vinylShield: 'off',
           onResolveFreshUrl: onRefreshTrackPreview
             ? () => onRefreshTrackPreview(currentTrack.id)
             : undefined,
@@ -512,6 +553,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         trackId: currentTrack.id,
         startOffset: currentTrack.startOffset,
         duration: dur,
+        vinylShield: !isRevealed ? settings.vinylShieldMode ?? 'off' : 'off',
         onResolveFreshUrl: onRefreshTrackPreview
           ? () => onRefreshTrackPreview(currentTrack.id)
           : undefined,
@@ -536,6 +578,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       pack.id,
       settings.countdownSeconds,
       settings.liveGuessSeconds,
+      settings.vinylShieldMode,
       soloOnly,
       trackIndex,
     ]
@@ -573,12 +616,10 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
   const handleSelectClipDuration = useCallback(
     (sec: ClipDurationOption) => {
       setClipDuration(sec);
-      if (soloOnly) {
-        onUpdateSettings({
-          defaultClipDuration: sec,
-          heardleMode: false,
-        });
-      }
+      onUpdateSettings({
+        defaultClipDuration: sec,
+        heardleMode: false,
+      });
       if (currentTrack && audioState.activeTrackId === currentTrack.id) {
         if (audioState.isPlaying) {
           onSetClipDuration?.(sec);
@@ -595,14 +636,18 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       onSetClipDuration,
       onStopAudio,
       onUpdateSettings,
-      soloOnly,
     ]
   );
 
-  const handleToggleSoloHeardle = useCallback(() => {
+  const handleToggleHeardle = useCallback(() => {
     const nextHeardle = !settings.heardleMode;
     const nextDuration: ClipDurationOption = nextHeardle ? 1 : settings.defaultClipDuration;
-    onUpdateSettings({ heardleMode: nextHeardle });
+    const patch: Partial<GameSettings> = { heardleMode: nextHeardle };
+    if (!soloOnly && nextHeardle && settings.liveGuessSeconds === 0) {
+      patch.liveGuessSeconds = 15;
+      onNotify?.('Heardle ON — enabled 15s countdown so clips auto-extend 1s → 30s.', 'info');
+    }
+    onUpdateSettings(patch);
     setClipDuration(nextDuration);
     if (currentTrack && audioState.activeTrackId === currentTrack.id) {
       if (audioState.isPlaying) {
@@ -616,11 +661,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     audioState.isPlaying,
     audioState.progress,
     currentTrack,
+    onNotify,
     onSetClipDuration,
     onStopAudio,
     onUpdateSettings,
     settings.defaultClipDuration,
     settings.heardleMode,
+    settings.liveGuessSeconds,
+    soloOnly,
   ]);
 
   const handleExtendClip = useCallback(() => {
@@ -643,6 +691,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       trackId: currentTrack.id,
       startOffset: 0,
       duration: 30,
+      vinylShield: 'off',
       onResolveFreshUrl: onRefreshTrackPreview
         ? () => onRefreshTrackPreview(currentTrack.id)
         : undefined,
@@ -654,6 +703,107 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     onPauseAudio,
     onPlayClip,
     onRefreshTrackPreview,
+  ]);
+
+  const startFreshTenSongSet = useCallback(
+    (targetPackId?: string, shouldAutoPlay = false) => {
+      onTikTokResetSessionStandings?.();
+      onResetSession();
+      setSetFinale(null);
+      setFinaleSecondsLeft(null);
+      setAutoAdvanceLeft(null);
+      setFirstCorrectDelayLeft(null);
+      setIsPlayingFullClip(false);
+      autoPlayPendingRef.current = !soloOnly && shouldAutoPlay;
+
+      if (targetPackId && targetPackId !== pack.id) {
+        onSelectPack(targetPackId, true);
+      } else {
+        setLocalRoundSeed((s) => s + 1);
+      }
+    },
+    [onResetSession, onSelectPack, onTikTokResetSessionStandings, pack.id, soloOnly]
+  );
+
+  const openSetFinale = useCallback(() => {
+    if (soloOnly) return;
+    onTikTokRevealRound();
+    setAutoAdvanceLeft(null);
+    setFirstCorrectDelayLeft(null);
+    setIsPlayingFullClip(false);
+    onStopAudio();
+
+    const setKey = `${pack.id}_${roundSeed}_${localRoundSeed}`;
+    let standingsSource: TikTokViewerStanding[] = tiktokSnapshot.leaderboard;
+    let awardedWinners: TikTokViewerStanding[] = [];
+    if (setWinAwardedKeyRef.current !== setKey) {
+      setWinAwardedKeyRef.current = setKey;
+      const result = onTikTokAwardSetWin?.();
+      if (result) {
+        standingsSource = result.standings;
+        awardedWinners = result.winners;
+      }
+    }
+
+    const sessionStandings: IntroDropOverlayStanding[] = standingsSource.slice(0, 10).map((st) => ({
+      uniqueId: st.uniqueId,
+      nickname: st.nickname,
+      avatarUrl: st.avatarUrl,
+      totalPoints: st.totalPoints,
+      correctCount: st.correctCount,
+      currentStreak: st.currentStreak,
+      wins: getInteractiveWinCount('introdrop', st.nickname),
+    }));
+
+    const overallStandings: IntroDropOverlayStanding[] = getInteractiveAllTimeLeaderboard(
+      'introdrop',
+      'points'
+    )
+      .slice(0, 10)
+      .map((entry) => ({
+        uniqueId: entry.key,
+        nickname: entry.name,
+        avatarUrl: entry.avatarUrl,
+        totalPoints: entry.points,
+        correctCount: entry.wins,
+        currentStreak: 0,
+        wins: entry.wins,
+      }));
+
+    const autoSec = settings.autoModeEnabled ? SET_FINALE_AUTO_SECONDS : null;
+    setSetFinale({
+      isActive: true,
+      packName: pack.name,
+      tracksPlayed: roundTracks.length,
+      secondsLeft: autoSec,
+      pausedForFullClip: false,
+      sessionWinner: sessionStandings[0] ?? null,
+      sessionStandings,
+      overallStandings,
+    });
+    setFinaleSecondsLeft(autoSec);
+
+    if (awardedWinners.length > 0) {
+      playStudioFx('correct', settings.soundFxEnabled);
+      const names = awardedWinners.map((w) => w.nickname).join(' & ');
+      onNotify?.(`🏆 Set of 10 Complete! Session Winner: ${names} (+1 Win)`, 'success');
+    } else {
+      onNotify?.(`Set of ${roundTracks.length} complete — showing Final Scoreboard on overlay.`, 'info');
+    }
+  }, [
+    localRoundSeed,
+    onNotify,
+    onStopAudio,
+    onTikTokAwardSetWin,
+    onTikTokRevealRound,
+    pack.id,
+    pack.name,
+    roundSeed,
+    roundTracks.length,
+    settings.autoModeEnabled,
+    settings.soundFxEnabled,
+    soloOnly,
+    tiktokSnapshot.leaderboard,
   ]);
 
   const openNextRoundVote = useCallback(() => {
@@ -669,6 +819,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         name: p.name,
         trackCount: p.tracks.length,
       }));
+    setSetFinale(null);
+    setFinaleSecondsLeft(null);
     onTikTokResetRound();
     onTikTokStartVote?.(picked);
     setVoteSecondsLeft(settings.voteDurationSeconds ?? 20);
@@ -701,17 +853,18 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       if (targetPackId) {
         playStudioFx('correct', settings.soundFxEnabled);
         if (targetName) {
-          onNotify?.(`Next round locked in: ${targetName}!`, 'success');
+          onNotify?.(`Next round locked in: ${targetName}! Session board reset for next 10 songs.`, 'success');
         }
-        onSelectPack(targetPackId, true);
+        startFreshTenSongSet(targetPackId, settings.autoModeEnabled);
       }
     },
     [
       onNotify,
-      onSelectPack,
       onTikTokCancelVote,
       onTikTokCloseVote,
+      settings.autoModeEnabled,
       settings.soundFxEnabled,
+      startFreshTenSongSet,
       tiktokSnapshot.vote.options,
     ]
   );
@@ -736,8 +889,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     }
     if (trackIndex + 1 < roundTracks.length) {
       resetForTrack(trackIndex + 1);
-    } else if (!soloOnly && settings.nextRoundVotingEnabled && eligibleVotePacks.length > 0) {
-      openNextRoundVote();
+    } else if (!soloOnly) {
+      openSetFinale();
     } else {
       setIsPlayingFullClip(false);
       onStopAudio();
@@ -745,25 +898,94 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     }
   }, [
     currentTrack,
-    eligibleVotePacks.length,
     onGoToScoreboard,
     onStopAudio,
-    openNextRoundVote,
+    openSetFinale,
     pack.id,
     resetForTrack,
     roundTracks.length,
-    settings.nextRoundVotingEnabled,
     soloOnly,
     trackIndex,
   ]);
 
-  // Live Viewer Guess Countdown Timer effect (paused/overridden while playing full clip!)
+  const isTikTokMode = !soloOnly && effectiveGameMode === 'tiktok_live';
+
+  // Trigger 4-second lag delay window in Heardle mode as soon as the 1st player guesses correctly
+  useEffect(() => {
+    if (!isTikTokMode || !settings.heardleMode || isRevealed) {
+      if (!settings.heardleMode && firstCorrectDelayLeft !== null) {
+        setFirstCorrectDelayLeft(null);
+      }
+      return;
+    }
+    const round = tiktokSnapshot.round;
+    if (!round.isOpen || !round.roundId || round.firstCorrectAt === null) return;
+    if (lagStartedForRoundRef.current === round.roundId) return;
+    lagStartedForRoundRef.current = round.roundId;
+    setFirstCorrectDelayLeft(FIRST_CORRECT_LAG_SECONDS);
+  }, [
+    firstCorrectDelayLeft,
+    isRevealed,
+    isTikTokMode,
+    settings.heardleMode,
+    tiktokSnapshot.round.firstCorrectAt,
+    tiktokSnapshot.round.isOpen,
+    tiktokSnapshot.round.roundId,
+  ]);
+
+  // Tick 4-second lag delay timer in Heardle mode (allows lagged viewers to still score before reveal)
+  useEffect(() => {
+    if (!isTikTokMode || !settings.heardleMode || isRevealed || firstCorrectDelayLeft === null) return;
+    if (isFullClipActive) return;
+    if (firstCorrectDelayLeft <= 0) {
+      handleReveal(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const next = firstCorrectDelayLeft - 1;
+      setFirstCorrectDelayLeft(next);
+      if (next > 0) {
+        playStudioFx('tick', settings.soundFxEnabled);
+      }
+      if (next <= 0) {
+        handleReveal(true);
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    firstCorrectDelayLeft,
+    handleReveal,
+    isFullClipActive,
+    isRevealed,
+    isTikTokMode,
+    settings.heardleMode,
+    settings.soundFxEnabled,
+  ]);
+
+  // Live Viewer Guess Countdown Timer effect (paused for full clip, overridden by 4s lag window, auto-extends in Heardle)
   useEffect(() => {
     if (liveTimerPhase !== 'counting' || isRevealed) return;
-    if (isFullClipActive) return;
+    if (isFullClipActive || firstCorrectDelayLeft !== null) return;
     if (liveGuessLeft === null) return;
-    if (liveGuessLeft <= 0) {
+
+    const handleZero = () => {
+      if (
+        isTikTokMode &&
+        settings.heardleMode &&
+        tiktokSnapshot.round.winners.length === 0 &&
+        clipDuration < 30
+      ) {
+        const idx = CLIP_OPTIONS.indexOf(clipDuration);
+        const nextDur = CLIP_OPTIONS[Math.min(CLIP_OPTIONS.length - 1, idx + 1)] ?? 30;
+        setClipDuration(nextDur);
+        void handlePlayCurrent(nextDur);
+        return;
+      }
       handleReveal(true);
+    };
+
+    if (liveGuessLeft <= 0) {
+      handleZero();
       return;
     }
 
@@ -774,17 +996,159 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         playStudioFx('tick', settings.soundFxEnabled);
       }
       if (next <= 0) {
-        handleReveal(true);
+        handleZero();
       }
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [
+    clipDuration,
+    firstCorrectDelayLeft,
+    handlePlayCurrent,
     handleReveal,
     isFullClipActive,
     isRevealed,
+    isTikTokMode,
     liveGuessLeft,
     liveTimerPhase,
+    settings.heardleMode,
     settings.soundFxEnabled,
+    tiktokSnapshot.round.winners.length,
+  ]);
+
+  // Automatic Mode: start next-track countdown after reveal
+  useEffect(() => {
+    const canAutoAdvance =
+      !soloOnly &&
+      settings.autoModeEnabled &&
+      isRevealed &&
+      !setFinale?.isActive &&
+      !tiktokSnapshot.vote.isOpen;
+    if (!canAutoAdvance) {
+      if (autoAdvanceLeft !== null) setAutoAdvanceLeft(null);
+      return;
+    }
+    if (autoAdvanceLeft === null) {
+      setAutoAdvanceLeft(settings.autoNextTrackSeconds ?? 10);
+    }
+  }, [
+    autoAdvanceLeft,
+    isRevealed,
+    setFinale?.isActive,
+    settings.autoModeEnabled,
+    settings.autoNextTrackSeconds,
+    soloOnly,
+    tiktokSnapshot.vote.isOpen,
+  ]);
+
+  // Automatic Mode: tick next-track countdown (paused while full clip is playing!)
+  useEffect(() => {
+    if (
+      soloOnly ||
+      !settings.autoModeEnabled ||
+      !isRevealed ||
+      setFinale?.isActive ||
+      tiktokSnapshot.vote.isOpen ||
+      autoAdvanceLeft === null
+    ) {
+      return;
+    }
+    if (isFullClipActive) return;
+
+    if (autoAdvanceLeft <= 0) {
+      setAutoAdvanceLeft(null);
+      if (trackIndex + 1 < roundTracks.length) {
+        autoPlayPendingRef.current = true;
+        resetForTrack(trackIndex + 1);
+      } else {
+        openSetFinale();
+      }
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const next = autoAdvanceLeft - 1;
+      setAutoAdvanceLeft(next);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    autoAdvanceLeft,
+    isFullClipActive,
+    isRevealed,
+    openSetFinale,
+    resetForTrack,
+    roundTracks.length,
+    setFinale?.isActive,
+    settings.autoModeEnabled,
+    soloOnly,
+    tiktokSnapshot.vote.isOpen,
+    trackIndex,
+  ]);
+
+  // Automatic Mode: tick Set-of-10 Finale countdown before auto-starting next set or vote
+  useEffect(() => {
+    if (soloOnly || !settings.autoModeEnabled || !setFinale?.isActive || finaleSecondsLeft === null) {
+      return;
+    }
+    if (isFullClipActive) return;
+    if (finaleSecondsLeft <= 0) {
+      setFinaleSecondsLeft(null);
+      if (settings.nextRoundVotingEnabled && eligibleVotePacks.length > 0) {
+        setSetFinale(null);
+        openNextRoundVote();
+      } else {
+        startFreshTenSongSet(undefined, true);
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setFinaleSecondsLeft((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    eligibleVotePacks.length,
+    finaleSecondsLeft,
+    isFullClipActive,
+    openNextRoundVote,
+    setFinale?.isActive,
+    settings.autoModeEnabled,
+    settings.nextRoundVotingEnabled,
+    soloOnly,
+    startFreshTenSongSet,
+  ]);
+
+  // Automatic Mode: auto-play the newly queued track once ready
+  useEffect(() => {
+    if (
+      soloOnly ||
+      !settings.autoModeEnabled ||
+      !autoPlayPendingRef.current ||
+      !currentTrack ||
+      !currentMatch?.previewUrl ||
+      isRevealed ||
+      audioState.isPlaying ||
+      audioState.isLoading ||
+      setFinale?.isActive ||
+      tiktokSnapshot.vote.isOpen
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!autoPlayPendingRef.current) return;
+      autoPlayPendingRef.current = false;
+      void handlePlayCurrent();
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [
+    audioState.isLoading,
+    audioState.isPlaying,
+    currentMatch?.previewUrl,
+    currentTrack,
+    handlePlayCurrent,
+    isRevealed,
+    setFinale?.isActive,
+    settings.autoModeEnabled,
+    soloOnly,
+    tiktokSnapshot.vote.isOpen,
   ]);
 
   // Next-Round Vote Countdown Timer effect (paused/overridden while playing full clip!)
@@ -914,7 +1278,6 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     }
   };
 
-  const isTikTokMode = !soloOnly && effectiveGameMode === 'tiktok_live';
   const hasCorrectAnswer =
     roundOutcome === 'correct' || (isTikTokMode && tiktokSnapshot.round.winners.length > 0);
   const showFullClipButton = hasCorrectAnswer || isRevealed;
@@ -975,6 +1338,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         }
       : null;
 
+    const liveFinale: IntroDropOverlaySetFinale | null = setFinale?.isActive
+      ? {
+          ...setFinale,
+          secondsLeft: finaleSecondsLeft,
+          pausedForFullClip: isFullClipActive,
+        }
+      : null;
+
     onStageSync({
       trackNumber: Math.min(roundTracks.length || 1, trackIndex + 1),
       totalTracks: roundTracks.length,
@@ -988,11 +1359,17 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       artworkUrl: isRevealed ? currentMatch?.artworkUrl600 || currentMatch?.artworkUrl100 || '' : '',
       liveGuessLeft,
       liveTimerPhase: isFullClipActive && liveTimerPhase === 'counting' ? 'paused' : liveTimerPhase,
+      firstCorrectDelayLeft,
+      autoAdvanceLeft,
       nextRoundVote: voteState,
+      setFinale: liveFinale,
     });
   }, [
+    autoAdvanceLeft,
     clipDuration,
     currentMatch,
+    finaleSecondsLeft,
+    firstCorrectDelayLeft,
     isFullClipActive,
     isRevealed,
     liveGuessLeft,
@@ -1000,6 +1377,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     onStageSync,
     roundOutcome,
     roundTracks.length,
+    setFinale,
     settings.voteDurationSeconds,
     tiktokSnapshot.vote,
     trackIndex,
@@ -1207,6 +1585,92 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   </button>
                 )}
 
+              <div className="inline-flex items-center rounded-xl border border-[#D4A437]/25 bg-[#11031D] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextAuto = !settings.autoModeEnabled;
+                    const patch: Partial<GameSettings> = { autoModeEnabled: nextAuto };
+                    if (nextAuto && settings.liveGuessSeconds === 0) {
+                      patch.liveGuessSeconds = 20;
+                      onNotify?.('Automatic Mode ON — enabled 20s guess timer.', 'info');
+                    }
+                    onUpdateSettings(patch);
+                    if (nextAuto && !isRevealed && !audioState.isPlaying && !setFinale?.isActive) {
+                      void handlePlayCurrent();
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    settings.autoModeEnabled
+                      ? 'bg-[#F6C915] text-[#1D0830]'
+                      : 'bg-[#2B0948] hover:bg-[#3A0E61] text-[#E5DBF0]'
+                  }`}
+                  title="Automatically play the next track after a set delay"
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                  <span>Auto: {settings.autoModeEnabled ? 'ON' : 'OFF'}</span>
+                </button>
+                <select
+                  value={settings.autoNextTrackSeconds ?? 10}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      autoNextTrackSeconds: Number(e.target.value) as AutoNextTrackOption,
+                    })
+                  }
+                  aria-label="Automatic mode delay before next track"
+                  className="bg-[#11031D] text-[#FFE47A] font-mono font-bold text-xs px-1.5 py-1.5 focus:outline-none cursor-pointer"
+                  title="Delay before playing the next track in Auto Mode"
+                >
+                  {AUTO_NEXT_OPTIONS.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {sec}s
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="inline-flex items-center rounded-xl border border-[#D4A437]/25 bg-[#11031D] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentShield: VinylShieldMode = settings.vinylShieldMode ?? 'off';
+                    const nextShield: VinylShieldMode = currentShield === 'off' ? 'drift' : 'off';
+                    onUpdateSettings({ vinylShieldMode: nextShield });
+                    onNotify?.(
+                      nextShield === 'off'
+                        ? 'Vinyl Shield OFF — studio original playback.'
+                        : 'Vinyl Shield ON — subtle turntable drift & crackle active on intro clips to confuse Shazam/AI.',
+                      'info'
+                    );
+                  }}
+                  className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    (settings.vinylShieldMode ?? 'off') !== 'off'
+                      ? 'bg-violet-500 text-white'
+                      : 'bg-[#2B0948] hover:bg-[#3A0E61] text-[#E5DBF0]'
+                  }`}
+                  title="Anti-Shazam Vinyl Shield — subtly shifts pitch/tempo + light vinyl crackle during guessing (auto-clean on reveal)"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>
+                    Vinyl Shield: {(settings.vinylShieldMode ?? 'off') === 'off' ? 'OFF' : 'ON'}
+                  </span>
+                </button>
+                {(settings.vinylShieldMode ?? 'off') !== 'off' && (
+                  <select
+                    value={settings.vinylShieldMode ?? 'drift'}
+                    onChange={(e) =>
+                      onUpdateSettings({ vinylShieldMode: e.target.value as VinylShieldMode })
+                    }
+                    aria-label="Vinyl Shield strength"
+                    className="bg-[#11031D] text-violet-200 font-bold text-xs px-1.5 py-1.5 focus:outline-none cursor-pointer"
+                    title="Choose Vinyl Shield preset"
+                  >
+                    <option value="drift">Drift</option>
+                    <option value="pitch">Strong</option>
+                  </select>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ portraitLayout: !settings.portraitLayout })}
@@ -1294,6 +1758,19 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   {soloOnly && <span className="sm:hidden">Heardle</span>}
                 </span>
               )}
+              {!soloOnly && settings.autoModeEnabled && (
+                <span className="px-2 py-1 rounded-lg bg-[#F6C915]/20 border border-[#F6C915]/45 text-[11px] font-bold text-[#FFE47A] whitespace-nowrap">
+                  Auto · {settings.autoNextTrackSeconds ?? 10}s
+                </span>
+              )}
+              {(settings.vinylShieldMode ?? 'off') !== 'off' && (
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-500/20 border border-violet-400/50 text-[11px] font-bold text-violet-200 whitespace-nowrap">
+                  <Shield className="w-3 h-3" />
+                  <span>
+                    Vinyl Shield{settings.vinylShieldMode === 'pitch' ? ' (Strong)' : ''}
+                  </span>
+                </span>
+              )}
               {isBatchFetching && batchProgress && (
                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#11031D] text-[11px] text-[#FFE47A] font-mono tabular-nums whitespace-nowrap">
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -1333,11 +1810,15 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onResetSession();
-                  setLocalRoundSeed((s) => s + 1);
+                  if (!soloOnly) {
+                    startFreshTenSongSet(undefined, false);
+                  } else {
+                    onResetSession();
+                    setLocalRoundSeed((s) => s + 1);
+                  }
                 }}
                 className="p-1.5 rounded-lg bg-[#2B0948] hover:bg-[#3A0E61] text-[#C8B2DE] hover:text-white transition-colors cursor-pointer"
-                title="Deal a fresh 10-song round"
+                title="Deal a fresh 10-song set (resets Session Board)"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -1449,6 +1930,166 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
             </div>
           )}
 
+          {/* Set of 10 Complete — Final Scoreboard Card (syncs live to Overlay!) */}
+          {!soloOnly && setFinale?.isActive && !tiktokSnapshot.vote.isOpen && (
+            <div className="rounded-2xl bg-gradient-to-br from-[#2B0948] via-[#1B052E] to-[#11031D] border-2 border-[#F6C915]/70 p-4 sm:p-5 space-y-4 shadow-[0_14px_40px_rgba(0,0,0,0.6)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-9 h-9 rounded-xl bg-[#F6C915] text-[#1D0830] flex items-center justify-center shrink-0 shadow">
+                    <Trophy className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <div className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#FFE47A]">
+                      Set of {setFinale.tracksPlayed} Complete — Final Scoreboard Live on Overlay
+                    </div>
+                    <div className="text-[11px] text-[#C8B2DE]">
+                      Overlay is alternating between Session Winner &amp; Overall Scoreboard · Session Leader resets next set
+                    </div>
+                  </div>
+                </div>
+                {settings.autoModeEnabled && finaleSecondsLeft !== null && (
+                  <span className="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 font-mono text-xs font-black flex items-center gap-1.5">
+                    <Timer className="w-3.5 h-3.5" />
+                    {isFullClipActive ? 'Paused (Full Clip)' : `Next set in ${finaleSecondsLeft}s`}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Session Winner & Set Standings */}
+                <div className="rounded-xl bg-[#11031D]/90 border border-[#F6C915]/45 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-[#FFE47A]">
+                    <span className="flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5 text-[#F6C915]" />
+                      Session Winner (Set of 10)
+                    </span>
+                    <span className="text-emerald-300">+1 Set Win</span>
+                  </div>
+                  {setFinale.sessionWinner ? (
+                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-gradient-to-r from-[#F6C915]/25 to-[#2B0948] border border-[#F6C915]/60">
+                      <DecoratedAvatar
+                        handle={setFinale.sessionWinner.uniqueId}
+                        displayName={setFinale.sessionWinner.nickname}
+                        src={setFinale.sessionWinner.avatarUrl}
+                        sizeClass="w-10 h-10"
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-black text-white truncate">
+                          {setFinale.sessionWinner.nickname}
+                        </div>
+                        <div className="text-xs font-mono text-[#FFE47A] font-bold">
+                          {setFinale.sessionWinner.totalPoints.toLocaleString()} pts ·{' '}
+                          {setFinale.sessionWinner.correctCount} right
+                        </div>
+                      </div>
+                      <WinTallyBadge
+                        gameId="introdrop"
+                        winnerName={setFinale.sessionWinner.nickname}
+                        wins={setFinale.sessionWinner.wins}
+                        compact
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#B89FD4] py-3 text-center">
+                      No correct guesses scored in this set.
+                    </p>
+                  )}
+                  {setFinale.sessionStandings.slice(1, 5).map((st, idx) => (
+                    <div
+                      key={st.uniqueId}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#23063A]/60 text-xs"
+                    >
+                      <span className="font-mono font-bold text-[#C8B2DE]">#{idx + 2}</span>
+                      <span className="font-bold text-white truncate flex-1">{st.nickname}</span>
+                      <span className="font-mono font-bold text-[#FFE47A]">
+                        {st.totalPoints.toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Overall Scoreboard Top 5 */}
+                <div className="rounded-xl bg-[#11031D]/90 border border-[#D4A437]/30 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-[#FFE47A]">
+                    <span className="flex items-center gap-1.5">
+                      <Trophy className="w-3.5 h-3.5 text-[#F6C915]" />
+                      Overall Scoreboard
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onOpenAllTime}
+                      className="text-[10px] underline text-[#C8B2DE] hover:text-white cursor-pointer"
+                    >
+                      Full Board
+                    </button>
+                  </div>
+                  {setFinale.overallStandings.length === 0 ? (
+                    <p className="text-xs text-[#B89FD4] py-4 text-center">
+                      Overall standings will appear as players score.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {setFinale.overallStandings.slice(0, 5).map((st, idx) => (
+                        <div
+                          key={st.uniqueId}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs ${
+                            idx === 0
+                              ? 'bg-[#F6C915]/15 border border-[#F6C915]/40'
+                              : 'bg-[#23063A]/60'
+                          }`}
+                        >
+                          <span className="font-mono font-black text-[#F6C915] w-5">#{idx + 1}</span>
+                          <span className="font-bold text-white truncate flex-1">{st.nickname}</span>
+                          <span className="font-mono text-[10px] text-emerald-300 shrink-0">
+                            {st.wins ?? 0}W
+                          </span>
+                          <span className="font-mono font-black text-[#FFE47A] shrink-0">
+                            {st.totalPoints.toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startFreshTenSongSet(undefined, settings.autoModeEnabled)}
+                    className="px-4 py-2 rounded-xl bg-[#F6C915] hover:bg-[#FFE47A] text-[#1D0830] text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Start Next 10 Songs</span>
+                  </button>
+                  {eligibleVotePacks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={openNextRoundVote}
+                      className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#11031D] text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Vote className="w-3.5 h-3.5" />
+                      <span>Vote Next Round</span>
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSetFinale(null);
+                    setFinaleSecondsLeft(null);
+                    onGoToScoreboard();
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#2B0948] hover:bg-[#3A0E61] border border-[#D4A437]/30 text-[#FFE47A] text-xs font-bold cursor-pointer"
+                >
+                  Open Full Recap Tab
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Vinyl & Track Reveal Centerpiece */}
           <div
             className={`flex flex-col items-center text-center ${
@@ -1539,7 +2180,9 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     } text-[#C8B2DE]`}
                   >
                     {isTikTokMode
-                      ? 'Viewers type the song title in TikTok chat — fastest guesses earn podium & speed bonuses.'
+                      ? settings.heardleMode
+                        ? 'Heardle Mode — unlimited guesses! 1st right wins the song & starts a 4s lag window so lagged guesses still count.'
+                        : 'Unlimited guesses in chat — everyone who guesses before time runs out scores points!'
                       : effectiveGameMode === 'player_mc'
                         ? 'Listen to the intro clip and pick the matching track below.'
                         : effectiveGameMode === 'player_type'
@@ -1550,58 +2193,118 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               )}
             </div>
 
-            {/* Live Guess Timer Progress Bar (TikTok LIVE Mode) */}
-            {isTikTokMode && settings.liveGuessSeconds > 0 && !isRevealed && liveGuessLeft !== null && (
-              <div className="w-full max-w-md rounded-xl bg-[#11031D]/90 border border-[#D4A437]/30 px-3.5 py-2 space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-bold">
+            {/* 4-Second Lag Delay Bar (Heardle Mode only — when 1st correct guess lands) */}
+            {isTikTokMode && settings.heardleMode && !isRevealed && firstCorrectDelayLeft !== null && (
+              <div className="w-full max-w-md rounded-xl bg-gradient-to-r from-[#F6C915]/20 via-[#2B0948] to-[#11031D] border-2 border-[#F6C915]/70 px-3.5 py-2.5 space-y-1.5 shadow-[0_0_24px_rgba(246,201,21,0.2)]">
+                <div className="flex items-center justify-between text-xs font-black">
                   <span className="text-[#FFE47A] flex items-center gap-1.5">
-                    <Timer className="w-3.5 h-3.5 text-[#F6C915]" />
+                    <Crown className="w-4 h-4 text-[#F6C915]" />
                     {isFullClipActive
-                      ? 'Timer paused — playing full clip'
-                      : liveTimerPhase === 'playing_intro'
-                        ? 'Waiting for intro clip to finish…'
-                        : liveTimerPhase === 'paused'
-                          ? 'Guess Timer Paused'
-                          : 'Live Viewer Guess Countdown'}
+                      ? 'Lag window paused — full clip playing'
+                      : 'Song Winner locked! 4s lag window for late guesses…'}
                   </span>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`font-mono font-black ${
-                        liveGuessLeft <= 5 ? 'text-rose-400 animate-pulse' : 'text-emerald-300'
-                      }`}
-                    >
-                      {liveGuessLeft}s
-                    </span>
-                    {liveTimerPhase === 'counting' || liveTimerPhase === 'paused' ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLiveTimerPhase((p) => (p === 'counting' ? 'paused' : 'counting'))
-                        }
-                        className="px-2 py-0.5 rounded bg-[#2B0948] hover:bg-[#3A0E61] text-[10px] text-[#FFE47A] cursor-pointer"
-                      >
-                        {liveTimerPhase === 'counting' ? 'Pause' : 'Resume'}
-                      </button>
-                    ) : null}
-                  </div>
+                  <span className="font-mono text-base font-black text-[#F6C915] animate-pulse">
+                    {firstCorrectDelayLeft}s
+                  </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#23063A] overflow-hidden">
+                <div className="h-2.5 rounded-full bg-[#23063A] overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      liveGuessLeft <= 5
-                        ? 'bg-gradient-to-r from-rose-500 to-amber-400'
-                        : 'bg-gradient-to-r from-emerald-400 to-[#F6C915]'
-                    }`}
+                    className="h-full rounded-full bg-gradient-to-r from-[#F6C915] via-amber-400 to-emerald-400 transition-all duration-300"
                     style={{
                       width: `${Math.max(
                         0,
-                        Math.min(100, (liveGuessLeft / settings.liveGuessSeconds) * 100)
+                        Math.min(100, (firstCorrectDelayLeft / FIRST_CORRECT_LAG_SECONDS) * 100)
                       )}%`,
                     }}
                   />
                 </div>
               </div>
             )}
+
+            {/* Live Guess Timer Progress Bar (TikTok LIVE Mode) */}
+            {isTikTokMode &&
+              settings.liveGuessSeconds > 0 &&
+              !isRevealed &&
+              firstCorrectDelayLeft === null &&
+              liveGuessLeft !== null && (
+                <div className="w-full max-w-md rounded-xl bg-[#11031D]/90 border border-[#D4A437]/30 px-3.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#FFE47A] flex items-center gap-1.5">
+                      <Timer className="w-3.5 h-3.5 text-[#F6C915]" />
+                      {isFullClipActive
+                        ? 'Timer paused — playing full clip'
+                        : liveTimerPhase === 'playing_intro'
+                          ? 'Waiting for intro clip to finish…'
+                          : liveTimerPhase === 'paused'
+                            ? 'Guess Timer Paused'
+                            : settings.heardleMode && clipDuration < 30
+                              ? `Heardle ${clipDuration}s — auto-extends if unsolved`
+                              : 'Live Viewer Guess Countdown'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-mono font-black ${
+                          liveGuessLeft <= 5 ? 'text-rose-400 animate-pulse' : 'text-emerald-300'
+                        }`}
+                      >
+                        {liveGuessLeft}s
+                      </span>
+                      {liveTimerPhase === 'counting' || liveTimerPhase === 'paused' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLiveTimerPhase((p) => (p === 'counting' ? 'paused' : 'counting'))
+                          }
+                          className="px-2 py-0.5 rounded bg-[#2B0948] hover:bg-[#3A0E61] text-[10px] text-[#FFE47A] cursor-pointer"
+                        >
+                          {liveTimerPhase === 'counting' ? 'Pause' : 'Resume'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#23063A] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        liveGuessLeft <= 5
+                          ? 'bg-gradient-to-r from-rose-500 to-amber-400'
+                          : 'bg-gradient-to-r from-emerald-400 to-[#F6C915]'
+                      }`}
+                      style={{
+                        width: `${Math.max(
+                          0,
+                          Math.min(100, (liveGuessLeft / settings.liveGuessSeconds) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+            {/* Automatic Mode Next-Track Countdown Bar */}
+            {!soloOnly &&
+              settings.autoModeEnabled &&
+              isRevealed &&
+              !setFinale?.isActive &&
+              !tiktokSnapshot.vote.isOpen &&
+              autoAdvanceLeft !== null && (
+                <div className="w-full max-w-md rounded-xl bg-emerald-950/50 border border-emerald-400/45 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold">
+                  <span className="text-emerald-200 flex items-center gap-1.5">
+                    <Repeat className="w-3.5 h-3.5 text-emerald-300" />
+                    {isFullClipActive
+                      ? 'Auto Mode paused while Full Clip plays'
+                      : trackIndex + 1 < roundTracks.length
+                        ? `Next track starts in ${autoAdvanceLeft}s`
+                        : `Set of 10 Final Scoreboard in ${autoAdvanceLeft}s`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ autoModeEnabled: false })}
+                    className="px-2 py-0.5 rounded bg-[#11031D] hover:bg-[#2B0948] text-[10px] text-[#FFE47A] cursor-pointer shrink-0"
+                  >
+                    Stop Auto
+                  </button>
+                </div>
+              )}
 
             {/* Audio Waveform */}
             <div className="w-full max-w-lg">
@@ -1741,14 +2444,12 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     ) : (
                       'Next Track'
                     )
-                  ) : !soloOnly && settings.nextRoundVotingEnabled && eligibleVotePacks.length > 0 ? (
-                    'Vote Next Round'
-                  ) : soloOnly ? (
+                  ) : !soloOnly ? (
+                    'Final Scoreboard'
+                  ) : (
                     <>
                       Recap<span className="hidden sm:inline"> &amp; Score</span>
                     </>
-                  ) : (
-                    'View Scoreboard'
                   )}
                 </span>
                 <ChevronRight className="w-4 h-4 shrink-0" />
@@ -1801,9 +2502,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                   Clip:
                 </span>
                 {CLIP_OPTIONS.map((sec) => {
-                  const isActiveLength = soloOnly
-                    ? !settings.heardleMode && clipDuration === sec
-                    : clipDuration === sec;
+                  const isActiveLength = !settings.heardleMode && clipDuration === sec;
                   return (
                     <button
                       key={sec}
@@ -1842,39 +2541,37 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               )}
             </div>
 
-            {soloOnly && (
-              <button
-                type="button"
-                onClick={handleToggleSoloHeardle}
-                aria-pressed={settings.heardleMode}
-                className={`w-full flex items-center justify-between px-3 sm:px-4 py-1.5 min-[390px]:py-2 sm:py-2.5 rounded-xl border transition-all cursor-pointer ${
+            <button
+              type="button"
+              onClick={handleToggleHeardle}
+              aria-pressed={settings.heardleMode}
+              className={`${soloOnly ? 'w-full' : 'flex-1 min-w-[220px]'} flex items-center justify-between px-3 sm:px-4 py-1.5 min-[390px]:py-2 sm:py-2.5 rounded-xl border transition-all cursor-pointer ${
+                settings.heardleMode
+                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
+                  : 'bg-[#11031D]/85 hover:bg-[#23063A] border-[#D4A437]/25 text-[#D6CBE2]'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+                <Sparkles
+                  className={`w-4 h-4 shrink-0 ${
+                    settings.heardleMode ? 'text-emerald-300' : 'text-[#F6C915]'
+                  }`}
+                />
+                <span>Heardle Progressive</span>
+                <span className="text-[11px] font-mono text-[#B89FD4] hidden min-[390px]:inline">
+                  (1s → 30s)
+                </span>
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black uppercase tracking-wider ${
                   settings.heardleMode
-                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
-                    : 'bg-[#11031D]/85 hover:bg-[#23063A] border-[#D4A437]/25 text-[#D6CBE2]'
+                    ? 'bg-emerald-400 text-[#0B1E17]'
+                    : 'bg-[#2B0948] text-[#B89FD4] border border-[#D4A437]/25'
                 }`}
               >
-                <span className="flex items-center gap-2 text-xs sm:text-sm font-bold">
-                  <Sparkles
-                    className={`w-4 h-4 shrink-0 ${
-                      settings.heardleMode ? 'text-emerald-300' : 'text-[#F6C915]'
-                    }`}
-                  />
-                  <span>Heardle Progressive</span>
-                  <span className="text-[11px] font-mono text-[#B89FD4] hidden min-[390px]:inline">
-                    (1s → 30s)
-                  </span>
-                </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black uppercase tracking-wider ${
-                    settings.heardleMode
-                      ? 'bg-emerald-400 text-[#0B1E17]'
-                      : 'bg-[#2B0948] text-[#B89FD4] border border-[#D4A437]/25'
-                  }`}
-                >
-                  {settings.heardleMode ? 'ON' : 'OFF'}
-                </span>
-              </button>
-            )}
+                {settings.heardleMode ? 'ON' : 'OFF'}
+              </span>
+            </button>
 
             {!soloOnly && (
               <div className="flex items-center gap-2 min-w-[140px]">
@@ -1893,69 +2590,81 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
             )}
           </div>
 
-          {/* TikTok Round Winners Spotlight */}
-          {isTikTokMode && tiktokSnapshot.round.winners.length > 0 && (
-            <div className="rounded-2xl bg-[#11031D]/90 border border-[#F6C915]/45 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-[#FFE47A] flex items-center gap-1.5">
-                  <Crown className="w-4 h-4 text-[#F6C915]" />
-                  Round Podium Winners
-                </span>
-                <span className="text-[11px] font-mono text-[#C8B2DE]">
-                  {tiktokSnapshot.round.winners.length} / {tiktokSnapshot.config.maxWinnersPerRound}
-                </span>
-              </div>
+          {/* TikTok Song Winner Spotlight + All Correct Scorers (no top-5 cap) */}
+          {isTikTokMode && tiktokSnapshot.round.winners.length > 0 && (() => {
+            const songWinner = tiktokSnapshot.round.winners[0];
+            const otherScorers = tiktokSnapshot.round.winners.slice(1);
+            return (
+              <div className="rounded-2xl bg-[#11031D]/90 border border-[#F6C915]/55 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black uppercase tracking-wider text-[#FFE47A] flex items-center gap-1.5">
+                    <Crown className="w-4 h-4 text-[#F6C915]" />
+                    Song Winner
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-emerald-300">
+                    {tiktokSnapshot.round.winners.length} player
+                    {tiktokSnapshot.round.winners.length === 1 ? '' : 's'} scored
+                  </span>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {tiktokSnapshot.round.winners.map((w) => (
-                  <div
-                    key={`${w.uniqueId}_${w.rank}`}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
-                      w.rank === 1
-                        ? 'bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border-[#F6C915]/55'
-                        : 'bg-[#23063A]/70 border-[#D4A437]/20'
-                    }`}
-                  >
-                    <span
-                      className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
-                        w.rank === 1
-                          ? 'bg-[#F6C915] text-[#1D0830]'
-                          : w.rank === 2
-                            ? 'bg-slate-200 text-[#1D0830]'
-                            : w.rank === 3
-                              ? 'bg-amber-600 text-white'
-                              : 'bg-[#160524] text-[#C8B2DE]'
-                      }`}
-                    >
-                      #{w.rank}
-                    </span>
-                    <DecoratedAvatar
-                      handle={w.uniqueId}
-                      displayName={w.nickname}
-                      src={w.avatarUrl}
-                      sizeClass="w-8 h-8"
-                      className="shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-black text-white truncate">{w.nickname}</div>
-                      <div className="text-[11px] font-mono text-[#C8B2DE]">
-                        {(w.elapsedMs / 1000).toFixed(2)}s ·{' '}
-                        <span className="text-[#FFE47A] font-bold">+{w.totalPointsAwarded} pts</span>
-                      </div>
+                {/* Single Song Winner Highlight */}
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-r from-[#F6C915]/25 via-[#2B0948] to-[#23063A] border border-[#F6C915]/65">
+                  <span className="w-7 h-7 rounded-full bg-[#F6C915] text-[#1D0830] text-xs font-black flex items-center justify-center shrink-0 shadow">
+                    #1
+                  </span>
+                  <DecoratedAvatar
+                    handle={songWinner.uniqueId}
+                    displayName={songWinner.nickname}
+                    src={songWinner.avatarUrl}
+                    sizeClass="w-10 h-10"
+                    className="shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-black text-white truncate">
+                      {songWinner.nickname}
                     </div>
-                    {w.rank === 1 && (
-                      <WinTallyBadge
-                        gameId="introdrop"
-                        winnerName={w.nickname}
-                        wins={getInteractiveWinCount('introdrop', w.nickname)}
-                        compact
-                      />
-                    )}
+                    <div className="text-xs font-mono text-[#C8B2DE]">
+                      {(songWinner.elapsedMs / 1000).toFixed(2)}s ·{' '}
+                      <span className="text-[#FFE47A] font-bold">
+                        +{songWinner.totalPointsAwarded} pts
+                      </span>
+                    </div>
                   </div>
-                ))}
+                  <WinTallyBadge
+                    gameId="introdrop"
+                    winnerName={songWinner.nickname}
+                    wins={getInteractiveWinCount('introdrop', songWinner.nickname)}
+                    compact
+                  />
+                </div>
+
+                {/* All Other Players Who Also Scored (Unlimited) */}
+                {otherScorers.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#B89FD4]">
+                      Also Scored ({otherScorers.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+                      {otherScorers.map((w) => (
+                        <span
+                          key={`${w.uniqueId}_${w.rank}`}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#23063A]/85 border border-[#D4A437]/25 text-[11px]"
+                        >
+                          <span className="font-mono font-bold text-[#C8B2DE]">#{w.rank}</span>
+                          <span className="font-bold text-white truncate max-w-[120px]">
+                            {w.nickname}
+                          </span>
+                          <span className="font-mono font-bold text-[#FFE47A]">
+                            +{w.totalPointsAwarded}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Mode-Specific Interaction: Multiple Choice */}
           {effectiveGameMode === 'player_mc' && (
@@ -2117,6 +2826,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
               liveGuessSeconds={settings.liveGuessSeconds}
               liveGuessLeft={liveGuessLeft}
               liveTimerPhase={liveTimerPhase}
+              firstCorrectDelayLeft={firstCorrectDelayLeft}
               compact={settings.portraitLayout}
             />
 

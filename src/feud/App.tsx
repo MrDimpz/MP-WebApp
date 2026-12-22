@@ -23,11 +23,9 @@ import {
 } from 'lucide-react';
 import '@/feudint/index.css';
 import {
-  MAIN_QUESTIONS,
-  getFinalQuestionsByCategories,
-  getMainQuestionsByCategories,
-  pickNextUniqueCategoryQuestion,
-} from '@/feudint/data/questions';
+  fetchNextFeudQuestion,
+  useFeudMeta,
+} from '@/feudint/lib/questionApi';
 import type { SurveyQuestion, TileState } from '@/feudint/types/game';
 import { validateAnswer } from '@/feudint/utils/fuzzyMatch';
 import { soundEngine } from '@/feudint/utils/soundEngine';
@@ -80,10 +78,6 @@ interface RoundSummaryEntry {
 }
 
 const STATS_STORAGE_KEY = 'feud_solo_stats_v1';
-
-const FEUD_CATEGORIES: string[] = Array.from(
-  new Set(MAIN_QUESTIONS.map((q) => q.category))
-).sort((a, b) => a.localeCompare(b));
 
 const DEFAULT_CONFIG: SoloFeudConfig = {
   format: 'classic3',
@@ -188,10 +182,16 @@ export default function FeudSoloApp() {
   const [redXVisible, setRedXVisible] = useState(false);
   const [redXCount, setRedXCount] = useState(1);
 
+  const feudMeta = useFeudMeta();
+  const feudCategories = useMemo(
+    () => feudMeta.categories.map((c) => c.name),
+    [feudMeta.categories]
+  );
   const lastCategoryRef = useRef<string | null>(null);
   const redXTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scoreSubmittedRef = useRef(false);
+  const boardFetchInFlightRef = useRef(false);
 
   const totalPlannedRounds =
     config.format === 'classic3' ? 3 : config.format === 'studio5' ? 5 : null;
@@ -316,39 +316,44 @@ export default function FeudSoloApp() {
   );
 
   const loadBoard = useCallback(
-    (nextRoundNum: number, finalMode: boolean, cfg: SoloFeudConfig) => {
-      const pool = finalMode
-        ? getFinalQuestionsByCategories(cfg.selectedCategories)
-        : getMainQuestionsByCategories(cfg.selectedCategories);
-      const picked = pickNextUniqueCategoryQuestion(
-        pool,
-        finalMode ? 'final' : 'main',
-        lastCategoryRef.current
-      );
-      lastCategoryRef.current = picked.category;
+    async (nextRoundNum: number, finalMode: boolean, cfg: SoloFeudConfig) => {
+      if (boardFetchInFlightRef.current) return;
+      boardFetchInFlightRef.current = true;
+      try {
+        const picked = await fetchNextFeudQuestion(
+          finalMode ? 'final' : 'main',
+          cfg.selectedCategories,
+          lastCategoryRef.current
+        );
+        lastCategoryRef.current = picked.category;
 
-      const initialTimer =
-        cfg.boardTimer > 0 ? (finalMode ? Math.max(cfg.boardTimer, 60) : cfg.boardTimer) : 0;
+        const initialTimer =
+          cfg.boardTimer > 0 ? (finalMode ? Math.max(cfg.boardTimer, 60) : cfg.boardTimer) : 0;
 
-      setRoundNumber(nextRoundNum);
-      setIsFinalBoard(finalMode);
-      setQuestion(picked);
-      setTiles(createInitialTiles(picked));
-      setStrikes(0);
-      setBoardScore(0);
-      setTimeLeft(initialTimer);
-      setMaxTimer(initialTimer);
-      setGuessInput('');
-      setFeedback(null);
-      setGuessHistory([]);
-      setHintUsedThisBoard(false);
-      setActiveHintText(null);
-      setBoardEndReason(null);
-      setLastSweepBonus(0);
-      setPhase('PLAYING');
+        setRoundNumber(nextRoundNum);
+        setIsFinalBoard(finalMode);
+        setQuestion(picked);
+        setTiles(createInitialTiles(picked));
+        setStrikes(0);
+        setBoardScore(0);
+        setTimeLeft(initialTimer);
+        setMaxTimer(initialTimer);
+        setGuessInput('');
+        setFeedback(null);
+        setGuessHistory([]);
+        setHintUsedThisBoard(false);
+        setActiveHintText(null);
+        setBoardEndReason(null);
+        setLastSweepBonus(0);
+        setPhase('PLAYING');
 
-      soundEngine.playRoundStart();
-      window.setTimeout(() => inputRef.current?.focus(), 80);
+        soundEngine.playRoundStart();
+        window.setTimeout(() => inputRef.current?.focus(), 80);
+      } catch (err) {
+        console.error('[Survey Feud Solo] Failed to load board:', err);
+      } finally {
+        boardFetchInFlightRef.current = false;
+      }
     },
     []
   );
@@ -838,7 +843,7 @@ export default function FeudSoloApp() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-extrabold uppercase tracking-wider text-[#F6C915]">
-                    3. Categories (optional — all {FEUD_CATEGORIES.length} active by default)
+                    3. Categories (optional — all {feudCategories.length} active by default)
                   </label>
                   {config.selectedCategories.length > 0 && (
                     <button
@@ -851,7 +856,7 @@ export default function FeudSoloApp() {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
-                  {FEUD_CATEGORIES.map((cat) => {
+                  {feudCategories.map((cat) => {
                     const active = config.selectedCategories.includes(cat);
                     return (
                       <button

@@ -22,11 +22,11 @@ import {
 import '@/pointlessint/index.css';
 import {
   POINTLESS_CATEGORIES,
-  QUESTION_BANK,
-  markQuestionPlayed,
-  pickFinalCategoryChoices,
-  pickRandomQuestion,
-} from '@/pointlessint/data/questions';
+  fetchPointlessFinalChoices,
+  fetchPointlessQuestion,
+  markPointlessQuestionPlayed,
+  usePointlessMeta,
+} from '@/pointlessint/lib/questionApi';
 import type {
   BoardTileState,
   ColumnOverlayState,
@@ -205,10 +205,12 @@ export default function PointlessSoloApp() {
   const [redXVisible, setRedXVisible] = useState(false);
   const [redXLabel, setRedXLabel] = useState('100 POINTS');
 
+  const pointlessMeta = usePointlessMeta();
   const revealRunIdRef = useRef(0);
   const skipHoldRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scoreSubmittedRef = useRef(false);
+  const roundFetchInFlightRef = useRef(false);
 
   useEffect(() => {
     soundEngine.setMuted(muted);
@@ -277,43 +279,62 @@ export default function PointlessSoloApp() {
   );
 
   const loadStandardRound = useCallback(
-    (
+    async (
       nextRoundNum: number,
       kind: RoundKind,
       existingUsedIds: string[],
       cfg: SoloPointlessConfig
     ) => {
-      const picked = pickRandomQuestion(kind, existingUsedIds, cfg.selectedCategories);
-      const nextUsed = [...existingUsedIds, picked.id];
+      if (roundFetchInFlightRef.current) return;
+      roundFetchInFlightRef.current = true;
+      try {
+        const picked = await fetchPointlessQuestion(kind, existingUsedIds, cfg.selectedCategories);
+        const nextUsed = [...existingUsedIds, picked.id];
 
-      setRoundNumber(nextRoundNum);
-      setCurrentQuestion(picked);
-      setUsedQuestionIds(nextUsed);
-      setSelectedClueId(null);
-      setClaimedOpenAnswers([]);
-      setGuessInput('');
-      setLastRoundResult(null);
-      setBoardTiles(
-        picked.kind === 'BOARD' || picked.kind === 'HEAD_TO_HEAD'
-          ? picked.answers.map((answer) => ({ answer, revealed: false }))
-          : []
-      );
-      setTimeLeft(cfg.roundTimer);
-      setMaxTimer(cfg.roundTimer);
-      setPhase('GUESSING');
-      soundEngine.playTileFlip();
-      window.setTimeout(() => inputRef.current?.focus(), 80);
+        setRoundNumber(nextRoundNum);
+        setCurrentQuestion(picked);
+        setUsedQuestionIds(nextUsed);
+        setSelectedClueId(null);
+        setClaimedOpenAnswers([]);
+        setGuessInput('');
+        setLastRoundResult(null);
+        setBoardTiles(
+          picked.kind === 'BOARD' || picked.kind === 'HEAD_TO_HEAD'
+            ? picked.answers.map((answer) => ({ answer, revealed: false }))
+            : []
+        );
+        setTimeLeft(cfg.roundTimer);
+        setMaxTimer(cfg.roundTimer);
+        setPhase('GUESSING');
+        soundEngine.playTileFlip();
+        window.setTimeout(() => inputRef.current?.focus(), 80);
+      } catch (err) {
+        console.error('[Pointless Solo] Failed to load round:', err);
+      } finally {
+        roundFetchInFlightRef.current = false;
+      }
     },
     []
   );
 
   const enterFinalCategoryPick = useCallback(
-    (existingUsedIds: string[]) => {
-      const choices = pickFinalCategoryChoices(existingUsedIds, config.selectedCategories);
-      setFinalChoices(choices);
-      setCurrentQuestion(null);
-      setPhase('FINAL_CATEGORY_PICK');
-      soundEngine.playTileFlip();
+    async (existingUsedIds: string[]) => {
+      if (roundFetchInFlightRef.current) return;
+      roundFetchInFlightRef.current = true;
+      try {
+        const choices = await fetchPointlessFinalChoices(
+          existingUsedIds,
+          config.selectedCategories
+        );
+        setFinalChoices(choices);
+        setCurrentQuestion(null);
+        setPhase('FINAL_CATEGORY_PICK');
+        soundEngine.playTileFlip();
+      } catch (err) {
+        console.error('[Pointless Solo] Failed to load final choices:', err);
+      } finally {
+        roundFetchInFlightRef.current = false;
+      }
     },
     [config.selectedCategories]
   );
@@ -321,7 +342,7 @@ export default function PointlessSoloApp() {
   const handlePickFinalCategory = useCallback(
     (picked: PointlessQuestion) => {
       soundEngine.unlock();
-      markQuestionPlayed('FINAL', picked.id);
+      markPointlessQuestionPlayed('FINAL', picked.id);
       setCurrentQuestion(picked);
       setUsedQuestionIds((prev) => [...prev, picked.id]);
       setFinalInputs(['', '', '']);
@@ -936,7 +957,7 @@ export default function PointlessSoloApp() {
                     className="pointer-events-none select-none absolute -right-8 -bottom-8 w-44 h-44 object-contain opacity-[0.09]"
                   />
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#F6C915] text-[#220636] text-[10px] font-extrabold uppercase tracking-wider mb-3">
-                    {QUESTION_BANK.length} Curated Boards · Pure Single Player
+                    {pointlessMeta.totalCount} Curated Boards · Pure Single Player
                   </div>
                   <h1 className="font-pl-display text-3xl sm:text-4xl font-bold uppercase tracking-wide leading-tight">
                     Aim For <span className="text-[#F6C915]">Zero</span> On The Column
@@ -1163,7 +1184,7 @@ export default function PointlessSoloApp() {
               </button>
 
               <p className={`text-[11px] ${mutedText}`}>
-                Non-repeating shuffled deck active across all {QUESTION_BANK.length} curated
+                Non-repeating shuffled deck active across all {pointlessMeta.totalCount} curated
                 100-person boards.
               </p>
             </div>

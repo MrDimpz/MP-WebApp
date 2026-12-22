@@ -17,7 +17,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import './index.css';
-import { pickRandomQuestion } from './data/questions';
+import { fetchPointlessQuestion } from './lib/questionApi';
 import type {
   BoardTileState,
   ColumnOverlayState,
@@ -323,6 +323,7 @@ export default function PointlessInteractiveApp() {
 
   // Refs for cancellation-safe async loops & callbacks
   const revealRunIdRef = useRef(0);
+  const roundFetchInFlightRef = useRef(false);
   const submittedRoundKeysRef = useRef<Set<string>>(new Set());
   const phaseRef = useRef(phase);
   const contestantsRef = useRef(contestants);
@@ -420,75 +421,86 @@ export default function PointlessInteractiveApp() {
   // Start a Specific Round / Pass
   // =========================================================================
   const startRound = useCallback(
-    (
+    async (
       nextRoundNum: number,
       nextPassNum: number,
       kind: PointlessQuestion['kind'],
       existingUsedIds: string[],
       keepCurrentQuestion = false
     ) => {
-      revealRunIdRef.current += 1;
-      submittedRoundKeysRef.current = new Set();
-      setColumnOverlay(null);
-      setRedXVisible(false);
-      setSelectedClueId(null);
-      setH2hWinnerNote(null);
+      if (roundFetchInFlightRef.current) return;
+      roundFetchInFlightRef.current = true;
+      try {
+        revealRunIdRef.current += 1;
+        submittedRoundKeysRef.current = new Set();
+        setColumnOverlay(null);
+        setRedXVisible(false);
+        setSelectedClueId(null);
+        setH2hWinnerNote(null);
 
-      let questionToUse = currentQuestionRef.current;
-      let updatedUsed = existingUsedIds;
+        let questionToUse = currentQuestionRef.current;
+        let updatedUsed = existingUsedIds;
 
-      if (!keepCurrentQuestion || !questionToUse) {
-        const picked = pickRandomQuestion(
-          kind,
-          existingUsedIds,
-          configRef.current.selectedCategories
+        if (!keepCurrentQuestion || !questionToUse) {
+          const picked = await fetchPointlessQuestion(
+            kind,
+            existingUsedIds,
+            configRef.current.selectedCategories
+          );
+          questionToUse = picked;
+          updatedUsed = [...existingUsedIds, picked.id];
+          setUsedQuestionIds(updatedUsed);
+          setCurrentQuestion(picked);
+          currentQuestionRef.current = picked;
+          setBoardTiles(makeBoardTiles(picked));
+          setClaimedOpenAnswers([]);
+          setClaimedAnswerIds([]);
+        } else if (kind === 'HEAD_TO_HEAD' && nextPassNum > 1) {
+          const picked = await fetchPointlessQuestion(
+            'HEAD_TO_HEAD',
+            existingUsedIds,
+            configRef.current.selectedCategories
+          );
+          questionToUse = picked;
+          updatedUsed = [...existingUsedIds, picked.id];
+          setUsedQuestionIds(updatedUsed);
+          setCurrentQuestion(picked);
+          currentQuestionRef.current = picked;
+          setBoardTiles(makeBoardTiles(picked));
+          setClaimedOpenAnswers([]);
+          setClaimedAnswerIds([]);
+        }
+
+        setRoundNumber(nextRoundNum);
+        setPassNumber(nextPassNum);
+        setTimeLeft(configRef.current.guessTimer);
+        setMaxTimer(configRef.current.guessTimer);
+        setPhase('GUESSING');
+        setStatusBanner(
+          kind === 'HEAD_TO_HEAD'
+            ? `Head-to-Head Board ${Math.min(nextPassNum, 3)} of 3 — 1 guess each, best (lowest) 3-board total reaches the Grand Final!`
+            : configRef.current.mode === 'tiktok'
+              ? `Round ${nextRoundNum} is OPEN — Everyone in TikTok chat gets 1 guess!`
+              : `Round ${nextRoundNum} is OPEN — Lock in your 1 lowest-scoring guess!`
         );
-        questionToUse = picked;
-        updatedUsed = [...existingUsedIds, picked.id];
-        setUsedQuestionIds(updatedUsed);
-        setCurrentQuestion(picked);
-        setBoardTiles(makeBoardTiles(picked));
-        setClaimedOpenAnswers([]);
-        setClaimedAnswerIds([]);
-      } else if (kind === 'HEAD_TO_HEAD' && nextPassNum > 1) {
-        const picked = pickRandomQuestion(
-          'HEAD_TO_HEAD',
-          existingUsedIds,
-          configRef.current.selectedCategories
-        );
-        questionToUse = picked;
-        updatedUsed = [...existingUsedIds, picked.id];
-        setUsedQuestionIds(updatedUsed);
-        setCurrentQuestion(picked);
-        setBoardTiles(makeBoardTiles(picked));
-        setClaimedOpenAnswers([]);
-        setClaimedAnswerIds([]);
+
+        setContestants((prev) => {
+          const next = prev.map((c) => ({
+            ...c,
+            pendingGuess: undefined,
+            pendingClueId: undefined,
+            hasSubmitted: false,
+            roundScore: nextPassNum === 1 && !keepCurrentQuestion ? 0 : c.roundScore,
+          }));
+          contestantsRef.current = next;
+          return next;
+        });
+      } catch (err) {
+        console.error('[Pointless Live] Failed to load round:', err);
+        setStatusBanner('Could not load next board — please try again.');
+      } finally {
+        roundFetchInFlightRef.current = false;
       }
-
-      setRoundNumber(nextRoundNum);
-      setPassNumber(nextPassNum);
-      setTimeLeft(configRef.current.guessTimer);
-      setMaxTimer(configRef.current.guessTimer);
-      setPhase('GUESSING');
-      setStatusBanner(
-        kind === 'HEAD_TO_HEAD'
-          ? `Head-to-Head Board ${Math.min(nextPassNum, 3)} of 3 — 1 guess each, best (lowest) 3-board total reaches the Grand Final!`
-          : configRef.current.mode === 'tiktok'
-            ? `Round ${nextRoundNum} is OPEN — Everyone in TikTok chat gets 1 guess!`
-            : `Round ${nextRoundNum} is OPEN — Lock in your 1 lowest-scoring guess!`
-      );
-
-      setContestants((prev) => {
-        const next = prev.map((c) => ({
-          ...c,
-          pendingGuess: undefined,
-          pendingClueId: undefined,
-          hasSubmitted: false,
-          roundScore: nextPassNum === 1 && !keepCurrentQuestion ? 0 : c.roundScore,
-        }));
-        contestantsRef.current = next;
-        return next;
-      });
     },
     []
   );
@@ -496,44 +508,53 @@ export default function PointlessInteractiveApp() {
   // =========================================================================
   // Start Grand Final (Randomly Picks Final Question — Accepts Player's First 3 Answers)
   // =========================================================================
-  const startFinalRound = useCallback((winnerId: string, usedIds: string[]) => {
-    revealRunIdRef.current += 1;
-    finalRevealTriggeredRef.current = false;
-    tiktokFinalBufferRef.current = [];
-    setFinalistId(winnerId);
-    finalistIdRef.current = winnerId;
+  const startFinalRound = useCallback(async (winnerId: string, usedIds: string[]) => {
+    if (roundFetchInFlightRef.current) return;
+    roundFetchInFlightRef.current = true;
+    try {
+      revealRunIdRef.current += 1;
+      finalRevealTriggeredRef.current = false;
+      tiktokFinalBufferRef.current = [];
+      setFinalistId(winnerId);
+      finalistIdRef.current = winnerId;
 
-    const picked = pickRandomQuestion(
-      'FINAL',
-      usedIds,
-      configRef.current.selectedCategories
-    );
-    const updatedUsed = [...usedIds, picked.id];
-    setUsedQuestionIds(updatedUsed);
-    setCurrentQuestion(picked);
-    currentQuestionRef.current = picked;
-    setBoardTiles([]);
-    setClaimedOpenAnswers([]);
-    setClaimedAnswerIds([]);
-    setFinalSlots(createEmptyFinalSlots());
-    setActiveFinalRevealIdx(null);
-    setJackpotWon(false);
-    setColumnOverlay(null);
-    setRedXVisible(false);
-    setRoundNumber(4);
-    setPassNumber(1);
-    setTimeLeft(configRef.current.finalTimer);
-    setMaxTimer(configRef.current.finalTimer);
-    setPhase('FINAL_GUESSING');
-    phaseRef.current = 'FINAL_GUESSING';
+      const picked = await fetchPointlessQuestion(
+        'FINAL',
+        usedIds,
+        configRef.current.selectedCategories
+      );
+      const updatedUsed = [...usedIds, picked.id];
+      setUsedQuestionIds(updatedUsed);
+      setCurrentQuestion(picked);
+      currentQuestionRef.current = picked;
+      setBoardTiles([]);
+      setClaimedOpenAnswers([]);
+      setClaimedAnswerIds([]);
+      setFinalSlots(createEmptyFinalSlots());
+      setActiveFinalRevealIdx(null);
+      setJackpotWon(false);
+      setColumnOverlay(null);
+      setRedXVisible(false);
+      setRoundNumber(4);
+      setPassNumber(1);
+      setTimeLeft(configRef.current.finalTimer);
+      setMaxTimer(configRef.current.finalTimer);
+      setPhase('FINAL_GUESSING');
+      phaseRef.current = 'FINAL_GUESSING';
 
-    const winner = contestantsRef.current.find((c) => c.id === winnerId);
-    const winnerName = winner?.name || 'Finalist';
-    setStatusBanner(
-      winner?.isTikTok
-        ? `Grand Final: ${picked.title} — ${winnerName}, type your first 3 answers in TikTok chat (${configRef.current.finalTimer}s)!`
-        : `Grand Final: ${picked.title} — ${winnerName}, enter your 3 answers in ${configRef.current.finalTimer}s!`
-    );
+      const winner = contestantsRef.current.find((c) => c.id === winnerId);
+      const winnerName = winner?.name || 'Finalist';
+      setStatusBanner(
+        winner?.isTikTok
+          ? `Grand Final: ${picked.title} — ${winnerName}, type your first 3 answers in TikTok chat (${configRef.current.finalTimer}s)!`
+          : `Grand Final: ${picked.title} — ${winnerName}, enter your 3 answers in ${configRef.current.finalTimer}s!`
+      );
+    } catch (err) {
+      console.error('[Pointless Live] Failed to load final round:', err);
+      setStatusBanner('Could not load Grand Final board — please try again.');
+    } finally {
+      roundFetchInFlightRef.current = false;
+    }
   }, []);
 
   // =========================================================================

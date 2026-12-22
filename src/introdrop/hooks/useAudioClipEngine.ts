@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { VinylShieldMode } from '../types/quiz';
 
 export interface AudioClipState {
   isPlaying: boolean;
@@ -18,11 +19,65 @@ export interface PlayClipOptions {
   trackId: string;
   startOffset?: number;
   duration?: number;
+  vinylShield?: VinylShieldMode;
   onEnded?: () => void;
   onResolveFreshUrl?: () => Promise<string | null>;
 }
 
 const FADE_OUT_SECONDS = 0.3;
+
+interface VinylShieldProfile {
+  mode: VinylShieldMode;
+  baseRate: number;
+  wobbleDepth: number;
+  wobbleHz: number;
+  phaseOffset: number;
+}
+
+function buildVinylShieldProfile(mode: VinylShieldMode, trackId: string): VinylShieldProfile {
+  if (mode === 'off') {
+    return { mode: 'off', baseRate: 1, wobbleDepth: 0, wobbleHz: 0, phaseOffset: 0 };
+  }
+  let hash = 0;
+  for (let i = 0; i < trackId.length; i++) {
+    hash = (hash * 31 + trackId.charCodeAt(i)) >>> 0;
+  }
+  const direction = hash % 2 === 0 ? 1 : -1;
+  const phaseOffset = ((hash % 360) * Math.PI) / 180;
+  if (mode === 'pitch') {
+    // Strong turntable shift (~±9.5%) + gentle wow/flutter (±2.8%) — breaks Shazam & neural matchers
+    return {
+      mode: 'pitch',
+      baseRate: direction > 0 ? 1.095 : 0.912,
+      wobbleDepth: 0.028,
+      wobbleHz: 0.44,
+      phaseOffset,
+    };
+  }
+  // Balanced Vinyl Drift (~±6%) + smooth wow/flutter (±2.2%) — warm vinyl feel for humans
+  return {
+    mode: 'drift',
+    baseRate: direction > 0 ? 1.06 : 0.945,
+    wobbleDepth: 0.022,
+    wobbleHz: 0.38,
+    phaseOffset,
+  };
+}
+
+function setPreservesPitch(audio: HTMLAudioElement, preserve: boolean): void {
+  const extended = audio as HTMLAudioElement & {
+    preservesPitch?: boolean;
+    mozPreservesPitch?: boolean;
+    webkitPreservesPitch?: boolean;
+  };
+  try {
+    if ('preservesPitch' in extended) extended.preservesPitch = preserve;
+    if ('mozPreservesPitch' in extended) extended.mozPreservesPitch = preserve;
+    if ('webkitPreservesPitch' in extended) extended.webkitPreservesPitch = preserve;
+  } catch {
+    // ignore browser-specific restrictions
+  }
+}
 
 export function useAudioClipEngine(masterVolume: number) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -38,6 +93,17 @@ export function useAudioClipEngine(masterVolume: number) {
   const isStoppingRef = useRef<boolean>(false);
   const clipFinishedRef = useRef<boolean>(false);
   const seekSettlingUntilRef = useRef<number>(0);
+  const shieldProfileRef = useRef<VinylShieldProfile>({
+    mode: 'off',
+    baseRate: 1,
+    wobbleDepth: 0,
+    wobbleHz: 0,
+    phaseOffset: 0,
+  });
+  const shieldStartedAtRef = useRef<number>(0);
+  const crackleCtxRef = useRef<AudioContext | null>(null);
+  const crackleSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const crackleGainRef = useRef<GainNode | null>(null);
 
   const [state, setState] = useState<AudioClipState>({
     isPlaying: false,
@@ -61,7 +127,116 @@ export function useAudioClipEngine(masterVolume: number) {
         audio.volume = volumeRef.current;
       }
     }
+    const crackleGain = crackleGainRef.current;
+    const crackleCtx = crackleCtxRef.current;
+    if (crackleGain && crackleCtx && shieldProfileRef.current.mode !== 'off') {
+      const target = volumeRef.current * (shieldProfileRef.current.mode === 'pitch' ? 0.048 : 0.034);
+      crackleGain.gain.setTargetAtTime(target, crackleCtx.currentTime, 0.04);
+    }
   }, [masterVolume]);
+
+  const stopVinylCrackle = useCallback(() => {
+    const src = crackleSourceRef.current;
+    const gain = crackleGainRef.current;
+    const ctx = crackleCtxRef.current;
+    crackleSourceRef.current = null;
+    crackleGainRef.current = null;
+    if (gain && ctx) {
+      try {
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+      } catch {
+        // ignore
+      }
+    }
+    if (src) {
+      window.setTimeout(() => {
+        try {
+          src.stop();
+          src.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 80);
+    }
+  }, []);
+
+  const startVinylCrackle = useCallback((mode: VinylShieldMode) => {
+    stopVinylCrackle();
+    if (mode === 'off' || typeof window === 'undefined') return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!crackleCtxRef.current || crackleCtxRef.current.state === 'closed') {
+        crackleCtxRef.current = new AudioCtx();
+      }
+      const ctx = crackleCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+
+      // Generate a 2.5s warm vinyl hiss + subtle dust pop loop buffer (CORS-free, independent of <audio>)
+      const sampleRate = ctx.sampleRate || 44100;
+      const length = Math.floor(sampleRate * 2.5);
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        // Soft warm pink-ish surface floor
+        lastOut = (lastOut + 0.04 * white) / 1.04;
+        let sample = lastOut * 1.4;
+        // Occasional soft vinyl micro-pop
+        if (Math.random() < 0.00055) {
+          sample += (Math.random() * 2 - 1) * 0.65;
+        }
+        data[i] = Math.max(-1, Math.min(1, sample));
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      // Bandpass filter keeps crackle in the warm vinyl mid-high range without sounding harsh
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 2400;
+      filter.Q.value = 0.7;
+
+      const gain = ctx.createGain();
+      const targetGain = volumeRef.current * (mode === 'pitch' ? 0.048 : 0.034);
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0005, targetGain), ctx.currentTime + 0.12);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start();
+
+      crackleSourceRef.current = source;
+      crackleGainRef.current = gain;
+    } catch {
+      // Non-fatal: pitch + wow/flutter shield still works via HTMLAudioElement
+    }
+  }, [stopVinylCrackle]);
+
+  const applyAudioShieldRate = useCallback((audio: HTMLAudioElement) => {
+    const profile = shieldProfileRef.current;
+    if (profile.mode === 'off') {
+      setPreservesPitch(audio, true);
+      if (Math.abs(audio.playbackRate - 1) > 0.001) {
+        audio.playbackRate = 1;
+      }
+      return;
+    }
+    setPreservesPitch(audio, false);
+    const tSec = Math.max(0, (Date.now() - shieldStartedAtRef.current) / 1000);
+    const lfo = Math.sin(2 * Math.PI * profile.wobbleHz * tSec + profile.phaseOffset);
+    const nextRate = Math.max(0.84, Math.min(1.18, profile.baseRate + lfo * profile.wobbleDepth));
+    audio.playbackRate = nextRate;
+  }, []);
 
   const cancelLoop = useCallback(() => {
     if (rafRef.current !== null) {
@@ -87,12 +262,15 @@ export function useAudioClipEngine(masterVolume: number) {
     if (clipFinishedRef.current) return;
     clipFinishedRef.current = true;
     cancelLoop();
+    stopVinylCrackle();
 
     const audio = audioRef.current;
     const targetDur = audio ? getTargetDuration(audio) : clipDurationRef.current;
     if (audio) {
       audio.pause();
       audio.volume = volumeRef.current;
+      setPreservesPitch(audio, true);
+      audio.playbackRate = 1;
     }
     isStoppingRef.current = false;
     const endedTrackId = activeTrackIdRef.current;
@@ -108,7 +286,7 @@ export function useAudioClipEngine(masterVolume: number) {
       lastEndedTrackId: endedTrackId,
     }));
     onEndedRef.current?.();
-  }, [cancelLoop, getTargetDuration]);
+  }, [cancelLoop, getTargetDuration, stopVinylCrackle]);
 
   const finishClipRef = useRef(finishClip);
   finishClipRef.current = finishClip;
@@ -118,10 +296,13 @@ export function useAudioClipEngine(masterVolume: number) {
     clipFinishedRef.current = true;
     seekSettlingUntilRef.current = 0;
     cancelLoop();
+    stopVinylCrackle();
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
       audio.volume = volumeRef.current;
+      setPreservesPitch(audio, true);
+      audio.playbackRate = 1;
     }
     isStoppingRef.current = false;
     setState((prev) => ({
@@ -131,10 +312,11 @@ export function useAudioClipEngine(masterVolume: number) {
       elapsed: 0,
       progress: 0,
     }));
-  }, [cancelLoop]);
+  }, [cancelLoop, stopVinylCrackle]);
 
   const pause = useCallback(() => {
     cancelLoop();
+    stopVinylCrackle();
     const audio = audioRef.current;
     if (audio && !audio.paused) {
       audio.pause();
@@ -144,7 +326,7 @@ export function useAudioClipEngine(masterVolume: number) {
       isPlaying: false,
       isLoading: false,
     }));
-  }, [cancelLoop]);
+  }, [cancelLoop, stopVinylCrackle]);
 
   const evaluatePlaybackTick = useCallback(() => {
     const audio = audioRef.current;
@@ -181,6 +363,11 @@ export function useAudioClipEngine(masterVolume: number) {
     const elapsed = rawElapsed;
     const remaining = targetDur - elapsed;
 
+    // Continuously modulate gentle Vinyl Shield pitch/tempo wobble when active
+    if (shieldProfileRef.current.mode !== 'off') {
+      applyAudioShieldRate(audio);
+    }
+
     if (remaining <= FADE_OUT_SECONDS && remaining > 0) {
       isStoppingRef.current = true;
       const fadeRatio = Math.max(0, Math.min(1, remaining / FADE_OUT_SECONDS));
@@ -204,7 +391,7 @@ export function useAudioClipEngine(masterVolume: number) {
       progress: Math.max(0, Math.min(1, elapsed / targetDur)),
     }));
     return true;
-  }, [cancelLoop, getTargetDuration]);
+  }, [applyAudioShieldRate, cancelLoop, getTargetDuration]);
 
   const startMonitorLoop = useCallback(() => {
     cancelLoop();
@@ -273,6 +460,7 @@ export function useAudioClipEngine(masterVolume: number) {
       trackId,
       startOffset = 0,
       duration = 5,
+      vinylShield = 'off',
       onEnded,
       onResolveFreshUrl,
     }: PlayClipOptions) => {
@@ -288,6 +476,7 @@ export function useAudioClipEngine(masterVolume: number) {
 
       const nonce = ++playNonceRef.current;
       cancelLoop();
+      stopVinylCrackle();
       const audio = ensureAudioElement();
       isStoppingRef.current = false;
       clipFinishedRef.current = false;
@@ -299,6 +488,8 @@ export function useAudioClipEngine(masterVolume: number) {
       clipDurationRef.current = clampedDuration;
       activeTrackIdRef.current = trackId;
       onEndedRef.current = onEnded;
+      shieldProfileRef.current = buildVinylShieldProfile(vinylShield, trackId);
+      shieldStartedAtRef.current = Date.now();
 
       setState((prev) => ({
         ...prev,
@@ -407,6 +598,10 @@ export function useAudioClipEngine(masterVolume: number) {
         }
 
         audio.volume = volumeRef.current;
+        applyAudioShieldRate(audio);
+        if (shieldProfileRef.current.mode !== 'off') {
+          startVinylCrackle(shieldProfileRef.current.mode);
+        }
         clipFinishedRef.current = false;
         startMonitorLoop();
       };
@@ -472,7 +667,7 @@ export function useAudioClipEngine(masterVolume: number) {
         }));
       }
     },
-    [cancelLoop, ensureAudioElement, startMonitorLoop]
+    [applyAudioShieldRate, cancelLoop, ensureAudioElement, startMonitorLoop, startVinylCrackle, stopVinylCrackle]
   );
 
   const resume = useCallback(async () => {
@@ -485,6 +680,7 @@ export function useAudioClipEngine(masterVolume: number) {
         trackId: activeTrackIdRef.current ?? '',
         startOffset: clipStartRef.current,
         duration: clipDurationRef.current,
+        vinylShield: shieldProfileRef.current.mode,
         onEnded: onEndedRef.current,
       });
       return;
@@ -492,6 +688,10 @@ export function useAudioClipEngine(masterVolume: number) {
     try {
       clipFinishedRef.current = false;
       audio.volume = volumeRef.current;
+      applyAudioShieldRate(audio);
+      if (shieldProfileRef.current.mode !== 'off') {
+        startVinylCrackle(shieldProfileRef.current.mode);
+      }
       await audio.play();
       startMonitorLoop();
     } catch {
@@ -501,18 +701,23 @@ export function useAudioClipEngine(masterVolume: number) {
         error: 'Click Play to resume audio.',
       }));
     }
-  }, [playClip, startMonitorLoop]);
+  }, [applyAudioShieldRate, playClip, startMonitorLoop, startVinylCrackle]);
 
   useEffect(() => {
     return () => {
       cancelLoop();
+      stopVinylCrackle();
+      if (crackleCtxRef.current) {
+        void crackleCtxRef.current.close().catch(() => {});
+        crackleCtxRef.current = null;
+      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = '';
         audioRef.current = null;
       }
     };
-  }, [cancelLoop]);
+  }, [cancelLoop, stopVinylCrackle]);
 
   return {
     state,

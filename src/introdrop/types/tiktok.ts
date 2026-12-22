@@ -61,6 +61,7 @@ export interface TikTokRoundState {
   clipDuration: number;
   isOpen: boolean;
   startedAt: number | null;
+  firstCorrectAt: number | null;
   revealedAt: number | null;
   winners: TikTokRoundWinner[];
 }

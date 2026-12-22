@@ -22,6 +22,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   volume: 0.85,
   nextRoundVotingEnabled: false,
   voteDurationSeconds: 20,
+  autoModeEnabled: false,
+  autoNextTrackSeconds: 10,
+  vinylShieldMode: 'off',
 };
 
 export const DEFAULT_SOLO_SETTINGS: GameSettings = {
@@ -37,6 +40,9 @@ export const DEFAULT_SOLO_SETTINGS: GameSettings = {
   volume: 0.85,
   nextRoundVotingEnabled: false,
   voteDurationSeconds: 20,
+  autoModeEnabled: false,
+  autoNextTrackSeconds: 10,
+  vinylShieldMode: 'off',
 };
 
 function stripTrackAlternatives(pack: QuizPack): QuizPack {

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Crown,
   Flame,
   Pause,
   Play,
@@ -12,6 +13,11 @@ import {
 } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
+import {
+  getInteractiveAllTimeLeaderboard,
+  hydrateInteractiveAllTimeFromMysql,
+  subscribeInteractiveAllTime,
+} from '@/lib/interactive-all-time';
 import type { AudioClipState, PlayClipOptions } from '../hooks/useAudioClipEngine';
 import type { RoundResult } from '../types/quiz';
 import type { TikTokViewerStanding } from '../types/tiktok';
@@ -52,6 +58,17 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({
 }) => {
   const correctCount = results.filter((r) => r.outcome === 'correct').length;
   const accuracy = results.length > 0 ? Math.round((correctCount / results.length) * 100) : 0;
+  const [overallBoard, setOverallBoard] = useState<
+    ReturnType<typeof getInteractiveAllTimeLeaderboard>
+  >(() => (soloOnly ? [] : getInteractiveAllTimeLeaderboard('introdrop', 'points')));
+
+  useEffect(() => {
+    if (soloOnly) return;
+    const refresh = () => setOverallBoard(getInteractiveAllTimeLeaderboard('introdrop', 'points'));
+    refresh();
+    void hydrateInteractiveAllTimeFromMysql('introdrop').then(refresh).catch(() => {});
+    return subscribeInteractiveAllTime(refresh);
+  }, [soloOnly]);
 
   return (
     <div className="max-w-5xl mx-auto px-3 sm:px-5 py-5 space-y-5">
@@ -72,7 +89,7 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({
               className="px-4 py-2 rounded-xl bg-[#2B0948] hover:bg-[#3A0E61] border border-[#F6C915]/45 text-[#FFE47A] text-xs font-black flex items-center gap-1.5 cursor-pointer"
             >
               <Trophy className="w-4 h-4 text-[#F6C915]" />
-              <span>{soloOnly ? 'Solo Leaderboard' : 'Global All-Time Scoreboard'}</span>
+              <span>{soloOnly ? 'Solo Leaderboard' : 'Overall Scoreboard'}</span>
             </button>
             {!soloOnly && onStartNextRoundVote && (
               <button
@@ -138,86 +155,159 @@ export const ScoreboardView: React.FC<ScoreboardViewProps> = ({
         </div>
       </div>
 
-      {/* TikTok LIVE Session Leaderboard */}
+      {/* Session Leader (Set of 10 — Resets Each Set) */}
       {!soloOnly && (
-      <div className="rounded-3xl bg-[#1B052E]/95 border border-[#D4A437]/30 p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-black text-white flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-[#F6C915]" />
-            TikTok LIVE Session Leaderboard
-          </h3>
-          {tiktokLeaderboard.length > 0 && (
-            <button
-              type="button"
-              onClick={onResetTikTokBoard}
-              className="text-xs font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
-            >
-              Clear Session Board
-            </button>
-          )}
-        </div>
-
-        {tiktokLeaderboard.length === 0 ? (
-          <p className="text-xs text-[#B89FD4] py-6 text-center">
-            No TikTok LIVE winners recorded in this session yet.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {tiktokLeaderboard.slice(0, 16).map((p, idx) => (
-              <div
-                key={p.uniqueId}
-                className={`flex items-center gap-3 p-3 rounded-2xl border ${
-                  idx === 0
-                    ? 'bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border-[#F6C915]/60'
-                    : 'bg-[#23063A]/65 border-[#D4A437]/20'
-                }`}
+        <div className="rounded-3xl bg-[#1B052E]/95 border border-[#F6C915]/35 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Crown className="w-4 h-4 text-[#F6C915]" />
+                Session Leader (Set of 10)
+              </h3>
+              <p className="text-[11px] text-[#B89FD4]">
+                Resets automatically when starting the next 10 songs · #1 earns +1 Set Win
+              </p>
+            </div>
+            {tiktokLeaderboard.length > 0 && (
+              <button
+                type="button"
+                onClick={onResetTikTokBoard}
+                className="text-xs font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
               >
-                <span
-                  className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
+                Reset Session Board
+              </button>
+            )}
+          </div>
+
+          {tiktokLeaderboard.length === 0 ? (
+            <p className="text-xs text-[#B89FD4] py-6 text-center">
+              No TikTok LIVE scorers recorded in this set of 10 yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {tiktokLeaderboard.slice(0, 16).map((p, idx) => (
+                <div
+                  key={p.uniqueId}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border ${
                     idx === 0
-                      ? 'bg-[#F6C915] text-[#1D0830]'
-                      : idx === 1
-                        ? 'bg-slate-200 text-[#1D0830]'
-                        : idx === 2
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-[#160524] text-[#C8B2DE]'
+                      ? 'bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border-[#F6C915]/60'
+                      : 'bg-[#23063A]/65 border-[#D4A437]/20'
                   }`}
                 >
-                  {idx + 1}
-                </span>
-                <DecoratedAvatar
-                  handle={p.uniqueId}
-                  displayName={p.nickname}
-                  src={p.avatarUrl}
-                  sizeClass="w-9 h-9"
-                  className="shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-black text-white truncate">{p.nickname}</span>
-                    {p.bestStreak >= 2 && (
-                      <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#F6C915]">
-                        <Flame className="w-3 h-3" />
-                        {p.bestStreak}
-                      </span>
-                    )}
+                  <span
+                    className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
+                      idx === 0
+                        ? 'bg-[#F6C915] text-[#1D0830]'
+                        : idx === 1
+                          ? 'bg-slate-200 text-[#1D0830]'
+                          : idx === 2
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-[#160524] text-[#C8B2DE]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <DecoratedAvatar
+                    handle={p.uniqueId}
+                    displayName={p.nickname}
+                    src={p.avatarUrl}
+                    sizeClass="w-9 h-9"
+                    className="shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-sm font-black text-white truncate">{p.nickname}</span>
+                      {p.bestStreak >= 2 && (
+                        <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#F6C915]">
+                          <Flame className="w-3 h-3" />
+                          {p.bestStreak}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#C8B2DE] font-mono">
+                      {p.correctCount} correct
+                      {p.fastestMs != null ? ` · fastest ${(p.fastestMs / 1000).toFixed(2)}s` : ''}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#C8B2DE] font-mono">
-                    {p.correctCount} correct
-                    {p.fastestMs != null ? ` · fastest ${(p.fastestMs / 1000).toFixed(2)}s` : ''}
+                  <div className="text-right shrink-0 space-y-0.5">
+                    <div className="text-base font-black font-mono text-[#FFE47A]">
+                      {p.totalPoints.toLocaleString()}
+                    </div>
+                    {idx === 0 && <WinTallyBadge gameId="introdrop" winnerName={p.nickname} compact />}
                   </div>
                 </div>
-                <div className="text-right shrink-0 space-y-0.5">
-                  <div className="text-base font-black font-mono text-[#FFE47A]">
-                    {p.totalPoints.toLocaleString()}
-                  </div>
-                  {idx === 0 && <WinTallyBadge gameId="introdrop" winnerName={p.nickname} compact />}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Overall Scoreboard */}
+      {!soloOnly && (
+        <div className="rounded-3xl bg-[#1B052E]/95 border border-[#D4A437]/30 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-black text-white flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-[#F6C915]" />
+              Overall Scoreboard
+            </h3>
+            <button
+              type="button"
+              onClick={onOpenAllTime}
+              className="text-xs font-bold text-[#FFE47A] hover:underline cursor-pointer"
+            >
+              View Full Leaderboard →
+            </button>
           </div>
-        )}
-      </div>
+
+          {overallBoard.length === 0 ? (
+            <p className="text-xs text-[#B89FD4] py-6 text-center">
+              Overall points and Set Wins accumulate here across all sessions.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {overallBoard.slice(0, 10).map((entry, idx) => (
+                <div
+                  key={entry.key}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border ${
+                    idx === 0
+                      ? 'bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border-[#F6C915]/55'
+                      : 'bg-[#23063A]/60 border-[#D4A437]/20'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
+                      idx === 0
+                        ? 'bg-[#F6C915] text-[#1D0830]'
+                        : idx === 1
+                          ? 'bg-slate-200 text-[#1D0830]'
+                          : idx === 2
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-[#160524] text-[#C8B2DE]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <DecoratedAvatar
+                    handle={entry.name}
+                    displayName={entry.name}
+                    src={entry.avatarUrl}
+                    sizeClass="w-9 h-9"
+                    className="shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-black text-white truncate">{entry.name}</div>
+                    <div className="text-[11px] font-mono text-emerald-300 font-bold">
+                      {entry.wins} Set Win{entry.wins === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <div className="text-base font-black font-mono text-[#FFE47A] shrink-0">
+                    {entry.points.toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Tracklist Recap with 15s Instant Replay */}

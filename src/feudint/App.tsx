@@ -18,11 +18,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import './index.css';
-import {
-  getFinalQuestionsByCategories,
-  getMainQuestionsByCategories,
-  pickNextUniqueCategoryQuestion,
-} from './data/questions';
+import { fetchNextFeudQuestion } from './lib/questionApi';
 import type {
   ChatSubmission,
   FeudHofEntry,
@@ -353,22 +349,22 @@ export default function FeudInteractiveApp() {
     }
   }, [activeStreamerSession?.username, currentUser?.linkedTikTokHandle, liveHandle]);
 
-  const pullNextMainQuestion = useCallback((): SurveyQuestion => {
-    const pool = getMainQuestionsByCategories(configRef.current.selectedCategories);
-    const chosen = pickNextUniqueCategoryQuestion(
-      pool,
+  const roundFetchInFlightRef = useRef(false);
+
+  const pullNextMainQuestion = useCallback(async (): Promise<SurveyQuestion> => {
+    const chosen = await fetchNextFeudQuestion(
       'main',
+      configRef.current.selectedCategories ?? [],
       lastMainCategoryRef.current ?? currentQuestionRef.current?.category,
     );
     lastMainCategoryRef.current = chosen.category;
     return chosen;
   }, []);
 
-  const pullNextFinalQuestion = useCallback((): SurveyQuestion => {
-    const pool = getFinalQuestionsByCategories(configRef.current.selectedCategories);
-    const chosen = pickNextUniqueCategoryQuestion(
-      pool,
+  const pullNextFinalQuestion = useCallback(async (): Promise<SurveyQuestion> => {
+    const chosen = await fetchNextFeudQuestion(
       'final',
+      configRef.current.selectedCategories ?? [],
       lastFinalCategoryRef.current,
     );
     lastFinalCategoryRef.current = chosen.category;
@@ -795,53 +791,62 @@ export default function FeudInteractiveApp() {
   );
 
   const startFinalRound = useCallback(
-    (customFinalQuestion?: SurveyQuestion) => {
-      clearAllTimers();
-      clearTileAvatarTimers();
-      finalFinishedRef.current = false;
-      winnerCelebrationStartedRef.current = false;
+    async (customFinalQuestion?: SurveyQuestion) => {
+      if (!customFinalQuestion && roundFetchInFlightRef.current) return;
+      roundFetchInFlightRef.current = true;
+      try {
+        clearAllTimers();
+        clearTileAvatarTimers();
+        finalFinishedRef.current = false;
+        winnerCelebrationStartedRef.current = false;
 
-      const question = customFinalQuestion || pullNextFinalQuestion();
-      const initialTiles = createInitialTiles(question);
-      const duration = configRef.current.finalTimer;
+        const question = customFinalQuestion || (await pullNextFinalQuestion());
+        const initialTiles = createInitialTiles(question);
+        const duration = configRef.current.finalTimer;
 
-      currentQuestionRef.current = question;
-      setCurrentQuestion(question);
-      tilesRef.current = initialTiles;
-      setTiles(initialTiles);
-      setStrikesCount(0);
-      setRedXOverlay(null);
-      setRoundReminderCountdown(null);
-      setSubmissions([]);
-      submissionsRef.current = [];
-      setFinalistsRoundScore(0);
-      setChatRoundScore(0);
-      setHumanLastGuess(null);
-      setRoundEndCountdown(null);
-      setRoundScoreboardTitle(null);
-      setPendingFinaleAfterPopup(false);
-      setWinnerCelebration(null);
-      setLeaderboardPopupPage(null);
+        currentQuestionRef.current = question;
+        setCurrentQuestion(question);
+        tilesRef.current = initialTiles;
+        setTiles(initialTiles);
+        setStrikesCount(0);
+        setRedXOverlay(null);
+        setRoundReminderCountdown(null);
+        setSubmissions([]);
+        submissionsRef.current = [];
+        setFinalistsRoundScore(0);
+        setChatRoundScore(0);
+        setHumanLastGuess(null);
+        setRoundEndCountdown(null);
+        setRoundScoreboardTitle(null);
+        setPendingFinaleAfterPopup(false);
+        setWinnerCelebration(null);
+        setLeaderboardPopupPage(null);
 
-      // Reset finalRoundScore & lastRoundDelta for clean Finale tally
-      const resetPlayers = playersRef.current.map((p) => ({
-        ...p,
-        lastRoundDelta: 0,
-        finalRoundScore: 0,
-      }));
-      playersRef.current = resetPlayers;
-      setPlayers(resetPlayers);
+        // Reset finalRoundScore & lastRoundDelta for clean Finale tally
+        const resetPlayers = playersRef.current.map((p) => ({
+          ...p,
+          lastRoundDelta: 0,
+          finalRoundScore: 0,
+        }));
+        playersRef.current = resetPlayers;
+        setPlayers(resetPlayers);
 
-      setPhase('FINAL_GUESSING');
-      phaseRef.current = 'FINAL_GUESSING';
-      setRoundBannerNote(
-        `TOP 10 FINALE LIVE! Fire as many guesses as possible in ${duration}s — answers stay hidden until time is up!`
-      );
-      soundEngine.playRoundStart();
+        setPhase('FINAL_GUESSING');
+        phaseRef.current = 'FINAL_GUESSING';
+        setRoundBannerNote(
+          `TOP 10 FINALE LIVE! Fire as many guesses as possible in ${duration}s — answers stay hidden until time is up!`
+        );
+        soundEngine.playRoundStart();
 
-      startCountdown(duration, () => finishFinalRound());
-      if (configRef.current.mode === 'simulated') {
-        scheduleFinalBots(question, duration);
+        startCountdown(duration, () => finishFinalRound());
+        if (configRef.current.mode === 'simulated') {
+          scheduleFinalBots(question, duration);
+        }
+      } catch (err) {
+        console.error('[Survey Feud Live] Failed to load final round:', err);
+        setRoundBannerNote('Could not load Finale board — please try again.');
+      } finally {
+        roundFetchInFlightRef.current = false;
       }
     },
     [
@@ -1248,7 +1253,8 @@ export default function FeudInteractiveApp() {
   );
 
   // Start / Restart Full Show
-  const startNewGame = useCallback(() => {
+  const startNewGame = useCallback(async () => {
+    if (roundFetchInFlightRef.current) return;
     soundEngine.unlock();
     const allowed = tryConsumeOrCheckNextRound('feudint');
     if (!allowed) {
@@ -1256,30 +1262,38 @@ export default function FeudInteractiveApp() {
       return;
     }
 
-    clearAllTimers();
-    clearTileAvatarTimers();
+    roundFetchInFlightRef.current = true;
+    try {
+      clearAllTimers();
+      clearTileAvatarTimers();
 
-    let initialPlayers: Player[] = [];
-    if (configRef.current.mode === 'simulated') {
-      initialPlayers = createSimulatedPlayers(configRef.current.humanName);
-    } else if (configRef.current.mode === 'host') {
-      initialPlayers = createHostModePlayers();
-    } else {
-      initialPlayers = [];
+      let initialPlayers: Player[] = [];
+      if (configRef.current.mode === 'simulated') {
+        initialPlayers = createSimulatedPlayers(configRef.current.humanName);
+      } else if (configRef.current.mode === 'host') {
+        initialPlayers = createHostModePlayers();
+      } else {
+        initialPlayers = [];
+      }
+
+      playersRef.current = initialPlayers;
+      setPlayers(initialPlayers);
+      setFinalistsRoundScore(0);
+      setChatRoundScore(0);
+      setLeaderboardPopupPage(null);
+      setRoundEndCountdown(null);
+      setRoundScoreboardTitle(null);
+      setPendingFinaleAfterPopup(false);
+      setWinnerCelebration(null);
+
+      const firstQuestion = await pullNextMainQuestion();
+      startMainRound(firstQuestion, 1);
+    } catch (err) {
+      console.error('[Survey Feud Live] Failed to start game:', err);
+      setRoundBannerNote('Could not load survey board — please try again.');
+    } finally {
+      roundFetchInFlightRef.current = false;
     }
-
-    playersRef.current = initialPlayers;
-    setPlayers(initialPlayers);
-    setFinalistsRoundScore(0);
-    setChatRoundScore(0);
-    setLeaderboardPopupPage(null);
-    setRoundEndCountdown(null);
-    setRoundScoreboardTitle(null);
-    setPendingFinaleAfterPopup(false);
-    setWinnerCelebration(null);
-
-    const firstQuestion = pullNextMainQuestion();
-    startMainRound(firstQuestion, 1);
   }, [clearAllTimers, clearTileAvatarTimers, pullNextMainQuestion, startMainRound]);
 
   const startAutomatedGame = useCallback(() => {
@@ -1289,18 +1303,27 @@ export default function FeudInteractiveApp() {
     } catch {
       // Ignore storage errors
     }
-    startNewGame();
+    void startNewGame();
   }, [startNewGame]);
 
-  const handleNextMainRound = useCallback(() => {
+  const handleNextMainRound = useCallback(async () => {
+    if (roundFetchInFlightRef.current) return;
     const allowed = tryConsumeOrCheckNextRound('feudint');
     if (!allowed) {
       setAutoPlay(false);
       return;
     }
-    setLeaderboardPopupPage(null);
-    const nextQ = pullNextMainQuestion();
-    startMainRound(nextQ, roundNumberRef.current + 1);
+    roundFetchInFlightRef.current = true;
+    try {
+      setLeaderboardPopupPage(null);
+      const nextQ = await pullNextMainQuestion();
+      startMainRound(nextQ, roundNumberRef.current + 1);
+    } catch (err) {
+      console.error('[Survey Feud Live] Failed to load next round:', err);
+      setRoundBannerNote('Could not load next survey board — please try again.');
+    } finally {
+      roundFetchInFlightRef.current = false;
+    }
   }, [pullNextMainQuestion, startMainRound]);
 
   const handleOpenFinalTransition = useCallback(() => {

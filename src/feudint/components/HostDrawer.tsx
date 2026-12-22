@@ -13,12 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import {
-  MAIN_CATEGORIES,
-  MAIN_QUESTIONS,
   getFeudCategoryCycleStatus,
-  getMainQuestionsByCategories,
+  getMatchingMainCount,
   resetFeudCategoryTracker,
-} from '../data/questions';
+  useFeudMeta,
+} from '../lib/questionApi';
 import type { FeudWsStatus, GameConfig, SurveyAnswer, SurveyQuestion } from '../types/game';
 
 interface HostDrawerProps {
@@ -82,13 +81,18 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
   ]);
   const [customError, setCustomError] = useState<string | null>(null);
   const [cycleVersion, setCycleVersion] = useState(0);
+  const feudMeta = useFeudMeta();
 
   if (!open) return null;
 
   const selectedCategories = config.selectedCategories ?? [];
-  const matchingMainCount = getMainQuestionsByCategories(selectedCategories).length;
+  const matchingMainCount = getMatchingMainCount(
+    feudMeta.categories,
+    selectedCategories,
+    feudMeta.mainCount
+  );
   void cycleVersion;
-  const cycleStatus = getFeudCategoryCycleStatus(selectedCategories);
+  const cycleStatus = getFeudCategoryCycleStatus(feudMeta.categories, selectedCategories);
 
   const toggleCategory = (categoryName: string) => {
     const exists = selectedCategories.includes(categoryName);
@@ -314,7 +318,7 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
                 </span>
                 <span className="font-feud-mono text-[11px] text-[#FFE47A] tabular-nums">
                   {selectedCategories.length === 0
-                    ? `All (${MAIN_QUESTIONS.length})`
+                    ? `All (${feudMeta.mainCount})`
                     : `${selectedCategories.length} · ${matchingMainCount} rounds`}
                 </span>
               </div>
@@ -329,9 +333,9 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
                         : 'bg-[#24073D] border-white/12 text-[#E5D8F5] hover:border-[#F6C915]/45'
                     }`}
                   >
-                    All ({MAIN_CATEGORIES.length})
+                    All ({feudMeta.categories.length})
                   </button>
-                  {MAIN_CATEGORIES.map((cat) => {
+                  {feudMeta.categories.map((cat) => {
                     const active = selectedCategories.includes(cat.name);
                     return (
                       <button

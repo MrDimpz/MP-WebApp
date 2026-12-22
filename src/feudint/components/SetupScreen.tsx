@@ -19,12 +19,7 @@ import {
 } from 'lucide-react';
 import { DailyStreakBadge } from '@/components/daily-streak-badge';
 import { LiveOverlayButton } from '@/components/interactive-games/live-overlay-button';
-import {
-  MAIN_CATEGORIES,
-  MAIN_QUESTIONS,
-  QUESTION_BANK,
-  getMainQuestionsByCategories,
-} from '../data/questions';
+import { getMatchingMainCount, useFeudMeta } from '../lib/questionApi';
 import type { GameConfig, GameMode } from '../types/game';
 
 interface SetupScreenProps {
@@ -85,8 +80,13 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     update('mode', mode);
   };
 
+  const feudMeta = useFeudMeta();
   const selectedCategories = config.selectedCategories ?? [];
-  const matchingMainCount = getMainQuestionsByCategories(selectedCategories).length;
+  const matchingMainCount = getMatchingMainCount(
+    feudMeta.categories,
+    selectedCategories,
+    feudMeta.mainCount
+  );
 
   const toggleCategory = (categoryName: string) => {
     const exists = selectedCategories.includes(categoryName);
@@ -287,7 +287,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   </h2>
                 </div>
                 <span className="text-xs text-[#C8B2DE] tabular-nums">
-                  {QUESTION_BANK.length} Surveys · {MAIN_CATEGORIES.length} Categories + Custom
+                  {feudMeta.totalCount} Surveys · {feudMeta.categories.length} Categories + Custom
                 </span>
               </div>
 
@@ -547,7 +547,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   <div className="flex items-center gap-2 text-xs">
                     <span className="text-[#C8B2DE] tabular-nums">
                       {selectedCategories.length === 0
-                        ? `All ${MAIN_CATEGORIES.length} categories (${MAIN_QUESTIONS.length} rounds)`
+                        ? `All ${feudMeta.categories.length} categories (${feudMeta.mainCount} rounds)`
                         : `${selectedCategories.length} selected · ${matchingMainCount} rounds`}
                     </span>
                     {selectedCategories.length > 0 && (
@@ -575,7 +575,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     >
                       All Categories
                     </button>
-                    {MAIN_CATEGORIES.map((cat) => {
+                    {feudMeta.categories.map((cat) => {
                       const active = selectedCategories.includes(cat.name);
                       return (
                         <button

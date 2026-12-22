@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Database, Globe, RotateCcw, Sliders, Trash2, Vote, Volume2 } from 'lucide-react';
+import { Database, Globe, RotateCcw, Shield, Sliders, Trash2, Vote, Volume2 } from 'lucide-react';
 import type {
+  AutoNextTrackOption,
   ClipDurationOption,
   CountdownTimerOption,
   GameMode,
   GameSettings,
   LiveGuessTimerOption,
   StorefrontCountry,
+  VinylShieldMode,
 } from '../types/quiz';
 import { clearITunesCache, getITunesCacheCount } from '../utils/itunesJsonp';
 import { clearAllUsedTracks } from '../utils/roundDeck';
@@ -33,6 +35,7 @@ const CLIP_OPTIONS: ClipDurationOption[] = [1, 2, 5, 10, 15, 30];
 const LIVE_TIMER_OPTIONS: LiveGuessTimerOption[] = [0, 10, 15, 20, 30, 45, 60];
 const SOLO_TIMER_OPTIONS: CountdownTimerOption[] = [0, 10, 15, 20, 30];
 const VOTE_DURATION_OPTIONS: Array<15 | 20 | 30 | 45> = [15, 20, 30, 45];
+const AUTO_NEXT_OPTIONS: AutoNextTrackOption[] = [5, 8, 10, 12, 15, 20];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
@@ -167,10 +170,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </select>
             </label>
           )}
+          {!soloOnly && (
+            <label className="space-y-1.5">
+              <span className="text-xs font-bold text-[#FFE47A]">
+                Auto Mode Next-Track Delay
+              </span>
+              <select
+                value={settings.autoNextTrackSeconds ?? 10}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    autoNextTrackSeconds: Number(e.target.value) as AutoNextTrackOption,
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl bg-[#11031D] border border-[#D4A437]/30 text-sm text-white"
+              >
+                {AUTO_NEXT_OPTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    Play next track after {sec}s
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="space-y-1.5">
+            <span className="text-xs font-bold text-[#FFE47A] flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-violet-300" />
+              Anti-Shazam (&ldquo;Vinyl Shield&rdquo;)
+            </span>
+            <select
+              value={settings.vinylShieldMode ?? 'off'}
+              onChange={(e) =>
+                onUpdateSettings({
+                  vinylShieldMode: e.target.value as VinylShieldMode,
+                })
+              }
+              className="w-full px-3 py-2 rounded-xl bg-[#11031D] border border-[#D4A437]/30 text-sm text-white"
+            >
+              <option value="off">Off — Clean Studio Audio</option>
+              <option value="drift">Vinyl Drift (±6% pitch + gentle wobble + light crackle)</option>
+              <option value="pitch">Strong Turntable (±9.5% pitch + wobble + crackle)</option>
+            </select>
+            <p className="text-[11px] text-[#B89FD4]">
+              Applies only during guessing clips — automatically reverts to clean original audio on reveal &amp; Full Clip.
+            </p>
+          </label>
         </div>
 
         {/* Toggles */}
-        <div className={`grid grid-cols-1 ${soloOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'} gap-3`}>
+        <div className={`grid grid-cols-1 ${soloOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'} gap-3`}>
           <button
             type="button"
             onClick={() => onUpdateSettings({ heardleMode: !settings.heardleMode })}
@@ -183,6 +230,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="text-xs font-black text-[#FFE47A]">Heardle Progressive</div>
             <p className="text-[11px] mt-0.5">Start every track at 1s and extend step by step.</p>
           </button>
+
+          {!soloOnly && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({
+                  autoModeEnabled: !settings.autoModeEnabled,
+                  ...( !settings.autoModeEnabled && settings.liveGuessSeconds === 0
+                    ? { liveGuessSeconds: 20 }
+                    : {}),
+                })
+              }
+              className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
+                settings.autoModeEnabled
+                  ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                  : 'bg-[#11031D] border-[#D4A437]/20 text-[#C8B2DE]'
+              }`}
+            >
+              <div className="text-xs font-black text-[#FFE47A]">
+                Automatic Mode ({settings.autoNextTrackSeconds ?? 10}s)
+              </div>
+              <p className="text-[11px] mt-0.5">
+                Automatically plays the next track after {settings.autoNextTrackSeconds ?? 10}s and cycles sets hands-free.
+              </p>
+            </button>
+          )}
 
           <button
             type="button"

@@ -112,7 +112,7 @@ export default function IntroDropApp() {
   const [stageSync, setStageSync] = useState<LiveStageSyncState>({
     trackNumber: 1,
     totalTracks: Math.min(SONGS_PER_ROUND, activePack.tracks.length),
-    clipDuration: settings.defaultClipDuration,
+    clipDuration: settings.heardleMode ? 1 : settings.defaultClipDuration,
     isRevealed: false,
     roundOutcome: 'idle',
     revealedTitle: '',
@@ -122,7 +122,10 @@ export default function IntroDropApp() {
     artworkUrl: '',
     liveGuessLeft: null,
     liveTimerPhase: 'idle',
+    firstCorrectDelayLeft: null,
+    autoAdvanceLeft: null,
     nextRoundVote: null,
+    setFinale: null,
   });
   const [syncedOverlaySnapshot, setSyncedOverlaySnapshot] =
     useState<IntroDropOverlaySnapshot | null>(null);
@@ -145,7 +148,12 @@ export default function IntroDropApp() {
     onWinner: (winner) => {
       playStudioFx('correct', settings.soundFxEnabled);
       if (winner.rank === 1) {
-        notify(`🏆 ${winner.nickname} nailed it first! (+${winner.totalPointsAwarded} pts)`, 'success');
+        notify(
+          settings.heardleMode
+            ? `🏆 Song Winner: ${winner.nickname} (+${winner.totalPointsAwarded} pts) — 4s lag window open!`
+            : `🏆 1st Correct: ${winner.nickname} (+${winner.totalPointsAwarded} pts)!`,
+          'success'
+        );
       }
     },
   });
@@ -403,8 +411,9 @@ export default function IntroDropApp() {
   const handleShufflePack = useCallback(() => {
     setActivePack((prev) => prepareRandomizedPackOrder(prev, false));
     setRoundSeed((s) => s + 1);
-    notify('Dealt a fresh shuffled round of up to 10 songs.', 'info');
-  }, [notify]);
+    tiktokQuiz.resetSessionStandings();
+    notify('Dealt a fresh shuffled round of up to 10 songs & reset Session Board.', 'info');
+  }, [notify, tiktokQuiz]);
 
   const handleRecordRoundResult = useCallback((res: RoundResult) => {
     setResults((prev) => [...prev, res]);
@@ -452,6 +461,7 @@ export default function IntroDropApp() {
       trackNumber: stageSync.trackNumber,
       totalTracks: stageSync.totalTracks,
       gameMode: settings.gameMode,
+      heardleMode: settings.heardleMode,
       clipDuration: stageSync.clipDuration,
       isPlaying: audioEngine.state.isPlaying,
       isLoadingAudio: audioEngine.state.isLoading,
@@ -467,7 +477,11 @@ export default function IntroDropApp() {
       liveGuessSeconds: settings.liveGuessSeconds,
       liveGuessLeft: stageSync.liveGuessLeft,
       liveTimerPhase: stageSync.liveTimerPhase,
+      firstCorrectDelayLeft: stageSync.firstCorrectDelayLeft ?? null,
+      autoModeEnabled: settings.autoModeEnabled,
+      autoAdvanceLeft: stageSync.autoAdvanceLeft ?? null,
       roundIsOpen: snap.round.isOpen,
+      totalCorrectCount: snap.round.winners.length,
       roundWinners: snap.round.winners.slice(0, 5).map((w) => ({
         uniqueId: w.uniqueId,
         nickname: w.nickname,
@@ -477,13 +491,14 @@ export default function IntroDropApp() {
         totalPointsAwarded: w.totalPointsAwarded,
         winTally: w.rank === 1 ? getInteractiveWinCount('introdrop', w.nickname) : undefined,
       })),
-      topStandings: snap.leaderboard.slice(0, 5).map((st) => ({
+      topStandings: snap.leaderboard.slice(0, 10).map((st) => ({
         uniqueId: st.uniqueId,
         nickname: st.nickname,
         avatarUrl: st.avatarUrl,
         totalPoints: st.totalPoints,
         correctCount: st.correctCount,
         currentStreak: st.currentStreak,
+        wins: getInteractiveWinCount('introdrop', st.nickname),
       })),
       recentChat: snap.chatFeed.slice(-6).map((c) => ({
         id: c.id,
@@ -501,6 +516,7 @@ export default function IntroDropApp() {
       hostScore: sessionScore,
       hostStreak: sessionStreak,
       nextRoundVote: stageSync.nextRoundVote ?? null,
+      setFinale: stageSync.setFinale ?? null,
     };
   }, [
     activePack.name,
@@ -510,7 +526,9 @@ export default function IntroDropApp() {
     audioEngine.state.progress,
     sessionScore,
     sessionStreak,
+    settings.autoModeEnabled,
     settings.gameMode,
+    settings.heardleMode,
     settings.liveGuessSeconds,
     stageSync,
     tiktokQuiz.snapshot,
@@ -654,6 +672,8 @@ export default function IntroDropApp() {
             onTikTokSendLocalChat={tiktokQuiz.sendLocalChat}
             onTikTokUpdateConfig={tiktokQuiz.updateConfig}
             onTikTokResetLeaderboard={tiktokQuiz.resetLeaderboard}
+            onTikTokResetSessionStandings={tiktokQuiz.resetSessionStandings}
+            onTikTokAwardSetWin={tiktokQuiz.awardSessionSetWin}
             onTikTokStartVote={tiktokQuiz.startVote}
             onTikTokCloseVote={tiktokQuiz.closeVote}
             onTikTokCancelVote={tiktokQuiz.cancelVote}
@@ -697,12 +717,15 @@ export default function IntroDropApp() {
             onPauseAudio={audioEngine.pause}
             onPlayAgain={() => {
               handleResetSession();
+              tiktokQuiz.resetSessionStandings();
+              setStageSync((prev) => ({ ...prev, setFinale: null }));
               setActivePack((prev) => prepareRandomizedPackOrder(prev, false));
               setRoundSeed((s) => s + 1);
               setActiveTab('play');
             }}
             onShuffleAndPlay={() => {
               handleResetSession();
+              setStageSync((prev) => ({ ...prev, setFinale: null }));
               handleShufflePack();
               setActiveTab('play');
             }}

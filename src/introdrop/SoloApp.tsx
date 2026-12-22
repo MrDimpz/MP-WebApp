@@ -63,7 +63,7 @@ const EMPTY_TIKTOK_SNAPSHOT: TikTokRoomSnapshot = {
     firstPlaceBonus: 50,
     secondPlaceBonus: 30,
     thirdPlaceBonus: 15,
-    maxWinnersPerRound: 5,
+    maxWinnersPerRound: 0,
     maskWinningChat: true,
   },
   round: {
@@ -72,6 +72,7 @@ const EMPTY_TIKTOK_SNAPSHOT: TikTokRoomSnapshot = {
     clipDuration: 5,
     isOpen: false,
     startedAt: null,
+    firstCorrectAt: null,
     revealedAt: null,
     winners: [],
   },

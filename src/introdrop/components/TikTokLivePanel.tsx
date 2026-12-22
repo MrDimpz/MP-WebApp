@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Crown,
   Eye,
   EyeOff,
   Flame,
@@ -19,6 +20,11 @@ import {
 } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
+import {
+  getInteractiveAllTimeLeaderboard,
+  hydrateInteractiveAllTimeFromMysql,
+  subscribeInteractiveAllTime,
+} from '@/lib/interactive-all-time';
 import type { TikTokRoomSnapshot, TikTokScoringConfig } from '../types/tiktok';
 import type { LiveTimerPhase } from '../types/quiz';
 
@@ -34,6 +40,7 @@ interface TikTokLivePanelProps {
   liveGuessSeconds: number;
   liveGuessLeft: number | null;
   liveTimerPhase: LiveTimerPhase;
+  firstCorrectDelayLeft?: number | null;
   compact?: boolean;
 }
 
@@ -51,6 +58,7 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
   liveGuessSeconds,
   liveGuessLeft,
   liveTimerPhase,
+  firstCorrectDelayLeft = null,
   compact = false,
 }) => {
   const [subTab, setSubTab] = useState<PanelSubTab>('chat');
@@ -58,6 +66,10 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
   const [simUser, setSimUser] = useState('GuestViewer');
   const [simMessage, setSimMessage] = useState('');
   const [elapsedTick, setElapsedTick] = useState(0);
+  const [overallBoard, setOverallBoard] = useState<
+    ReturnType<typeof getInteractiveAllTimeLeaderboard>
+  >(() => getInteractiveAllTimeLeaderboard('introdrop', 'points'));
+  const chatContainerRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -77,11 +89,27 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
     return () => window.clearInterval(id);
   }, [snapshot.round.isOpen, snapshot.round.startedAt]);
 
+  const lastChatId = snapshot.chatFeed[snapshot.chatFeed.length - 1]?.id ?? '';
+
+  // Keep Overall Scoreboard synced live
   useEffect(() => {
-    if (subTab === 'chat') {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [snapshot.chatFeed.length, subTab]);
+    const refresh = () => setOverallBoard(getInteractiveAllTimeLeaderboard('introdrop', 'points'));
+    refresh();
+    void hydrateInteractiveAllTimeFromMysql('introdrop').then(refresh).catch(() => {});
+    return subscribeInteractiveAllTime(refresh);
+  }, []);
+
+  // Reliable chat autoscroll even past the 120-message rolling buffer (without scrolling the outer window)
+  useEffect(() => {
+    if (subTab !== 'chat') return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = chatContainerRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [lastChatId, snapshot.chatFeed.length, subTab]);
 
   const isConnected = snapshot.connectionStatus === 'connected';
   const isConnecting = snapshot.connectionStatus === 'connecting';
@@ -215,7 +243,12 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
             )}
           </div>
 
-          {liveGuessSeconds > 0 && (
+          {firstCorrectDelayLeft !== null ? (
+            <div className="flex items-center gap-1 font-mono font-black text-[#F6C915] animate-pulse">
+              <Crown className="w-3.5 h-3.5" />
+              <span>Lag window: {firstCorrectDelayLeft}s</span>
+            </div>
+          ) : liveGuessSeconds > 0 ? (
             <div className="flex items-center gap-1 font-mono font-bold">
               <Timer className="w-3.5 h-3.5 text-[#F6C915]" />
               {liveTimerPhase === 'playing_intro' ? (
@@ -228,7 +261,7 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
                 <span className="text-[#A88FC4]">{liveGuessSeconds}s timer</span>
               )}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -275,7 +308,10 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
       </div>
 
       {/* Tab Body */}
-      <div className={`flex-1 overflow-y-auto p-3 space-y-2 ${compact ? 'max-h-72' : 'min-h-[300px] max-h-[430px]'}`}>
+      <div
+        ref={chatContainerRef}
+        className={`flex-1 overflow-y-auto p-3 space-y-2 ${compact ? 'max-h-72' : 'min-h-[300px] max-h-[430px]'}`}
+      >
         {subTab === 'chat' && (
           <>
             {snapshot.chatFeed.length === 0 ? (
@@ -342,89 +378,192 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
         )}
 
         {subTab === 'leaderboard' && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px] text-[#B89FD4] px-1">
-              <span>Session Top Guessers</span>
-              {snapshot.leaderboard.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onResetLeaderboard}
-                  className="inline-flex items-center gap-1 text-rose-300 hover:text-rose-200 font-semibold cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset Session
-                </button>
+          <div className="space-y-3">
+            {/* 1. Song Winner */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-[#FFE47A] px-1">
+                <span className="flex items-center gap-1">
+                  <Crown className="w-3.5 h-3.5 text-[#F6C915]" />
+                  Song Winner
+                </span>
+                {snapshot.round.winners.length > 0 && (
+                  <span className="font-mono text-[10px] text-emerald-300">
+                    {snapshot.round.winners.length} scored
+                  </span>
+                )}
+              </div>
+              {snapshot.round.winners.length > 0 ? (
+                (() => {
+                  const songWinner = snapshot.round.winners[0];
+                  return (
+                    <div className="flex items-center gap-2.5 p-2 rounded-xl bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border border-[#F6C915]/55">
+                      <DecoratedAvatar
+                        handle={songWinner.uniqueId}
+                        displayName={songWinner.nickname}
+                        src={songWinner.avatarUrl}
+                        sizeClass="w-8 h-8"
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-black text-white truncate">
+                          {songWinner.nickname}
+                        </div>
+                        <div className="text-[10px] font-mono text-[#C8B2DE]">
+                          {(songWinner.elapsedMs / 1000).toFixed(2)}s
+                          {snapshot.round.winners.length > 1
+                            ? ` · +${snapshot.round.winners.length - 1} others scored`
+                            : ''}
+                        </div>
+                      </div>
+                      <span className="text-xs font-black font-mono text-[#FFE47A] shrink-0">
+                        +{songWinner.totalPointsAwarded}
+                      </span>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="px-2.5 py-2 rounded-xl bg-[#11031D]/70 border border-[#D4A437]/15 text-[11px] text-[#A88FC4] text-center">
+                  No winner for this track yet.
+                </div>
               )}
             </div>
 
-            {snapshot.leaderboard.length === 0 ? (
-              <div className="py-12 text-center text-[#B89FD4] text-xs">
-                No session winners yet. Play a track to start scoring!
-              </div>
-            ) : (
-              snapshot.leaderboard.slice(0, 20).map((player, idx) => (
-                <div
-                  key={player.uniqueId}
-                  className={`flex items-center gap-2.5 p-2 rounded-xl border ${
-                    idx === 0
-                      ? 'bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border-[#F6C915]/50'
-                      : 'bg-[#23063A]/60 border-[#D4A437]/15'
-                  }`}
-                >
-                  <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
-                      idx === 0
-                        ? 'bg-[#F6C915] text-[#1D0830]'
-                        : idx === 1
-                          ? 'bg-slate-200 text-[#1D0830]'
-                          : idx === 2
-                            ? 'bg-amber-600 text-white'
-                            : 'bg-[#160524] text-[#C8B2DE]'
-                    }`}
+            {/* 2. Session Leader (Set of 10 — resets each set) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] px-1">
+                <span className="font-black uppercase tracking-wider text-[#FFE47A] flex items-center gap-1">
+                  <Trophy className="w-3.5 h-3.5 text-[#F6C915]" />
+                  Session Leader (Set of 10)
+                </span>
+                {snapshot.leaderboard.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onResetLeaderboard}
+                    className="inline-flex items-center gap-1 text-rose-300 hover:text-rose-200 font-semibold cursor-pointer text-[10px]"
                   >
-                    {idx + 1}
-                  </div>
-                  <DecoratedAvatar
-                    handle={player.uniqueId}
-                    displayName={player.nickname}
-                    src={player.avatarUrl}
-                    sizeClass="w-8 h-8"
-                    className="shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-white truncate">
-                        {player.nickname}
-                      </span>
-                      {player.currentStreak >= 2 && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#F6C915]">
-                          <Flame className="w-3 h-3" />
-                          {player.currentStreak}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 text-[10px] text-[#C8B2DE] font-mono">
-                      <span>{player.correctCount} right</span>
-                      {player.fastestMs != null && (
-                        <span>best {(player.fastestMs / 1000).toFixed(1)}s</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0 space-y-0.5">
-                    <div className="text-sm font-black font-mono text-[#FFE47A]">
-                      {player.totalPoints.toLocaleString()}
-                    </div>
-                    {idx === 0 && (
-                      <WinTallyBadge
-                        gameId="introdrop"
-                        winnerName={player.nickname}
-                        compact
-                      />
-                    )}
-                  </div>
+                    <RotateCcw className="w-3 h-3" />
+                    Reset Set
+                  </button>
+                )}
+              </div>
+
+              {snapshot.leaderboard.length === 0 ? (
+                <div className="px-2.5 py-4 rounded-xl bg-[#11031D]/60 border border-[#D4A437]/15 text-center text-[#B89FD4] text-[11px]">
+                  Session Leader resets after each set of 10 songs.
                 </div>
-              ))
-            )}
+              ) : (
+                <div className="space-y-1.5">
+                  {snapshot.leaderboard.slice(0, 12).map((player, idx) => (
+                    <div
+                      key={player.uniqueId}
+                      className={`flex items-center gap-2 p-2 rounded-xl border ${
+                        idx === 0
+                          ? 'bg-gradient-to-r from-[#F6C915]/20 to-[#2B0948] border-[#F6C915]/50'
+                          : 'bg-[#23063A]/60 border-[#D4A437]/15'
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
+                          idx === 0
+                            ? 'bg-[#F6C915] text-[#1D0830]'
+                            : idx === 1
+                              ? 'bg-slate-200 text-[#1D0830]'
+                              : idx === 2
+                                ? 'bg-amber-600 text-white'
+                                : 'bg-[#160524] text-[#C8B2DE]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </div>
+                      <DecoratedAvatar
+                        handle={player.uniqueId}
+                        displayName={player.nickname}
+                        src={player.avatarUrl}
+                        sizeClass="w-7 h-7"
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs font-bold text-white truncate">
+                            {player.nickname}
+                          </span>
+                          {player.currentStreak >= 2 && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#F6C915]">
+                              <Flame className="w-3 h-3" />
+                              {player.currentStreak}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-[#C8B2DE] font-mono">
+                          {player.correctCount} right
+                          {player.fastestMs != null && ` · best ${(player.fastestMs / 1000).toFixed(1)}s`}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 space-y-0.5">
+                        <div className="text-xs font-black font-mono text-[#FFE47A]">
+                          {player.totalPoints.toLocaleString()}
+                        </div>
+                        {idx === 0 && (
+                          <WinTallyBadge
+                            gameId="introdrop"
+                            winnerName={player.nickname}
+                            compact
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Overall Scoreboard */}
+            <div className="space-y-1.5 pt-1 border-t border-[#D4A437]/20">
+              <div className="flex items-center justify-between text-[11px] px-1">
+                <span className="font-black uppercase tracking-wider text-[#FFE47A]">
+                  Overall Scoreboard
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenAllTime}
+                  className="text-[10px] font-bold text-[#C8B2DE] hover:text-[#FFE47A] underline cursor-pointer"
+                >
+                  Open Full
+                </button>
+              </div>
+              {overallBoard.length === 0 ? (
+                <div className="px-2.5 py-3 rounded-xl bg-[#11031D]/60 border border-[#D4A437]/15 text-center text-[#A88FC4] text-[11px]">
+                  Overall standings appear as players score.
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {overallBoard.slice(0, 8).map((entry, idx) => (
+                    <div
+                      key={entry.key}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-[#11031D]/75 border border-[#D4A437]/15 text-[11px]"
+                    >
+                      <span className="w-5 font-mono font-black text-[#F6C915] shrink-0">
+                        #{idx + 1}
+                      </span>
+                      <DecoratedAvatar
+                        handle={entry.name}
+                        displayName={entry.name}
+                        src={entry.avatarUrl}
+                        sizeClass="w-6 h-6"
+                        className="shrink-0"
+                      />
+                      <span className="font-bold text-white truncate flex-1">{entry.name}</span>
+                      <span className="font-mono text-[10px] font-bold text-emerald-300 shrink-0">
+                        {entry.wins}W
+                      </span>
+                      <span className="font-mono font-black text-[#FFE47A] shrink-0">
+                        {entry.points.toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -504,23 +643,20 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
                 />
               </label>
 
-              <label className="p-2.5 rounded-xl bg-[#23063A]/60 border border-[#D4A437]/15 space-y-1">
-                <span className="text-[11px] text-[#C8B2DE] block">Winners / Round</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={25}
-                  value={snapshot.config.maxWinnersPerRound}
-                  onChange={(e) => onUpdateConfig({ maxWinnersPerRound: Number(e.target.value) })}
-                  className="w-full px-2 py-1 rounded bg-[#11031D] border border-[#D4A437]/25 text-white font-mono text-xs"
-                />
-              </label>
+              <div className="p-2.5 rounded-xl bg-[#23063A]/60 border border-[#D4A437]/15 space-y-1">
+                <span className="text-[11px] text-[#C8B2DE] block">Scorers / Song</span>
+                <div className="px-2 py-1 rounded bg-[#11031D] border border-emerald-400/30 text-emerald-300 font-mono text-xs font-bold">
+                  ALL Correct
+                </div>
+              </div>
             </div>
 
             <div className="p-2.5 rounded-xl bg-[#11031D]/70 border border-[#D4A437]/15 text-[11px] text-[#C8B2DE] space-y-1">
-              <p className="font-bold text-[#FFE47A]">Podium & Streak Bonuses</p>
-              <p>1st: +{snapshot.config.firstPlaceBonus} · 2nd: +{snapshot.config.secondPlaceBonus} · 3rd: +{snapshot.config.thirdPlaceBonus}</p>
-              <p>Consecutive wins earn +15 streak bonus per round (up to +60).</p>
+              <p className="font-bold text-[#FFE47A]">IntroDrop Live Scoring Rules</p>
+              <p>Unlimited guesses per viewer — every player who gets it right scores points (no top-5 cap).</p>
+              <p>In Heardle mode, 1st right wins the song &amp; triggers a 4s lag window so delayed chat guesses still count.</p>
+              <p>1st: +{snapshot.config.firstPlaceBonus} · 2nd: +{snapshot.config.secondPlaceBonus} · 3rd: +{snapshot.config.thirdPlaceBonus} · Streak +15 (max +60).</p>
+              <p className="text-emerald-300 font-semibold">1 Win is awarded only to the Session Winner of each full set of 10 songs.</p>
             </div>
           </div>
         )}

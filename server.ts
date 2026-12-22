@@ -17,6 +17,10 @@ import { mountPopup } from "./server/popup/mountPopup.ts";
 import { mountCollabCrossword } from "./server/collabcrossword/mountCollabCrossword.ts";
 import { mountCakePing } from "./server/cakeping/mountCakePing.ts";
 import { mountTtlu } from "./server/ttlu/mountTtlu.ts";
+import {
+  mountAntiScrapingMiddleware,
+  mountProtectedContentRoutes,
+} from "./server/content-protection.ts";
 import { getMysqlPool, getMysqlStatus, initMysqlDatabase } from "./server/mysql-db.ts";
 import {
   getMysqlRegisteredUsersForAdmin,
@@ -715,6 +719,9 @@ async function startServer() {
   app.use(express.urlencoded({ extended: true }));
   app.use(express.text({ type: "text/plain", limit: "1mb" }));
 
+  // Anti-scraping headers (X-Robots-Tag), AI-bot API guard, and generous per-IP rate limiting
+  mountAntiScrapingMiddleware(app);
+
   function parseRequestBody(req: express.Request): Record<string, any> {
     if (typeof req.body === "string") {
       try {
@@ -744,6 +751,8 @@ async function startServer() {
   const cakeping = mountCakePing(app);
   // Mount TikTok Team Level-Up Discord Bot Studio API (/api/ttlu/*)
   const ttlu = mountTtlu(app);
+  // Mount server-side per-round content endpoints for Pointless & Survey Feud (/api/content/*)
+  mountProtectedContentRoutes(app);
 
   const sessions = new Map();
   let overlayVersionCounter = 0;
