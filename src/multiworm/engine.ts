@@ -24,6 +24,7 @@ import {
   type MultiWormRocket,
   type MultiWormSettings,
   type MultiWormTombstone,
+  type MultiWormTutorialState,
   type OverlayFxEvent,
   type RosterLineStyle,
   type RoundKillEntry,
@@ -44,6 +45,45 @@ export const MW_CRATER_RADIUS = 56;
 export const MW_FIXED_DT = 1 / 60;
 export const MW_MAX_PLAYERS = 60;
 export const MW_NEXT_ROUND_DELAY = 5;
+
+const TUTORIAL_STEP_DEFS = [
+  {
+    title: 'DROP INTO THE ARENA',
+    command: '!join',
+    subtitle: 'Type !join in TikTok chat while the lobby is open to drop in!',
+    accent: '#4ade80',
+  },
+  {
+    title: 'TURN & JUMP TO REPOSITION',
+    command: 'left / right  ·  jump left / right',
+    subtitle: 'Face either way anytime — and jump ONCE per turn to climb or dodge!',
+    accent: '#38bdf8',
+  },
+  {
+    title: 'AIM ANGLE & POWER',
+    command: '45 80   or   right 55 75',
+    subtitle: 'Type angle (0–90°) + power (10–100) — watch the wind bar up top!',
+    accent: '#F6C915',
+  },
+  {
+    title: 'FIRE, CRATERS & TOMBSTONES',
+    command: 'AUTO-FIRES WHEN TIMER HITS 0',
+    subtitle: 'Rockets carve craters, collide mid-air & drop Avatar Shop tombstones!',
+    accent: '#fb923c',
+  },
+  {
+    title: 'SUDDEN DEATH — SKY MINES',
+    command: 'ROUND 3 OF SUDDEN DEATH',
+    subtitle: 'On Round 3 of Sudden Death, sky mines drop — blast them to bounce & explode!',
+    accent: '#ef4444',
+  },
+  {
+    title: 'RISING TIDE & VICTORY',
+    command: 'ROUND 5 OF SUDDEN DEATH',
+    subtitle: 'On Round 5 of Sudden Death, the tide rises every round — last worm wins!',
+    accent: '#38bdf8',
+  },
+] as const;
 
 export const WORM_PALETTE: WormPalette[] = [
   { body: '#ff6b8b', belly: '#ffb8c7', band: '#be123c' },
@@ -195,6 +235,7 @@ export class MultiWormEngine {
     friendlyFire: false,
     terrainVariance: 100,
     trajectoryLength: 30,
+    wormSize: 100,
     showTopRoster: true,
     showAimPreviews: true,
     windEnabled: true,
@@ -245,6 +286,9 @@ export class MultiWormEngine {
   public waterY = MW_WATER_Y;
   public targetWaterY = MW_WATER_Y;
   public waterRiseStage = 0;
+  public tutorial: MultiWormTutorialState | null = null;
+  private tutorialActions: Array<{ at: number; run: () => void }> = [];
+  private savedPreTutorialSettings: MultiWormSettings | null = null;
   private botCounter = 0;
   private explosionDepth = 0;
 
@@ -339,6 +383,7 @@ export class MultiWormEngine {
       winningTeamIndex: this.winningTeamIndex,
       winningTeamName: winningTeam ? winningTeam.name : null,
       isDraw: this.isDraw,
+      tutorial: this.tutorial ? { ...this.tutorial, chatDemo: this.tutorial.chatDemo ? { ...this.tutorial.chatDemo } : null } : null,
       settings: { ...this.settings },
       chatLog: this.chatLog.slice(0, 18),
       killFeed: this.killFeed.slice(0, 12),
@@ -741,10 +786,12 @@ export class MultiWormEngine {
 
   public getWormScale(): number {
     const aliveCount = this.players.filter((p) => p.alive).length;
-    if (aliveCount <= 12) return 1.0;
-    if (aliveCount <= 28) return 0.88;
-    if (aliveCount <= 44) return 0.78;
-    return 0.7;
+    let base = 1.0;
+    if (aliveCount > 44) base = 0.7;
+    else if (aliveCount > 28) base = 0.78;
+    else if (aliveCount > 12) base = 0.88;
+    const sizeMult = Math.max(0.6, Math.min(2.0, (this.settings.wormSize || 100) / 100));
+    return base * sizeMult;
   }
 
   private findSafeSpawnX(): { x: number; y: number } {
@@ -1079,7 +1126,7 @@ export class MultiWormEngine {
     avatarUrl: string | null = null,
     tiktokUsername?: string
   ) {
-    if (this.isOverlayMode) return;
+    if (this.isOverlayMode || this.tutorial?.active) return;
     const nickname = this.normalizeNickname(rawNickname);
     const message = String(rawMessage || '').trim();
     if (!message) return;
@@ -1630,6 +1677,440 @@ export class MultiWormEngine {
     this.markHudDirty(true);
   }
 
+  // ============================================================
+  // INTERACTIVE STEP-BY-STEP TUTORIAL DEMO MODE (MANUAL SWITCH)
+  // ============================================================
+
+  public startTutorialDemo() {
+    if (!this.tutorial?.active) {
+      this.savedPreTutorialSettings = { ...this.settings };
+      this.settings = {
+        ...this.settings,
+        showAimPreviews: true,
+        showTopRoster: true,
+        windEnabled: true,
+        skyMinesEnabled: true,
+        selfDamage: false,
+        teamCount: 0,
+        trajectoryLength: 75,
+        startingHealth: 100,
+        explosionDamage: 65,
+        sequentialFire: false,
+      };
+    }
+    this.setTutorialStep(0);
+  }
+
+  public stopTutorialDemo() {
+    this.tutorial = null;
+    this.tutorialActions = [];
+    if (this.savedPreTutorialSettings) {
+      // Preserve live host adjustments to wormSize and muted
+      const liveWormSize = this.settings.wormSize;
+      const liveMuted = this.settings.muted;
+      this.settings = {
+        ...this.savedPreTutorialSettings,
+        wormSize: liveWormSize,
+        muted: liveMuted,
+      };
+      this.savedPreTutorialSettings = null;
+    }
+    this.matchStarted = false;
+    this.newGame(true);
+    this.showBanner('LOBBY READY!', 'Type !join in chat  ·  Press Start Aiming', '#F6C915', 2.0);
+    this.markHudDirty(true);
+  }
+
+  public nextTutorialStep() {
+    if (!this.tutorial?.active) {
+      this.startTutorialDemo();
+      return;
+    }
+    if (this.tutorial.stepIndex < TUTORIAL_STEP_DEFS.length - 1) {
+      this.setTutorialStep(this.tutorial.stepIndex + 1);
+    }
+  }
+
+  public prevTutorialStep() {
+    if (!this.tutorial?.active) return;
+    if (this.tutorial.stepIndex > 0) {
+      this.setTutorialStep(this.tutorial.stepIndex - 1);
+    }
+  }
+
+  public replayTutorialStep() {
+    if (!this.tutorial?.active) {
+      this.startTutorialDemo();
+      return;
+    }
+    this.setTutorialStep(this.tutorial.stepIndex);
+  }
+
+  private scheduleTutorialAction(atSeconds: number, run: () => void) {
+    this.tutorialActions.push({ at: atSeconds, run });
+  }
+
+  private setTutorialChatBubble(nickname: string, text: string) {
+    if (!this.tutorial) return;
+    this.tutorial = {
+      ...this.tutorial,
+      chatDemo: { nickname, text },
+    };
+    this.addChatEntry(nickname, text, 'aim');
+    this.markHudDirty(true);
+  }
+
+  private spawnTutorialWorm(
+    nickname: string,
+    x: number,
+    paletteIndex: number,
+    facing: 1 | -1,
+    opts?: { dropHeight?: number; hp?: number; tombstoneId?: TombstoneCosmeticId }
+  ): MultiWormPlayer {
+    const sy = this.findSurfaceY(x, 380);
+    const groundY = sy > 0 && sy < MW_WATER_Y - 20 ? sy - 1 : 740;
+    const dropH = opts?.dropHeight ?? 0;
+    const startHp = opts?.hp ?? 100;
+    const palette = WORM_PALETTE[paletteIndex % WORM_PALETTE.length];
+    const initialAngle = 52;
+    const player: MultiWormPlayer = {
+      id: `tut_${nickname.toLowerCase()}_${Math.random().toString(36).slice(2, 6)}`,
+      key: nickname.toLowerCase(),
+      nickname,
+      tiktokUsername: nickname,
+      isBot: nickname !== 'You',
+      paletteIndex,
+      palette,
+      teamIndex: null,
+      tombstoneId: opts?.tombstoneId || 'classic_stone',
+      avatarUrl: null,
+      avatarImg: null,
+      avatarLoaded: false,
+      x,
+      y: groundY - dropH,
+      vx: 0,
+      vy: 0,
+      alive: true,
+      hp: startHp,
+      maxHp: 100,
+      hurtFlash: 0,
+      falling: dropH > 0,
+      ragdoll: false,
+      splashedOut: false,
+      rot: 0,
+      vrot: 0,
+      facing,
+      angle: initialAngle,
+      displayAngle: this.getWorldAngle(facing, initialAngle),
+      power: 68,
+      hasAimThisRound: false,
+      hasJumpedThisRound: false,
+      hasEverAimed: false,
+      aimFlash: 0,
+      recoil: 0,
+      blinkTimer: 1.8 + Math.random() * 2.5,
+      blinkDuration: 0,
+      bobPhase: Math.random() * Math.PI * 2,
+      kills: 0,
+      botAimDelay: 0,
+      pendingLaunchDelay: 0,
+      skippedRound: false,
+      lastCommandAt: this.time,
+    };
+    this.players.push(player);
+    return player;
+  }
+
+  private resetTutorialStage(seed = 424242, variance = 92) {
+    this.tutorialActions = [];
+    this.generateTerrain(seed, variance);
+    this.initSkyBackdrop();
+    this.players = [];
+    this.tombstones = [];
+    this.mines = [];
+    this.rockets = [];
+    this.particles = [];
+    this.confetti = [];
+    this.floatingTexts = [];
+    this.fireQueue = [];
+    this.activeSequentialShooter = null;
+    this.preFirePause = 0;
+    this.nextRoundTimeLeft = 0;
+    this.lastNextRoundSec = 0;
+    this.aimHelpPopup = null;
+    this.roundPopup = null;
+    this.banner = null;
+    this.winner = null;
+    this.winningTeamIndex = null;
+    this.isDraw = false;
+    this.finalTwoRounds = 0;
+    this.suddenDeathActive = false;
+    this.risingWaterActive = false;
+    this.waterY = MW_WATER_Y;
+    this.targetWaterY = MW_WATER_Y;
+    this.waterRiseStage = 0;
+    this.screenShake = 0;
+    this.chatLog = [];
+    this.killFeed = [];
+    this.roundKills = [];
+    this.matchStarted = false;
+    this.round = 1;
+    this.wind = 0;
+  }
+
+  private findTerrainPeak(minX: number, maxX: number): { x: number; y: number } {
+    let bestX = Math.round((minX + maxX) / 2);
+    let bestY = MW_WATER_Y;
+    for (let x = minX; x <= maxX; x += 6) {
+      const y = this.findSurfaceY(x, 380);
+      if (y > 460 && y < bestY) {
+        bestY = y;
+        bestX = x;
+      }
+    }
+    return { x: bestX, y: bestY };
+  }
+
+  private findTerrainValley(minX: number, maxX: number): { x: number; y: number } {
+    let bestX = Math.round((minX + maxX) / 2);
+    let bestY = 0;
+    for (let x = minX; x <= maxX; x += 6) {
+      const y = this.findSurfaceY(x, 380);
+      if (y > bestY && y < MW_WATER_Y - 24) {
+        bestY = y;
+        bestX = x;
+      }
+    }
+    return { x: bestX, y: bestY || 820 };
+  }
+
+  private solveDemoShot(
+    shooter: MultiWormPlayer,
+    targetX: number,
+    targetY: number
+  ): { facing: 1 | -1; angle: number; power: number } {
+    const facing: 1 | -1 = targetX >= shooter.x ? 1 : -1;
+    const scale = this.getWormScale();
+    const startX = shooter.x;
+    const startY = shooter.y - 16 * scale;
+    let bestAngle = 48;
+    let bestPower = 70;
+    let bestDist = Infinity;
+
+    for (let angle = 24; angle <= 74; angle += 3) {
+      const worldRad = (this.getWorldAngle(facing, angle) * Math.PI) / 180;
+      const cosA = Math.cos(worldRad);
+      const sinA = Math.sin(worldRad);
+      for (let power = 34; power <= 96; power += 3) {
+        const speed = 280 + (power / 100) * 690;
+        let x = startX + cosA * 22 * scale;
+        let y = startY - sinA * 22 * scale;
+        let vx = cosA * speed;
+        let vy = -sinA * speed;
+        const stepDt = 1 / 45;
+        let minStepDist = Infinity;
+        for (let step = 0; step < 190; step++) {
+          const windAx = this.getWindAccelAtY(y);
+          vx += windAx * stepDt;
+          vy += MW_GRAVITY * stepDt;
+          x += vx * stepDt;
+          y += vy * stepDt;
+          const d = Math.hypot(x - targetX, y - (targetY - 12));
+          if (d < minStepDist) minStepDist = d;
+          if (x < 0 || x > MW_W || y > MW_WATER_Y + 20) break;
+          if (step > 4 && this.isSolid(x, y)) break;
+        }
+        if (minStepDist < bestDist) {
+          bestDist = minStepDist;
+          bestAngle = angle;
+          bestPower = power;
+        }
+      }
+    }
+    return { facing, angle: bestAngle, power: bestPower };
+  }
+
+  public setTutorialStep(rawIndex: number) {
+    const idx = Math.max(0, Math.min(TUTORIAL_STEP_DEFS.length - 1, Math.floor(rawIndex)));
+    const def = TUTORIAL_STEP_DEFS[idx];
+
+    this.resetTutorialStage(424242, 92);
+    this.tutorial = {
+      active: true,
+      stepIndex: idx,
+      totalSteps: TUTORIAL_STEP_DEFS.length,
+      title: def.title,
+      command: def.command,
+      subtitle: def.subtitle,
+      accent: def.accent,
+      chatDemo: null,
+      stepElapsed: 0,
+    };
+
+    const leftPeak = this.findTerrainPeak(190, 340);
+
+    if (idx === 0) {
+      // STEP 1: !join — drop hero worm into the lobby
+      this.phase = 'JOINING';
+      this.wind = 0;
+      this.spawnTutorialWorm('Rival', 670, 0, -1, { tombstoneId: 'royal_throne' });
+      this.spawnTutorialWorm('Blaster', 855, 5, -1, { tombstoneId: 'neon_holo' });
+
+      this.scheduleTutorialAction(0.45, () => {
+        this.setTutorialChatBubble('You', '!join');
+        const hero = this.spawnTutorialWorm('You', leftPeak.x, 2, 1, {
+          dropHeight: 145,
+          tombstoneId: 'diamond_trophy',
+        });
+        this.sfx.playJoin();
+        this.spawnJoinBurst(hero.x, leftPeak.y - 25, hero.palette.body);
+        this.addFloatingText(hero.x, leftPeak.y - 68, 'JOINED!', '#4ade80', 28);
+      });
+    } else if (idx === 1) {
+      // STEP 2: Face left / right + Jump once per turn
+      this.phase = 'AIMING';
+      this.matchStarted = true;
+      this.aimTimeLeft = 30;
+      this.wind = 0;
+      const startX = Math.max(170, leftPeak.x - 45);
+      const hero = this.spawnTutorialWorm('You', startX, 2, 1, { tombstoneId: 'diamond_trophy' });
+      this.spawnTutorialWorm('Rival', 670, 0, -1, { tombstoneId: 'royal_throne' });
+      this.spawnTutorialWorm('Blaster', 855, 5, -1, { tombstoneId: 'neon_holo' });
+
+      this.scheduleTutorialAction(0.4, () => {
+        this.setTutorialChatBubble('You', 'left');
+        this.setPlayerDirection(hero, -1, false);
+      });
+      this.scheduleTutorialAction(1.3, () => {
+        this.setTutorialChatBubble('You', 'jump right');
+        this.jumpPlayer(hero, 1);
+      });
+    } else if (idx === 2) {
+      // STEP 3: Aim with angle & power + wind awareness
+      this.phase = 'AIMING';
+      this.matchStarted = true;
+      this.aimTimeLeft = 24;
+      this.wind = 2.1;
+      const hero = this.spawnTutorialWorm('You', leftPeak.x, 2, 1, { tombstoneId: 'diamond_trophy' });
+      const rival = this.spawnTutorialWorm('Rival', 670, 0, -1, { tombstoneId: 'royal_throne' });
+      this.spawnTutorialWorm('Blaster', 855, 5, -1, { tombstoneId: 'neon_holo' });
+
+      const solved = this.solveDemoShot(hero, rival.x, rival.y);
+      this.scheduleTutorialAction(0.35, () => {
+        this.setTutorialChatBubble('You', '45 55');
+        this.setPlayerAim(hero, 45, 55, false, 1);
+      });
+      this.scheduleTutorialAction(1.75, () => {
+        const dirWord = solved.facing === 1 ? 'right' : 'left';
+        this.setTutorialChatBubble('You', `${dirWord} ${solved.angle} ${solved.power}`);
+        this.setPlayerAim(hero, solved.angle, solved.power, false, solved.facing);
+      });
+    } else if (idx === 3) {
+      // STEP 4: Fire rockets, blast craters & drop Avatar Shop Tombstone
+      this.phase = 'AIMING';
+      this.matchStarted = true;
+      this.aimTimeLeft = 3;
+      this.wind = 1.6;
+      const hero = this.spawnTutorialWorm('You', leftPeak.x, 2, 1, { tombstoneId: 'diamond_trophy' });
+      const rival = this.spawnTutorialWorm('Rival', 670, 0, -1, {
+        hp: 50,
+        tombstoneId: 'royal_throne',
+      });
+      this.spawnTutorialWorm('Blaster', 870, 5, -1, { tombstoneId: 'neon_holo' });
+
+      const solved = this.solveDemoShot(hero, rival.x, rival.y);
+      this.setPlayerAim(hero, solved.angle, solved.power, true, solved.facing);
+      this.setPlayerAim(rival, 58, 56, true, -1);
+
+      this.scheduleTutorialAction(0.25, () => {
+        this.setTutorialChatBubble('You', `right ${solved.angle} ${solved.power}`);
+      });
+      this.scheduleTutorialAction(0.9, () => {
+        this.phase = 'FIRING';
+        this.preFirePause = 0;
+        this.fireQueue = [];
+        this.firingSettleTimer = 0;
+        this.launchRocket(hero);
+        this.launchRocket(rival);
+        this.markHudDirty(true);
+      });
+    } else if (idx === 4) {
+      // STEP 5: Sudden Death Round 3 — Sky Landmines drop & shockwave bounce
+      this.phase = 'AIMING';
+      this.matchStarted = true;
+      this.round = 4;
+      this.aimTimeLeft = 22;
+      this.finalTwoRounds = 3;
+      this.suddenDeathActive = true;
+      this.wind = -0.6;
+      const hero = this.spawnTutorialWorm('You', leftPeak.x, 2, 1, { tombstoneId: 'diamond_trophy' });
+      this.spawnTutorialWorm('Blaster', 855, 5, -1, { tombstoneId: 'neon_holo' });
+
+      this.scheduleTutorialAction(0.2, () => {
+        this.dropSkyLandmines(6);
+        this.sfx.playMineAlert();
+        this.setTutorialChatBubble('Sudden Death', 'Round 3 of Sudden Death — 6 Sky Mines!');
+      });
+      this.scheduleTutorialAction(2.1, () => {
+        const targetMine =
+          this.mines.find((m) => m.x > 460 && m.x < 790) || this.mines[0];
+        if (targetMine && hero.alive) {
+          const solved = this.solveDemoShot(hero, targetMine.x, targetMine.y);
+          this.setPlayerAim(hero, solved.angle, solved.power, false, solved.facing);
+          this.setTutorialChatBubble('You', `right ${solved.angle} ${solved.power}`);
+        }
+      });
+      this.scheduleTutorialAction(2.75, () => {
+        if (hero.alive) {
+          this.phase = 'FIRING';
+          this.preFirePause = 0;
+          this.fireQueue = [];
+          this.launchRocket(hero);
+          this.markHudDirty(true);
+        }
+      });
+    } else if (idx === 5) {
+      // STEP 6: Sudden Death Round 5+ — Rising Tide drowns lower worm -> Victory!
+      this.phase = 'AIMING';
+      this.matchStarted = true;
+      this.round = 6;
+      this.aimTimeLeft = 18;
+      this.finalTwoRounds = 5;
+      this.suddenDeathActive = true;
+      this.risingWaterActive = true;
+      this.waterRiseStage = 1;
+      this.wind = 0.8;
+
+      const lowSpot = this.findTerrainValley(640, 880);
+      // Carve a natural coastal dip if needed so Blaster is clearly lower than You
+      if (lowSpot.y < leftPeak.y + 115) {
+        this.carveCrater(lowSpot.x, lowSpot.y + 20, 74, 99123, false);
+        this.carveCrater(lowSpot.x, lowSpot.y + 52, 68, 99124, false);
+      }
+      const hero = this.spawnTutorialWorm('You', leftPeak.x, 2, 1, { tombstoneId: 'diamond_trophy' });
+      const blaster = this.spawnTutorialWorm('Blaster', lowSpot.x, 5, -1, {
+        tombstoneId: 'neon_holo',
+      });
+      const targetRiseY = Math.max(hero.y + 68, Math.min(MW_WATER_Y - 110, blaster.y - 26));
+
+      this.scheduleTutorialAction(0.45, () => {
+        this.targetWaterY = targetRiseY;
+        this.sfx.playWaterRise();
+        this.setTutorialChatBubble('Rising Tide', 'Round 5 of Sudden Death — water rising!');
+      });
+      this.scheduleTutorialAction(2.55, () => {
+        if (hero.alive) {
+          this.sfx.playVictory();
+          this.spawnVictoryConfetti(120);
+          this.addFloatingText(hero.x, hero.y - 54, 'VICTORY!', '#F6C915', 34);
+          this.setTutorialChatBubble('MultiWorm', 'You survived the Rising Tide — WINNER!');
+        }
+      });
+    }
+
+    this.markHudDirty(true);
+  }
+
   public regenerateTerrainOnly(silent = false) {
     this.generateTerrain();
     this.players.forEach((p) => {
@@ -2144,6 +2625,9 @@ export class MultiWormEngine {
         this.banner.timer -= dt;
         if (this.banner.timer <= 0) this.banner = null;
       }
+      if (this.tutorial?.active) {
+        this.tutorial.stepElapsed += dt;
+      }
       for (const p of this.players) {
         p.aimFlash = Math.max(0, p.aimFlash - dt * 2.4);
         p.recoil = Math.max(0, p.recoil - dt * 5.5);
@@ -2162,9 +2646,22 @@ export class MultiWormEngine {
       return;
     }
 
+    // Tick scripted tutorial step actions (never uses setTimeout so step switches are instant & clean)
+    if (this.tutorial?.active) {
+      this.tutorial.stepElapsed += dt;
+      while (
+        this.tutorialActions.length > 0 &&
+        this.tutorialActions[0].at <= this.tutorial.stepElapsed
+      ) {
+        const nextAction = this.tutorialActions.shift();
+        nextAction?.run();
+      }
+    }
+
     // Smoothly animate Rising Tide toward targetWaterY (host)
     if (this.waterY > this.targetWaterY && !this.winner && !this.isDraw) {
-      this.waterY = Math.max(this.targetWaterY, this.waterY - 52 * dt);
+      const waterSpeed = this.tutorial?.active ? 88 : 52;
+      this.waterY = Math.max(this.targetWaterY, this.waterY - waterSpeed * dt);
       if (Math.random() < 0.35) {
         this.particles.push({
           type: 'spark',
@@ -2196,8 +2693,8 @@ export class MultiWormEngine {
       }
     }
 
-    // Bots stagger aiming + Aim Lock-In Countdown
-    if (this.phase === 'AIMING') {
+    // Bots stagger aiming + Aim Lock-In Countdown (paused during manual Tutorial Demo)
+    if (this.phase === 'AIMING' && !this.tutorial?.active) {
       this.aimTimer += dt;
       for (const p of this.players) {
         if (p.alive && p.isBot && !p.hasAimThisRound && p.botAimDelay > 0) {
@@ -2866,6 +3363,12 @@ export class MultiWormEngine {
 
   private finishFiringPhase() {
     this.activeSequentialShooter = null;
+    // In Tutorial Demo mode, keep the arena completely unobstructed with no victory/limit side effects
+    if (this.tutorial?.active) {
+      this.phase = 'AIMING';
+      this.markHudDirty(true);
+      return;
+    }
     const alive = this.players.filter((p) => p.alive);
     this.phase = 'ROUND_OVER';
     this.roundPopup = {
@@ -3030,6 +3533,12 @@ export class MultiWormEngine {
       banner: this.banner ? { ...this.banner } : null,
       roundPopup: this.roundPopup ? { ...this.roundPopup, kills: this.roundPopup.kills.slice(0, 12) } : null,
       aimHelpPopup: this.aimHelpPopup ? { ...this.aimHelpPopup } : null,
+      tutorial: this.tutorial
+        ? {
+            ...this.tutorial,
+            chatDemo: this.tutorial.chatDemo ? { ...this.tutorial.chatDemo } : null,
+          }
+        : null,
       fxEvents: this.fxBuffer.slice(-14),
       settings: {
         showTopRoster: this.settings.showTopRoster,
@@ -3038,6 +3547,7 @@ export class MultiWormEngine {
         skyMinesEnabled: this.settings.skyMinesEnabled,
         aimCountdown: this.settings.aimCountdown,
         trajectoryLength: this.settings.trajectoryLength,
+        wormSize: this.settings.wormSize,
         sequentialFire: this.settings.sequentialFire,
         keepLastAim: this.settings.keepLastAim,
         startingHealth: this.settings.startingHealth,
@@ -3081,6 +3591,7 @@ export class MultiWormEngine {
         skyMinesEnabled: snap.settings.skyMinesEnabled ?? this.settings.skyMinesEnabled,
         aimCountdown: snap.settings.aimCountdown,
         trajectoryLength: snap.settings.trajectoryLength,
+        wormSize: snap.settings.wormSize ?? this.settings.wormSize,
         sequentialFire: snap.settings.sequentialFire,
         keepLastAim: snap.settings.keepLastAim,
         startingHealth: snap.settings.startingHealth ?? this.settings.startingHealth,
@@ -3257,6 +3768,12 @@ export class MultiWormEngine {
     this.banner = snap.banner ? { ...snap.banner } : null;
     this.roundPopup = snap.roundPopup ? { ...snap.roundPopup } : null;
     this.aimHelpPopup = snap.aimHelpPopup ? { ...snap.aimHelpPopup } : null;
+    this.tutorial = snap.tutorial
+      ? {
+          ...snap.tutorial,
+          chatDemo: snap.tutorial.chatDemo ? { ...snap.tutorial.chatDemo } : null,
+        }
+      : null;
   }
 
   // ============================================================
@@ -3395,7 +3912,7 @@ export class MultiWormEngine {
 
   private drawTombstones(ctx: CanvasRenderingContext2D, wormScale: number) {
     if (this.tombstones.length === 0) return;
-    const tScale = Math.max(0.85, Math.min(1.08, wormScale * 1.02));
+    const tScale = Math.max(0.65, Math.min(1.65, wormScale * 1.02));
     for (const t of this.tombstones) {
       drawTombstoneOnCanvas(
         ctx,
@@ -4003,6 +4520,32 @@ export class MultiWormEngine {
       t = t.slice(0, -1);
     }
     return `${t}…`;
+  }
+
+  private wrapCanvasText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidth: number,
+    maxLines = 2
+  ): string[] {
+    const words = text.trim().split(/\s+/);
+    if (words.length === 0) return [''];
+    const lines: string[] = [];
+    let current = words[0];
+
+    for (let i = 1; i < words.length; i++) {
+      const candidate = `${current} ${words[i]}`;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else if (lines.length < maxLines - 1) {
+        lines.push(current);
+        current = words[i];
+      } else {
+        current = candidate;
+      }
+    }
+    lines.push(this.truncateCanvasText(ctx, current, maxWidth));
+    return lines;
   }
 
   private drawNumberBadge(
@@ -4828,14 +5371,14 @@ export class MultiWormEngine {
       );
     }
 
-    // Row 3: Aim Lock-In Countdown bar
-    if (this.phase === 'AIMING' && this.settings.aimCountdown > 0) {
+    // Row 3: Aim Lock-In Countdown bar (hidden during Tutorial Demo so the Tutorial Card has clean space)
+    if (this.phase === 'AIMING' && this.settings.aimCountdown > 0 && !this.tutorial?.active) {
       const timeLeft = Math.max(0, this.aimTimeLeft);
       const ratio = Math.max(0, Math.min(1, timeLeft / this.settings.aimCountdown));
       const urgent = timeLeft <= 5;
       const pulse = urgent ? 0.5 + 0.5 * Math.sin(this.time * 14) : 0;
       const cdW = barW;
-      const cdH = 54;
+      const cdH = 64;
       const cdX = barX;
       const cdY = windY + windBoxH + 8;
 
@@ -4848,38 +5391,38 @@ export class MultiWormEngine {
       }
 
       drawRoundedRect(ctx, cdX, cdY, cdW, cdH, 14);
-      ctx.fillStyle = urgent ? 'rgba(69, 10, 10, 0.92)' : 'rgba(22, 5, 36, 0.88)';
+      ctx.fillStyle = urgent ? 'rgba(69, 10, 10, 0.92)' : 'rgba(22, 5, 36, 0.90)';
       ctx.fill();
       ctx.strokeStyle = urgent ? '#ef4444' : '#F6C915';
-      ctx.lineWidth = urgent ? 3 : 2;
+      ctx.lineWidth = urgent ? 3 : 2.2;
       ctx.stroke();
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '800 20px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      ctx.font = '900 23px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = urgent ? '#fecaca' : '#F6C915';
-      ctx.fillText('LOCKING MOVES IN', cdX + 22, cdY + 21);
+      ctx.fillText('LOCKING IN', cdX + 20, cdY + 25);
 
       ctx.textAlign = 'center';
-      ctx.font = '600 16px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = urgent ? '#fca5a5' : '#EAE2F3';
-      ctx.fillText('Type: left/right  ·  <0-90> <power> (e.g. 45 80)', cdX + cdW / 2, cdY + 21);
+      ctx.font = '800 22px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = urgent ? '#fca5a5' : '#ffffff';
+      ctx.fillText('Type: left/right · <0-90> <power> (45 80)', cdX + cdW / 2 + 12, cdY + 25, cdW - 320);
 
       ctx.textAlign = 'right';
-      ctx.font = '900 30px ui-monospace, Menlo, monospace';
+      ctx.font = '900 34px ui-monospace, Menlo, monospace';
       ctx.fillStyle = urgent ? '#ffffff' : '#F6C915';
       const secDisplay = timeLeft <= 5 ? `${timeLeft.toFixed(1)}s` : `${Math.ceil(timeLeft)}s`;
-      ctx.fillText(secDisplay, cdX + cdW - 22, cdY + 21);
+      ctx.fillText(secDisplay, cdX + cdW - 20, cdY + 25);
 
-      const trackX = cdX + 22;
-      const trackY = cdY + 39;
-      const trackW = cdW - 44;
-      const trackH = 9;
-      drawRoundedRect(ctx, trackX, trackY, trackW, trackH, 4.5);
+      const trackX = cdX + 20;
+      const trackY = cdY + 46;
+      const trackW = cdW - 40;
+      const trackH = 10;
+      drawRoundedRect(ctx, trackX, trackY, trackW, trackH, 5);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.fill();
       if (ratio > 0.01) {
-        drawRoundedRect(ctx, trackX, trackY, Math.max(9, trackW * ratio), trackH, 4.5);
+        drawRoundedRect(ctx, trackX, trackY, Math.max(10, trackW * ratio), trackH, 5);
         ctx.fillStyle = urgent ? '#ef4444' : '#F6C915';
         ctx.fill();
       }
@@ -4887,15 +5430,16 @@ export class MultiWormEngine {
     }
 
     // Compact status strip for Team Mode or Sudden Death Mine countdown
-    const showTeamStrip = this.settings.teamCount > 0;
+    const showTeamStrip = this.settings.teamCount > 0 && !this.tutorial?.active;
     const showSuddenStrip =
-      this.risingWaterActive ||
-      this.suddenDeathActive ||
-      (this.finalTwoRounds > 0 && aliveCount === 2 && !this.winner);
+      !this.tutorial?.active &&
+      (this.risingWaterActive ||
+        this.suddenDeathActive ||
+        (this.finalTwoRounds > 0 && aliveCount === 2 && !this.winner));
     if (showTeamStrip || showSuddenStrip) {
       const stripY =
         this.phase === 'AIMING' && this.settings.aimCountdown > 0
-          ? windY + windBoxH + 68
+          ? windY + windBoxH + 78
           : windY + windBoxH + 8;
 
       if (showTeamStrip) {
@@ -4930,28 +5474,28 @@ export class MultiWormEngine {
         const sdY = showTeamStrip ? stripY + 30 : stripY;
         const risenPx = Math.max(0, Math.round(MW_WATER_Y - this.waterY));
         const sdText = this.risingWaterActive
-          ? `RISING TIDE +${risenPx}px · WATER RISING EACH ROUND`
+          ? `SUDDEN DEATH R${this.finalTwoRounds} · RISING TIDE +${risenPx}px`
           : this.suddenDeathActive
-            ? `SUDDEN DEATH · ${this.mines.length} SKY MINES · RISING TIDE IN ${Math.max(1, 5 - this.finalTwoRounds)}R`
+            ? `SUDDEN DEATH R${this.finalTwoRounds} · ${this.mines.length} SKY MINES · TIDE AT R5`
             : this.settings.skyMinesEnabled
-              ? `FINAL 2 SURVIVAL · R${this.finalTwoRounds}/3 MINES · R${this.finalTwoRounds}/5 RISING TIDE`
-              : `FINAL 2 SURVIVAL · R${this.finalTwoRounds}/5 RISING TIDE`;
-        ctx.font = '900 13px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-        const sdW = Math.min(barW, ctx.measureText(sdText).width + 32);
+              ? `SUDDEN DEATH R${this.finalTwoRounds} · MINES AT R3 · RISING TIDE AT R5`
+              : `SUDDEN DEATH R${this.finalTwoRounds} · RISING TIDE AT R5`;
+        ctx.font = '900 19px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+        const sdW = Math.min(barW, ctx.measureText(sdText).width + 40);
         const sdX = (MW_W - sdW) / 2;
-        drawRoundedRect(ctx, sdX, sdY, sdW, 24, 7);
+        drawRoundedRect(ctx, sdX, sdY, sdW, 34, 10);
         ctx.fillStyle = this.risingWaterActive
           ? 'rgba(12, 74, 110, 0.94)'
           : this.suddenDeathActive
             ? 'rgba(127, 29, 29, 0.92)'
-            : 'rgba(22, 5, 36, 0.88)';
+            : 'rgba(22, 5, 36, 0.90)';
         ctx.fill();
         ctx.strokeStyle = this.risingWaterActive
           ? '#38bdf8'
           : this.suddenDeathActive
             ? '#ef4444'
             : '#f59e0b';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -4960,7 +5504,7 @@ export class MultiWormEngine {
           : this.suddenDeathActive
             ? '#fecaca'
             : '#fde047';
-        ctx.fillText(sdText, MW_W / 2, sdY + 12.5);
+        ctx.fillText(sdText, MW_W / 2, sdY + 17.5, sdW - 24);
       }
     }
 
@@ -5196,11 +5740,11 @@ export class MultiWormEngine {
     const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
     const popScale = elapsed < 0.22 ? 0.9 + (elapsed / 0.22) * 0.1 : 1.0;
 
-    const cardW = 940;
-    const cardH = 528;
+    const cardW = 1036;
+    const cardH = 720;
     const cardX = (MW_W - cardW) / 2;
-    const cardY = 205;
-    const padX = 34;
+    const cardY = 172;
+    const padX = 28;
     const innerW = cardW - padX * 2;
 
     ctx.save();
@@ -5209,100 +5753,261 @@ export class MultiWormEngine {
     ctx.scale(popScale, popScale);
     ctx.translate(-cardW / 2, -cardH / 2);
 
-    drawRoundedRect(ctx, 0, 0, cardW, cardH, 24);
-    ctx.fillStyle = 'rgba(22, 5, 36, 0.95)';
+    drawRoundedRect(ctx, 0, 0, cardW, cardH, 26);
+    ctx.fillStyle = 'rgba(22, 5, 36, 0.96)';
     ctx.fill();
     ctx.strokeStyle = '#F6C915';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.5;
     ctx.stroke();
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 40px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '900 52px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#F6C915';
-    ctx.fillText('HOW TO AIM IN CHAT', cardW / 2, 46);
+    ctx.fillText('HOW TO AIM IN CHAT', cardW / 2, 52, innerW);
 
-    ctx.font = '700 21px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#EAE2F3';
-    ctx.fillText('Type your move in TikTok chat before the timer hits 0!', cardW / 2, 84);
+    ctx.fillText('Type your move in TikTok chat before 0s!', cardW / 2, 102, innerW);
 
     const rows = [
-      { badge: '1', accent: '#38bdf8', cmd: 'left  /  right', desc: 'FACE YOUR WORM LEFT OR RIGHT' },
-      { badge: '2', accent: '#4ade80', cmd: '45 80', desc: 'ANGLE (0–90°)  +  POWER (10–100)' },
-      { badge: '3', accent: '#F6C915', cmd: 'left 60 75', desc: 'ALL IN ONE! CHECK THE WIND BAR' },
+      { badge: '1', accent: '#38bdf8', cmd: 'left / right', desc: 'FACE YOUR WORM LEFT OR RIGHT' },
+      { badge: '2', accent: '#4ade80', cmd: '45 80', desc: 'ANGLE (0–90°) + POWER (10–100)' },
+      { badge: '3', accent: '#F6C915', cmd: 'left 60 75', desc: 'ALL IN ONE! WATCH THE WIND BAR' },
       { badge: '4', accent: '#c084fc', cmd: 'jump left/right', desc: 'HOP ONCE PER TURN TO REPOSITION' },
     ];
 
-    const rowH = 74;
-    const rowGap = 11;
-    let curY = 114;
+    const rowH = 114;
+    const rowGap = 14;
+    let curY = 136;
 
     for (const row of rows) {
-      drawRoundedRect(ctx, padX, curY, innerW, rowH, 16);
-      ctx.fillStyle = 'rgba(43, 9, 56, 0.90)';
+      drawRoundedRect(ctx, padX, curY, innerW, rowH, 18);
+      ctx.fillStyle = 'rgba(43, 9, 56, 0.92)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(212, 164, 55, 0.25)';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = 'rgba(212, 164, 55, 0.30)';
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       const midY = curY + rowH / 2;
       ctx.beginPath();
-      ctx.arc(padX + 36, midY, 20, 0, Math.PI * 2);
+      ctx.arc(padX + 38, midY, 25, 0, Math.PI * 2);
       ctx.fillStyle = row.accent;
       ctx.fill();
-      ctx.font = '900 24px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      ctx.font = '900 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#160524';
-      ctx.fillText(row.badge, padX + 36, midY + 1);
+      ctx.fillText(row.badge, padX + 38, midY + 1);
 
-      const cmdBoxX = padX + 70;
-      const cmdBoxW = 248;
-      const cmdBoxH = 50;
-      drawRoundedRect(ctx, cmdBoxX, midY - cmdBoxH / 2, cmdBoxW, cmdBoxH, 12);
-      ctx.fillStyle = 'rgba(16, 4, 28, 0.95)';
+      const cmdBoxX = padX + 78;
+      const cmdBoxW = 348;
+      const cmdBoxH = 70;
+      drawRoundedRect(ctx, cmdBoxX, midY - cmdBoxH / 2, cmdBoxW, cmdBoxH, 14);
+      ctx.fillStyle = 'rgba(16, 4, 28, 0.96)';
       ctx.fill();
       ctx.strokeStyle = row.accent;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.font = '900 26px ui-monospace, Menlo, monospace';
+      ctx.font = '900 34px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = row.accent;
-      ctx.fillText(row.cmd, cmdBoxX + cmdBoxW / 2, midY + 1, cmdBoxW - 18);
+      ctx.fillText(row.cmd, cmdBoxX + cmdBoxW / 2, midY + 1, cmdBoxW - 22);
 
-      const descX = cmdBoxX + cmdBoxW + 20;
-      const maxDescW = padX + innerW - descX - 16;
-      ctx.font = '800 22px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      const descX = cmdBoxX + cmdBoxW + 22;
+      const maxDescW = padX + innerW - descX - 18;
+      ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(row.desc, descX, midY + 1, maxDescW);
+      const descLines = this.wrapCanvasText(ctx, row.desc, maxDescW, 2);
+      if (descLines.length === 1) {
+        ctx.fillText(descLines[0], descX, midY + 1, maxDescW);
+      } else {
+        ctx.fillText(descLines[0], descX, midY - 18, maxDescW);
+        ctx.fillText(descLines[1], descX, midY + 20, maxDescW);
+      }
 
       curY += rowH + rowGap;
     }
 
-    const barY = cardH - 30;
-    const barH = 10;
+    const barY = cardH - 36;
+    const barH = 14;
     const ratio = Math.max(0, Math.min(1, popup.timer / popup.maxTimer));
     ctx.textAlign = 'center';
-    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#D6CBE2';
+    ctx.font = '800 26px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#EAE2F3';
     ctx.fillText(
-      `Change your aim anytime before time runs out  ·  Closing in ${Math.ceil(popup.timer)}s`,
+      `Change aim anytime · Closing in ${Math.ceil(popup.timer)}s`,
       cardW / 2,
-      barY - 22
+      barY - 26,
+      innerW
     );
 
-    drawRoundedRect(ctx, padX, barY, innerW, barH, 5);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    drawRoundedRect(ctx, padX, barY, innerW, barH, 7);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.fill();
     if (ratio > 0.01) {
-      drawRoundedRect(ctx, padX, barY, Math.max(10, innerW * ratio), barH, 5);
+      drawRoundedRect(ctx, padX, barY, Math.max(14, innerW * ratio), barH, 7);
       ctx.fillStyle = '#F6C915';
       ctx.fill();
     }
     ctx.restore();
   }
 
+  private drawTutorialOverlay(ctx: CanvasRenderingContext2D, tut: MultiWormTutorialState) {
+    // Draw victory confetti behind card if active (Step 6)
+    if (this.confetti.length > 0) {
+      for (const cf of this.confetti) {
+        ctx.save();
+        ctx.translate(cf.x, cf.y);
+        ctx.rotate(cf.rot);
+        ctx.fillStyle = cf.color;
+        ctx.fillRect(-cf.w / 2, -cf.h / 2, cf.w, cf.h);
+        ctx.restore();
+      }
+    }
+
+    const popProgress = Math.min(1, tut.stepElapsed / 0.22);
+    const popScale = 0.94 + popProgress * 0.06;
+    const cardW = 1036;
+    const padX = 32;
+    const innerW = cardW - padX * 2;
+    const cardX = (MW_W - cardW) / 2;
+    const cardY = 164;
+
+    ctx.save();
+    ctx.font = '800 32px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    const subLines = this.wrapCanvasText(ctx, tut.subtitle, innerW, 2);
+    const cardH = subLines.length > 1 ? 294 : 256;
+
+    ctx.globalAlpha = Math.min(1, tut.stepElapsed / 0.16);
+    ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
+    ctx.scale(popScale, popScale);
+    ctx.translate(-cardW / 2, -cardH / 2);
+
+    // Outer card surface
+    drawRoundedRect(ctx, 0, 0, cardW, cardH, 24);
+    ctx.fillStyle = 'rgba(18, 3, 30, 0.95)';
+    ctx.fill();
+    ctx.strokeStyle = tut.accent;
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+
+    // Top row: STEP pill (left) + HOW TO PLAY label (center) + Step Dots (right)
+    drawRoundedRect(ctx, padX, 16, 204, 42, 21);
+    ctx.fillStyle = tut.accent;
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 25px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#160524';
+    ctx.fillText(`STEP ${tut.stepIndex + 1} / ${tut.totalSteps}`, padX + 102, 38);
+
+    ctx.font = '800 23px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(234, 226, 243, 0.78)';
+    ctx.fillText('HOW TO PLAY', cardW / 2, 38);
+
+    // Step indicator dots on the right
+    const dotGap = 24;
+    const dotsTotalW = (tut.totalSteps - 1) * dotGap;
+    const dotsStartX = cardW - padX - dotsTotalW - 8;
+    for (let i = 0; i < tut.totalSteps; i++) {
+      const dx = dotsStartX + i * dotGap;
+      ctx.beginPath();
+      ctx.arc(dx, 37, i === tut.stepIndex ? 8 : 5.5, 0, Math.PI * 2);
+      ctx.fillStyle =
+        i === tut.stepIndex
+          ? tut.accent
+          : i < tut.stepIndex
+            ? 'rgba(246, 201, 21, 0.72)'
+            : 'rgba(255, 255, 255, 0.24)';
+      ctx.fill();
+    }
+
+    // Headline
+    ctx.textAlign = 'center';
+    ctx.font = '900 48px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(tut.title, cardW / 2, 95, innerW);
+
+    // Command pill
+    ctx.font = '900 36px ui-monospace, Menlo, monospace';
+    const cmdW = Math.min(innerW, Math.max(280, ctx.measureText(tut.command).width + 64));
+    const cmdH = 64;
+    const cmdX = (cardW - cmdW) / 2;
+    const cmdY = 128;
+    drawRoundedRect(ctx, cmdX, cmdY, cmdW, cmdH, 16);
+    ctx.fillStyle = 'rgba(10, 2, 18, 0.98)';
+    ctx.fill();
+    ctx.strokeStyle = tut.accent;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.fillStyle = tut.accent;
+    ctx.fillText(tut.command, cardW / 2, cmdY + cmdH / 2 + 1, cmdW - 28);
+
+    // Subtitle (large, phone-readable, 1–2 wrapped lines)
+    ctx.font = '800 32px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#F3ECF9';
+    if (subLines.length === 1) {
+      ctx.fillText(subLines[0], cardW / 2, 224, innerW);
+    } else {
+      ctx.fillText(subLines[0], cardW / 2, 224, innerW);
+      ctx.fillText(subLines[1], cardW / 2, 263, innerW);
+    }
+
+    ctx.restore();
+
+    // Animated Simulated TikTok Chat Bubble below the card
+    if (tut.chatDemo) {
+      const bubbleY = cardY + cardH + 12;
+      const bubbleH = 64;
+      const nickStr = `@${tut.chatDemo.nickname}: `;
+      const msgStr = tut.chatDemo.text;
+      ctx.save();
+      ctx.font = '900 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      const nickW = ctx.measureText(nickStr).width;
+      ctx.font = '900 31px ui-monospace, Menlo, monospace';
+      const msgW = ctx.measureText(msgStr).width;
+      const bubbleW = Math.min(1024, nickW + msgW + 76);
+      const bubbleX = (MW_W - bubbleW) / 2;
+
+      drawRoundedRect(ctx, bubbleX, bubbleY, bubbleW, bubbleH, 32);
+      ctx.fillStyle = 'rgba(15, 4, 26, 0.95)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(246, 201, 21, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Live pink/red dot
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(bubbleX + 28, bubbleY + bubbleH / 2, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#F6C915';
+      ctx.fillText(nickStr, bubbleX + 48, bubbleY + bubbleH / 2 + 1);
+
+      ctx.font = '900 31px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = '#ffffff';
+      const maxMsgW = Math.max(120, bubbleW - nickW - 68);
+      ctx.fillText(
+        this.truncateCanvasText(ctx, msgStr, maxMsgW),
+        bubbleX + 48 + nickW,
+        bubbleY + bubbleH / 2 + 1,
+        maxMsgW
+      );
+      ctx.restore();
+    }
+  }
+
   private drawBannersAndVictory(ctx: CanvasRenderingContext2D) {
+    if (this.tutorial?.active) {
+      this.drawTutorialOverlay(ctx, this.tutorial);
+      return;
+    }
+
     if (this.aimHelpPopup && this.phase === 'AIMING' && !this.winner) {
       this.drawAimHelpPopup(ctx, this.aimHelpPopup);
     }
@@ -5320,22 +6025,22 @@ export class MultiWormEngine {
       ctx.translate(MW_W / 2, 360);
       ctx.scale(scalePop, scalePop);
 
-      drawRoundedRect(ctx, -380, -60, 760, 120, 20);
-      ctx.fillStyle = 'rgba(22, 5, 36, 0.92)';
+      drawRoundedRect(ctx, -480, -74, 960, 148, 24);
+      ctx.fillStyle = 'rgba(22, 5, 36, 0.94)';
       ctx.fill();
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 46px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+      ctx.font = '900 52px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = b.color;
-      ctx.fillText(b.title, 0, b.subtitle ? -14 : 0);
+      ctx.fillText(b.title, 0, b.subtitle ? -20 : 0, 900);
       if (b.subtitle) {
-        ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-        ctx.fillStyle = '#EAE2F3';
-        ctx.fillText(b.subtitle, 0, 28);
+        ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = '#F3ECF9';
+        ctx.fillText(b.subtitle, 0, 32, 900);
       }
       ctx.restore();
     }

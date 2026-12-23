@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import {
+  BookOpen,
   Bot,
+  ChevronLeft,
+  ChevronRight,
   Crosshair,
   Flame,
   Mountain,
@@ -14,6 +17,7 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import type {
   MultiWormHostHudSnapshot,
@@ -48,6 +52,12 @@ interface HostControlPanelProps {
   onClearLobby: () => void;
   onUpdateSettings: (patch: Partial<MultiWormSettings>) => void;
   onSimulateChat: (nickname: string, message: string) => void;
+  onStartTutorial: () => void;
+  onStopTutorial: () => void;
+  onTutorialStep: (stepIndex: number) => void;
+  onTutorialPrev: () => void;
+  onTutorialNext: () => void;
+  onTutorialReplay: () => void;
 }
 
 export const HostControlPanel: React.FC<HostControlPanelProps> = ({
@@ -75,6 +85,12 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
   onClearLobby,
   onUpdateSettings,
   onSimulateChat,
+  onStartTutorial,
+  onStopTutorial,
+  onTutorialStep,
+  onTutorialPrev,
+  onTutorialNext,
+  onTutorialReplay,
 }) => {
   const [simUser, setSimUser] = useState('StreamAce');
   const [simMsg, setSimMsg] = useState('!join');
@@ -117,6 +133,15 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
         ? '100% (Full)'
         : `${settings.trajectoryLength}%`;
 
+  const wormSizeLabel =
+    settings.wormSize === 100
+      ? '100% (Default)'
+      : settings.wormSize <= 85
+        ? `${settings.wormSize}% (Compact)`
+        : settings.wormSize >= 135
+          ? `${settings.wormSize}% (Large)`
+          : `${settings.wormSize}%`;
+
   const windText = !settings.windEnabled
     ? 'Wind Off'
     : Math.abs(wind) < 0.05
@@ -155,7 +180,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
             <button
               type="button"
               onClick={onStartAiming}
-              disabled={!isJoining || aliveCount < 2}
+              disabled={Boolean(hud.tutorial?.active) || !isJoining || aliveCount < 2}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] disabled:opacity-40 disabled:cursor-not-allowed text-[#160524] font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Crosshair className="w-3.5 h-3.5 shrink-0" />
@@ -165,12 +190,12 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
             <button
               type="button"
               onClick={onFireNow}
-              disabled={!isAiming}
+              disabled={Boolean(hud.tutorial?.active) || !isAiming}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Flame className="w-3.5 h-3.5 shrink-0" />
               <span>
-                {isAiming && settings.aimCountdown > 0 && hud.aimTimeLeft > 0
+                {isAiming && settings.aimCountdown > 0 && hud.aimTimeLeft > 0 && !hud.tutorial?.active
                   ? `Fire Now (${Math.ceil(hud.aimTimeLeft)}s)`
                   : 'Fire Now'}
               </span>
@@ -179,7 +204,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
             <button
               type="button"
               onClick={onNextRound}
-              disabled={!isRoundOver || hud.hasWinner || hud.isDraw}
+              disabled={Boolean(hud.tutorial?.active) || !isRoundOver || hud.hasWinner || hud.isDraw}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F4ECFC] dark:bg-[#2B0938] hover:bg-[#EADBF9] dark:hover:bg-[#3A0F4D] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D7C4EC] dark:border-[#D4A437]/35 text-[#2B0938] dark:text-[#F5F3F7] font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 shrink-0" />
@@ -192,13 +217,114 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
 
             <button
               type="button"
-              onClick={onNewGame}
+              onClick={hud.tutorial?.active ? onStopTutorial : onNewGame}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F4ECFC] dark:bg-[#2B0938] hover:bg-[#EADBF9] dark:hover:bg-[#3A0F4D] border border-[#D7C4EC] dark:border-[#D4A437]/35 text-[#2B0938] dark:text-[#F5F3F7] font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>New Game</span>
             </button>
           </div>
+
+          {/* One-Click Interactive Tutorial Demo Launcher & Manual Step Switcher */}
+          {!hud.tutorial?.active ? (
+            <button
+              type="button"
+              onClick={onStartTutorial}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-[#5A2D82] to-[#7C3AED] hover:from-[#6B3699] hover:to-[#8B5CF6] text-white font-extrabold text-xs shadow-sm transition-all cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0 text-[#F6C915]" />
+              <span>Tutorial Demo (6-Step Walkthrough)</span>
+            </button>
+          ) : (
+            <div className="p-3 rounded-xl bg-[#F6EEFF] dark:bg-[#280A3D] border-2 border-[#7C3AED]/55 dark:border-[#F6C915]/60 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <BookOpen className="w-3.5 h-3.5 text-[#7C3AED] dark:text-[#F6C915] shrink-0" />
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#5A2D82] dark:text-[#F6C915] truncate">
+                    Tutorial · Step {hud.tutorial.stepIndex + 1}/{hud.tutorial.totalSteps}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onStopTutorial}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Exit</span>
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <div className="text-sm font-extrabold text-[#1D0830] dark:text-white leading-snug">
+                  {hud.tutorial.title}
+                </div>
+                <div className="text-xs font-mono font-extrabold text-[#6B4A8A] dark:text-[#F6C915]">
+                  {hud.tutorial.command}
+                </div>
+                <div className="text-xs font-medium text-[#5A2D82] dark:text-[#EAE2F3] leading-snug">
+                  {hud.tutorial.subtitle}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-6 gap-1">
+                {Array.from({ length: hud.tutorial.totalSteps }, (_, idx) => {
+                  const active = idx === hud.tutorial?.stepIndex;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => onTutorialStep(idx)}
+                      className={`py-1 rounded-lg font-mono text-xs font-black transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#F6C915] text-[#160524] shadow-sm'
+                          : 'bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-[#4C266D] dark:text-[#D6CBE2]'
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onTutorialPrev}
+                  disabled={hud.tutorial.stepIndex === 0}
+                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white dark:bg-[#1A062B] hover:bg-[#EDE2FA] dark:hover:bg-[#3A0F4D] disabled:opacity-35 disabled:cursor-not-allowed border border-[#D7C4EC] dark:border-white/15 text-xs font-bold cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onTutorialReplay}
+                  className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white dark:bg-[#1A062B] hover:bg-[#EDE2FA] dark:hover:bg-[#3A0F4D] border border-[#D7C4EC] dark:border-white/15 text-xs font-bold cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Replay</span>
+                </button>
+                {hud.tutorial.stepIndex < hud.tutorial.totalSteps - 1 ? (
+                  <button
+                    type="button"
+                    onClick={onTutorialNext}
+                    className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#160524] text-xs font-extrabold cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onStopTutorial}
+                    className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#052e16] text-xs font-extrabold cursor-pointer"
+                  >
+                    <span>Finish</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {(hud.risingWaterActive ||
             hud.suddenDeathActive ||
@@ -556,6 +682,29 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                 className="w-full accent-[#F6C915] cursor-pointer"
               />
             </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <label htmlFor="mw-worm-size" className="font-semibold">
+                  Worm Size
+                </label>
+                <span className="font-mono tabular-nums font-bold text-[#9A6E00] dark:text-[#F6C915]">
+                  {wormSizeLabel}
+                </span>
+              </div>
+              <input
+                id="mw-worm-size"
+                type="range"
+                min={60}
+                max={200}
+                step={5}
+                value={settings.wormSize}
+                onChange={(e) =>
+                  onUpdateSettings({ wormSize: parseInt(e.target.value, 10) || 100 })
+                }
+                className="w-full accent-[#F6C915] cursor-pointer"
+              />
+            </div>
           </div>
 
           {/* Toggles */}
@@ -596,7 +745,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                 {
                   key: 'skyMinesEnabled',
                   label: 'Sky Mines',
-                  sub: 'Drop sudden death mines after 3 final-2 rounds',
+                  sub: 'Drop sky mines on Round 3 of Sudden Death',
                 },
                 {
                   key: 'selfDamage',

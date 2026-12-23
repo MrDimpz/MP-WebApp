@@ -64,6 +64,7 @@ export interface MultiWormSettings {
   friendlyFire: boolean;
   terrainVariance: number;
   trajectoryLength: number;
+  wormSize: number;
   showTopRoster: boolean;
   showAimPreviews: boolean;
   windEnabled: boolean;
@@ -250,6 +251,18 @@ export interface AimHelpPopupState {
   maxTimer: number;
 }
 
+export interface MultiWormTutorialState {
+  active: boolean;
+  stepIndex: number;
+  totalSteps: number;
+  title: string;
+  command: string;
+  subtitle: string;
+  accent: string;
+  chatDemo: { nickname: string; text: string } | null;
+  stepElapsed: number;
+}
+
 export interface CraterRecord {
   x: number;
   y: number;
@@ -360,6 +373,7 @@ export interface MultiWormOverlaySnapshot {
   banner: BannerState | null;
   roundPopup: RoundPopupState | null;
   aimHelpPopup: AimHelpPopupState | null;
+  tutorial?: MultiWormTutorialState | null;
   fxEvents: OverlayFxEvent[];
   settings: {
     showTopRoster: boolean;
@@ -368,6 +382,7 @@ export interface MultiWormOverlaySnapshot {
     skyMinesEnabled?: boolean;
     aimCountdown: number;
     trajectoryLength: number;
+    wormSize?: number;
     sequentialFire: boolean;
     keepLastAim: boolean;
     startingHealth: number;
@@ -397,6 +412,7 @@ export interface MultiWormHostHudSnapshot {
   winningTeamIndex: number | null;
   winningTeamName: string | null;
   isDraw: boolean;
+  tutorial: MultiWormTutorialState | null;
   settings: MultiWormSettings;
   chatLog: ChatFeedEntry[];
   killFeed: KillFeedEntry[];

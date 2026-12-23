@@ -237,6 +237,7 @@ export default function MultiWormApp() {
         const pushIntervalMs =
           multiWormEngine.phase === 'FIRING' ||
           multiWormEngine.rockets.length > 0 ||
+          Boolean(multiWormEngine.tutorial?.active) ||
           multiWormEngine.players.some((p) => p.alive && p.falling)
             ? 75
             : 260;
@@ -626,6 +627,12 @@ export default function MultiWormApp() {
             onClearLobby={() => multiWormEngine.clearLobby()}
             onUpdateSettings={(patch) => multiWormEngine.updateSettings(patch)}
             onSimulateChat={(nick, msg) => multiWormEngine.handleTikTokChat(nick, msg, null)}
+            onStartTutorial={() => multiWormEngine.startTutorialDemo()}
+            onStopTutorial={() => multiWormEngine.stopTutorialDemo()}
+            onTutorialStep={(idx) => multiWormEngine.setTutorialStep(idx)}
+            onTutorialPrev={() => multiWormEngine.prevTutorialStep()}
+            onTutorialNext={() => multiWormEngine.nextTutorialStep()}
+            onTutorialReplay={() => multiWormEngine.replayTutorialStep()}
           />
         )}
       </div>
