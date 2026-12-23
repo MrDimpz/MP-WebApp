@@ -223,16 +223,40 @@ export type ElimEffectId =
   | 'dragon_breath'
   | 'black_hole';
 
+export type TombstoneCosmeticId =
+  | 'classic_stone'
+  | 'mossy_slab'
+  | 'wooden_cross'
+  | 'celtic_cross'
+  | 'pixel_grave'
+  | 'pirate_anchor'
+  | 'viking_runestone'
+  | 'cherry_shrine'
+  | 'sword_in_stone'
+  | 'skull_shrine'
+  | 'pharaoh_obelisk'
+  | 'crystal_spire'
+  | 'neon_holo'
+  | 'cyber_terminal'
+  | 'lava_obsidian'
+  | 'angel_statue'
+  | 'gold_monument'
+  | 'royal_throne'
+  | 'ufo_beam_grave'
+  | 'dragon_totem'
+  | 'diamond_trophy';
+
 export interface PlayerLoadout {
   hat: HatCosmeticId;
   trail: TrailCosmeticId;
   elimEffect: ElimEffectId;
+  tombstone?: TombstoneCosmeticId;
 }
 
-export type CosmeticCategory = 'hat' | 'trail' | 'elimEffect';
+export type CosmeticCategory = 'hat' | 'trail' | 'elimEffect' | 'tombstone';
 
 export interface CosmeticItem {
-  id: HatCosmeticId | TrailCosmeticId | ElimEffectId;
+  id: HatCosmeticId | TrailCosmeticId | ElimEffectId | TombstoneCosmeticId;
   category: CosmeticCategory;
   name: string;
   description: string;

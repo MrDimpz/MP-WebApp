@@ -191,12 +191,37 @@ const ALLOWED_SHORT_FUSE_ELIMS = new Set([
   "black_hole",
 ]);
 
+const ALLOWED_SHORT_FUSE_TOMBSTONES = new Set([
+  "classic_stone",
+  "mossy_slab",
+  "wooden_cross",
+  "celtic_cross",
+  "pixel_grave",
+  "pirate_anchor",
+  "viking_runestone",
+  "cherry_shrine",
+  "sword_in_stone",
+  "skull_shrine",
+  "pharaoh_obelisk",
+  "crystal_spire",
+  "neon_holo",
+  "cyber_terminal",
+  "lava_obsidian",
+  "angel_statue",
+  "gold_monument",
+  "royal_throne",
+  "ufo_beam_grave",
+  "dragon_totem",
+  "diamond_trophy",
+]);
+
 function isDefaultShortFuseLoadout(loadout: MysqlShortFuseLoadout | null | undefined): boolean {
   if (!loadout) return true;
   return (
     loadout.hat === "none" &&
     loadout.trail === "none" &&
-    loadout.elimEffect === "classic_sparks"
+    loadout.elimEffect === "classic_sparks" &&
+    (!loadout.tombstone || loadout.tombstone === "classic_stone")
   );
 }
 
@@ -209,6 +234,7 @@ function isValidCosmeticKey(key: string): boolean {
   if (cat === "hat") return ALLOWED_SHORT_FUSE_HATS.has(id);
   if (cat === "trail") return ALLOWED_SHORT_FUSE_TRAILS.has(id);
   if (cat === "elimEffect") return ALLOWED_SHORT_FUSE_ELIMS.has(id);
+  if (cat === "tombstone") return ALLOWED_SHORT_FUSE_TOMBSTONES.has(id);
   return false;
 }
 
@@ -217,6 +243,7 @@ function getAllValidCosmeticKeys(): string[] {
   for (const id of ALLOWED_SHORT_FUSE_HATS) keys.push(`hat:${id}`);
   for (const id of ALLOWED_SHORT_FUSE_TRAILS) keys.push(`trail:${id}`);
   for (const id of ALLOWED_SHORT_FUSE_ELIMS) keys.push(`elimEffect:${id}`);
+  for (const id of ALLOWED_SHORT_FUSE_TOMBSTONES) keys.push(`tombstone:${id}`);
   return keys;
 }
 
@@ -233,6 +260,7 @@ export interface MysqlShortFuseLoadout {
   hat: string;
   trail: string;
   elimEffect: string;
+  tombstone?: string;
 }
 
 function sanitizeShortFuseLoadout(raw: unknown): MysqlShortFuseLoadout | null {
@@ -262,7 +290,11 @@ function sanitizeShortFuseLoadout(raw: unknown): MysqlShortFuseLoadout | null {
     typeof rec.elimEffect === "string" && ALLOWED_SHORT_FUSE_ELIMS.has(rec.elimEffect)
       ? rec.elimEffect
       : "classic_sparks";
-  return { hat, trail, elimEffect };
+  const tombstone =
+    typeof rec.tombstone === "string" && ALLOWED_SHORT_FUSE_TOMBSTONES.has(rec.tombstone)
+      ? rec.tombstone
+      : "classic_stone";
+  return { hat, trail, elimEffect, tombstone };
 }
 
 function isValidId(val: unknown, maxLen = 128): val is string {
@@ -1295,7 +1327,7 @@ export function registerMysqlRoutes(app: Express): void {
                 const mergedLoadout =
                   realLoadout && !isDefaultShortFuseLoadout(realLoadout)
                     ? realLoadout
-                    : phLoadout || realLoadout || { hat: "none", trail: "none", elimEffect: "classic_sparks" };
+                    : phLoadout || realLoadout || { hat: "none", trail: "none", elimEffect: "classic_sparks", tombstone: "classic_stone" };
                 const mergedUpdatedAt = Math.max(
                   now,
                   Number(realParsed?.updatedAt || 0) + 1000,
@@ -1308,11 +1340,13 @@ export function registerMysqlRoutes(app: Express): void {
                       "hat:none",
                       "trail:none",
                       "elimEffect:classic_sparks",
+                      "tombstone:classic_stone",
                       ...realUnlocked,
                       ...phUnlocked,
                       `hat:${mergedLoadout.hat}`,
                       `trail:${mergedLoadout.trail}`,
                       `elimEffect:${mergedLoadout.elimEffect}`,
+                      `tombstone:${mergedLoadout.tombstone || "classic_stone"}`,
                     ]),
                   ),
                   loadout: mergedLoadout,
@@ -1974,7 +2008,12 @@ export function registerMysqlRoutes(app: Express): void {
           }
         }
 
-        const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+        const baseUnlocked = [
+          "hat:none",
+          "trail:none",
+          "elimEffect:classic_sparks",
+          "tombstone:classic_stone",
+        ];
         const prevCoinsRaw = Number(existingPayload?.coins);
         const previousCoins =
           Number.isFinite(prevCoinsRaw) && prevCoinsRaw >= 0
@@ -1991,6 +2030,7 @@ export function registerMysqlRoutes(app: Express): void {
             hat: "none",
             trail: "none",
             elimEffect: "classic_sparks",
+            tombstone: "classic_stone",
           };
         const prevUpdated = Number(existingPayload?.updatedAt || 0);
         const nextUpdatedAt = Math.max(now, prevUpdated + 1);
@@ -2003,6 +2043,7 @@ export function registerMysqlRoutes(app: Express): void {
               `hat:${cleanLoadout.hat}`,
               `trail:${cleanLoadout.trail}`,
               `elimEffect:${cleanLoadout.elimEffect}`,
+              `tombstone:${cleanLoadout.tombstone || "classic_stone"}`,
             ]),
           ),
           loadout: cleanLoadout,
@@ -2179,6 +2220,7 @@ export function registerMysqlRoutes(app: Express): void {
               hat: "none",
               trail: "none",
               elimEffect: "classic_sparks",
+              tombstone: "classic_stone",
             };
           const unlocked = Array.isArray(parsed.unlockedCosmetics)
             ? parsed.unlockedCosmetics.filter(
@@ -2189,10 +2231,12 @@ export function registerMysqlRoutes(app: Express): void {
             "hat:none",
             "trail:none",
             "elimEffect:classic_sparks",
+            "tombstone:classic_stone",
             ...unlocked,
             `hat:${cleanLoadout.hat}`,
             `trail:${cleanLoadout.trail}`,
             `elimEffect:${cleanLoadout.elimEffect}`,
+            `tombstone:${cleanLoadout.tombstone || "classic_stone"}`,
           ]);
           const updatedAt = Math.max(
             Number(parsed.updatedAt || 0),
@@ -2223,9 +2267,11 @@ export function registerMysqlRoutes(app: Express): void {
                 "hat:none",
                 "trail:none",
                 "elimEffect:classic_sparks",
+                "tombstone:classic_stone",
                 `hat:${ruLoadout.hat}`,
                 `trail:${ruLoadout.trail}`,
                 `elimEffect:${ruLoadout.elimEffect}`,
+                `tombstone:${ruLoadout.tombstone || "classic_stone"}`,
               ]),
             ),
             loadout: ruLoadout,
@@ -2242,6 +2288,7 @@ export function registerMysqlRoutes(app: Express): void {
               `hat:${ruLoadout.hat}`,
               `trail:${ruLoadout.trail}`,
               `elimEffect:${ruLoadout.elimEffect}`,
+              `tombstone:${ruLoadout.tombstone || "classic_stone"}`,
             ]),
           );
         }
@@ -2316,6 +2363,13 @@ export function registerMysqlRoutes(app: Express): void {
           return;
         }
         equipPatch.elimEffect = rawEquip.elimEffect;
+      }
+      if (typeof rawEquip.tombstone === "string") {
+        if (!ALLOWED_SHORT_FUSE_TOMBSTONES.has(rawEquip.tombstone)) {
+          res.status(400).json({ ok: false, error: "Invalid tombstone item ID." });
+          return;
+        }
+        equipPatch.tombstone = rawEquip.tombstone;
       }
     }
 
@@ -2455,7 +2509,12 @@ export function registerMysqlRoutes(app: Express): void {
         existingRuRows[0]?.short_fuse_loadout_json,
       );
 
-      const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+      const baseUnlocked = [
+        "hat:none",
+        "trail:none",
+        "elimEffect:classic_sparks",
+        "tombstone:classic_stone",
+      ];
       const prevCoinsRaw = Number(existingPayload?.coins);
       const coins =
         Number.isFinite(prevCoinsRaw) && prevCoinsRaw >= 0 ? Math.floor(prevCoinsRaw) : 450;
@@ -2472,12 +2531,14 @@ export function registerMysqlRoutes(app: Express): void {
           hat: "none",
           trail: "none",
           elimEffect: "classic_sparks",
+          tombstone: "classic_stone",
         };
 
       const nextLoadout: MysqlShortFuseLoadout = {
         hat: equipPatch.hat ?? existingLoadout.hat,
         trail: equipPatch.trail ?? existingLoadout.trail,
         elimEffect: equipPatch.elimEffect ?? existingLoadout.elimEffect,
+        tombstone: equipPatch.tombstone ?? existingLoadout.tombstone ?? "classic_stone",
       };
 
       const unlockedSet = new Set<string>([
@@ -2488,6 +2549,7 @@ export function registerMysqlRoutes(app: Express): void {
         `hat:${nextLoadout.hat}`,
         `trail:${nextLoadout.trail}`,
         `elimEffect:${nextLoadout.elimEffect}`,
+        `tombstone:${nextLoadout.tombstone || "classic_stone"}`,
       ]);
 
       const prevUpdated = Number(existingPayload?.updatedAt || 0);
@@ -3098,7 +3160,12 @@ export function registerMysqlRoutes(app: Express): void {
           [user.uid, fallbackName, handle, now, now],
         );
 
-        const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+        const baseUnlocked = [
+          "hat:none",
+          "trail:none",
+          "elimEffect:classic_sparks",
+          "tombstone:classic_stone",
+        ];
         const existingCoinsRaw = Number(cosmeticsPayload?.coins);
         const existingCoins =
           Number.isFinite(existingCoinsRaw) && existingCoinsRaw >= 0
@@ -3114,6 +3181,7 @@ export function registerMysqlRoutes(app: Express): void {
             hat: "none",
             trail: "none",
             elimEffect: "classic_sparks",
+            tombstone: "classic_stone",
           };
         const prevUpdated = Number(cosmeticsPayload?.updatedAt || 0);
         const nextCosmetics: Record<string, unknown> = {
@@ -3125,6 +3193,7 @@ export function registerMysqlRoutes(app: Express): void {
               `hat:${cleanLoadout.hat}`,
               `trail:${cleanLoadout.trail}`,
               `elimEffect:${cleanLoadout.elimEffect}`,
+              `tombstone:${cleanLoadout.tombstone || "classic_stone"}`,
             ]),
           ),
           loadout: cleanLoadout,

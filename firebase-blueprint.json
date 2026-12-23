@@ -296,6 +296,32 @@
                 "dragon_breath",
                 "black_hole"
               ]
+            },
+            "tombstone": {
+              "type": "string",
+              "enum": [
+                "classic_stone",
+                "mossy_slab",
+                "wooden_cross",
+                "celtic_cross",
+                "pixel_grave",
+                "pirate_anchor",
+                "viking_runestone",
+                "cherry_shrine",
+                "sword_in_stone",
+                "skull_shrine",
+                "pharaoh_obelisk",
+                "crystal_spire",
+                "neon_holo",
+                "cyber_terminal",
+                "lava_obsidian",
+                "angel_statue",
+                "gold_monument",
+                "royal_throne",
+                "ufo_beam_grave",
+                "dragon_totem",
+                "diamond_trophy"
+              ]
             }
           },
           "required": ["hat", "trail", "elimEffect"]

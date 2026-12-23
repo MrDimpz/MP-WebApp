@@ -272,6 +272,7 @@ export interface RegisteredUserRecord {
     hat: string;
     trail: string;
     elimEffect: string;
+    tombstone?: string;
   };
   createdAt: number;
   updatedAt: number;
@@ -1642,6 +1643,7 @@ export async function fetchRegisteredUsersDirectory(): Promise<
               hat: String(rawItem.shortFuseLoadout.hat || "none"),
               trail: String(rawItem.shortFuseLoadout.trail || "none"),
               elimEffect: String(rawItem.shortFuseLoadout.elimEffect || "classic_sparks"),
+              tombstone: String(rawItem.shortFuseLoadout.tombstone || "classic_stone"),
             }
           : prev?.shortFuseLoadout;
       const candidate: RegisteredUserRecord = {

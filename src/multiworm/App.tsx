@@ -37,6 +37,7 @@ import {
   triggerResilientConnect,
 } from '@/lib/live-chat-bridge';
 import { useOverlayConfig, useOverlaySync } from '@/lib/live-overlay';
+import { ensurePublicLoadoutsLoaded } from '@/lib/shortfuse-cosmetics';
 import { useSiteTheme } from '@/lib/site-theme';
 import {
   captureLiveTikTokPlayerAvatar,
@@ -144,6 +145,11 @@ export default function MultiWormApp() {
     };
   }, [isOverlay]);
 
+  // Preload viewer Avatar Shop tombstones so player graves appear immediately
+  useEffect(() => {
+    void ensurePublicLoadoutsLoaded();
+  }, []);
+
   // Wire platform Victory, Daily Limits, Daily Streak, All-Time & TikTok account score crediting
   useEffect(() => {
     if (isOverlay) {
@@ -157,28 +163,42 @@ export default function MultiWormApp() {
       recordInteractiveRoundCompleted('multiworm', `multiworm-match-${matchNumber}`);
       recordDailyPuzzleSolved('multiworm', getLocalTodayDateStr());
 
-      if (winner) {
+      const winTeamIdx = multiWormEngine.winningTeamIndex;
+      if (winTeamIdx !== null) {
+        const winningTeamSurvivors = players.filter((p) => p.alive && p.teamIndex === winTeamIdx);
+        winningTeamSurvivors.forEach((p) => {
+          recordInteractiveWin('multiworm', p.nickname, p.avatarUrl || undefined);
+        });
+      } else if (winner) {
         recordInteractiveWin('multiworm', winner.nickname, winner.avatarUrl || undefined);
       }
 
-      // Credit real viewers (winner + top killers) to linked Missing Piece accounts
+      // Credit real viewers (winning team / winner + top killers) to linked Missing Piece accounts
+      const isPlayerWinner = (p: (typeof players)[number]) =>
+        winTeamIdx !== null
+          ? p.alive && p.teamIndex === winTeamIdx
+          : Boolean(winner && p.id === winner.id);
+
       const rankedReal = players
         .filter((p) => !p.isBot && realViewerKeysRef.current.has(p.key))
         .sort((a, b) => {
-          if (winner && a.id === winner.id) return -1;
-          if (winner && b.id === winner.id) return 1;
+          const aWin = isPlayerWinner(a) ? 1 : 0;
+          const bWin = isPlayerWinner(b) ? 1 : 0;
+          if (aWin !== bWin) return bWin - aWin;
           return b.kills - a.kills;
         });
 
-      rankedReal.slice(0, 5).forEach((p, idx) => {
-        const isWinner = winner && p.id === winner.id;
-        const pts = (isWinner ? 150 : 30) + p.kills * 25;
+      rankedReal.slice(0, 8).forEach((p, idx) => {
+        const won = isPlayerWinner(p);
+        const pts = (won ? 150 : 30) + p.kills * 25;
         creditInteractiveScoreByTikTokHandle({
           tiktokUsername: p.tiktokUsername || p.nickname,
           gameId: 'multiworm',
           pointsEarned: pts,
-          reason: isWinner
-            ? `MultiWorm Victory Royale (${p.kills} KOs)`
+          reason: won
+            ? winTeamIdx !== null
+              ? `MultiWorm Team Victory (${p.kills} KOs)`
+              : `MultiWorm Victory Royale (${p.kills} KOs)`
             : `MultiWorm #${idx + 1} (${p.kills} KOs)`,
         });
       });

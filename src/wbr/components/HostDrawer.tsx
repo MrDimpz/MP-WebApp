@@ -216,7 +216,8 @@ export function HostDrawer({
   const isEquipped = (item: CosmeticItem) => {
     if (item.category === 'hat') return playerLoadout.hat === item.id;
     if (item.category === 'trail') return playerLoadout.trail === item.id;
-    return playerLoadout.elimEffect === item.id;
+    if (item.category === 'elimEffect') return playerLoadout.elimEffect === item.id;
+    return (playerLoadout.tombstone || 'classic_stone') === item.id;
   };
 
   const hookSnippet = `window.onTikTokChatMessage({ nickname: "Luna Plays", avatarUrl: "", comment: "QUARTZ" });`;
@@ -499,19 +500,20 @@ export function HostDrawer({
               </div>
 
               {/* Category Filter Tabs */}
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-[#24073A]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-lg bg-[#24073A]">
                 {(
                   [
                     { id: 'hat', label: 'Hats' },
-                    { id: 'trail', label: 'Avatar Trails' },
+                    { id: 'trail', label: 'Trails' },
                     { id: 'elimEffect', label: 'KO Effects' },
+                    { id: 'tombstone', label: 'Tombstones' },
                   ] as const
                 ).map((cat) => (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={() => setStoreCategory(cat.id)}
-                    className={`py-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                    className={`py-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       storeCategory === cat.id
                         ? 'bg-[#F6C915] text-[#180424]'
                         : 'text-slate-300 hover:text-white'

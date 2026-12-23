@@ -330,6 +330,7 @@ export interface MysqlShortFuseLoadout {
   hat: string;
   trail: string;
   elimEffect: string;
+  tombstone?: string;
 }
 
 export interface MysqlRegisteredUserItem {

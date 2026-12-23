@@ -28,8 +28,9 @@ interface ProfileAvatarStoreProps {
 
 const CATEGORY_TABS: ReadonlyArray<{ id: CosmeticCategory; label: string }> = [
   { id: 'hat', label: 'Hats' },
-  { id: 'trail', label: 'Avatar Trails' },
+  { id: 'trail', label: 'Trails' },
   { id: 'elimEffect', label: 'KO Effects' },
+  { id: 'tombstone', label: 'Tombstones' },
 ];
 
 function resolveMemberAvatarUrl(user: UnifiedPlayerUser | User | null): string | null {
@@ -89,6 +90,7 @@ export function ProfileAvatarStore({
       hat: { owned: 0, total: 0 },
       trail: { owned: 0, total: 0 },
       elimEffect: { owned: 0, total: 0 },
+      tombstone: { owned: 0, total: 0 },
     };
     for (const item of COSMETIC_CATALOG) {
       counts[item.category].total += 1;
@@ -140,7 +142,7 @@ export function ProfileAvatarStore({
               <span>Short Fuse Avatar Store</span>
             </div>
             <p className="text-xs text-[#D6CBE2] mt-0.5">
-              Unlock hats, trails, and KO effects here to wear automatically in Short Fuse.
+              Unlock hats, trails, KO effects, and MultiWorm tombstones to wear live on stream.
             </p>
           </div>
 
@@ -248,7 +250,7 @@ export function ProfileAvatarStore({
       )}
 
       {/* Category Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 bg-black/40 rounded-xl border border-white/10">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-black/40 rounded-xl border border-white/10">
         {CATEGORY_TABS.map((tab) => {
           const stats = ownedCounts[tab.id];
           const isActive = activeCategory === tab.id;
@@ -257,7 +259,7 @@ export function ProfileAvatarStore({
               key={tab.id}
               type="button"
               onClick={() => setActiveCategory(tab.id)}
-              className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                 isActive
                   ? 'bg-[#F6C915] text-[#1D0830]'
                   : 'text-[#D6CBE2] hover:text-white'

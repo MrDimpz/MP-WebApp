@@ -1537,7 +1537,12 @@ export function mergeCloudBucketPayloads(
     }
 
     case "wbr_cosmetics": {
-      const baseUnlocked = ["hat:none", "trail:none", "elimEffect:classic_sparks"];
+      const baseUnlocked = [
+        "hat:none",
+        "trail:none",
+        "elimEffect:classic_sparks",
+        "tombstone:classic_stone",
+      ];
       const unlockedSet = new Set<string>([
         ...baseUnlocked,
         ...(Array.isArray(existing.unlockedCosmetics) ? existing.unlockedCosmetics : []),
@@ -1572,18 +1577,21 @@ export function mergeCloudBucketPayloads(
           ? incoming.loadout
           : eHasLoadout
             ? existing.loadout
-            : { hat: "none", trail: "none", elimEffect: "classic_sparks" }
+            : { hat: "none", trail: "none", elimEffect: "classic_sparks", tombstone: "classic_stone" }
         : eHasLoadout
           ? existing.loadout
           : iHasLoadout
             ? incoming.loadout
-            : { hat: "none", trail: "none", elimEffect: "classic_sparks" };
+            : { hat: "none", trail: "none", elimEffect: "classic_sparks", tombstone: "classic_stone" };
 
       if (isPlainObject(loadout)) {
         if (typeof loadout.hat === "string" && loadout.hat) unlockedSet.add(`hat:${loadout.hat}`);
         if (typeof loadout.trail === "string" && loadout.trail) unlockedSet.add(`trail:${loadout.trail}`);
         if (typeof loadout.elimEffect === "string" && loadout.elimEffect) {
           unlockedSet.add(`elimEffect:${loadout.elimEffect}`);
+        }
+        if (typeof loadout.tombstone === "string" && loadout.tombstone) {
+          unlockedSet.add(`tombstone:${loadout.tombstone}`);
         }
       }
 
@@ -3062,10 +3070,10 @@ function mergeBucketWithLocal(
                 coins: rawCoins ? Number(rawCoins) : 450,
                 unlockedCosmetics: rawUnlocked
                   ? JSON.parse(rawUnlocked)
-                  : ["hat:none", "trail:none", "elimEffect:classic_sparks"],
+                  : ["hat:none", "trail:none", "elimEffect:classic_sparks", "tombstone:classic_stone"],
                 loadout: rawLoadout
                   ? JSON.parse(rawLoadout)
-                  : { hat: "none", trail: "none", elimEffect: "classic_sparks" },
+                  : { hat: "none", trail: "none", elimEffect: "classic_sparks", tombstone: "classic_stone" },
                 updatedAt: 1,
               };
               migratedFromGuestOrLegacy = true;

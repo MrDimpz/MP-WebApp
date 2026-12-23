@@ -8,6 +8,10 @@ interface CosmeticIconProps {
 export function CosmeticIcon({ item }: CosmeticIconProps) {
   const accent = item.accentColor;
 
+  if (item.category === 'tombstone') {
+    return <TombstoneCosmeticIcon id={item.id} />;
+  }
+
   if (item.category === 'hat') {
     return (
       <svg viewBox="0 0 48 48" className="w-10 h-10 shrink-0" aria-hidden="true">
@@ -839,6 +843,186 @@ export function CosmeticIcon({ item }: CosmeticIconProps) {
         <g>
           <circle cx="24" cy="24" r="12" fill="none" stroke="#FF2A6D" strokeWidth="2.2" />
           <path d="M24 8 V14 M24 34 V40 M8 24 H14 M34 24 H40 M13 13 L17 17 M31 31 L35 35 M35 13 L31 17 M17 31 L13 35" stroke="#FFD166" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function TombstoneCosmeticIcon({ id }: { id: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 rounded-lg bg-[#1A0529] border border-white/10">
+      <rect x="8" y="38" width="32" height="3" rx="1.5" fill="rgba(0,0,0,0.45)" />
+      {id === 'mossy_slab' ? (
+        <g>
+          <path d="M13 39 V20 Q13 10 24 10 Q35 10 35 20 V39 Z" fill="#5C6B63" stroke="#25312B" strokeWidth="1.8" />
+          <circle cx="17" cy="14" r="4.5" fill="#22C55E" />
+          <circle cx="23" cy="12" r="4.5" fill="#16A34A" />
+          <circle cx="29" cy="14" r="3.6" fill="#4ADE80" />
+          <path d="M16 17 Q18 24 15 31 M28 16 Q30 23 27 29" fill="none" stroke="#4ADE80" strokeWidth="2" strokeLinecap="round" />
+          <text x="24" y="29" textAnchor="middle" fill="#D1FAE5" fontSize="7.5" fontWeight="900">RIP</text>
+        </g>
+      ) : id === 'wooden_cross' ? (
+        <g>
+          <ellipse cx="24" cy="39" rx="12" ry="3.2" fill="#78350F" />
+          <rect x="20.5" y="9" width="7" height="30" rx="1.5" fill="#92400E" stroke="#451A03" strokeWidth="1.6" />
+          <rect x="12" y="15" width="24" height="6.5" rx="1.5" fill="#B45309" stroke="#451A03" strokeWidth="1.6" />
+          <path d="M20 15 L28 21.5 M28 15 L20 21.5" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      ) : id === 'celtic_cross' ? (
+        <g>
+          <rect x="13" y="35" width="22" height="4" rx="1" fill="#64748B" stroke="#1E293B" strokeWidth="1.4" />
+          <circle cx="24" cy="19" r="8.5" fill="none" stroke="#94A3B8" strokeWidth="3.2" />
+          <rect x="20.5" y="8" width="7" height="28" rx="1" fill="#CBD5E1" stroke="#1E293B" strokeWidth="1.4" />
+          <rect x="12" y="16" width="24" height="6" rx="1" fill="#CBD5E1" stroke="#1E293B" strokeWidth="1.4" />
+          <circle cx="24" cy="19" r="2.8" fill="#10B981" />
+        </g>
+      ) : id === 'pixel_grave' ? (
+        <g>
+          <rect x="11" y="36" width="26" height="3" fill="#312E81" />
+          <rect x="14" y="14" width="20" height="22" fill="#6366F1" stroke="#A5B4FC" strokeWidth="1.5" />
+          <rect x="17" y="10" width="14" height="4" fill="#818CF8" />
+          <rect x="19" y="19" width="3.5" height="3.5" fill="#F43F5E" />
+          <rect x="25.5" y="19" width="3.5" height="3.5" fill="#F43F5E" />
+          <rect x="18" y="22.5" width="12" height="3.5" fill="#F43F5E" />
+          <rect x="20" y="26" width="8" height="2.5" fill="#F43F5E" />
+          <rect x="22.5" y="28.5" width="3" height="2.5" fill="#F43F5E" />
+        </g>
+      ) : id === 'pirate_anchor' ? (
+        <g>
+          <circle cx="24" cy="10" r="3.5" fill="none" stroke="#F59E0B" strokeWidth="2.2" />
+          <path d="M24 13.5 V35 M16 18 H32" stroke="#64748B" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M14 28 A10 10 0 0 0 34 28" fill="none" stroke="#CBD5E1" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="24" cy="24" r="4" fill="#F8FAFC" />
+          <circle cx="22.5" cy="23.5" r="1" fill="#0F172A" />
+          <circle cx="25.5" cy="23.5" r="1" fill="#0F172A" />
+        </g>
+      ) : id === 'viking_runestone' ? (
+        <g>
+          <polygon points="14,39 12,21 20,8 29,10 36,22 34,39" fill="#334155" stroke="#0F172A" strokeWidth="1.8" />
+          <path d="M24 15 V33 M24 18 L29 22 L24 26 M24 23 L19 28" fill="none" stroke="#38BDF8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      ) : id === 'cherry_shrine' ? (
+        <g>
+          <rect x="15" y="16" width="18" height="23" fill="#CBD5E1" stroke="#475569" strokeWidth="1.4" />
+          <path d="M10 17 Q24 7 38 17 L35 20 H13 Z" fill="#F43F5E" />
+          <rect x="20.5" y="23" width="7" height="10" rx="1" fill="#EC4899" />
+          <circle cx="15" cy="23" r="3" fill="#FBCFE8" />
+          <circle cx="33" cy="26" r="2.8" fill="#FBCFE8" />
+          <circle cx="29" cy="13" r="2.4" fill="#F9A8D4" />
+        </g>
+      ) : id === 'sword_in_stone' ? (
+        <g>
+          <polygon points="11,39 14,27 24,23 35,28 37,39" fill="#64748B" stroke="#1E293B" strokeWidth="1.6" />
+          <rect x="22" y="14" width="4" height="13" fill="#E2E8F0" />
+          <rect x="15" y="13" width="18" height="3.2" rx="1" fill="#FACC15" />
+          <rect x="22.3" y="7" width="3.4" height="6" fill="#7C2D12" />
+          <circle cx="24" cy="6.5" r="2.8" fill="#FACC15" />
+        </g>
+      ) : id === 'skull_shrine' ? (
+        <g>
+          <rect x="14" y="23" width="20" height="16" fill="#1F2937" stroke="#7E22CE" strokeWidth="1.6" />
+          <circle cx="24" cy="17" r="7.5" fill="#F1F5F9" />
+          <rect x="19.5" y="21" width="9" height="4.5" rx="1" fill="#F1F5F9" />
+          <circle cx="21" cy="16.5" r="2" fill="#C084FC" />
+          <circle cx="27" cy="16.5" r="2" fill="#C084FC" />
+          <rect x="21.5" y="22.5" width="1.2" height="2.6" fill="#0F172A" />
+          <rect x="25.3" y="22.5" width="1.2" height="2.6" fill="#0F172A" />
+        </g>
+      ) : id === 'pharaoh_obelisk' ? (
+        <g>
+          <polygon points="15,39 18,14 24,7 30,14 33,39" fill="#EAB308" stroke="#422006" strokeWidth="1.6" />
+          <rect x="18" y="18" width="12" height="2.8" fill="#2563EB" />
+          <rect x="17" y="25" width="14" height="2.8" fill="#2563EB" />
+          <rect x="16" y="32" width="16" height="2.8" fill="#2563EB" />
+          <circle cx="24" cy="12.5" r="2.2" fill="#38BDF8" />
+        </g>
+      ) : id === 'crystal_spire' ? (
+        <g>
+          <polygon points="11,39 13,24 17,19 21,24 22,39" fill="#7E22CE" stroke="#F5D0FE" strokeWidth="1.2" />
+          <polygon points="26,39 27,22 31,17 35,22 37,39" fill="#9333EA" stroke="#F5D0FE" strokeWidth="1.2" />
+          <polygon points="17,39 19,16 24,8 29,16 31,39" fill="#C084FC" stroke="#FFFFFF" strokeWidth="1.3" />
+        </g>
+      ) : id === 'neon_holo' ? (
+        <g>
+          <rect x="13" y="34" width="22" height="5" rx="1" fill="#0F172A" stroke="#22D3EE" strokeWidth="1.5" />
+          <path d="M15 34 V19 Q15 10 24 10 Q33 10 33 19 V34 Z" fill="rgba(34,211,238,0.28)" stroke="#67E8F9" strokeWidth="1.8">
+            <animate attributeName="opacity" values="0.65;1;0.65" dur="1.4s" repeatCount="indefinite" />
+          </path>
+          <line x1="17" y1="18" x2="31" y2="18" stroke="#A5F3FC" strokeWidth="1" opacity="0.6" />
+          <line x1="17" y1="26" x2="31" y2="26" stroke="#A5F3FC" strokeWidth="1" opacity="0.6" />
+          <text x="24" y="25" textAnchor="middle" fill="#E0F2FE" fontSize="7" fontWeight="900">RIP</text>
+        </g>
+      ) : id === 'cyber_terminal' ? (
+        <g>
+          <rect x="18" y="34" width="12" height="5" fill="#475569" />
+          <rect x="11" y="11" width="26" height="23" rx="3" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.8" />
+          <rect x="14" y="14" width="20" height="15" rx="1" fill="#022C22" />
+          <text x="24" y="22" textAnchor="middle" fill="#34D399" fontSize="7.5" fontWeight="900">404</text>
+          <text x="24" y="27.5" textAnchor="middle" fill="#6EE7B7" fontSize="5.2" fontWeight="800">
+            KO
+            <animate attributeName="opacity" values="0.3;1;0.3" dur="1s" repeatCount="indefinite" />
+          </text>
+        </g>
+      ) : id === 'lava_obsidian' ? (
+        <g>
+          <path d="M13 39 V18 Q13 10 24 10 Q35 10 35 18 V39 Z" fill="#18181B" stroke="#F97316" strokeWidth="1.8" />
+          <path d="M18 15 L24 22 L20 30 M24 22 L30 28 L27 36" fill="none" stroke="#FB923C" strokeWidth="2.2" strokeLinecap="round">
+            <animate attributeName="opacity" values="0.55;1;0.55" dur="1.3s" repeatCount="indefinite" />
+          </path>
+        </g>
+      ) : id === 'angel_statue' ? (
+        <g>
+          <path d="M20 26 Q5 12 10 32 Z" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+          <path d="M28 26 Q43 12 38 32 Z" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+          <path d="M16 39 V22 Q16 15 24 15 Q32 15 32 22 V39 Z" fill="#E2E8F0" stroke="#64748B" strokeWidth="1.5" />
+          <ellipse cx="24" cy="10" rx="7" ry="2.4" fill="none" stroke="#FACC15" strokeWidth="2.2" />
+        </g>
+      ) : id === 'gold_monument' ? (
+        <g>
+          <rect x="11" y="35" width="26" height="4" rx="1" fill="#A16207" />
+          <path d="M13 36 V19 Q13 9 24 9 Q35 9 35 19 V36 Z" fill="#FACC15" stroke="#713F12" strokeWidth="1.8" />
+          <circle cx="24" cy="16" r="2.8" fill="#FFFFFF" />
+          <text x="24" y="29" textAnchor="middle" fill="#713F12" fontSize="8" fontWeight="900">RIP</text>
+        </g>
+      ) : id === 'royal_throne' ? (
+        <g>
+          <path d="M13 39 V20 Q13 13 24 13 Q35 13 35 20 V39 Z" fill="#581C87" stroke="#FACC15" strokeWidth="2" />
+          <polygon points="16,14 15,7 21,11 24,5 27,11 33,7 32,14" fill="#FACC15" />
+          <circle cx="24" cy="26" r="3.5" fill="#EF4444" stroke="#FEF08A" strokeWidth="1.2" />
+        </g>
+      ) : id === 'ufo_beam_grave' ? (
+        <g>
+          <polygon points="20,15 28,15 35,38 13,38" fill="rgba(74,222,128,0.28)">
+            <animate attributeName="opacity" values="0.3;0.85;0.3" dur="1.4s" repeatCount="indefinite" />
+          </polygon>
+          <path d="M17 39 V29 Q17 24 24 24 Q31 24 31 29 V39 Z" fill="#64748B" />
+          <ellipse cx="24" cy="13" rx="11" ry="3.5" fill="#94A3B8" />
+          <path d="M19 12 A5 5 0 0 1 29 12 Z" fill="#38BDF8" />
+        </g>
+      ) : id === 'dragon_totem' ? (
+        <g>
+          <polygon points="15,39 14,16 10,8 19,12 24,6 29,12 38,8 34,16 33,39" fill="#1E1B4B" stroke="#EF4444" strokeWidth="1.8" />
+          <circle cx="20" cy="21" r="2.2" fill="#FDE047" />
+          <circle cx="28" cy="21" r="2.2" fill="#FDE047" />
+          <circle cx="24" cy="30" r="3.2" fill="#F97316">
+            <animate attributeName="r" values="2.5;3.8;2.5" dur="1s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      ) : id === 'diamond_trophy' ? (
+        <g>
+          <rect x="15" y="33" width="18" height="6" rx="1" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.5" />
+          <polygon points="24,6 35,20 24,33 13,20" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.6" />
+          <polygon points="24,6 30,20 24,33 18,20" fill="#E0F2FE" opacity="0.45" />
+          <circle cx="28" cy="13" r="2.3" fill="#FFFFFF">
+            <animate attributeName="opacity" values="0.3;1;0.3" dur="1.1s" repeatCount="indefinite" />
+          </circle>
+        </g>
+      ) : (
+        <g>
+          <rect x="11" y="35" width="26" height="4" rx="1" fill="#475569" />
+          <path d="M13 36 V19 Q13 10 24 10 Q35 10 35 19 V36 Z" fill="#94A3B8" stroke="#1E293B" strokeWidth="1.8" />
+          <text x="24" y="27" textAnchor="middle" fill="#1E293B" fontSize="8" fontWeight="900">RIP</text>
         </g>
       )}
     </svg>
@@ -1904,6 +2088,8 @@ export function LoadoutPreviewHeader({ username, loadout, avatarUrl }: LoadoutSu
         </div>
         <div className="text-[10.5px] text-purple-200/80 truncate">
           KO: <span className="text-[#FF2A6D] font-semibold">{formatName(loadout.elimEffect)}</span>
+          {' · '}
+          Grave: <span className="text-sky-300 font-semibold">{formatName(loadout.tombstone || 'classic_stone')}</span>
         </div>
       </div>
     </div>

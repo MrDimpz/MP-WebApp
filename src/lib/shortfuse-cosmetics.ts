@@ -41,6 +41,7 @@ import type {
   ElimEffectId,
   HatCosmeticId,
   PlayerLoadout,
+  TombstoneCosmeticId,
   TrailCosmeticId,
 } from '@/wbr/types/game';
 
@@ -52,6 +53,7 @@ export const DEFAULT_UNLOCKED_COSMETICS: readonly string[] = [
   'hat:none',
   'trail:none',
   'elimEffect:classic_sparks',
+  'tombstone:classic_stone',
 ];
 
 export const VALID_HAT_IDS: ReadonlySet<HatCosmeticId> = new Set([
@@ -143,6 +145,30 @@ export const VALID_ELIM_EFFECT_IDS: ReadonlySet<ElimEffectId> = new Set([
   'black_hole',
 ]);
 
+export const VALID_TOMBSTONE_IDS: ReadonlySet<TombstoneCosmeticId> = new Set([
+  'classic_stone',
+  'mossy_slab',
+  'wooden_cross',
+  'celtic_cross',
+  'pixel_grave',
+  'pirate_anchor',
+  'viking_runestone',
+  'cherry_shrine',
+  'sword_in_stone',
+  'skull_shrine',
+  'pharaoh_obelisk',
+  'crystal_spire',
+  'neon_holo',
+  'cyber_terminal',
+  'lava_obsidian',
+  'angel_statue',
+  'gold_monument',
+  'royal_throne',
+  'ufo_beam_grave',
+  'dragon_totem',
+  'diamond_trophy',
+]);
+
 const VALID_COSMETIC_KEYS: ReadonlySet<string> = new Set(
   COSMETIC_CATALOG.map((item) => `${item.category}:${item.id}`),
 );
@@ -182,7 +208,12 @@ export function sanitizePlayerLoadout(raw: unknown): PlayerLoadout {
     VALID_ELIM_EFFECT_IDS.has(obj.elimEffect as ElimEffectId)
       ? (obj.elimEffect as ElimEffectId)
       : DEFAULT_LOADOUT.elimEffect;
-  return { hat, trail, elimEffect };
+  const tombstone =
+    typeof obj.tombstone === 'string' &&
+    VALID_TOMBSTONE_IDS.has(obj.tombstone as TombstoneCosmeticId)
+      ? (obj.tombstone as TombstoneCosmeticId)
+      : (DEFAULT_LOADOUT.tombstone || 'classic_stone');
+  return { hat, trail, elimEffect, tombstone };
 }
 
 export function sanitizeCosmeticsState(raw: unknown): ShortFuseCosmeticsState {
@@ -207,6 +238,7 @@ export function sanitizeCosmeticsState(raw: unknown): ShortFuseCosmeticsState {
   unlockedSet.add(`hat:${loadout.hat}`);
   unlockedSet.add(`trail:${loadout.trail}`);
   unlockedSet.add(`elimEffect:${loadout.elimEffect}`);
+  unlockedSet.add(`tombstone:${loadout.tombstone || 'classic_stone'}`);
 
   const rawUpdated = Number(obj.updatedAt);
   const updatedAt =
@@ -474,14 +506,20 @@ export async function syncPublicShortFuseLoadoutToCloud(
 
   // Hostinger MySQL primary path when connected
   if (await shouldUseMysqlBackend()) {
-    const sig = `${user.uid}|${linkedHandle}|${displayName}|${cleanLoadout.hat}|${cleanLoadout.trail}|${cleanLoadout.elimEffect}`;
+    const cleanTombstone = cleanLoadout.tombstone || 'classic_stone';
+    const sig = `${user.uid}|${linkedHandle}|${displayName}|${cleanLoadout.hat}|${cleanLoadout.trail}|${cleanLoadout.elimEffect}|${cleanTombstone}`;
     if (lastSyncedMysqlLoadoutSig === sig) return;
     const avatarUrl =
       'avatarUrl' in user && typeof user.avatarUrl === 'string'
         ? user.avatarUrl
         : fbUser.photoURL || undefined;
     const ok = await mysqlUpdateShortFuseLoadout({
-      loadout: cleanLoadout,
+      loadout: {
+        hat: cleanLoadout.hat,
+        trail: cleanLoadout.trail,
+        elimEffect: cleanLoadout.elimEffect,
+        tombstone: cleanTombstone,
+      },
       displayName,
       linkedTikTokHandle: linkedHandle,
       avatarUrl,
@@ -501,11 +539,13 @@ export async function syncPublicShortFuseLoadoutToCloud(
     if (!snap.exists()) return;
     const existing = snap.data();
     const prev = sanitizePlayerLoadout(existing?.shortFuseLoadout);
+    const cleanTombstone = cleanLoadout.tombstone || 'classic_stone';
     if (
       existing?.shortFuseLoadout &&
       prev.hat === cleanLoadout.hat &&
       prev.trail === cleanLoadout.trail &&
-      prev.elimEffect === cleanLoadout.elimEffect
+      prev.elimEffect === cleanLoadout.elimEffect &&
+      (prev.tombstone || 'classic_stone') === cleanTombstone
     ) {
       return;
     }
@@ -514,6 +554,7 @@ export async function syncPublicShortFuseLoadoutToCloud(
         hat: cleanLoadout.hat,
         trail: cleanLoadout.trail,
         elimEffect: cleanLoadout.elimEffect,
+        tombstone: cleanTombstone,
       },
       updatedAt: serverTimestamp(),
     });
@@ -531,7 +572,8 @@ function hasCustomShortFuseLoadout(loadout: PlayerLoadout | null | undefined): b
   return (
     loadout.hat !== DEFAULT_LOADOUT.hat ||
     loadout.trail !== DEFAULT_LOADOUT.trail ||
-    loadout.elimEffect !== DEFAULT_LOADOUT.elimEffect
+    loadout.elimEffect !== DEFAULT_LOADOUT.elimEffect ||
+    (loadout.tombstone || 'classic_stone') !== (DEFAULT_LOADOUT.tombstone || 'classic_stone')
   );
 }
 
@@ -1045,7 +1087,9 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     const hasCustomLoadout =
       state.loadout.hat !== DEFAULT_LOADOUT.hat ||
       state.loadout.trail !== DEFAULT_LOADOUT.trail ||
-      state.loadout.elimEffect !== DEFAULT_LOADOUT.elimEffect;
+      state.loadout.elimEffect !== DEFAULT_LOADOUT.elimEffect ||
+      (state.loadout.tombstone || 'classic_stone') !==
+        (DEFAULT_LOADOUT.tombstone || 'classic_stone');
     if (hasCustomLoadout) {
       void syncPublicShortFuseLoadoutToCloud(user, state.loadout);
     }
@@ -1065,7 +1109,8 @@ export function useShortFuseCosmetics(user: UnifiedPlayerUser | User | null | un
     (item: CosmeticItem): boolean => {
       if (item.category === 'hat') return state.loadout.hat === item.id;
       if (item.category === 'trail') return state.loadout.trail === item.id;
-      return state.loadout.elimEffect === item.id;
+      if (item.category === 'elimEffect') return state.loadout.elimEffect === item.id;
+      return (state.loadout.tombstone || 'classic_stone') === item.id;
     },
     [state.loadout],
   );

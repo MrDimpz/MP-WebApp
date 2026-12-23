@@ -43,6 +43,7 @@ export interface ExportedRegisteredUserRow {
     hat: string;
     trail: string;
     elimEffect: string;
+    tombstone?: string;
   } | null;
   createdAt: number;
   updatedAt: number;
@@ -196,6 +197,9 @@ export async function exportFirestoreSnapshot(
               trail: String(d.shortFuseLoadout.trail || "none").slice(0, 40),
               elimEffect: String(
                 d.shortFuseLoadout.elimEffect || "classic_sparks",
+              ).slice(0, 40),
+              tombstone: String(
+                d.shortFuseLoadout.tombstone || "classic_stone",
               ).slice(0, 40),
             }
           : null;

@@ -15,7 +15,11 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { MultiWormHostHudSnapshot, MultiWormSettings } from '../types';
+import type {
+  MultiWormHostHudSnapshot,
+  MultiWormSettings,
+  MultiWormTeamCount,
+} from '../types';
 
 export type WsBridgeStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
@@ -187,6 +191,35 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
               <span>New Game</span>
             </button>
           </div>
+
+          {(hud.risingWaterActive ||
+            hud.suddenDeathActive ||
+            (hud.finalTwoRounds > 0 && aliveCount === 2 && !hud.hasWinner)) && (
+            <div
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-2 ${
+                hud.risingWaterActive
+                  ? 'bg-sky-500/15 border-sky-400/55 text-sky-700 dark:text-sky-200'
+                  : hud.suddenDeathActive
+                    ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-200'
+                    : 'bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-200'
+              }`}
+            >
+              <span>
+                {hud.risingWaterActive
+                  ? 'Rising Tide Sudden Death'
+                  : hud.suddenDeathActive
+                    ? 'Sudden Death Sky Mines'
+                    : 'Final 2 Survival Countdown'}
+              </span>
+              <span className="font-mono tabular-nums">
+                {hud.risingWaterActive
+                  ? `+${hud.waterRiseLevel}px tide`
+                  : hud.suddenDeathActive
+                    ? `${hud.activeMineCount} mines · tide in ${Math.max(1, 5 - hud.finalTwoRounds)}R`
+                    : `${hud.finalTwoRounds}/3 mines · ${hud.finalTwoRounds}/5 tide`}
+              </span>
+            </div>
+          )}
         </section>
 
         {/* 2. TIKTOK LIVE BRIDGE (BUILT-IN + EXTERNAL WEBSOCKET) */}
@@ -334,8 +367,94 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
             </button>
           </div>
 
+          {/* Team Division Mode Segmented Control */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold">Team Division</span>
+              <span className="font-mono tabular-nums text-[11px] text-[#6B4A8A] dark:text-[#D6CBE2]">
+                {settings.teamCount === 0
+                  ? 'Free-For-All'
+                  : `Even ${settings.teamCount}-Team Split`}
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Team Division Mode"
+              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F4ECFC] dark:bg-[#12041E] border border-[#D7C4EC] dark:border-white/10"
+            >
+              {(
+                [
+                  { value: 0, label: 'FFA' },
+                  { value: 2, label: '2 Teams' },
+                  { value: 3, label: '3 Teams' },
+                  { value: 4, label: '4 Teams' },
+                ] as Array<{ value: MultiWormTeamCount; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onUpdateSettings({ teamCount: opt.value })}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    settings.teamCount === opt.value
+                      ? 'bg-[#2B0938] dark:bg-[#F6C915] text-[#F6C915] dark:text-[#160524] shadow-xs'
+                      : 'text-[#5A2D82] dark:text-[#C5B3D9] hover:text-[#1D0830] dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Sliders */}
           <div className="space-y-2.5 pt-0.5">
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <label htmlFor="mw-starting-health" className="font-semibold">
+                  Worm Health
+                </label>
+                <span className="font-mono tabular-nums font-bold text-[#9A6E00] dark:text-[#F6C915]">
+                  {settings.startingHealth} HP
+                </span>
+              </div>
+              <input
+                id="mw-starting-health"
+                type="range"
+                min={25}
+                max={300}
+                step={25}
+                value={settings.startingHealth}
+                onChange={(e) =>
+                  onUpdateSettings({ startingHealth: parseInt(e.target.value, 10) || 100 })
+                }
+                className="w-full accent-[#F6C915] cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <label htmlFor="mw-explosion-damage" className="font-semibold">
+                  Explosion Damage
+                </label>
+                <span className="font-mono tabular-nums font-bold text-[#9A6E00] dark:text-[#F6C915]">
+                  {settings.explosionDamage} DMG
+                  {settings.explosionDamage >= settings.startingHealth ? ' (1-Hit KO)' : ''}
+                </span>
+              </div>
+              <input
+                id="mw-explosion-damage"
+                type="range"
+                min={10}
+                max={200}
+                step={5}
+                value={settings.explosionDamage}
+                onChange={(e) =>
+                  onUpdateSettings({ explosionDamage: parseInt(e.target.value, 10) || 65 })
+                }
+                className="w-full accent-[#F6C915] cursor-pointer"
+              />
+            </div>
+
             <div>
               <div className="flex items-center justify-between text-xs mb-1">
                 <label htmlFor="mw-aim-timer" className="font-semibold">
@@ -431,6 +550,22 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
 
           {/* Toggles */}
           <div className="space-y-2 pt-1">
+            {settings.teamCount > 0 && (
+              <label className="flex items-center justify-between gap-3 py-1 cursor-pointer select-none">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold leading-tight">Friendly Fire</div>
+                  <div className="text-[11px] text-[#6B4A8A] dark:text-[#B9A4CE] leading-tight mt-0.5">
+                    Allow rockets to damage teammates
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.friendlyFire}
+                  onChange={(e) => onUpdateSettings({ friendlyFire: e.target.checked })}
+                  className="w-4 h-4 accent-[#F6C915] cursor-pointer shrink-0"
+                />
+              </label>
+            )}
             {(
               [
                 {
@@ -446,12 +581,12 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                 {
                   key: 'windEnabled',
                   label: 'Wind Enabled',
-                  sub: 'Random wind (-5 to +5) affects rockets',
+                  sub: 'Stronger low-altitude wind (-5 to +5)',
                 },
                 {
                   key: 'selfDamage',
                   label: 'Self-Damage Enabled',
-                  sub: 'Rockets can eliminate their own shooter',
+                  sub: 'Rockets can damage their own shooter',
                 },
                 {
                   key: 'keepLastAim',

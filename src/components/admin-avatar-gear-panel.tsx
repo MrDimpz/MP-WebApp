@@ -27,8 +27,9 @@ import { auth } from '@/firebase';
 
 const CATEGORY_TABS: ReadonlyArray<{ id: CosmeticCategory; label: string }> = [
   { id: 'hat', label: 'Hats' },
-  { id: 'trail', label: 'Avatar Trails' },
+  { id: 'trail', label: 'Trails' },
   { id: 'elimEffect', label: 'KO Effects' },
+  { id: 'tombstone', label: 'Tombstones' },
 ];
 
 export interface AdminAvatarGearTarget {
@@ -41,7 +42,7 @@ export interface AdminAvatarGearTarget {
 interface AdminAvatarGearPanelProps {
   target: AdminAvatarGearTarget;
   currentCosmetics?: MysqlAdminUserCosmetics | null;
-  fallbackLoadout?: { hat?: string; trail?: string; elimEffect?: string } | null;
+  fallbackLoadout?: { hat?: string; trail?: string; elimEffect?: string; tombstone?: string } | null;
   isFbAdmin: boolean;
   fbSigningIn: boolean;
   onRequestAdminGoogleSignIn: () => Promise<void>;
@@ -76,9 +77,11 @@ export function AdminAvatarGearPanel({
       'hat:none',
       'trail:none',
       'elimEffect:classic_sparks',
+      'tombstone:classic_stone',
       `hat:${currentLoadout.hat}`,
       `trail:${currentLoadout.trail}`,
       `elimEffect:${currentLoadout.elimEffect}`,
+      `tombstone:${currentLoadout.tombstone || 'classic_stone'}`,
       ...(currentCosmetics?.unlockedCosmetics || []),
     ]);
     return set;
@@ -102,6 +105,7 @@ export function AdminAvatarGearPanel({
       hat: { owned: 0, total: 0 },
       trail: { owned: 0, total: 0 },
       elimEffect: { owned: 0, total: 0 },
+      tombstone: { owned: 0, total: 0 },
     };
     for (const item of COSMETIC_CATALOG) {
       counts[item.category].total += 1;
@@ -183,8 +187,16 @@ export function AdminAvatarGearPanel({
       [item.category]: item.id,
     };
     const actionLabel =
-      item.id === 'none' || item.id === 'classic_sparks'
-        ? `Reset ${item.category === 'hat' ? 'hat' : item.category === 'trail' ? 'trail' : 'KO effect'} for ${target.displayName}.`
+      item.id === 'none' || item.id === 'classic_sparks' || item.id === 'classic_stone'
+        ? `Reset ${
+            item.category === 'hat'
+              ? 'hat'
+              : item.category === 'trail'
+                ? 'trail'
+                : item.category === 'elimEffect'
+                  ? 'KO effect'
+                  : 'tombstone'
+          } for ${target.displayName}.`
         : wasOwned
           ? `Equipped ${item.name} on ${target.displayName}.`
           : `Gave & equipped ${item.name} on ${target.displayName}.`;
@@ -203,13 +215,17 @@ export function AdminAvatarGearPanel({
     void runAction(
       'grant_all',
       { grantAll: true },
-      `Unlocked all Avatar Store hats, trails, and KO effects for ${target.displayName}.`,
+      `Unlocked all Avatar Store hats, trails, KO effects, and tombstones for ${target.displayName}.`,
     );
   };
 
   const equippedHatName = getCosmeticNameById('hat', currentLoadout.hat);
   const equippedTrailName = getCosmeticNameById('trail', currentLoadout.trail);
   const equippedElimName = getCosmeticNameById('elimEffect', currentLoadout.elimEffect);
+  const equippedTombstoneName = getCosmeticNameById(
+    'tombstone',
+    currentLoadout.tombstone || 'classic_stone',
+  );
 
   return (
     <div className="p-3.5 rounded-xl border border-cyan-400/35 bg-[#12131c]/95 space-y-3">
@@ -278,6 +294,9 @@ export function AdminAvatarGearPanel({
         <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10">
           KO: <strong className="text-white">{equippedElimName}</strong>
         </span>
+        <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10">
+          Grave: <strong className="text-white">{equippedTombstoneName}</strong>
+        </span>
       </div>
 
       {/* Category Tabs + Search */}
@@ -326,10 +345,12 @@ export function AdminAvatarGearPanel({
           const equipped =
             (item.category === 'hat' && currentLoadout.hat === item.id) ||
             (item.category === 'trail' && currentLoadout.trail === item.id) ||
-            (item.category === 'elimEffect' && currentLoadout.elimEffect === item.id);
+            (item.category === 'elimEffect' && currentLoadout.elimEffect === item.id) ||
+            (item.category === 'tombstone' && (currentLoadout.tombstone || 'classic_stone') === item.id);
           const isGiving = busyKey === `give:${itemKey}`;
           const isEquipping = busyKey === `equip:${itemKey}`;
-          const isDefaultReset = item.id === 'none' || item.id === 'classic_sparks';
+          const isDefaultReset =
+            item.id === 'none' || item.id === 'classic_sparks' || item.id === 'classic_stone';
 
           return (
             <div

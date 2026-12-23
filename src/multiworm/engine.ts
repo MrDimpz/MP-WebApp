@@ -1,25 +1,34 @@
+import {
+  ensurePublicLoadoutsLoaded,
+  resolvePlayerLoadoutForViewer,
+} from '@/lib/shortfuse-cosmetics';
+import type { TombstoneCosmeticId } from '@/wbr/types/game';
 import { MultiWormSoundEngine } from './soundEngine';
-import type {
-  AimHelpPopupState,
-  BannerState,
-  ChatFeedEntry,
-  CraterRecord,
-  KillFeedEntry,
-  MultiWormConfetti,
-  MultiWormFloatingText,
-  MultiWormHostHudSnapshot,
-  MultiWormOverlayPlayer,
-  MultiWormOverlaySnapshot,
-  MultiWormParticle,
-  MultiWormPhase,
-  MultiWormPlayer,
-  MultiWormRocket,
-  MultiWormSettings,
-  OverlayFxEvent,
-  RosterLineStyle,
-  RoundKillEntry,
-  RoundPopupState,
-  WormPalette,
+import { drawTombstoneOnCanvas, RANDOM_BOT_TOMBSTONES } from './tombstones';
+import {
+  MULTI_WORM_TEAMS,
+  type AimHelpPopupState,
+  type BannerState,
+  type ChatFeedEntry,
+  type CraterRecord,
+  type KillFeedEntry,
+  type MultiWormConfetti,
+  type MultiWormFloatingText,
+  type MultiWormHostHudSnapshot,
+  type MultiWormLandmine,
+  type MultiWormOverlayPlayer,
+  type MultiWormOverlaySnapshot,
+  type MultiWormParticle,
+  type MultiWormPhase,
+  type MultiWormPlayer,
+  type MultiWormRocket,
+  type MultiWormSettings,
+  type MultiWormTombstone,
+  type OverlayFxEvent,
+  type RosterLineStyle,
+  type RoundKillEntry,
+  type RoundPopupState,
+  type WormPalette,
 } from './types';
 
 // Exact 715:760 aspect ratio (1080 / 1148 ≈ 0.9408) so the game fills the
@@ -27,6 +36,7 @@ import type {
 export const MW_W = 1080;
 export const MW_H = 1148;
 export const MW_WATER_Y = 1020;
+export const MW_MIN_WATER_Y = 340;
 export const MW_GRAVITY = 610;
 export const MW_WORM_GRAVITY = 820;
 export const MW_WIND_ACCEL = 44;
@@ -178,6 +188,10 @@ export class MultiWormEngine {
     sequentialFire: false,
     aimCountdown: 20,
     explosionRadius: MW_CRATER_RADIUS,
+    startingHealth: 100,
+    explosionDamage: 65,
+    teamCount: 0,
+    friendlyFire: false,
     terrainVariance: 100,
     trajectoryLength: 50,
     showTopRoster: true,
@@ -198,6 +212,8 @@ export class MultiWormEngine {
   public aimTimeLeft = 20;
   private lastCountdownSec = 20;
   public players: MultiWormPlayer[] = [];
+  public tombstones: MultiWormTombstone[] = [];
+  public mines: MultiWormLandmine[] = [];
   public rockets: MultiWormRocket[] = [];
   public particles: MultiWormParticle[] = [];
   public confetti: MultiWormConfetti[] = [];
@@ -217,11 +233,20 @@ export class MultiWormEngine {
   public screenShake = 0;
   public banner: BannerState | null = null;
   public winner: MultiWormPlayer | null = null;
+  public winningTeamIndex: number | null = null;
   public isDraw = false;
+  public finalTwoRounds = 0;
+  public suddenDeathActive = false;
+  public risingWaterActive = false;
+  public waterY = MW_WATER_Y;
+  public targetWaterY = MW_WATER_Y;
+  public waterRiseStage = 0;
   private botCounter = 0;
+  private explosionDepth = 0;
 
   constructor() {
     if (typeof document !== 'undefined') {
+      void ensurePublicLoadoutsLoaded();
       this.terrainCanvas = document.createElement('canvas');
       this.terrainCanvas.width = MW_W;
       this.terrainCanvas.height = MW_H;
@@ -287,6 +312,8 @@ export class MultiWormEngine {
   public getHostHudSnapshot(): MultiWormHostHudSnapshot {
     const alive = this.players.filter((p) => p.alive);
     const aimedCount = alive.filter((p) => p.hasAimThisRound).length;
+    const winningTeam =
+      this.winningTeamIndex !== null ? MULTI_WORM_TEAMS[this.winningTeamIndex] || null : null;
     return {
       phase: this.phase,
       round: this.round,
@@ -297,8 +324,15 @@ export class MultiWormEngine {
       aliveCount: alive.length,
       totalCount: this.players.length,
       aimedCount,
+      finalTwoRounds: this.finalTwoRounds,
+      suddenDeathActive: this.suddenDeathActive,
+      risingWaterActive: this.risingWaterActive,
+      waterRiseLevel: Math.max(0, Math.round(MW_WATER_Y - this.waterY)),
+      activeMineCount: this.mines.length,
       hasWinner: Boolean(this.winner),
-      winnerName: this.winner ? this.winner.nickname : null,
+      winnerName: winningTeam ? winningTeam.name : this.winner ? this.winner.nickname : null,
+      winningTeamIndex: this.winningTeamIndex,
+      winningTeamName: winningTeam ? winningTeam.name : null,
       isDraw: this.isDraw,
       settings: { ...this.settings },
       chatLog: this.chatLog.slice(0, 18),
@@ -611,12 +645,12 @@ export class MultiWormEngine {
       });
     }
     this.windStreaks = [];
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 24; i++) {
       this.windStreaks.push({
         x: Math.random() * MW_W,
-        y: 140 + Math.random() * 540,
+        y: 140 + Math.random() * (MW_WATER_Y - 175),
         len: 40 + Math.random() * 85,
-        alpha: 0.14 + Math.random() * 0.2,
+        alpha: 0.14 + Math.random() * 0.22,
       });
     }
   }
@@ -628,6 +662,76 @@ export class MultiWormEngine {
     }
     const raw = (Math.random() * 10 - 5).toFixed(1);
     this.wind = parseFloat(raw);
+  }
+
+  /**
+   * Height-dependent wind acceleration: noticeably stronger near low terrain / sea level
+   * and gentler high in the sky so low-arc shots feel real surface gusts.
+   */
+  public getWindAccelAtY(y: number): number {
+    if (!this.settings.windEnabled || Math.abs(this.wind) < 0.01) return 0;
+    const depthFrac = Math.max(0, Math.min(1, (y - 120) / (MW_WATER_Y - 120)));
+    const heightMult = 0.62 + 1.18 * depthFrac;
+    return this.wind * MW_WIND_ACCEL * heightMult;
+  }
+
+  private resolvePlayerPalette(paletteIndex: number, teamIndex: number | null): WormPalette {
+    if (this.settings.teamCount > 0 && teamIndex !== null) {
+      const team = MULTI_WORM_TEAMS[teamIndex];
+      if (team) return team.palette;
+    }
+    return WORM_PALETTE[paletteIndex % WORM_PALETTE.length] || WORM_PALETTE[0];
+  }
+
+  private assignTeamForNewPlayer(): number | null {
+    const tc = this.settings.teamCount;
+    if (tc <= 0) return null;
+    const counts = new Array<number>(tc).fill(0);
+    for (const p of this.players) {
+      if (p.teamIndex !== null && p.teamIndex >= 0 && p.teamIndex < tc) {
+        counts[p.teamIndex] += 1;
+      }
+    }
+    let bestTeam = 0;
+    for (let i = 1; i < tc; i++) {
+      if (counts[i] < counts[bestTeam]) bestTeam = i;
+    }
+    return bestTeam;
+  }
+
+  public balanceTeams() {
+    const tc = this.settings.teamCount;
+    if (tc <= 0) {
+      for (const p of this.players) {
+        p.teamIndex = null;
+        p.palette = this.resolvePlayerPalette(p.paletteIndex, null);
+      }
+      this.markHudDirty(true);
+      return;
+    }
+    // Sort by horizontal position so teams are distributed evenly across the island
+    const ordered = this.players.slice().sort((a, b) => a.x - b.x);
+    ordered.forEach((p, idx) => {
+      const teamIdx = idx % tc;
+      p.teamIndex = teamIdx;
+      p.palette = this.resolvePlayerPalette(p.paletteIndex, teamIdx);
+    });
+    this.markHudDirty(true);
+  }
+
+  private resolveTombstoneForPlayer(
+    isBot: boolean,
+    tiktokUsername: string,
+    nickname: string
+  ): TombstoneCosmeticId {
+    if (isBot) {
+      return (
+        RANDOM_BOT_TOMBSTONES[Math.floor(Math.random() * RANDOM_BOT_TOMBSTONES.length)] ||
+        'classic_stone'
+      );
+    }
+    const loadout = resolvePlayerLoadoutForViewer(tiktokUsername, nickname);
+    return (loadout?.tombstone as TombstoneCosmeticId) || 'classic_stone';
   }
 
   public getWormScale(): number {
@@ -788,19 +892,25 @@ export class MultiWormEngine {
     }
     const spot = this.findSafeSpawnX();
     const paletteIndex = this.players.length % WORM_PALETTE.length;
-    const palette = WORM_PALETTE[paletteIndex];
+    const teamIndex = this.assignTeamForNewPlayer();
+    const palette = this.resolvePlayerPalette(paletteIndex, teamIndex);
+    const cleanHandle = (tiktokUsername || nickname).replace(/^@+/, '');
+    const tombstoneId = this.resolveTombstoneForPlayer(isBot, cleanHandle, nickname);
     const initialFacing: 1 | -1 = spot.x < MW_W * 0.5 ? 1 : -1;
     const initialAngle = 55;
     const initialWorldAngle = this.getWorldAngle(initialFacing, initialAngle);
+    const startHp = Math.max(1, Math.round(this.settings.startingHealth));
 
     const player: MultiWormPlayer = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       key,
       nickname,
-      tiktokUsername: (tiktokUsername || nickname).replace(/^@+/, ''),
+      tiktokUsername: cleanHandle,
       isBot,
       paletteIndex,
       palette,
+      teamIndex,
+      tombstoneId,
       avatarUrl: null,
       avatarImg: null,
       avatarLoaded: false,
@@ -809,6 +919,9 @@ export class MultiWormEngine {
       vx: 0,
       vy: 0,
       alive: true,
+      hp: startHp,
+      maxHp: startHp,
+      hurtFlash: 0,
       falling: true,
       ragdoll: false,
       splashedOut: false,
@@ -1043,7 +1156,16 @@ export class MultiWormEngine {
   }
 
   public assignBotAim(bot: MultiWormPlayer, silent = true) {
-    const targets = this.players.filter((p) => p.alive && p.id !== bot.id);
+    const enemyTargets = this.players.filter(
+      (p) =>
+        p.alive &&
+        p.id !== bot.id &&
+        (this.settings.teamCount === 0 || p.teamIndex !== bot.teamIndex)
+    );
+    const targets =
+      enemyTargets.length > 0
+        ? enemyTargets
+        : this.players.filter((p) => p.alive && p.id !== bot.id);
     let facing: 1 | -1 = bot.x < MW_W * 0.5 ? 1 : -1;
     let angle = 35 + Math.random() * 40;
     let power = 45 + Math.random() * 45;
@@ -1053,7 +1175,7 @@ export class MultiWormEngine {
       const dx = target.x - bot.x;
       facing = dx >= 0 ? 1 : -1;
       const baseArc = 36 + Math.random() * 34;
-      const windComp = this.settings.windEnabled ? -facing * this.wind * 1.8 : 0;
+      const windComp = this.settings.windEnabled ? -facing * this.wind * 2.1 : 0;
       angle = Math.max(12, Math.min(82, baseArc + windComp + (Math.random() - 0.5) * 14));
       const rad = (angle * Math.PI) / 180;
       const sin2 = Math.max(0.28, Math.abs(Math.sin(2 * rad)));
@@ -1079,6 +1201,8 @@ export class MultiWormEngine {
   public updateSettings(patch: Partial<MultiWormSettings>) {
     const prevVariance = this.settings.terrainVariance;
     const prevWindEnabled = this.settings.windEnabled;
+    const prevTeamCount = this.settings.teamCount;
+    const prevStartingHealth = this.settings.startingHealth;
     this.settings = { ...this.settings, ...patch };
 
     if (patch.aimCountdown !== undefined && this.phase === 'AIMING') {
@@ -1088,6 +1212,23 @@ export class MultiWormEngine {
     if (patch.windEnabled !== undefined && patch.windEnabled !== prevWindEnabled) {
       if (!this.settings.windEnabled) this.wind = 0;
       else if (this.wind === 0) this.rollWind();
+    }
+    if (patch.teamCount !== undefined && patch.teamCount !== prevTeamCount) {
+      this.balanceTeams();
+    }
+    if (patch.startingHealth !== undefined && patch.startingHealth !== prevStartingHealth) {
+      const nextMax = Math.max(1, Math.round(this.settings.startingHealth));
+      for (const p of this.players) {
+        if (!p.alive) continue;
+        if (!this.matchStarted || this.phase === 'JOINING') {
+          p.maxHp = nextMax;
+          p.hp = nextMax;
+        } else {
+          const ratio = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+          p.maxHp = nextMax;
+          p.hp = Math.max(1, Math.min(nextMax, Math.round(ratio * nextMax)));
+        }
+      }
     }
     if (patch.muted !== undefined && !this.isOverlayMode) {
       this.sfx.muted = this.settings.muted;
@@ -1103,14 +1244,48 @@ export class MultiWormEngine {
   }
 
   // ============================================================
-  // ROUND FLOW CONTROLS
+  // ROUND FLOW CONTROLS & SUDDEN DEATH SKY MINES
   // ============================================================
+
+  public dropSkyLandmines(count: number) {
+    const safeCount = Math.max(1, Math.min(12, Math.round(count)));
+    const margin = 88;
+    const span = MW_W - margin * 2;
+    for (let i = 0; i < safeCount; i++) {
+      const slotCenter = margin + ((i + 0.5) / safeCount) * span;
+      const jitter = (Math.random() - 0.5) * Math.min(72, span / safeCount);
+      const x = Math.max(60, Math.min(MW_W - 60, slotCenter + jitter));
+      this.mines.push({
+        id: `mine_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        x,
+        y: 135 + Math.random() * 90,
+        vx: (Math.random() - 0.5) * 65,
+        vy: 30 + Math.random() * 55,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 4,
+        settled: false,
+        disturbed: false,
+        armed: true,
+        settleTimer: 0,
+        pulsePhase: Math.random() * Math.PI * 2,
+        splashTriggered: false,
+        submerged: false,
+      });
+    }
+    this.markHudDirty(true);
+  }
 
   public startAimingPhase() {
     const alive = this.players.filter((p) => p.alive);
     if (alive.length < 2) {
       this.showBanner('NEED 2+ PLAYERS', 'Type !join or Fill +10 Bots', '#F6C915', 1.7);
       return;
+    }
+    if (this.settings.teamCount > 0) {
+      const teamsAlive = new Set(alive.map((p) => p.teamIndex).filter((t) => t !== null));
+      if (teamsAlive.size < 2) {
+        this.balanceTeams();
+      }
     }
     const isFirstRoundStart = !this.matchStarted && this.round === 1;
     if (isFirstRoundStart && this.onBeforeNextRoundCallback) {
@@ -1124,10 +1299,19 @@ export class MultiWormEngine {
     this.aimTimeLeft = this.settings.aimCountdown;
     this.lastCountdownSec = this.settings.aimCountdown;
     this.winner = null;
+    this.winningTeamIndex = null;
     this.isDraw = false;
     this.roundKills = [];
     this.roundPopup = null;
     this.rollWind();
+
+    // Refresh real players' Avatar Shop tombstones once public loadouts are available
+    for (const p of alive) {
+      if (!p.isBot) {
+        const resolved = this.resolveTombstoneForPlayer(false, p.tiktokUsername, p.nickname);
+        if (resolved) p.tombstoneId = resolved;
+      }
+    }
 
     alive.forEach((p) => {
       p.hasAimThisRound = false;
@@ -1137,7 +1321,56 @@ export class MultiWormEngine {
       }
     });
 
-    if (isFirstRoundStart) {
+    // Sudden Death Escalation:
+    // - After 3 rounds of final-2 survival: drop sky landmines!
+    // - After 5 rounds of survival: water rises each round until one worm drowns and there is a victor!
+    const triggerRisingWater =
+      (alive.length === 2 && this.finalTwoRounds >= 5) ||
+      (this.risingWaterActive && alive.length >= 2);
+    const triggerSkyMines = alive.length === 2 && this.finalTwoRounds >= 3;
+
+    if (triggerRisingWater) {
+      const firstRise = !this.risingWaterActive;
+      this.risingWaterActive = true;
+      this.suddenDeathActive = true;
+      this.waterRiseStage += 1;
+      const riseStep = firstRise ? 58 : 48;
+      this.targetWaterY = Math.max(MW_MIN_WATER_Y, this.targetWaterY - riseStep);
+      const dropCount = this.mines.length < 4 ? 2 : 0;
+      if (dropCount > 0) {
+        this.dropSkyLandmines(dropCount);
+      }
+      this.sfx.playWaterRise();
+      const totalRise = Math.round(MW_WATER_Y - this.targetWaterY);
+      this.addKillEntry(
+        `RISING TIDE! Water surged +${riseStep}px (total +${totalRise}px)!`,
+        '#38bdf8'
+      );
+      this.aimHelpPopup = null;
+      this.showBanner(
+        'RISING TIDE!',
+        `Water rising +${riseStep}px every round until a worm drowns!`,
+        '#38bdf8',
+        2.6
+      );
+    } else if (triggerSkyMines) {
+      const firstDrop = !this.suddenDeathActive;
+      this.suddenDeathActive = true;
+      const dropCount = firstDrop ? 6 : 3;
+      this.dropSkyLandmines(dropCount);
+      this.sfx.playMineAlert();
+      this.addKillEntry(
+        `SUDDEN DEATH! ${dropCount} sky landmines dropped!`,
+        '#ef4444'
+      );
+      this.aimHelpPopup = null;
+      this.showBanner(
+        'SUDDEN DEATH — SKY MINES!',
+        'Hit mines or blast them loose — they explode when they settle!',
+        '#ef4444',
+        2.6
+      );
+    } else if (isFirstRoundStart) {
       this.banner = null;
       this.aimHelpPopup = { timer: 14.0, maxTimer: 14.0 };
     } else {
@@ -1231,6 +1464,8 @@ export class MultiWormEngine {
 
   public clearLobby() {
     this.players = [];
+    this.tombstones = [];
+    this.mines = [];
     this.rockets = [];
     this.fireQueue = [];
     this.activeSequentialShooter = null;
@@ -1239,7 +1474,14 @@ export class MultiWormEngine {
     this.matchStarted = false;
     this.confetti = [];
     this.winner = null;
+    this.winningTeamIndex = null;
     this.isDraw = false;
+    this.finalTwoRounds = 0;
+    this.suddenDeathActive = false;
+    this.risingWaterActive = false;
+    this.waterY = MW_WATER_Y;
+    this.targetWaterY = MW_WATER_Y;
+    this.waterRiseStage = 0;
     this.phase = 'JOINING';
     this.round = 1;
     this.killFeed = [];
@@ -1257,6 +1499,8 @@ export class MultiWormEngine {
     this.generateTerrain();
     this.initSkyBackdrop();
     this.players = [];
+    this.tombstones = [];
+    this.mines = [];
     this.rockets = [];
     this.particles = [];
     this.confetti = [];
@@ -1273,7 +1517,14 @@ export class MultiWormEngine {
     this.phase = 'JOINING';
     this.round = 1;
     this.winner = null;
+    this.winningTeamIndex = null;
     this.isDraw = false;
+    this.finalTwoRounds = 0;
+    this.suddenDeathActive = false;
+    this.risingWaterActive = false;
+    this.waterY = MW_WATER_Y;
+    this.targetWaterY = MW_WATER_Y;
+    this.waterRiseStage = 0;
     this.screenShake = 0;
     this.rollWind();
     if (!keepEmpty) {
@@ -1325,6 +1576,7 @@ export class MultiWormEngine {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       ownerId: player.id,
       ownerName: player.nickname,
+      ownerTeam: player.teamIndex,
       color: player.palette.body,
       x: sx,
       y: sy,
@@ -1334,6 +1586,8 @@ export class MultiWormEngine {
       vy: -Math.sin(rad) * speed,
       age: 0,
       trailTimer: 0,
+      submerged: false,
+      splashTriggered: false,
     });
 
     player.recoil = 1.0;
@@ -1379,7 +1633,8 @@ export class MultiWormEngine {
     }
   }
 
-  private spawnSplash(x: number, _y: number, broadcast = true) {
+  private spawnSplash(x: number, y = this.waterY, broadcast = true) {
+    const sy = Number.isFinite(y) ? y : this.waterY;
     this.sfx.playSplash();
     for (let i = 0; i < 22; i++) {
       const a = -Math.PI * (0.15 + Math.random() * 0.7);
@@ -1387,7 +1642,7 @@ export class MultiWormEngine {
       this.particles.push({
         type: 'spark',
         x: x + (Math.random() - 0.5) * 24,
-        y: MW_WATER_Y,
+        y: sy,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
         r: 4 + Math.random() * 7,
@@ -1398,7 +1653,7 @@ export class MultiWormEngine {
       });
     }
     if (broadcast) {
-      this.pushFxEvent({ kind: 'splash', x, y: MW_WATER_Y });
+      this.pushFxEvent({ kind: 'splash', x, y: sy });
     }
   }
 
@@ -1512,15 +1767,37 @@ export class MultiWormEngine {
     }
   }
 
+  private spawnTombstoneForWorm(victim: MultiWormPlayer) {
+    if (victim.y >= this.waterY + 6) return;
+    const styleId = victim.isBot
+      ? victim.tombstoneId
+      : this.resolveTombstoneForPlayer(false, victim.tiktokUsername, victim.nickname);
+    this.tombstones.push({
+      id: `grave_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: victim.id,
+      nickname: victim.nickname,
+      styleId: styleId || 'classic_stone',
+      x: Math.max(24, Math.min(MW_W - 24, victim.x)),
+      y: victim.y,
+      vy: 0,
+      rot: (Math.random() - 0.5) * 0.14,
+      falling: true,
+      submerged: false,
+      splashTriggered: false,
+      accentColor: victim.palette.body,
+    });
+  }
+
   private eliminateWorm(
     victim: MultiWormPlayer,
     killerName: string | null,
-    reason: 'blast' | 'water' = 'blast',
+    reason: 'blast' | 'water' | 'mine' = 'blast',
     blastX = victim.x,
     blastY = victim.y
   ) {
     if (!victim.alive) return;
     victim.alive = false;
+    victim.hp = 0;
     victim.ragdoll = true;
 
     const dx = victim.x - blastX;
@@ -1531,7 +1808,7 @@ export class MultiWormEngine {
       victim.vx = (Math.random() - 0.5) * 90;
       victim.vy = 120;
       victim.vrot = (Math.random() - 0.5) * 6;
-      this.addKillEntry(`${victim.nickname} plunged into the sea`, '#7dd3fc');
+      this.addKillEntry(`${victim.nickname} drowned in the sea`, '#7dd3fc');
       this.roundKills.push({
         type: 'water',
         killer: null,
@@ -1539,8 +1816,11 @@ export class MultiWormEngine {
         killerColor: '#38bdf8',
         victimColor: victim.palette.body,
       });
-      this.addFloatingText(victim.x, MW_WATER_Y - 30, 'SPLASH!', '#38bdf8', 30);
+      this.addFloatingText(victim.x, this.waterY - 30, 'SPLASH!', '#38bdf8', 30);
     } else {
+      // Drop the player's equipped Avatar Shop tombstone at their death spot
+      this.spawnTombstoneForWorm(victim);
+
       const launchSpeed = 420 + Math.random() * 240;
       victim.vx = (dx / dist) * launchSpeed * 0.85 + (Math.random() - 0.5) * 180;
       victim.vy = -440 - Math.random() * 260;
@@ -1548,7 +1828,17 @@ export class MultiWormEngine {
       this.sfx.playElimination();
       this.spawnElimBurst(victim.x, victim.y, victim.palette.body);
 
-      if (killerName && killerName.toLowerCase() === victim.nickname.toLowerCase()) {
+      if (reason === 'mine') {
+        this.addKillEntry(`${victim.nickname} stepped on a Sky Mine!`, '#fb7185');
+        this.roundKills.push({
+          type: 'mine',
+          killer: 'Sky Mine',
+          victim: victim.nickname,
+          killerColor: '#ef4444',
+          victimColor: victim.palette.body,
+        });
+        this.addFloatingText(victim.x, victim.y - 42, 'MINE KO!', '#ef4444', 32);
+      } else if (killerName && killerName.toLowerCase() === victim.nickname.toLowerCase()) {
         this.addKillEntry(`${victim.nickname} self-KO'd!`, '#fcd34d');
         this.roundKills.push({
           type: 'self',
@@ -1585,35 +1875,117 @@ export class MultiWormEngine {
     this.markHudDirty(true);
   }
 
-  private explode(x: number, y: number, rocket: MultiWormRocket | null) {
-    const craterR = this.settings.explosionRadius;
+  private explode(
+    x: number,
+    y: number,
+    rocket: MultiWormRocket | null,
+    options?: { isMine?: boolean; isMidAir?: boolean; radiusOverride?: number }
+  ) {
+    const craterR = options?.radiusOverride ?? this.settings.explosionRadius;
     const blastR = Math.round(craterR * 1.28);
     this.carveCrater(x, y, craterR);
-    this.sfx.playExplosion();
+    if (!options?.isMidAir) {
+      this.sfx.playExplosion();
+    }
     this.spawnExplosionFx(x, y, craterR);
     this.pushFxEvent({ kind: 'explosion', x, y, r: craterR });
 
+    const baseDamage = options?.isMine
+      ? Math.max(this.settings.explosionDamage, 75)
+      : Math.max(1, this.settings.explosionDamage);
+
     let killsThisBlast = 0;
     const scale = this.getWormScale();
+    const maxHitR = blastR + 14 * scale;
+
     for (const p of this.players) {
       if (!p.alive) continue;
       if (!this.settings.selfDamage && rocket && p.id === rocket.ownerId) continue;
+      if (
+        this.settings.teamCount > 0 &&
+        !this.settings.friendlyFire &&
+        rocket &&
+        rocket.ownerTeam !== null &&
+        p.teamIndex === rocket.ownerTeam &&
+        p.id !== rocket.ownerId
+      ) {
+        continue;
+      }
+
       const wy = p.y - 14 * scale;
-      const dist = Math.hypot(p.x - x, wy - y);
-      if (dist <= blastR + 14 * scale) {
-        this.eliminateWorm(p, rocket ? rocket.ownerName : null, 'blast', x, y);
-        killsThisBlast += 1;
+      const dx = p.x - x;
+      const dy = wy - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= maxHitR) {
+        const falloff = Math.max(0.4, 1 - (dist / Math.max(1, maxHitR)) * 0.6);
+        const dmg = Math.max(1, Math.round(baseDamage * falloff));
+        p.hp = Math.max(0, p.hp - dmg);
+        p.hurtFlash = 1.0;
+
+        if (p.hp <= 0) {
+          this.eliminateWorm(
+            p,
+            rocket ? rocket.ownerName : null,
+            options?.isMine ? 'mine' : 'blast',
+            x,
+            y
+          );
+          killsThisBlast += 1;
+        } else {
+          // Surviving hit: play damage thump, show -HP floating text, and apply knockback!
+          this.sfx.playDamageHit();
+          this.addFloatingText(p.x, p.y - 44 * scale, `-${dmg} HP`, '#fbbf24', 24);
+          const safeDist = Math.max(10, dist);
+          const kb = (220 + 200 * falloff);
+          p.vx += (dx / safeDist) * kb * 0.72;
+          p.vy = Math.min(p.vy, -(210 + 180 * falloff));
+          p.falling = true;
+        }
+      }
+    }
+
+    // Shockwave interaction with active landmines
+    if (this.mines.length > 0 && this.explosionDepth < 8) {
+      const chainDetonate: Array<{ x: number; y: number }> = [];
+      const shockR = blastR * 2.25;
+      for (let i = this.mines.length - 1; i >= 0; i--) {
+        const m = this.mines[i];
+        const mdx = m.x - x;
+        const mdy = m.y - y;
+        const mdist = Math.hypot(mdx, mdy);
+        if (mdist <= craterR * 0.85) {
+          chainDetonate.push({ x: m.x, y: m.y });
+          this.mines.splice(i, 1);
+        } else if (mdist <= shockR) {
+          const frac = 1 - mdist / shockR;
+          const safeD = Math.max(12, mdist);
+          const impulse = 320 + 540 * frac;
+          m.vx += (mdx / safeD) * impulse + (Math.random() - 0.5) * 60;
+          m.vy += (mdy / safeD) * impulse - (250 + 230 * frac);
+          m.vrot = (m.vx >= 0 ? 1 : -1) * (6 + Math.random() * 9);
+          m.settled = false;
+          m.disturbed = true;
+          m.settleTimer = 0;
+        }
+      }
+      if (chainDetonate.length > 0) {
+        this.explosionDepth += 1;
+        for (const pt of chainDetonate) {
+          this.explode(pt.x, pt.y, null, { isMine: true });
+        }
+        this.explosionDepth -= 1;
       }
     }
 
     if (killsThisBlast >= 2) {
       this.showBanner(
         killsThisBlast >= 3 ? `${killsThisBlast}x MEGA KO!` : 'DOUBLE KO!',
-        rocket ? `by ${rocket.ownerName}` : '',
+        rocket ? `by ${rocket.ownerName}` : options?.isMine ? 'Sky Mine Chain!' : '',
         '#fb7185',
         1.4
       );
     }
+    this.markHudDirty();
   }
 
   // ============================================================
@@ -1625,27 +1997,39 @@ export class MultiWormEngine {
     this.updateAmbientVisuals(dt);
 
     if (this.isOverlayMode) {
+      // Smoothly interpolate rising water level in overlay
+      if (Math.abs(this.waterY - this.targetWaterY) > 0.3) {
+        this.waterY += (this.targetWaterY - this.waterY) * Math.min(1, dt * 8);
+      } else {
+        this.waterY = this.targetWaterY;
+      }
+
       // Smoothly extrapolate live rockets and animate worms/particles between network snapshots
-      const windAx = this.settings.windEnabled ? this.wind * MW_WIND_ACCEL : 0;
       for (const r of this.rockets) {
-        r.vx += windAx * dt;
-        r.vy += MW_GRAVITY * dt;
+        if (r.submerged || r.y >= this.waterY) {
+          r.vx *= Math.max(0, 1 - 2.4 * dt);
+          r.vy += MW_GRAVITY * 0.35 * dt;
+        } else {
+          r.vx += this.getWindAccelAtY(r.y) * dt;
+          r.vy += MW_GRAVITY * dt;
+        }
         r.x += r.vx * dt;
         r.y += r.vy * dt;
         r.trailTimer -= dt;
-        if (r.trailTimer <= 0 && r.y > -40 && r.y < MW_WATER_Y) {
-          r.trailTimer = 0.022;
+        if (r.trailTimer <= 0 && r.y > -40 && r.y < MW_H - 10) {
+          r.trailTimer = r.y >= this.waterY ? 0.03 : 0.022;
+          const isSub = r.y >= this.waterY;
           this.particles.push({
             type: 'smoke',
             x: r.x,
             y: r.y,
-            vx: (Math.random() - 0.5) * 18 + windAx * 0.08,
-            vy: (Math.random() - 0.5) * 18 - 10,
-            r: 5 + Math.random() * 5,
-            color: 'rgba(241, 245, 249, 0.75)',
+            vx: (Math.random() - 0.5) * 18 + (isSub ? 0 : this.getWindAccelAtY(r.y) * 0.08),
+            vy: isSub ? -35 - Math.random() * 25 : (Math.random() - 0.5) * 18 - 10,
+            r: isSub ? 3.5 + Math.random() * 3.5 : 5 + Math.random() * 5,
+            color: isSub ? 'rgba(224, 242, 254, 0.72)' : 'rgba(241, 245, 249, 0.75)',
             life: 0.32 + Math.random() * 0.22,
             maxLife: 0.54,
-            gravity: -18,
+            gravity: isSub ? -42 : -18,
           });
         }
       }
@@ -1663,6 +2047,7 @@ export class MultiWormEngine {
       for (const p of this.players) {
         p.aimFlash = Math.max(0, p.aimFlash - dt * 2.4);
         p.recoil = Math.max(0, p.recoil - dt * 5.5);
+        p.hurtFlash = Math.max(0, p.hurtFlash - dt * 2.6);
         const targetWorldAngle = this.getWorldAngle(p.facing, p.angle);
         p.displayAngle += (targetWorldAngle - p.displayAngle) * Math.min(1, dt * 14);
         if (p.alive) {
@@ -1675,6 +2060,26 @@ export class MultiWormEngine {
         }
       }
       return;
+    }
+
+    // Smoothly animate Rising Tide toward targetWaterY (host)
+    if (this.waterY > this.targetWaterY && !this.winner && !this.isDraw) {
+      this.waterY = Math.max(this.targetWaterY, this.waterY - 52 * dt);
+      if (Math.random() < 0.35) {
+        this.particles.push({
+          type: 'spark',
+          x: 24 + Math.random() * (MW_W - 48),
+          y: this.waterY + 2,
+          vx: (Math.random() - 0.5) * 35,
+          vy: -35 - Math.random() * 45,
+          r: 3 + Math.random() * 4,
+          color: '#e0f2fe',
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          gravity: 140,
+        });
+      }
+      this.markHudDirty();
     }
 
     // Banner timer
@@ -1750,16 +2155,22 @@ export class MultiWormEngine {
       }
     }
 
-    // Rockets physics
-    const windAx = this.settings.windEnabled ? this.wind * MW_WIND_ACCEL : 0;
+    // Rockets physics (with height-dependent wind, underwater terrain destruction & mine impacts)
     const wormScale = this.getWormScale();
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const r = this.rockets[i];
       r.age += dt;
       r.prevX = r.x;
       r.prevY = r.y;
-      r.vx += windAx * dt;
-      r.vy += MW_GRAVITY * dt;
+
+      const windAx = r.submerged ? 0 : this.getWindAccelAtY(r.y);
+      if (r.submerged) {
+        r.vx *= Math.max(0, 1 - 2.4 * dt);
+        r.vy += MW_GRAVITY * 0.35 * dt;
+      } else {
+        r.vx += windAx * dt;
+        r.vy += MW_GRAVITY * dt;
+      }
 
       const dx = r.vx * dt;
       const dy = r.vy * dt;
@@ -1767,7 +2178,8 @@ export class MultiWormEngine {
       const steps = Math.max(1, Math.ceil(dist / 5));
 
       let hit = false;
-      let splashed = false;
+      let hitMineIndex = -1;
+      let sunkOut = false;
       let hitX = r.x;
       let hitY = r.y;
 
@@ -1781,11 +2193,17 @@ export class MultiWormEngine {
           hitY = sy;
           break;
         }
-        if (sy >= MW_WATER_Y) {
-          splashed = true;
-          hitX = sx;
-          hitY = MW_WATER_Y;
+        if (sy >= MW_H - 4 || r.age > 9) {
+          sunkOut = true;
           break;
+        }
+        // Rockets entering water splash & dive underwater so they can destroy terrain below water level!
+        if (sy >= this.waterY && !r.splashTriggered) {
+          r.splashTriggered = true;
+          r.submerged = true;
+          this.spawnSplash(sx, this.waterY);
+          r.vx *= 0.62;
+          r.vy *= 0.62;
         }
         if (sy >= 0 && this.isSolid(sx, sy)) {
           hit = true;
@@ -1794,11 +2212,33 @@ export class MultiWormEngine {
           break;
         }
 
+        // Direct hit on any active landmine -> detonate immediately!
+        for (let mi = 0; mi < this.mines.length; mi++) {
+          const m = this.mines[mi];
+          if (Math.hypot(m.x - sx, m.y - sy) <= 18) {
+            hit = true;
+            hitMineIndex = mi;
+            hitX = m.x;
+            hitY = m.y;
+            break;
+          }
+        }
+        if (hit) break;
+
         const hitRadius = 19 * wormScale;
         for (const p of this.players) {
           if (!p.alive) continue;
           if (p.id === r.ownerId && r.age < 0.16) continue;
           if (!this.settings.selfDamage && p.id === r.ownerId) continue;
+          if (
+            this.settings.teamCount > 0 &&
+            !this.settings.friendlyFire &&
+            r.ownerTeam !== null &&
+            p.teamIndex === r.ownerTeam &&
+            p.id !== r.ownerId
+          ) {
+            continue;
+          }
           const wy = p.y - 16 * wormScale;
           if (Math.hypot(p.x - sx, wy - sy) <= hitRadius) {
             hit = true;
@@ -1810,47 +2250,291 @@ export class MultiWormEngine {
         if (hit) break;
       }
 
-      if (splashed) {
-        this.spawnSplash(hitX, hitY);
+      if (sunkOut) {
         this.rockets.splice(i, 1);
         continue;
       }
       if (hit) {
-        this.explode(hitX, hitY, r);
         this.rockets.splice(i, 1);
+        if (hitMineIndex >= 0 && hitMineIndex < this.mines.length) {
+          this.mines.splice(hitMineIndex, 1);
+          this.explode(hitX, hitY, r, { isMine: true });
+        } else {
+          this.explode(hitX, hitY, r);
+        }
         continue;
       }
 
       r.x += dx;
       r.y += dy;
 
-      if (r.vy > 120 && r.y > 80 && r.y < MW_WATER_Y - 100) {
+      if (!r.submerged && r.vy > 120 && r.y > 80 && r.y < this.waterY - 100) {
         this.sfx.playWhistle(Math.min(1, r.vy / 800));
       }
 
       r.trailTimer -= dt;
       if (r.trailTimer <= 0 && r.y > -40) {
-        r.trailTimer = 0.018;
+        r.trailTimer = r.submerged ? 0.026 : 0.018;
         this.particles.push({
           type: 'smoke',
           x: r.x,
           y: r.y,
           vx: (Math.random() - 0.5) * 18 + windAx * 0.08,
-          vy: (Math.random() - 0.5) * 18 - 10,
-          r: 5 + Math.random() * 5,
-          color: 'rgba(241, 245, 249, 0.75)',
+          vy: r.submerged ? -40 - Math.random() * 26 : (Math.random() - 0.5) * 18 - 10,
+          r: r.submerged ? 3.5 + Math.random() * 3.5 : 5 + Math.random() * 5,
+          color: r.submerged ? 'rgba(224, 242, 254, 0.78)' : 'rgba(241, 245, 249, 0.75)',
           life: 0.32 + Math.random() * 0.25,
           maxLife: 0.57,
-          gravity: -18,
+          gravity: r.submerged ? -45 : -18,
         });
       }
     }
 
-    // Worms gravity, blinking, bazooka swing, ragdoll
+    // Mid-air projectile-vs-projectile collisions: colliding rockets blow each other up!
+    if (this.rockets.length >= 2) {
+      const collidedIndices = new Set<number>();
+      const clashPoints: Array<{ x: number; y: number }> = [];
+      for (let i = 0; i < this.rockets.length; i++) {
+        if (collidedIndices.has(i)) continue;
+        const r1 = this.rockets[i];
+        for (let j = i + 1; j < this.rockets.length; j++) {
+          if (collidedIndices.has(j)) continue;
+          const r2 = this.rockets[j];
+          if (r1.ownerId === r2.ownerId && Math.min(r1.age, r2.age) < 0.14) continue;
+          if (Math.hypot(r1.x - r2.x, r1.y - r2.y) <= 22) {
+            collidedIndices.add(i);
+            collidedIndices.add(j);
+            clashPoints.push({ x: (r1.x + r2.x) * 0.5, y: (r1.y + r2.y) * 0.5 });
+            break;
+          }
+        }
+      }
+      if (collidedIndices.size > 0) {
+        this.rockets = this.rockets.filter((_, idx) => !collidedIndices.has(idx));
+        for (const pt of clashPoints) {
+          this.sfx.playMidAirClash();
+          this.pushFxEvent({ kind: 'midair', x: pt.x, y: pt.y });
+          this.addFloatingText(pt.x, pt.y - 18, 'MID-AIR!', '#fde047', 30);
+          this.explode(pt.x, pt.y, null, {
+            isMidAir: true,
+            radiusOverride: Math.round(this.settings.explosionRadius * 0.85),
+          });
+        }
+      }
+    }
+
+    // Tombstones physics: drop with destroyed terrain, splash and sink if falling into water
+    for (let i = this.tombstones.length - 1; i >= 0; i--) {
+      const t = this.tombstones[i];
+      const supported =
+        this.isSolid(t.x, t.y + 1) ||
+        this.isSolid(t.x - 4, t.y + 2) ||
+        this.isSolid(t.x + 4, t.y + 2);
+      if (!supported) {
+        t.falling = true;
+        if (t.submerged) {
+          t.vy = Math.min(95, t.vy + 180 * dt);
+        } else {
+          t.vy += MW_WORM_GRAVITY * dt;
+        }
+        const moveY = t.vy * dt;
+        const steps = Math.max(1, Math.ceil(Math.abs(moveY) / 3));
+        let landed = false;
+        for (let s = 1; s <= steps; s++) {
+          const testY = t.y + (moveY * s) / steps;
+          if (testY >= this.waterY && !t.splashTriggered) {
+            t.splashTriggered = true;
+            t.submerged = true;
+            t.vy *= 0.3;
+            this.spawnSplash(t.x, this.waterY);
+          }
+          if (testY >= MW_H - 10) {
+            t.y = MW_H - 10;
+            t.vy = 0;
+            t.falling = false;
+            landed = true;
+            break;
+          }
+          if (
+            this.isSolid(t.x, testY + 1) ||
+            this.isSolid(t.x - 4, testY + 1) ||
+            this.isSolid(t.x + 4, testY + 1)
+          ) {
+            t.y = Math.floor(testY);
+            t.vy = 0;
+            t.falling = false;
+            landed = true;
+            break;
+          }
+        }
+        if (!landed) {
+          t.y += moveY;
+        }
+      } else {
+        t.falling = false;
+        t.vy = 0;
+        if (t.y >= this.waterY) {
+          t.submerged = true;
+        }
+      }
+    }
+
+    // Sudden Death Landmines physics: drop, shockwave launch, wall bounces & settle detonation!
+    let anyActiveMines = false;
+    const minesToDetonate: Array<{ x: number; y: number }> = [];
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const m = this.mines[i];
+      m.pulsePhase += dt * 7;
+
+      // Check if an alive worm is touching an armed mine
+      let wormTriggered = false;
+      if (m.armed) {
+        for (const p of this.players) {
+          if (!p.alive) continue;
+          const wy = p.y - 14 * wormScale;
+          if (Math.hypot(p.x - m.x, wy - m.y) <= 20 * wormScale) {
+            wormTriggered = true;
+            break;
+          }
+        }
+      }
+      if (wormTriggered) {
+        minesToDetonate.push({ x: m.x, y: m.y });
+        this.mines.splice(i, 1);
+        continue;
+      }
+
+      if (m.settled) {
+        const hasGround =
+          this.isSolid(m.x, m.y + 5) ||
+          this.isSolid(m.x - 5, m.y + 6) ||
+          this.isSolid(m.x + 5, m.y + 6);
+        if (!hasGround) {
+          m.settled = false;
+          m.disturbed = true;
+          m.settleTimer = 0;
+        }
+      }
+
+      if (!m.settled) {
+        if (m.disturbed || this.phase === 'FIRING') {
+          anyActiveMines = true;
+        }
+        if (m.submerged) {
+          m.vx *= Math.max(0, 1 - 3.0 * dt);
+          m.vy = Math.min(180, m.vy + 260 * dt);
+        } else {
+          m.vy += MW_WORM_GRAVITY * dt;
+          m.vx *= Math.max(0, 1 - 0.25 * dt);
+        }
+
+        const nextX = m.x + m.vx * dt;
+        const nextY = m.y + m.vy * dt;
+        m.rot += m.vrot * dt;
+
+        // Bounce off left & right arena walls
+        if (nextX <= 14) {
+          m.x = 14;
+          m.vx = Math.abs(m.vx) * 0.78;
+          m.vrot = -m.vrot * 0.85;
+          this.sfx.playMineBounce();
+        } else if (nextX >= MW_W - 14) {
+          m.x = MW_W - 14;
+          m.vx = -Math.abs(m.vx) * 0.78;
+          m.vrot = -m.vrot * 0.85;
+          this.sfx.playMineBounce();
+        } else {
+          m.x = nextX;
+        }
+
+        if (nextY >= this.waterY && !m.splashTriggered) {
+          m.splashTriggered = true;
+          m.submerged = true;
+          m.vx *= 0.5;
+          m.vy *= 0.45;
+          this.spawnSplash(m.x, this.waterY);
+        }
+
+        if (nextY >= MW_H - 8) {
+          if (m.disturbed) {
+            minesToDetonate.push({ x: m.x, y: MW_H - 12 });
+          }
+          this.mines.splice(i, 1);
+          continue;
+        }
+
+        // Step vertically for crisp terrain contact
+        const moveY = nextY - m.y;
+        const steps = Math.max(1, Math.ceil(Math.abs(moveY) / 4));
+        let touchedTerrain = false;
+        let landY = nextY;
+        if (m.vy >= 0) {
+          for (let s = 1; s <= steps; s++) {
+            const testY = m.y + (moveY * s) / steps;
+            if (
+              this.isSolid(m.x, testY + 8) ||
+              this.isSolid(m.x - 5, testY + 8) ||
+              this.isSolid(m.x + 5, testY + 8)
+            ) {
+              touchedTerrain = true;
+              landY = Math.floor(testY);
+              break;
+            }
+          }
+        }
+
+        if (touchedTerrain) {
+          m.y = landY;
+          if (m.disturbed) {
+            // Disturbed/shockwaved mines bounce if fast, then explode as soon as they land & settle!
+            if (Math.abs(m.vy) > 210 && !m.submerged) {
+              m.vy = -m.vy * 0.44;
+              m.vx *= 0.72;
+              m.vrot *= 0.75;
+              this.sfx.playMineBounce();
+            } else {
+              m.vy = 0;
+              m.vx *= 0.55;
+              m.vrot *= 0.5;
+              m.settleTimer += dt;
+              if (Math.abs(m.vx) < 95 || m.settleTimer >= 0.14) {
+                minesToDetonate.push({ x: m.x, y: m.y });
+                this.mines.splice(i, 1);
+                continue;
+              }
+            }
+          } else {
+            // Initial sky drop settles armed on terrain
+            m.vy = 0;
+            m.vx = 0;
+            m.vrot = 0;
+            m.settled = true;
+            m.armed = true;
+          }
+        } else {
+          m.y = nextY;
+          // Sidewall terrain deflection when flying horizontally
+          if (m.disturbed && Math.abs(m.vx) > 60 && this.isSolid(m.x + Math.sign(m.vx) * 9, m.y)) {
+            m.vx = -m.vx * 0.58;
+            this.sfx.playMineBounce();
+          }
+        }
+      }
+    }
+
+    if (minesToDetonate.length > 0) {
+      for (const pt of minesToDetonate) {
+        this.explode(pt.x, pt.y, null, { isMine: true });
+      }
+    }
+
+    // Worms gravity, knockback, blinking, bazooka swing, drowning, ragdoll
     let anyFalling = false;
+    let anyDrownedThisTick = false;
     for (const p of this.players) {
       p.aimFlash = Math.max(0, p.aimFlash - dt * 2.4);
       p.recoil = Math.max(0, p.recoil - dt * 5.5);
+      p.hurtFlash = Math.max(0, p.hurtFlash - dt * 2.6);
 
       const targetWorldAngle = this.getWorldAngle(p.facing, p.angle);
       p.displayAngle += (targetWorldAngle - p.displayAngle) * Math.min(1, dt * 14);
@@ -1863,34 +2547,59 @@ export class MultiWormEngine {
         }
         if (p.blinkDuration > 0) p.blinkDuration -= dt;
 
-        const supported =
-          this.isSolid(p.x, p.y + 1) ||
-          this.isSolid(p.x - 5, p.y + 2) ||
-          this.isSolid(p.x + 5, p.y + 2);
+        // Drown any worm whose terrain was blasted down into the sea or submerged by Rising Tide!
+        if (p.y >= this.waterY + 8) {
+          p.y = this.waterY + 8;
+          this.spawnSplash(p.x, this.waterY);
+          this.eliminateWorm(p, null, 'water');
+          anyDrownedThisTick = true;
+          continue;
+        }
 
-        if (!supported) {
+        const supported =
+          p.vy >= 0 &&
+          (this.isSolid(p.x, p.y + 1) ||
+            this.isSolid(p.x - 5, p.y + 2) ||
+            this.isSolid(p.x + 5, p.y + 2));
+
+        if (!supported || Math.abs(p.vx) > 8) {
           p.falling = true;
           anyFalling = true;
+
+          // Horizontal knockback integration with arena wall clamp & terrain stop
+          if (Math.abs(p.vx) > 1) {
+            const nextX = Math.max(16, Math.min(MW_W - 16, p.x + p.vx * dt));
+            if (!this.isSolid(nextX, p.y - 10)) {
+              p.x = nextX;
+            } else {
+              p.vx *= -0.25;
+            }
+            p.vx *= Math.max(0, 1 - 1.4 * dt);
+          }
+
           p.vy += MW_WORM_GRAVITY * dt;
           const moveY = p.vy * dt;
           const stepCount = Math.max(1, Math.ceil(Math.abs(moveY) / 3));
           let landed = false;
           for (let s = 1; s <= stepCount; s++) {
             const testY = p.y + (moveY * s) / stepCount;
-            if (testY >= MW_WATER_Y + 8) {
-              p.y = MW_WATER_Y + 8;
-              this.spawnSplash(p.x, MW_WATER_Y);
+            if (testY >= this.waterY + 8) {
+              p.y = this.waterY + 8;
+              this.spawnSplash(p.x, this.waterY);
               this.eliminateWorm(p, null, 'water');
+              anyDrownedThisTick = true;
               landed = true;
               break;
             }
             if (
-              this.isSolid(p.x, testY + 1) ||
-              this.isSolid(p.x - 4, testY + 1) ||
-              this.isSolid(p.x + 4, testY + 1)
+              p.vy >= 0 &&
+              (this.isSolid(p.x, testY + 1) ||
+                this.isSolid(p.x - 4, testY + 1) ||
+                this.isSolid(p.x + 4, testY + 1))
             ) {
               p.y = Math.floor(testY);
               p.vy = 0;
+              p.vx = 0;
               p.falling = false;
               landed = true;
               break;
@@ -1902,10 +2611,17 @@ export class MultiWormEngine {
         } else {
           p.falling = false;
           p.vy = 0;
+          p.vx = 0;
           let lift = 0;
           while (this.isSolid(p.x, p.y) && lift < 8) {
             p.y -= 1;
             lift += 1;
+          }
+          if (p.y >= this.waterY + 8) {
+            p.y = this.waterY + 8;
+            this.spawnSplash(p.x, this.waterY);
+            this.eliminateWorm(p, null, 'water');
+            anyDrownedThisTick = true;
           }
         }
       } else if (p.ragdoll) {
@@ -1913,9 +2629,9 @@ export class MultiWormEngine {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vrot * dt;
-        if (p.y > MW_WATER_Y + 18 && p.vy > 0 && !p.splashedOut) {
+        if (p.y > this.waterY + 18 && p.vy > 0 && !p.splashedOut) {
           p.splashedOut = true;
-          this.spawnSplash(Math.max(40, Math.min(MW_W - 40, p.x)), MW_WATER_Y);
+          this.spawnSplash(Math.max(40, Math.min(MW_W - 40, p.x)), this.waterY);
         }
         if (p.y > MW_H + 180 || p.x < -180 || p.x > MW_W + 180) {
           p.ragdoll = false;
@@ -1923,11 +2639,33 @@ export class MultiWormEngine {
       }
     }
 
+    // Immediate victor/draw check when Rising Tide drowns a worm during AIMING
+    if (anyDrownedThisTick && this.phase === 'AIMING' && !this.winner && !this.isDraw) {
+      const aliveNow = this.players.filter((p) => p.alive);
+      const teamMode = this.settings.teamCount > 0;
+      const aliveTeamIds = teamMode
+        ? Array.from(
+            new Set(aliveNow.map((p) => p.teamIndex).filter((t): t is number => t !== null))
+          )
+        : [];
+      if (
+        aliveNow.length === 0 ||
+        (!teamMode && aliveNow.length === 1) ||
+        (teamMode && aliveTeamIds.length <= 1)
+      ) {
+        this.targetWaterY = this.waterY;
+        this.aimHelpPopup = null;
+        this.finishFiringPhase();
+        return;
+      }
+    }
+
     // End of FIRING phase check
     if (this.phase === 'FIRING') {
       const allLaunched = this.preFirePause <= 0 && this.fireQueue.length === 0;
       const allRocketsGone = this.rockets.length === 0;
-      if (allLaunched && allRocketsGone && !anyFalling) {
+      const waterSettled = this.waterY <= this.targetWaterY + 0.5;
+      if (allLaunched && allRocketsGone && !anyFalling && !anyActiveMines && waterSettled) {
         this.firingSettleTimer += dt;
         if (this.firingSettleTimer >= 0.65) {
           this.finishFiringPhase();
@@ -1952,7 +2690,9 @@ export class MultiWormEngine {
 
     if (this.settings.windEnabled && Math.abs(this.wind) > 0.2) {
       for (const ws of this.windStreaks) {
-        ws.x += this.wind * 75 * dt;
+        const depthFrac = Math.max(0, Math.min(1, (ws.y - 120) / (MW_WATER_Y - 120)));
+        const heightMult = 0.62 + 1.18 * depthFrac;
+        ws.x += this.wind * 75 * heightMult * dt;
         if (ws.x > MW_W + 100) ws.x = -100;
         if (ws.x < -100) ws.x = MW_W + 100;
       }
@@ -2005,17 +2745,53 @@ export class MultiWormEngine {
       openedAt: this.time,
     };
 
-    if (alive.length === 1) {
-      this.winner = alive[0];
+    const teamMode = this.settings.teamCount > 0;
+    const aliveTeamIds = teamMode
+      ? Array.from(new Set(alive.map((p) => p.teamIndex).filter((t): t is number => t !== null)))
+      : [];
+
+    if (alive.length === 0) {
+      this.winner = null;
+      this.winningTeamIndex = null;
+      this.isDraw = true;
+      this.finalTwoRounds = 0;
+      this.targetWaterY = this.waterY;
+      this.onVictoryCallback?.(null, this.round, this.matchNumber, true, this.players);
+    } else if (teamMode && aliveTeamIds.length === 1) {
+      const winTeamIdx = aliveTeamIds[0];
+      const teamCfg = MULTI_WORM_TEAMS[winTeamIdx];
+      const topTeamSurvivor = alive
+        .slice()
+        .sort((a, b) => b.kills - a.kills || b.hp - a.hp)[0];
+      this.winningTeamIndex = winTeamIdx;
+      this.winner = topTeamSurvivor;
       this.isDraw = false;
+      this.finalTwoRounds = 0;
+      this.targetWaterY = this.waterY;
+      this.sfx.playVictory();
+      this.spawnVictoryConfetti(120);
+      this.addKillEntry(
+        `${teamCfg ? teamCfg.name : 'TEAM'} WON THE MATCH!`,
+        teamCfg ? teamCfg.accent : '#F6C915'
+      );
+      this.onVictoryCallback?.(this.winner, this.round, this.matchNumber, false, this.players);
+    } else if (!teamMode && alive.length === 1) {
+      this.winner = alive[0];
+      this.winningTeamIndex = null;
+      this.isDraw = false;
+      this.finalTwoRounds = 0;
+      this.targetWaterY = this.waterY;
       this.sfx.playVictory();
       this.spawnVictoryConfetti(120);
       this.addKillEntry(`${this.winner.nickname} WON THE MATCH!`, '#F6C915');
       this.onVictoryCallback?.(this.winner, this.round, this.matchNumber, false, this.players);
-    } else if (alive.length === 0) {
-      this.winner = null;
-      this.isDraw = true;
-      this.onVictoryCallback?.(null, this.round, this.matchNumber, true, this.players);
+    } else {
+      // Track consecutive rounds where final 2 players survive
+      if (alive.length === 2) {
+        this.finalTwoRounds += 1;
+      } else if (!this.risingWaterActive) {
+        this.finalTwoRounds = 0;
+      }
     }
     this.markHudDirty(true);
   }
@@ -2030,12 +2806,17 @@ export class MultiWormEngine {
       nickname: p.nickname,
       isBot: p.isBot,
       paletteIndex: p.paletteIndex,
+      teamIndex: p.teamIndex,
+      tombstoneId: p.tombstoneId,
       avatarUrl: p.avatarUrl,
       x: Math.round(p.x * 10) / 10,
       y: Math.round(p.y * 10) / 10,
       vx: Math.round(p.vx),
       vy: Math.round(p.vy),
       alive: p.alive,
+      hp: Math.round(p.hp),
+      maxHp: Math.round(p.maxHp),
+      hurtFlash: Math.round(p.hurtFlash * 100) / 100,
       falling: p.falling,
       ragdoll: p.ragdoll,
       rot: Math.round(p.rot * 100) / 100,
@@ -2064,18 +2845,46 @@ export class MultiWormEngine {
       terrainVersion: this.terrainVersion,
       terrainSeed: this.terrainSeed,
       terrainVariance: this.settings.terrainVariance,
-      craters: this.craters.slice(-120),
+      craters: this.craters.slice(-140),
       players,
+      tombstones: this.tombstones.map((t) => ({
+        id: t.id,
+        nickname: t.nickname,
+        styleId: t.styleId,
+        x: Math.round(t.x * 10) / 10,
+        y: Math.round(t.y * 10) / 10,
+        rot: Math.round(t.rot * 100) / 100,
+        submerged: t.submerged,
+        accentColor: t.accentColor,
+      })),
+      mines: this.mines.map((m) => ({
+        id: m.id,
+        x: Math.round(m.x * 10) / 10,
+        y: Math.round(m.y * 10) / 10,
+        rot: Math.round(m.rot * 100) / 100,
+        settled: m.settled,
+        disturbed: m.disturbed,
+        armed: m.armed,
+        submerged: m.submerged,
+      })),
       rockets: this.rockets.map((r) => ({
         x: Math.round(r.x * 10) / 10,
         y: Math.round(r.y * 10) / 10,
         vx: Math.round(r.vx),
         vy: Math.round(r.vy),
         color: r.color,
+        submerged: r.submerged,
       })),
       activeSequentialShooterId: this.activeSequentialShooter?.id || null,
       winnerId: this.winner?.id || null,
+      winningTeamIndex: this.winningTeamIndex,
       isDraw: this.isDraw,
+      finalTwoRounds: this.finalTwoRounds,
+      suddenDeathActive: this.suddenDeathActive,
+      risingWaterActive: this.risingWaterActive,
+      waterY: Math.round(this.waterY * 10) / 10,
+      targetWaterY: Math.round(this.targetWaterY * 10) / 10,
+      waterRiseStage: this.waterRiseStage,
       banner: this.banner ? { ...this.banner } : null,
       roundPopup: this.roundPopup ? { ...this.roundPopup, kills: this.roundPopup.kills.slice(0, 12) } : null,
       aimHelpPopup: this.aimHelpPopup ? { ...this.aimHelpPopup } : null,
@@ -2088,6 +2897,9 @@ export class MultiWormEngine {
         trajectoryLength: this.settings.trajectoryLength,
         sequentialFire: this.settings.sequentialFire,
         keepLastAim: this.settings.keepLastAim,
+        startingHealth: this.settings.startingHealth,
+        explosionDamage: this.settings.explosionDamage,
+        teamCount: this.settings.teamCount,
       },
     };
   }
@@ -2117,11 +2929,28 @@ export class MultiWormEngine {
     }
     this.appliedOverlayCratersCount = craters.length;
 
+    if (snap.settings) {
+      this.settings = {
+        ...this.settings,
+        showTopRoster: snap.settings.showTopRoster,
+        showAimPreviews: snap.settings.showAimPreviews,
+        windEnabled: snap.settings.windEnabled,
+        aimCountdown: snap.settings.aimCountdown,
+        trajectoryLength: snap.settings.trajectoryLength,
+        sequentialFire: snap.settings.sequentialFire,
+        keepLastAim: snap.settings.keepLastAim,
+        startingHealth: snap.settings.startingHealth ?? this.settings.startingHealth,
+        explosionDamage: snap.settings.explosionDamage ?? this.settings.explosionDamage,
+        teamCount: snap.settings.teamCount ?? 0,
+      };
+    }
+
     // 3. Reconcile players while preserving loaded avatar Image elements
     const prevById = new Map(this.players.map((p) => [p.id, p]));
     const nextPlayers: MultiWormPlayer[] = (snap.players || []).map((sp) => {
       const existing = prevById.get(sp.id);
-      const palette = WORM_PALETTE[sp.paletteIndex % WORM_PALETTE.length] || WORM_PALETTE[0];
+      const teamIdx = typeof sp.teamIndex === 'number' ? sp.teamIndex : null;
+      const palette = this.resolvePlayerPalette(sp.paletteIndex, teamIdx);
       const merged: MultiWormPlayer = {
         id: sp.id,
         key: sp.nickname.toLowerCase(),
@@ -2130,6 +2959,8 @@ export class MultiWormEngine {
         isBot: sp.isBot,
         paletteIndex: sp.paletteIndex,
         palette,
+        teamIndex: teamIdx,
+        tombstoneId: sp.tombstoneId || 'classic_stone',
         avatarUrl: existing?.avatarUrl || null,
         avatarImg: existing?.avatarImg || null,
         avatarLoaded: existing?.avatarLoaded || false,
@@ -2138,6 +2969,9 @@ export class MultiWormEngine {
         vx: sp.vx,
         vy: sp.vy,
         alive: sp.alive,
+        hp: typeof sp.hp === 'number' ? sp.hp : this.settings.startingHealth,
+        maxHp: typeof sp.maxHp === 'number' ? sp.maxHp : this.settings.startingHealth,
+        hurtFlash: typeof sp.hurtFlash === 'number' ? sp.hurtFlash : 0,
         falling: sp.falling,
         ragdoll: sp.ragdoll,
         splashedOut: false,
@@ -2167,11 +3001,45 @@ export class MultiWormEngine {
     });
     this.players = nextPlayers;
 
+    // 3b. Sync tombstones & landmines
+    this.tombstones = (snap.tombstones || []).map((t) => ({
+      id: t.id,
+      ownerId: '',
+      nickname: t.nickname,
+      styleId: t.styleId || 'classic_stone',
+      x: t.x,
+      y: t.y,
+      vy: 0,
+      rot: t.rot,
+      falling: false,
+      submerged: t.submerged,
+      splashTriggered: t.submerged,
+      accentColor: t.accentColor,
+    }));
+
+    this.mines = (snap.mines || []).map((m, idx) => ({
+      id: m.id || `ov_m_${idx}`,
+      x: m.x,
+      y: m.y,
+      vx: 0,
+      vy: 0,
+      rot: m.rot,
+      vrot: 0,
+      settled: m.settled,
+      disturbed: m.disturbed,
+      armed: m.armed,
+      settleTimer: 0,
+      pulsePhase: idx * 1.1,
+      splashTriggered: m.submerged,
+      submerged: m.submerged,
+    }));
+
     // 4. Sync rockets
     this.rockets = (snap.rockets || []).map((r, idx) => ({
       id: `ov_${idx}`,
       ownerId: '',
       ownerName: '',
+      ownerTeam: null,
       color: r.color,
       x: r.x,
       y: r.y,
@@ -2181,6 +3049,8 @@ export class MultiWormEngine {
       vy: r.vy,
       age: 0.2,
       trailTimer: 0,
+      submerged: Boolean(r.submerged),
+      splashTriggered: Boolean(r.submerged),
     }));
 
     // 5. Trigger incremental FX events locally at 60fps
@@ -2190,6 +3060,8 @@ export class MultiWormEngine {
       this.lastAppliedOverlayFxSeq = ev.seq;
       if (ev.kind === 'explosion') {
         this.spawnExplosionFx(ev.x, ev.y, ev.r || MW_CRATER_RADIUS);
+      } else if (ev.kind === 'midair') {
+        this.spawnExplosionFx(ev.x, ev.y, Math.round(MW_CRATER_RADIUS * 0.85));
       } else if (ev.kind === 'splash') {
         this.spawnSplash(ev.x, ev.y, false);
       } else if (ev.kind === 'join') {
@@ -2201,7 +3073,7 @@ export class MultiWormEngine {
       }
     }
 
-    // 6. Sync scalar phase, timers, popups, settings
+    // 6. Sync scalar phase, timers, popups, sudden death
     const hadWinner = Boolean(this.winner);
     this.phase = snap.phase;
     this.round = snap.round;
@@ -2209,6 +3081,17 @@ export class MultiWormEngine {
     this.wind = snap.wind;
     this.aimTimeLeft = snap.aimTimeLeft;
     this.preFirePause = snap.preFirePause;
+    this.finalTwoRounds = snap.finalTwoRounds ?? 0;
+    this.suddenDeathActive = Boolean(snap.suddenDeathActive);
+    this.risingWaterActive = Boolean(snap.risingWaterActive);
+    this.waterRiseStage = snap.waterRiseStage ?? 0;
+    const incomingWaterY = typeof snap.waterY === 'number' ? snap.waterY : MW_WATER_Y;
+    this.targetWaterY = typeof snap.targetWaterY === 'number' ? snap.targetWaterY : incomingWaterY;
+    if (Math.abs(this.waterY - incomingWaterY) > 65 || incomingWaterY >= MW_WATER_Y) {
+      this.waterY = incomingWaterY;
+    }
+    this.winningTeamIndex =
+      typeof snap.winningTeamIndex === 'number' ? snap.winningTeamIndex : null;
     if (Math.abs(this.time - snap.stateTime) > 1.5) {
       this.time = snap.stateTime;
     }
@@ -2228,18 +3111,6 @@ export class MultiWormEngine {
     this.banner = snap.banner ? { ...snap.banner } : null;
     this.roundPopup = snap.roundPopup ? { ...snap.roundPopup } : null;
     this.aimHelpPopup = snap.aimHelpPopup ? { ...snap.aimHelpPopup } : null;
-    if (snap.settings) {
-      this.settings = {
-        ...this.settings,
-        showTopRoster: snap.settings.showTopRoster,
-        showAimPreviews: snap.settings.showAimPreviews,
-        windEnabled: snap.settings.windEnabled,
-        aimCountdown: snap.settings.aimCountdown,
-        trajectoryLength: snap.settings.trajectoryLength,
-        sequentialFire: snap.settings.sequentialFire,
-        keepLastAim: snap.settings.keepLastAim,
-      };
-    }
   }
 
   // ============================================================
@@ -2279,6 +3150,8 @@ export class MultiWormEngine {
     }
 
     const wormScale = this.getWormScale();
+    this.drawTombstones(ctx, wormScale);
+    this.drawLandmines(ctx);
     for (const p of this.players) {
       this.drawAimPreview(ctx, p, wormScale);
     }
@@ -2355,32 +3228,107 @@ export class MultiWormEngine {
     ctx.fill();
     ctx.restore();
 
-    // Subtle wind streaks
+    // Subtle wind streaks (stronger & brighter at lower heights)
     if (this.settings.windEnabled && Math.abs(this.wind) > 0.2) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
       ctx.lineCap = 'round';
       for (const ws of this.windStreaks) {
-        ctx.globalAlpha = ws.alpha * Math.min(1, Math.abs(this.wind) / 3);
+        const depthFrac = Math.max(0, Math.min(1, (ws.y - 120) / (MW_WATER_Y - 120)));
+        const heightMult = 0.65 + 0.95 * depthFrac;
+        ctx.lineWidth = 1.8 + depthFrac * 1.6;
+        ctx.globalAlpha = ws.alpha * heightMult * Math.min(1, Math.abs(this.wind) / 3);
         ctx.beginPath();
         ctx.moveTo(ws.x, ws.y);
-        ctx.lineTo(ws.x + ws.len * Math.sign(this.wind), ws.y);
+        ctx.lineTo(ws.x + ws.len * heightMult * Math.sign(this.wind), ws.y);
         ctx.stroke();
       }
       ctx.restore();
     }
   }
 
+  private drawTombstones(ctx: CanvasRenderingContext2D, wormScale: number) {
+    if (this.tombstones.length === 0) return;
+    const tScale = Math.max(0.85, Math.min(1.08, wormScale * 1.02));
+    for (const t of this.tombstones) {
+      drawTombstoneOnCanvas(
+        ctx,
+        t.styleId,
+        t.x,
+        t.y,
+        tScale,
+        t.accentColor,
+        t.nickname,
+        this.time,
+        t.rot,
+        t.submerged
+      );
+    }
+  }
+
+  private drawLandmines(ctx: CanvasRenderingContext2D) {
+    if (this.mines.length === 0) return;
+    for (const m of this.mines) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.rot);
+      if (m.submerged) ctx.globalAlpha = 0.82;
+
+      const r = 11.5;
+      const blink = Math.sin(this.time * (m.disturbed ? 24 : 7) + m.pulsePhase) > 0;
+
+      // Danger halo when disturbed / airborne
+      if (m.disturbed) {
+        ctx.fillStyle = blink ? 'rgba(239, 68, 68, 0.42)' : 'rgba(251, 146, 60, 0.30)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 8 iron naval-mine spikes
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r - 2), Math.sin(a) * (r - 2));
+        ctx.lineTo(Math.cos(a) * (r + 5.5), Math.sin(a) * (r + 5.5));
+        ctx.stroke();
+      }
+
+      // Iron casing
+      const bodyGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, r);
+      bodyGrad.addColorStop(0, m.disturbed ? '#7f1d1d' : '#475569');
+      bodyGrad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = m.disturbed ? '#f87171' : '#94a3b8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Armed blinking LED core
+      ctx.fillStyle = m.disturbed ? (blink ? '#fef08a' : '#ef4444') : blink ? '#ef4444' : '#7f1d1d';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
   private drawWater(ctx: CanvasRenderingContext2D, isFrontLayer: boolean) {
     const t = this.time;
+    const baseY = this.waterY;
     if (!isFrontLayer) {
       ctx.save();
-      ctx.fillStyle = '#0e7490';
+      ctx.fillStyle = this.risingWaterActive ? '#0c6b86' : '#0e7490';
       ctx.beginPath();
       ctx.moveTo(0, MW_H);
       for (let x = 0; x <= MW_W; x += 24) {
-        const wy = MW_WATER_Y - 6 + Math.sin(x * 0.018 + t * 2.1) * 7;
+        const wy = baseY - 6 + Math.sin(x * 0.018 + t * 2.1) * 7;
         ctx.lineTo(x, wy);
       }
       ctx.lineTo(MW_W, MW_H);
@@ -2389,18 +3337,20 @@ export class MultiWormEngine {
       ctx.restore();
     } else {
       ctx.save();
-      const seaGrad = ctx.createLinearGradient(0, MW_WATER_Y, 0, MW_H);
-      seaGrad.addColorStop(0, 'rgba(14, 165, 233, 0.84)');
-      seaGrad.addColorStop(0.32, 'rgba(3, 105, 161, 0.94)');
-      seaGrad.addColorStop(1, 'rgba(12, 34, 62, 0.98)');
+      // Semi-translucent foreground water so underwater craters, diving rockets & sunken tombstones remain visible
+      const seaGrad = ctx.createLinearGradient(0, baseY, 0, MW_H);
+      seaGrad.addColorStop(0, 'rgba(14, 165, 233, 0.48)');
+      seaGrad.addColorStop(0.38, 'rgba(3, 105, 161, 0.64)');
+      seaGrad.addColorStop(1, 'rgba(12, 34, 62, 0.80)');
       ctx.fillStyle = seaGrad;
       ctx.beginPath();
       ctx.moveTo(0, MW_H);
+      const waveAmp = this.risingWaterActive ? 10 : 8;
       for (let x = 0; x <= MW_W; x += 20) {
         const wy =
-          MW_WATER_Y +
+          baseY +
           4 +
-          Math.sin(x * 0.022 - t * 2.8) * 8 +
+          Math.sin(x * 0.022 - t * (this.risingWaterActive ? 3.4 : 2.8)) * waveAmp +
           Math.cos(x * 0.05 + t * 1.4) * 3;
         ctx.lineTo(x, wy);
       }
@@ -2411,15 +3361,17 @@ export class MultiWormEngine {
       ctx.beginPath();
       for (let x = 0; x <= MW_W; x += 20) {
         const wy =
-          MW_WATER_Y +
+          baseY +
           4 +
-          Math.sin(x * 0.022 - t * 2.8) * 8 +
+          Math.sin(x * 0.022 - t * (this.risingWaterActive ? 3.4 : 2.8)) * waveAmp +
           Math.cos(x * 0.05 + t * 1.4) * 3;
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = this.risingWaterActive
+        ? 'rgba(186, 230, 253, 0.95)'
+        : 'rgba(224, 242, 254, 0.85)';
+      ctx.lineWidth = this.risingWaterActive ? 6 : 5;
       ctx.stroke();
       ctx.restore();
     }
@@ -2443,7 +3395,6 @@ export class MultiWormEngine {
     const muzzleY = shoulderY + dirY * (28 * scale);
 
     const speed = 340 + ((player.power - 10) / 90) * (1220 - 340);
-    const windAx = this.settings.windEnabled ? this.wind * MW_WIND_ACCEL : 0;
 
     const pts = [{ x: muzzleX, y: muzzleY }];
     const stepDt = 0.032;
@@ -2453,12 +3404,22 @@ export class MultiWormEngine {
       : Math.max(3, Math.round(lenFrac * 42));
     let hitTerrain = false;
 
+    let simX = muzzleX;
+    let simY = muzzleY;
+    let simVx = dirX * speed;
+    let simVy = dirY * speed;
     for (let i = 1; i <= maxSteps; i++) {
-      const t = i * stepDt;
-      const px = muzzleX + dirX * speed * t + 0.5 * windAx * t * t;
-      const py = muzzleY + dirY * speed * t + 0.5 * MW_GRAVITY * t * t;
-      pts.push({ x: px, y: py });
-      if (px <= 4 || px >= MW_W - 4 || py >= MW_WATER_Y || (py >= 0 && this.isSolid(px, py))) {
+      simVx += this.getWindAccelAtY(simY) * stepDt;
+      simVy += MW_GRAVITY * stepDt;
+      simX += simVx * stepDt;
+      simY += simVy * stepDt;
+      pts.push({ x: simX, y: simY });
+      if (
+        simX <= 4 ||
+        simX >= MW_W - 4 ||
+        simY >= this.waterY ||
+        (simY >= 0 && this.isSolid(simX, simY))
+      ) {
         hitTerrain = true;
         break;
       }
@@ -2745,6 +3706,64 @@ export class MultiWormEngine {
       ctx.restore();
     }
 
+    // Hurt flash ring
+    if (player.alive && player.hurtFlash > 0.02) {
+      ctx.strokeStyle = `rgba(248, 113, 113, ${player.hurtFlash})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, -18, 20 + (1 - player.hurtFlash) * 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Compact Health Bar + optional Team Tag beneath alive worms
+    if (player.alive && player.maxHp > 1) {
+      const hpRatio = Math.max(0, Math.min(1, player.hp / player.maxHp));
+      const barW = 34;
+      const barH = 5.5;
+      const barX = -barW / 2;
+      const barY = 7;
+
+      drawRoundedRect(ctx, barX - 1, barY - 1, barW + 2, barH + 2, 3);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+
+      const hpColor = hpRatio > 0.55 ? '#4ade80' : hpRatio > 0.28 ? '#facc15' : '#ef4444';
+      if (hpRatio > 0) {
+        drawRoundedRect(ctx, barX, barY, Math.max(3, barW * hpRatio), barH, 2);
+        ctx.fillStyle = hpColor;
+        ctx.fill();
+      }
+
+      if (player.hp < player.maxHp) {
+        ctx.font = '800 9.5px ui-monospace, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(`${Math.ceil(player.hp)}`, 0, barY + barH + 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${Math.ceil(player.hp)}`, 0, barY + barH + 2);
+      }
+    }
+
+    if (player.alive && this.settings.teamCount > 0 && player.teamIndex !== null) {
+      const team = MULTI_WORM_TEAMS[player.teamIndex];
+      if (team) {
+        const ty = -42 + bob;
+        drawRoundedRect(ctx, -15, ty - 7, 30, 12, 4);
+        ctx.fillStyle = team.palette.band;
+        ctx.fill();
+        ctx.strokeStyle = '#160524';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.font = '900 8.5px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(team.shortTag, 0, ty - 0.5);
+      }
+    }
+
     ctx.restore();
   }
 
@@ -2875,11 +3894,17 @@ export class MultiWormEngine {
   private drawTopPlayerRoster(ctx: CanvasRenderingContext2D, scale: number) {
     const isAiming = this.phase === 'AIMING';
     const hasCountdown = isAiming && this.settings.aimCountdown > 0;
-    const startY = isAiming ? (hasCountdown ? 210 : 148) : 120;
+    const alive = this.players.filter((p) => p.alive);
+    const hasTeamStrip = this.settings.teamCount > 0;
+    const hasSuddenStrip =
+      this.risingWaterActive ||
+      this.suddenDeathActive ||
+      (this.finalTwoRounds > 0 && alive.length === 2 && !this.winner);
+    const extraStripOffset = (hasTeamStrip ? 30 : 0) + (hasSuddenStrip ? 30 : 0);
+    const startY = (isAiming ? (hasCountdown ? 210 : 148) : 120) + extraStripOffset;
     this.lastRosterBottomY = startY;
 
     if (!this.settings.showTopRoster || this.phase === 'FIRING') return;
-    const alive = this.players.filter((p) => p.alive);
     if (alive.length === 0) return;
 
     const sorted = alive.slice().sort((a, b) => a.x - b.x);
@@ -3715,6 +4740,82 @@ export class MultiWormEngine {
       ctx.restore();
     }
 
+    // Compact status strip for Team Mode or Sudden Death Mine countdown
+    const showTeamStrip = this.settings.teamCount > 0;
+    const showSuddenStrip =
+      this.risingWaterActive ||
+      this.suddenDeathActive ||
+      (this.finalTwoRounds > 0 && aliveCount === 2 && !this.winner);
+    if (showTeamStrip || showSuddenStrip) {
+      const stripY =
+        this.phase === 'AIMING' && this.settings.aimCountdown > 0
+          ? windY + windBoxH + 68
+          : windY + windBoxH + 8;
+
+      if (showTeamStrip) {
+        const tc = this.settings.teamCount;
+        const badgeW = 92;
+        const gap = 8;
+        const totalW = tc * badgeW + (tc - 1) * gap;
+        const startX = (MW_W - totalW) / 2;
+        for (let t = 0; t < tc; t++) {
+          const team = MULTI_WORM_TEAMS[t];
+          const aliveOnTeam = this.players.filter((p) => p.alive && p.teamIndex === t).length;
+          const bx = startX + t * (badgeW + gap);
+          drawRoundedRect(ctx, bx, stripY, badgeW, 24, 7);
+          ctx.fillStyle = 'rgba(22, 5, 36, 0.88)';
+          ctx.fill();
+          ctx.strokeStyle = aliveOnTeam > 0 ? team.accent : 'rgba(148, 163, 184, 0.3)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.fillStyle = team.palette.body;
+          ctx.beginPath();
+          ctx.arc(bx + 14, stripY + 12, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.font = '800 13px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = aliveOnTeam > 0 ? '#ffffff' : '#64748b';
+          ctx.fillText(`${team.shortTag} ${aliveOnTeam}`, bx + 25, stripY + 12.5);
+        }
+      }
+
+      if (showSuddenStrip) {
+        const sdY = showTeamStrip ? stripY + 30 : stripY;
+        const risenPx = Math.max(0, Math.round(MW_WATER_Y - this.waterY));
+        const sdText = this.risingWaterActive
+          ? `RISING TIDE +${risenPx}px · WATER RISING EACH ROUND`
+          : this.suddenDeathActive
+            ? `SUDDEN DEATH · ${this.mines.length} SKY MINES · RISING TIDE IN ${Math.max(1, 5 - this.finalTwoRounds)}R`
+            : `FINAL 2 SURVIVAL · R${this.finalTwoRounds}/3 MINES · R${this.finalTwoRounds}/5 RISING TIDE`;
+        ctx.font = '900 13px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+        const sdW = Math.min(barW, ctx.measureText(sdText).width + 32);
+        const sdX = (MW_W - sdW) / 2;
+        drawRoundedRect(ctx, sdX, sdY, sdW, 24, 7);
+        ctx.fillStyle = this.risingWaterActive
+          ? 'rgba(12, 74, 110, 0.94)'
+          : this.suddenDeathActive
+            ? 'rgba(127, 29, 29, 0.92)'
+            : 'rgba(22, 5, 36, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = this.risingWaterActive
+          ? '#38bdf8'
+          : this.suddenDeathActive
+            ? '#ef4444'
+            : '#f59e0b';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = this.risingWaterActive
+          ? '#e0f2fe'
+          : this.suddenDeathActive
+            ? '#fecaca'
+            : '#fde047';
+        ctx.fillText(sdText, MW_W / 2, sdY + 12.5);
+      }
+    }
+
     ctx.restore();
   }
 
@@ -3859,6 +4960,20 @@ export class MultiWormEngine {
           ctx.font = '900 20px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
           ctx.fillStyle = '#38bdf8';
           ctx.fillText('DROWNED', cardW - padX - 20, midY + 1);
+        } else if (k.type === 'mine') {
+          ctx.fillStyle = k.victimColor;
+          ctx.beginPath();
+          ctx.arc(padX + 26, midY, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.font = '800 26px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+          ctx.fillStyle = '#fca5a5';
+          ctx.fillText(this.truncateCanvasText(ctx, k.victim, 520), padX + 48, midY + 1);
+
+          ctx.textAlign = 'right';
+          ctx.font = '900 20px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+          ctx.fillStyle = '#ef4444';
+          ctx.fillText('SKY MINE', cardW - padX - 20, midY + 1);
         } else {
           ctx.textAlign = 'left';
           ctx.font = '800 26px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
@@ -4098,19 +5213,35 @@ export class MultiWormEngine {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const winTeam =
+        this.winningTeamIndex !== null ? MULTI_WORM_TEAMS[this.winningTeamIndex] || null : null;
+
       ctx.font = '800 24px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = '#F6C915';
-      ctx.fillText('VICTORY ROYALE', 0, -24);
+      ctx.fillStyle = winTeam ? winTeam.accent : '#F6C915';
+      ctx.fillText(winTeam ? 'TEAM VICTORY' : 'VICTORY ROYALE', 0, -24);
 
       ctx.font = '900 54px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(this.truncateCanvasText(ctx, this.winner.nickname, 720), 0, 30);
+      const headline = winTeam ? `${winTeam.name.toUpperCase()} WINS!` : this.winner.nickname;
+      ctx.fillText(this.truncateCanvasText(ctx, headline, 720), 0, 30);
 
       ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = '#D6CBE2';
-      const killLabel =
-        this.winner.kills === 1 ? '1 elimination' : `${this.winner.kills} eliminations`;
-      ctx.fillText(`Survived ${this.round} rounds  ·  ${killLabel}`, 0, 82);
+      if (winTeam) {
+        const survivors = this.players
+          .filter((p) => p.alive && p.teamIndex === winTeam.index)
+          .map((p) => p.nickname)
+          .join(', ');
+        ctx.fillText(
+          this.truncateCanvasText(ctx, `Survived ${this.round} rounds  ·  ${survivors}`, 720),
+          0,
+          82
+        );
+      } else {
+        const killLabel =
+          this.winner.kills === 1 ? '1 elimination' : `${this.winner.kills} eliminations`;
+        ctx.fillText(`Survived ${this.round} rounds  ·  ${killLabel}`, 0, 82);
+      }
       ctx.restore();
 
       if (this.roundPopup && this.roundPopup.kills.length > 0) {
