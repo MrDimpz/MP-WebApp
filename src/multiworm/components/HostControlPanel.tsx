@@ -126,8 +126,8 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
         : `Wind ← ${Math.abs(wind).toFixed(1)}`;
 
   return (
-    <aside className="w-full lg:w-[372px] xl:w-[396px] shrink-0 h-full flex flex-col bg-white dark:bg-[#1A062B] border-t lg:border-t-0 lg:border-l border-[#DFC9F4] dark:border-[#D4A437]/30 text-[#1D0830] dark:text-[#F5F3F7] overflow-hidden">
-      <div className="flex-1 overflow-y-auto divide-y divide-[#ECE0F8] dark:divide-white/10">
+    <aside className="w-full lg:w-[372px] xl:w-[396px] shrink-0 lg:h-full flex flex-col bg-white dark:bg-[#1A062B] border-t lg:border-t-0 lg:border-l border-[#DFC9F4] dark:border-[#D4A437]/30 text-[#1D0830] dark:text-[#F5F3F7] lg:overflow-hidden">
+      <div className="flex-1 lg:overflow-y-auto divide-y divide-[#ECE0F8] dark:divide-white/10">
         {/* 1. MATCH FLOW */}
         <section className="p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -169,7 +169,11 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Flame className="w-3.5 h-3.5 shrink-0" />
-              <span>Fire Now</span>
+              <span>
+                {isAiming && settings.aimCountdown > 0 && hud.aimTimeLeft > 0
+                  ? `Fire Now (${Math.ceil(hud.aimTimeLeft)}s)`
+                  : 'Fire Now'}
+              </span>
             </button>
 
             <button
@@ -179,7 +183,11 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F4ECFC] dark:bg-[#2B0938] hover:bg-[#EADBF9] dark:hover:bg-[#3A0F4D] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D7C4EC] dark:border-[#D4A437]/35 text-[#2B0938] dark:text-[#F5F3F7] font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 shrink-0" />
-              <span>Next Round</span>
+              <span>
+                {isRoundOver && !hud.hasWinner && !hud.isDraw && hud.nextRoundTimeLeft > 0
+                  ? `Next Round (${Math.ceil(hud.nextRoundTimeLeft)}s)`
+                  : 'Next Round'}
+              </span>
             </button>
 
             <button
@@ -216,7 +224,9 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                   ? `+${hud.waterRiseLevel}px tide`
                   : hud.suddenDeathActive
                     ? `${hud.activeMineCount} mines · tide in ${Math.max(1, 5 - hud.finalTwoRounds)}R`
-                    : `${hud.finalTwoRounds}/3 mines · ${hud.finalTwoRounds}/5 tide`}
+                    : settings.skyMinesEnabled
+                      ? `${hud.finalTwoRounds}/3 mines · ${hud.finalTwoRounds}/5 tide`
+                      : `${hud.finalTwoRounds}/5 tide`}
               </span>
             </div>
           )}
@@ -449,7 +459,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                 step={5}
                 value={settings.explosionDamage}
                 onChange={(e) =>
-                  onUpdateSettings({ explosionDamage: parseInt(e.target.value, 10) || 65 })
+                  onUpdateSettings({ explosionDamage: parseInt(e.target.value, 10) || 50 })
                 }
                 className="w-full accent-[#F6C915] cursor-pointer"
               />
@@ -541,7 +551,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                 step={5}
                 value={settings.trajectoryLength}
                 onChange={(e) =>
-                  onUpdateSettings({ trajectoryLength: parseInt(e.target.value, 10) || 50 })
+                  onUpdateSettings({ trajectoryLength: parseInt(e.target.value, 10) || 30 })
                 }
                 className="w-full accent-[#F6C915] cursor-pointer"
               />
@@ -582,6 +592,11 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
                   key: 'windEnabled',
                   label: 'Wind Enabled',
                   sub: 'Stronger low-altitude wind (-5 to +5)',
+                },
+                {
+                  key: 'skyMinesEnabled',
+                  label: 'Sky Mines',
+                  sub: 'Drop sudden death mines after 3 final-2 rounds',
                 },
                 {
                   key: 'selfDamage',
@@ -695,7 +710,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
               Chat Simulator
             </h2>
             <span className="text-[11px] font-mono text-[#6B4A8A] dark:text-[#B9A4CE]">
-              !join · left/right · 45 80
+              !join · jump l/r · 45 80
             </span>
           </div>
 
@@ -726,8 +741,8 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5">
-              {['!join', 'left', 'right', '45 80'].map((cmd) => (
+            <div className="grid grid-cols-3 gap-1.5">
+              {['!join', 'left', 'right', 'jump left', 'jump right', '45 80'].map((cmd) => (
                 <button
                   key={cmd}
                   type="button"
@@ -777,7 +792,7 @@ export const HostControlPanel: React.FC<HostControlPanelProps> = ({
             {activeFeedTab === 'chat' ? (
               hud.chatLog.length === 0 ? (
                 <p className="text-[11px] text-[#6B4A8A] dark:text-[#B9A4CE] py-2">
-                  Waiting for viewer commands (!join, left, right, 45 80)…
+                  Waiting for viewer commands (!join, left, right, jump left/right, 45 80)…
                 </p>
               ) : (
                 hud.chatLog.map((item) => (

@@ -43,6 +43,7 @@ export const MW_WIND_ACCEL = 44;
 export const MW_CRATER_RADIUS = 56;
 export const MW_FIXED_DT = 1 / 60;
 export const MW_MAX_PLAYERS = 60;
+export const MW_NEXT_ROUND_DELAY = 5;
 
 export const WORM_PALETTE: WormPalette[] = [
   { body: '#ff6b8b', belly: '#ffb8c7', band: '#be123c' },
@@ -186,18 +187,19 @@ export class MultiWormEngine {
 
   public settings: MultiWormSettings = {
     sequentialFire: false,
-    aimCountdown: 20,
+    aimCountdown: 30,
     explosionRadius: MW_CRATER_RADIUS,
     startingHealth: 100,
-    explosionDamage: 65,
+    explosionDamage: 50,
     teamCount: 0,
     friendlyFire: false,
     terrainVariance: 100,
-    trajectoryLength: 50,
+    trajectoryLength: 30,
     showTopRoster: true,
     showAimPreviews: true,
     windEnabled: true,
-    selfDamage: true,
+    skyMinesEnabled: true,
+    selfDamage: false,
     keepLastAim: true,
     muted: false,
   };
@@ -209,8 +211,10 @@ export class MultiWormEngine {
   public wind = 0;
   public time = 0;
   public aimTimer = 0;
-  public aimTimeLeft = 20;
-  private lastCountdownSec = 20;
+  public aimTimeLeft = 30;
+  private lastCountdownSec = 30;
+  public nextRoundTimeLeft = 0;
+  private lastNextRoundSec = 0;
   public players: MultiWormPlayer[] = [];
   public tombstones: MultiWormTombstone[] = [];
   public mines: MultiWormLandmine[] = [];
@@ -321,6 +325,7 @@ export class MultiWormEngine {
       matchStarted: this.matchStarted,
       wind: this.wind,
       aimTimeLeft: this.aimTimeLeft,
+      nextRoundTimeLeft: this.nextRoundTimeLeft,
       aliveCount: alive.length,
       totalCount: this.players.length,
       aimedCount,
@@ -932,6 +937,7 @@ export class MultiWormEngine {
       displayAngle: initialWorldAngle,
       power: 68,
       hasAimThisRound: false,
+      hasJumpedThisRound: false,
       hasEverAimed: false,
       aimFlash: 0,
       recoil: 0,
@@ -959,6 +965,13 @@ export class MultiWormEngine {
     const trimmed = String(msg || '').trim().toLowerCase();
     if (/^!?(left|l)$/.test(trimmed)) return -1;
     if (/^!?(right|r)$/.test(trimmed)) return 1;
+    return null;
+  }
+
+  private parseJumpCommand(msg: string): 1 | -1 | null {
+    const trimmed = String(msg || '').trim().toLowerCase();
+    if (/^!?(?:(?:jump|hop)\s*(?:left|l)|(?:left|l)\s+(?:jump|hop)|jl)$/.test(trimmed)) return -1;
+    if (/^!?(?:(?:jump|hop)\s*(?:right|r)|(?:right|r)\s+(?:jump|hop)|jr)$/.test(trimmed)) return 1;
     return null;
   }
 
@@ -997,6 +1010,44 @@ export class MultiWormEngine {
       this.sfx.playAimLock();
     }
     this.markHudDirty();
+  }
+
+  public jumpPlayer(player: MultiWormPlayer, direction: 1 | -1): boolean {
+    if (!player.alive || player.hasJumpedThisRound || player.falling) return false;
+    const dir: 1 | -1 = direction === -1 ? -1 : 1;
+    player.facing = dir;
+    player.hasJumpedThisRound = true;
+    player.y -= 2;
+    player.vx = dir * 165;
+    player.vy = -310;
+    player.falling = true;
+    player.aimFlash = 0.85;
+    player.lastCommandAt = this.time;
+    this.sfx.playJump();
+
+    for (let i = 0; i < 7; i++) {
+      this.particles.push({
+        type: 'smoke',
+        x: player.x + (Math.random() - 0.5) * 10,
+        y: player.y + 2,
+        vx: -dir * (20 + Math.random() * 65) + (Math.random() - 0.5) * 30,
+        vy: -15 - Math.random() * 45,
+        r: 2.5 + Math.random() * 2.5,
+        color: '#e2e8f0',
+        life: 0.25 + Math.random() * 0.2,
+        maxLife: 0.45,
+        gravity: 160,
+      });
+    }
+    this.addFloatingText(
+      player.x,
+      player.y - 38,
+      dir === -1 ? 'JUMP ←' : 'JUMP →',
+      '#38bdf8',
+      22
+    );
+    this.markHudDirty();
+    return true;
   }
 
   public setPlayerAim(
@@ -1052,6 +1103,38 @@ export class MultiWormEngine {
         }
       } else {
         this.addChatEntry(nickname, '!join (Lobby locked — wait for next game)', 'info');
+      }
+      return;
+    }
+
+    const jumpDir = this.parseJumpCommand(message);
+    if (jumpDir !== null) {
+      const player = this.players.find((p) => p.key === nickname.toLowerCase());
+      if (!player) {
+        this.addChatEntry(nickname, `${message} (Type !join first)`, 'info');
+        return;
+      }
+      if (!player.alive) {
+        this.addChatEntry(nickname, `${message} (Eliminated)`, 'info');
+        return;
+      }
+      if (this.phase === 'AIMING') {
+        if (player.hasJumpedThisRound) {
+          this.addChatEntry(nickname, `${message} (Already jumped this turn)`, 'info');
+        } else if (player.falling) {
+          this.addChatEntry(nickname, `${message} (Wait until landed)`, 'info');
+        } else {
+          this.jumpPlayer(player, jumpDir);
+          this.addChatEntry(
+            nickname,
+            jumpDir === -1 ? 'jumped LEFT (←)' : 'jumped RIGHT (→)',
+            'aim'
+          );
+        }
+      } else if (this.phase === 'JOINING') {
+        this.addChatEntry(nickname, `${message} (Wait for aiming!)`, 'info');
+      } else {
+        this.addChatEntry(nickname, `${message} (Shots locked!)`, 'info');
       }
       return;
     }
@@ -1213,6 +1296,12 @@ export class MultiWormEngine {
       if (!this.settings.windEnabled) this.wind = 0;
       else if (this.wind === 0) this.rollWind();
     }
+    if (patch.skyMinesEnabled === false) {
+      this.mines = [];
+      if (!this.risingWaterActive) {
+        this.suddenDeathActive = false;
+      }
+    }
     if (patch.teamCount !== undefined && patch.teamCount !== prevTeamCount) {
       this.balanceTeams();
     }
@@ -1298,6 +1387,8 @@ export class MultiWormEngine {
     this.aimTimer = 0;
     this.aimTimeLeft = this.settings.aimCountdown;
     this.lastCountdownSec = this.settings.aimCountdown;
+    this.nextRoundTimeLeft = 0;
+    this.lastNextRoundSec = 0;
     this.winner = null;
     this.winningTeamIndex = null;
     this.isDraw = false;
@@ -1315,6 +1406,7 @@ export class MultiWormEngine {
 
     alive.forEach((p) => {
       p.hasAimThisRound = false;
+      p.hasJumpedThisRound = false;
       p.skippedRound = false;
       if (p.isBot) {
         p.botAimDelay = 0.25 + Math.random() * 1.4;
@@ -1322,12 +1414,16 @@ export class MultiWormEngine {
     });
 
     // Sudden Death Escalation:
-    // - After 3 rounds of final-2 survival: drop sky landmines!
+    // - On round 3 of final-2 survival (only): drop a single wave of sky landmines!
     // - After 5 rounds of survival: water rises each round until one worm drowns and there is a victor!
     const triggerRisingWater =
       (alive.length === 2 && this.finalTwoRounds >= 5) ||
       (this.risingWaterActive && alive.length >= 2);
-    const triggerSkyMines = alive.length === 2 && this.finalTwoRounds >= 3;
+    const triggerSkyMines =
+      this.settings.skyMinesEnabled &&
+      alive.length === 2 &&
+      this.finalTwoRounds === 3 &&
+      !this.suddenDeathActive;
 
     if (triggerRisingWater) {
       const firstRise = !this.risingWaterActive;
@@ -1336,10 +1432,6 @@ export class MultiWormEngine {
       this.waterRiseStage += 1;
       const riseStep = firstRise ? 58 : 48;
       this.targetWaterY = Math.max(MW_MIN_WATER_Y, this.targetWaterY - riseStep);
-      const dropCount = this.mines.length < 4 ? 2 : 0;
-      if (dropCount > 0) {
-        this.dropSkyLandmines(dropCount);
-      }
       this.sfx.playWaterRise();
       const totalRise = Math.round(MW_WATER_Y - this.targetWaterY);
       this.addKillEntry(
@@ -1354,9 +1446,8 @@ export class MultiWormEngine {
         2.6
       );
     } else if (triggerSkyMines) {
-      const firstDrop = !this.suddenDeathActive;
       this.suddenDeathActive = true;
-      const dropCount = firstDrop ? 6 : 3;
+      const dropCount = 6;
       this.dropSkyLandmines(dropCount);
       this.sfx.playMineAlert();
       this.addKillEntry(
@@ -1453,6 +1544,8 @@ export class MultiWormEngine {
   }
 
   public nextRound() {
+    this.nextRoundTimeLeft = 0;
+    this.lastNextRoundSec = 0;
     const alive = this.players.filter((p) => p.alive);
     if (alive.length <= 1) {
       this.newGame();
@@ -1470,6 +1563,8 @@ export class MultiWormEngine {
     this.fireQueue = [];
     this.activeSequentialShooter = null;
     this.preFirePause = 0;
+    this.nextRoundTimeLeft = 0;
+    this.lastNextRoundSec = 0;
     this.aimHelpPopup = null;
     this.matchStarted = false;
     this.confetti = [];
@@ -1508,6 +1603,8 @@ export class MultiWormEngine {
     this.fireQueue = [];
     this.activeSequentialShooter = null;
     this.preFirePause = 0;
+    this.nextRoundTimeLeft = 0;
+    this.lastNextRoundSec = 0;
     this.aimHelpPopup = null;
     this.matchStarted = false;
     this.chatLog = [];
@@ -2036,6 +2133,9 @@ export class MultiWormEngine {
       if (this.phase === 'AIMING' && this.settings.aimCountdown > 0 && this.aimTimeLeft > 0) {
         this.aimTimeLeft = Math.max(0, this.aimTimeLeft - dt);
       }
+      if (this.phase === 'ROUND_OVER' && !this.winner && !this.isDraw && this.nextRoundTimeLeft > 0) {
+        this.nextRoundTimeLeft = Math.max(0, this.nextRoundTimeLeft - dt);
+      }
       if (this.aimHelpPopup) {
         this.aimHelpPopup.timer = Math.max(0, this.aimHelpPopup.timer - dt);
         if (this.aimHelpPopup.timer <= 0) this.aimHelpPopup = null;
@@ -2119,6 +2219,26 @@ export class MultiWormEngine {
         if (this.aimTimeLeft <= 0) {
           this.startFiringPhase(true);
         }
+      }
+    }
+
+    // Automated inter-round countdown (once match has started, advance rounds until victor/draw)
+    if (
+      this.matchStarted &&
+      this.phase === 'ROUND_OVER' &&
+      !this.winner &&
+      !this.isDraw &&
+      this.nextRoundTimeLeft > 0
+    ) {
+      this.nextRoundTimeLeft = Math.max(0, this.nextRoundTimeLeft - dt);
+      const currentSec = Math.ceil(this.nextRoundTimeLeft);
+      if (currentSec < this.lastNextRoundSec && currentSec > 0 && currentSec <= 3) {
+        this.sfx.playCountdownTick(currentSec === 1);
+      }
+      this.lastNextRoundSec = currentSec;
+      this.markHudDirty();
+      if (this.nextRoundTimeLeft <= 0) {
+        this.nextRound();
       }
     }
 
@@ -2591,6 +2711,11 @@ export class MultiWormEngine {
               landed = true;
               break;
             }
+            if (p.vy < 0 && this.isSolid(p.x, testY - 16)) {
+              p.vy = 0;
+              landed = true;
+              break;
+            }
             if (
               p.vy >= 0 &&
               (this.isSolid(p.x, testY + 1) ||
@@ -2639,8 +2764,13 @@ export class MultiWormEngine {
       }
     }
 
-    // Immediate victor/draw check when Rising Tide drowns a worm during AIMING
-    if (anyDrownedThisTick && this.phase === 'AIMING' && !this.winner && !this.isDraw) {
+    // Immediate victor/draw check when Rising Tide, jump-drowning, or a Sky Mine eliminates a worm during AIMING
+    if (
+      (anyDrownedThisTick || minesToDetonate.length > 0) &&
+      this.phase === 'AIMING' &&
+      !this.winner &&
+      !this.isDraw
+    ) {
       const aliveNow = this.players.filter((p) => p.alive);
       const teamMode = this.settings.teamCount > 0;
       const aliveTeamIds = teamMode
@@ -2755,6 +2885,8 @@ export class MultiWormEngine {
       this.winningTeamIndex = null;
       this.isDraw = true;
       this.finalTwoRounds = 0;
+      this.nextRoundTimeLeft = 0;
+      this.lastNextRoundSec = 0;
       this.targetWaterY = this.waterY;
       this.onVictoryCallback?.(null, this.round, this.matchNumber, true, this.players);
     } else if (teamMode && aliveTeamIds.length === 1) {
@@ -2767,6 +2899,8 @@ export class MultiWormEngine {
       this.winner = topTeamSurvivor;
       this.isDraw = false;
       this.finalTwoRounds = 0;
+      this.nextRoundTimeLeft = 0;
+      this.lastNextRoundSec = 0;
       this.targetWaterY = this.waterY;
       this.sfx.playVictory();
       this.spawnVictoryConfetti(120);
@@ -2780,6 +2914,8 @@ export class MultiWormEngine {
       this.winningTeamIndex = null;
       this.isDraw = false;
       this.finalTwoRounds = 0;
+      this.nextRoundTimeLeft = 0;
+      this.lastNextRoundSec = 0;
       this.targetWaterY = this.waterY;
       this.sfx.playVictory();
       this.spawnVictoryConfetti(120);
@@ -2791,6 +2927,11 @@ export class MultiWormEngine {
         this.finalTwoRounds += 1;
       } else if (!this.risingWaterActive) {
         this.finalTwoRounds = 0;
+      }
+      // Automate next round countdown once first Start Aiming has been activated
+      if (this.matchStarted) {
+        this.nextRoundTimeLeft = MW_NEXT_ROUND_DELAY;
+        this.lastNextRoundSec = MW_NEXT_ROUND_DELAY;
       }
     }
     this.markHudDirty(true);
@@ -2840,6 +2981,7 @@ export class MultiWormEngine {
       matchNumber: this.matchNumber,
       wind: this.wind,
       aimTimeLeft: Math.round(this.aimTimeLeft * 10) / 10,
+      nextRoundTimeLeft: Math.round(this.nextRoundTimeLeft * 10) / 10,
       preFirePause: Math.round(this.preFirePause * 10) / 10,
       stateTime: Math.round(this.time * 10) / 10,
       terrainVersion: this.terrainVersion,
@@ -2893,6 +3035,7 @@ export class MultiWormEngine {
         showTopRoster: this.settings.showTopRoster,
         showAimPreviews: this.settings.showAimPreviews,
         windEnabled: this.settings.windEnabled,
+        skyMinesEnabled: this.settings.skyMinesEnabled,
         aimCountdown: this.settings.aimCountdown,
         trajectoryLength: this.settings.trajectoryLength,
         sequentialFire: this.settings.sequentialFire,
@@ -2935,6 +3078,7 @@ export class MultiWormEngine {
         showTopRoster: snap.settings.showTopRoster,
         showAimPreviews: snap.settings.showAimPreviews,
         windEnabled: snap.settings.windEnabled,
+        skyMinesEnabled: snap.settings.skyMinesEnabled ?? this.settings.skyMinesEnabled,
         aimCountdown: snap.settings.aimCountdown,
         trajectoryLength: snap.settings.trajectoryLength,
         sequentialFire: snap.settings.sequentialFire,
@@ -2982,6 +3126,7 @@ export class MultiWormEngine {
         displayAngle: sp.displayAngle,
         power: sp.power,
         hasAimThisRound: sp.hasAimThisRound,
+        hasJumpedThisRound: false,
         hasEverAimed: sp.hasEverAimed,
         aimFlash: sp.aimFlash,
         recoil: sp.recoil,
@@ -3080,6 +3225,7 @@ export class MultiWormEngine {
     this.matchNumber = snap.matchNumber;
     this.wind = snap.wind;
     this.aimTimeLeft = snap.aimTimeLeft;
+    this.nextRoundTimeLeft = typeof snap.nextRoundTimeLeft === 'number' ? snap.nextRoundTimeLeft : 0;
     this.preFirePause = snap.preFirePause;
     this.finalTwoRounds = snap.finalTwoRounds ?? 0;
     this.suddenDeathActive = Boolean(snap.suddenDeathActive);
@@ -4787,7 +4933,9 @@ export class MultiWormEngine {
           ? `RISING TIDE +${risenPx}px · WATER RISING EACH ROUND`
           : this.suddenDeathActive
             ? `SUDDEN DEATH · ${this.mines.length} SKY MINES · RISING TIDE IN ${Math.max(1, 5 - this.finalTwoRounds)}R`
-            : `FINAL 2 SURVIVAL · R${this.finalTwoRounds}/3 MINES · R${this.finalTwoRounds}/5 RISING TIDE`;
+            : this.settings.skyMinesEnabled
+              ? `FINAL 2 SURVIVAL · R${this.finalTwoRounds}/3 MINES · R${this.finalTwoRounds}/5 RISING TIDE`
+              : `FINAL 2 SURVIVAL · R${this.finalTwoRounds}/5 RISING TIDE`;
         ctx.font = '900 13px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
         const sdW = Math.min(barW, ctx.measureText(sdText).width + 32);
         const sdX = (MW_W - sdW) / 2;
@@ -5014,11 +5162,30 @@ export class MultiWormEngine {
     ctx.textAlign = 'center';
     ctx.font = '700 20px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#4ade80';
+    const hasAutoNext = !this.winner && !this.isDraw && this.nextRoundTimeLeft > 0;
     const footerText =
       this.winner || this.isDraw
         ? 'Host: Start a New Game to play again'
-        : `Ready for Round ${popup.round + 1}`;
+        : hasAutoNext
+          ? `Round ${popup.round + 1} starting in ${Math.max(1, Math.ceil(this.nextRoundTimeLeft))}s...`
+          : `Ready for Round ${popup.round + 1}`;
     ctx.fillText(footerText, cardW / 2, cardH - 26);
+
+    if (hasAutoNext) {
+      const barPad = 48;
+      const barW = cardW - barPad * 2;
+      const barH = 5;
+      const barY = cardH - 11;
+      const ratio = Math.max(0, Math.min(1, this.nextRoundTimeLeft / MW_NEXT_ROUND_DELAY));
+      drawRoundedRect(ctx, barPad, barY, barW, barH, 3);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fill();
+      if (ratio > 0.01) {
+        drawRoundedRect(ctx, barPad, barY, Math.max(8, barW * ratio), barH, 3);
+        ctx.fillStyle = '#4ade80';
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
@@ -5030,9 +5197,9 @@ export class MultiWormEngine {
     const popScale = elapsed < 0.22 ? 0.9 + (elapsed / 0.22) * 0.1 : 1.0;
 
     const cardW = 940;
-    const cardH = 445;
+    const cardH = 528;
     const cardX = (MW_W - cardW) / 2;
-    const cardY = 230;
+    const cardY = 205;
     const padX = 34;
     const innerW = cardW - padX * 2;
 
@@ -5063,10 +5230,11 @@ export class MultiWormEngine {
       { badge: '1', accent: '#38bdf8', cmd: 'left  /  right', desc: 'FACE YOUR WORM LEFT OR RIGHT' },
       { badge: '2', accent: '#4ade80', cmd: '45 80', desc: 'ANGLE (0–90°)  +  POWER (10–100)' },
       { badge: '3', accent: '#F6C915', cmd: 'left 60 75', desc: 'ALL IN ONE! CHECK THE WIND BAR' },
+      { badge: '4', accent: '#c084fc', cmd: 'jump left/right', desc: 'HOP ONCE PER TURN TO REPOSITION' },
     ];
 
-    const rowH = 76;
-    const rowGap = 12;
+    const rowH = 74;
+    const rowGap = 11;
     let curY = 114;
 
     for (const row of rows) {

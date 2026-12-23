@@ -67,6 +67,7 @@ export interface MultiWormSettings {
   showTopRoster: boolean;
   showAimPreviews: boolean;
   windEnabled: boolean;
+  skyMinesEnabled: boolean;
   selfDamage: boolean;
   keepLastAim: boolean;
   muted: boolean;
@@ -103,6 +104,7 @@ export interface MultiWormPlayer {
   displayAngle: number;
   power: number;
   hasAimThisRound: boolean;
+  hasJumpedThisRound: boolean;
   hasEverAimed: boolean;
   aimFlash: number;
   recoil: number;
@@ -327,6 +329,7 @@ export interface MultiWormOverlaySnapshot {
   matchNumber: number;
   wind: number;
   aimTimeLeft: number;
+  nextRoundTimeLeft?: number;
   preFirePause: number;
   stateTime: number;
   terrainVersion: number;
@@ -362,6 +365,7 @@ export interface MultiWormOverlaySnapshot {
     showTopRoster: boolean;
     showAimPreviews: boolean;
     windEnabled: boolean;
+    skyMinesEnabled?: boolean;
     aimCountdown: number;
     trajectoryLength: number;
     sequentialFire: boolean;
@@ -379,6 +383,7 @@ export interface MultiWormHostHudSnapshot {
   matchStarted: boolean;
   wind: number;
   aimTimeLeft: number;
+  nextRoundTimeLeft: number;
   aliveCount: number;
   totalCount: number;
   aimedCount: number;

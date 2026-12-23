@@ -235,7 +235,11 @@ export default function MultiWormApp() {
         multiWormEngine.flushHudSubscribers(false);
 
         const pushIntervalMs =
-          multiWormEngine.phase === 'FIRING' || multiWormEngine.rockets.length > 0 ? 75 : 260;
+          multiWormEngine.phase === 'FIRING' ||
+          multiWormEngine.rockets.length > 0 ||
+          multiWormEngine.players.some((p) => p.alive && p.falling)
+            ? 75
+            : 260;
         if (now - lastOverlayPushAt >= pushIntervalMs) {
           lastOverlayPushAt = now;
           setOverlaySnapshot(multiWormEngine.exportOverlaySnapshot());
@@ -459,7 +463,7 @@ export default function MultiWormApp() {
   return (
     <main
       aria-label="MultiWorm Live Host Studio"
-      className="h-screen w-full overflow-hidden flex flex-col bg-[#F5EEFC] dark:bg-[#140421] text-[#1D0830] dark:text-[#F5F3F7]"
+      className="min-h-screen lg:h-screen w-full lg:overflow-hidden flex flex-col pt-[100px] md:pt-0 bg-[#F5EEFC] dark:bg-[#140421] text-[#1D0830] dark:text-[#F5F3F7]"
     >
       {/* Top Studio Header Bar */}
       <header className="relative z-40 shrink-0 w-full bg-white/95 dark:bg-[#160524]/95 backdrop-blur-md border-b border-[#E3D4F4] dark:border-[#F6C915]/20 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -571,9 +575,9 @@ export default function MultiWormApp() {
       </header>
 
       {/* Main Split Workspace: Left/Center 715:760 Arena + Right Host Control Panel */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
         {/* Arena Stage */}
-        <section className="relative flex-1 min-h-[440px] lg:min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-gradient-to-b from-[#EDE2FA] via-[#F5EEFC] to-[#E9D9FA] dark:from-[#160524] dark:via-[#1E0731] dark:to-[#12031E]">
+        <section className="relative flex-none lg:flex-1 lg:min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-gradient-to-b from-[#EDE2FA] via-[#F5EEFC] to-[#E9D9FA] dark:from-[#160524] dark:via-[#1E0731] dark:to-[#12031E]">
           {/* Subtle Missing Piece Emblem Backdrop */}
           <div
             aria-hidden="true"
@@ -586,10 +590,10 @@ export default function MultiWormApp() {
             />
           </div>
 
-          <div className="relative z-10 h-full w-full flex items-center justify-center">
+          <div className="relative z-10 w-full lg:h-full flex items-center justify-center">
             <canvas
               ref={canvasRef}
-              className="block max-w-full max-h-full aspect-[715/760] h-full w-auto object-contain rounded-2xl border-2 border-[#D4A437]/70 shadow-[0_20px_56px_rgba(22,5,36,0.45)]"
+              className="block w-full max-w-[540px] lg:max-w-full lg:max-h-full aspect-[715/760] h-auto lg:h-full lg:w-auto object-contain rounded-2xl border-2 border-[#D4A437]/70 shadow-[0_20px_56px_rgba(22,5,36,0.45)]"
               aria-label="MultiWorm 2D destructible terrain artillery battle arena"
             />
           </div>
