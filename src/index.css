@@ -3,42 +3,42 @@
 
 @layer base {
   :root {
-    --background: 42 37% 97%; --foreground: 288 50% 14%; --card: 42 37% 97%; --card-foreground: 288 50% 14%;
-    --popover: 42 37% 97%; --popover-foreground: 288 50% 14%; --primary: 288 50% 14%; --primary-foreground: 42 37% 97%;
-    --secondary: 43 88% 58%; --secondary-foreground: 288 50% 14%; --muted: 40 15% 92%; --muted-foreground: 288 14% 36%;
-    --accent: 43 88% 58%; --accent-foreground: 288 50% 14%; --destructive: 0 72% 48%; --destructive-foreground: 0 0% 100%;
-    --border: 285 12% 82%; --input: 285 12% 82%; --ring: 288 50% 14%; --radius: 1rem;
-    --paper: #faf8f4; --ink: #381044; --yellow: #e9bc47; --quiet: #6b5e69; --line: #ded5db;
+    --background: 145 28% 97%; --foreground: 152 54% 13%; --card: 145 28% 97%; --card-foreground: 152 54% 13%;
+    --popover: 145 28% 97%; --popover-foreground: 152 54% 13%; --primary: 152 54% 18%; --primary-foreground: 145 28% 97%;
+    --secondary: 43 90% 54%; --secondary-foreground: 152 54% 13%; --muted: 145 18% 92%; --muted-foreground: 152 18% 34%;
+    --accent: 0 74% 42%; --accent-foreground: 0 0% 100%; --destructive: 0 74% 44%; --destructive-foreground: 0 0% 100%;
+    --border: 145 18% 82%; --input: 145 18% 82%; --ring: 152 54% 18%; --radius: 1rem;
+    --paper: #f6faf7; --ink: #0f3322; --yellow: #f0c238; --quiet: #466355; --line: #cde0d5;
     --font-display: 'Fraunces', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 
-    /* Default: Logo Theme (Royal Purple & Metallic Gold from "The Missing Piece" Logo) - Light */
-    --bg-canvas: #E0D3F5;
-    --bg-card: rgba(243, 237, 252, 0.94);
-    --bg-subtle: #D8C7F1;
-    --border-card: #C3AFE5;
-    --brand-primary: #4A1259;
-    --brand-primary-hover: #360B42;
-    --brand-accent: #B45309;
-    --brand-gold: #EAB308;
-    --brand-text: #4A1259;
-    --brand-soft-bg: rgba(74, 18, 89, 0.12);
-    --brand-soft-border: rgba(74, 18, 89, 0.38);
+    /* Christmas Holiday Theme (Frosted Winter Snow, Evergreen Pine & Holly Red) - Light */
+    --bg-canvas: #e6f2ea;
+    --bg-card: rgba(250, 253, 251, 0.96);
+    --bg-subtle: #dbece1;
+    --border-card: #bdd6c7;
+    --brand-primary: #14532d;
+    --brand-primary-hover: #0d3d20;
+    --brand-accent: #b91c1c;
+    --brand-gold: #d97706;
+    --brand-text: #14532d;
+    --brand-soft-bg: rgba(20, 83, 45, 0.11);
+    --brand-soft-border: rgba(20, 83, 45, 0.36);
   }
   html.dark {
-    /* Default: Logo Theme (Royal Purple & Metallic Gold) - Dark */
-    --bg-canvas: #11081A;
-    --bg-card: rgba(27, 14, 38, 0.94);
-    --bg-subtle: #13091D;
-    --border-card: #331C4A;
-    --brand-primary: #6B21A8;
-    --brand-primary-hover: #581C87;
-    --brand-accent: #F5C427;
-    --brand-gold: #F5C427;
-    --brand-text: #F5C427;
-    --brand-soft-bg: rgba(245, 196, 39, 0.10);
-    --brand-soft-border: rgba(245, 196, 39, 0.40);
+    /* Christmas Holiday Theme (Deep Evergreen Midnight, Holly Crimson & Champagne Gold) - Dark */
+    --bg-canvas: #061710;
+    --bg-card: rgba(11, 36, 25, 0.95);
+    --bg-subtle: #091f16;
+    --border-card: #1d4e38;
+    --brand-primary: #15803d;
+    --brand-primary-hover: #166534;
+    --brand-accent: #f6c915;
+    --brand-gold: #f6c915;
+    --brand-text: #f6c915;
+    --brand-soft-bg: rgba(246, 201, 21, 0.11);
+    --brand-soft-border: rgba(246, 201, 21, 0.42);
   }
   html.theme-classic {
     /* Classic Theme (Forest Emerald & Warm Alabaster) - Light */
@@ -115,12 +115,12 @@
     min-height: 100vh;
   }
   html.dark .mp-site {
-    --paper: #160524;
-    --ink: #F5F3F7;
-    --quiet: #D6CBE2;
-    --line: rgba(212, 164, 55, 0.25);
-    background: linear-gradient(180deg, #160524 0%, #1E0633 50%, #11031A 100%);
-    color: #F5F3F7;
+    --paper: #071b12;
+    --ink: #f4f8f5;
+    --quiet: #c7dfd2;
+    --line: rgba(212, 164, 55, 0.28);
+    background: linear-gradient(180deg, #071b12 0%, #0b291c 50%, #05130c 100%);
+    color: #f4f8f5;
   }
   button, a, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button { font: inherit; cursor: pointer; }
@@ -135,7 +135,7 @@
   .mp-site button, .mp-site a { transition: transform 180ms ease-out, background-color 180ms ease-out, color 180ms ease-out; }
   .mp-site button:active, .mp-site .button:active { transform: translateY(2px); }
   .mp-site a:focus-visible, .mp-site button:focus-visible, .mp-site input:focus-visible { outline: 3px solid var(--ink); outline-offset: 5px; }
-  ::selection { background: var(--yellow); color: #2B0938; }
+  ::selection { background: #b91c1c; color: #ffffff; }
 }
 .mp-site { color: var(--ink); }
 .mp-site a { color: var(--ink); text-decoration: none; }
@@ -145,33 +145,33 @@ html.dark .interactive-hero-card,
 html.dark .media-sticker,
 html.dark .crossword-solved-banner,
 html.dark .leaderboard-row:first-child {
-  --ink: #2B0938;
-  --paper: #faf8f4;
-  color: #2B0938;
+  --ink: #0f3322;
+  --paper: #f6faf7;
+  color: #0f3322;
 }
 html.dark .collection-card a,
 html.dark .game-card a,
 html.dark .interactive-hero-card a {
-  color: #2B0938;
+  color: #0f3322;
 }
 html.dark .header-auth-btn,
 html.dark .crossword-tabs-cta,
 html.dark .hero-copy .button-dark,
 html.dark .mp-site .hero-copy a.button-dark {
-  --ink: #2B0938;
-  color: #2B0938;
+  --ink: #0f3322;
+  color: #0f3322;
 }
 html.dark .header-auth-btn:hover {
-  background: #FFE047;
-  color: #1D0830;
+  background: #dc2626;
+  color: #ffffff;
 }
 html.dark .header-action:hover {
-  color: #2B0938;
+  color: #0f3322;
 }
 html.dark .crossword-active-clue,
 html.dark .collection-notice {
-  background: #240838;
-  color: #F5F3F7;
+  background: #0d2c1e;
+  color: #f4f8f5;
 }
 html.dark .crossword-clue:hover {
   background: rgba(246, 201, 21, 0.14);
@@ -184,7 +184,7 @@ html.dark .crossword-tabs button:hover,
 html.dark .create-chips button:hover,
 html.dark .create-add:hover,
 html.dark .cookie-actions button:hover {
-  color: #2B0938;
+  color: #0f3322;
 }
 .site-header { max-width: 1440px; margin: auto; height: 102px; padding: 0 5.5%; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: .95; font-weight: 700; letter-spacing: -1.1px; color: var(--ink); }
@@ -197,20 +197,20 @@ html.dark .cookie-actions button:hover {
 .site-header nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
 .header-actions { display: flex; align-items: center; gap: 10px; }
 .header-auth-btn { display: inline-flex; align-items: center; gap: 7px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 12px 16px; font-size: 13px; font-weight: 600; background: var(--yellow); color: var(--ink); cursor: pointer; }
-.header-auth-btn:hover { background: var(--ink); color: var(--yellow); }
+.header-auth-btn:hover { background: #b91c1c; color: #ffffff; border-color: #b91c1c; }
 .header-action { border: 1px solid var(--ink); border-radius: 8px; padding: 13px 18px; font-size: 13px; font-weight: 600; color: var(--ink); }
 .header-action:hover { background: var(--yellow); }
 .hero-copy { text-align: center; padding: 65px 20px 52px; position: relative; overflow: hidden; }
-.hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #2a0b35; }
-.hero-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.hero-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(42, 11, 53, .35) 0%, rgba(42, 11, 53, .55) 100%); z-index: 1; }
-.hero-bg-grain { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 35%, rgba(246, 201, 21, 0.08) 0%, rgba(17, 3, 26, 0.28) 100%); }
+.hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #0a291b; }
+.hero-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: hue-rotate(-140deg) saturate(1.1); }
+.hero-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 36, 23, .62) 0%, rgba(127, 29, 29, .34) 55%, rgba(6, 23, 16, .76) 100%); z-index: 1; }
+.hero-bg-grain { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 35%, rgba(246, 201, 21, 0.14) 0%, rgba(7, 26, 18, 0.35) 100%); }
 .hero-copy-inner { position: relative; z-index: 3; }
-.hero-copy .eyebrow, .hero-copy h1, .hero-copy .hero-description, .hero-copy .hero-note { color: var(--paper); }
-.hero-copy .eyebrow { color: #f0e3c4; }
-.hero-copy .hero-description, .hero-copy .hero-note { color: rgba(250, 248, 244, .78); }
-.hero-copy .status-dot { background: var(--yellow); border-color: var(--paper); }
-.hero-copy .play-word:after { background: var(--yellow); }
+.hero-copy .eyebrow, .hero-copy h1, .hero-copy .hero-description, .hero-copy .hero-note { color: #f6faf7; }
+.hero-copy .eyebrow { color: #fde68a; }
+.hero-copy .hero-description, .hero-copy .hero-note { color: rgba(246, 250, 247, .85); }
+.hero-copy .status-dot { background: #ef4444; border-color: #fde68a; }
+.hero-copy .play-word:after { background: #dc2626; }
 html.dark .hero-copy h1 {
   -webkit-text-stroke: 1px #F6C915;
   paint-order: stroke fill;
@@ -351,11 +351,11 @@ html.dark .hero-copy .play-word svg {
 .game-link span { display: grid; place-items: center; width: 37px; height: 37px; border: 1px solid var(--ink); border-radius: 50%; }
 .game-link:hover span { background: var(--ink); color: var(--yellow); }
 
-/* Centerpiece Featured Solo Game Tile (MP Colossal) */
+/* Centerpiece Featured Solo Game Tile (MP Colossal — Christmas Velvet Edition) */
 .game-card.is-featured,
 html.dark .game-card.is-featured {
   --ink: #F6C915;
-  background: linear-gradient(135deg, #2D093B 0%, #4A1259 52%, #1D0628 100%);
+  background: linear-gradient(135deg, #0b2e1f 0%, #7f1d1d 54%, #071b12 100%);
   border: 2px solid #F6C915;
   box-shadow: 6px 8px 0 #F6C915;
   color: #FAF8F4;
@@ -384,7 +384,7 @@ html.dark .game-card.is-featured:hover {
 .game-card.is-featured .game-art.game-art-thumb {
   border: 2px solid #F6C915;
   box-shadow: 4px 4px 0 rgba(246, 201, 21, 0.35);
-  background: #11031A;
+  background: #071a12;
   margin: 0;
 }
 .game-card.is-featured h3 {
@@ -395,7 +395,7 @@ html.dark .game-card.is-featured:hover {
   margin: 4px 0 12px;
 }
 .game-card.is-featured p {
-  color: #E7DAF2;
+  color: #e6f2ea;
   font-size: 15px;
   line-height: 1.65;
   margin: 0 0 16px;
@@ -755,9 +755,9 @@ html.dark .game-card.is-featured a.hero-cta-btn:hover {
   gap: 14px;
   padding: 14px 18px;
   border-radius: 14px;
-  background: radial-gradient(circle at 18% 50%, #3b0a6e 0%, #16042c 55%, #07030d 100%);
+  background: radial-gradient(circle at 18% 50%, #7f1d1d 0%, #0d2e1e 55%, #061710 100%);
   border: 2px solid #facc15;
-  box-shadow: 0 6px 0 #2e0754, 0 10px 24px rgba(17, 3, 32, 0.35);
+  box-shadow: 0 6px 0 #092217, 0 10px 24px rgba(6, 23, 16, 0.38);
   text-decoration: none;
   color: #fef08a;
   transition: transform 200ms ease-out, box-shadow 200ms ease-out, border-color 200ms ease-out;
@@ -767,7 +767,7 @@ html.dark .game-card.is-featured a.hero-cta-btn:hover {
 .mp-site a.gorilla-shack-tile:hover {
   transform: translateY(-4px);
   border-color: #fde047;
-  box-shadow: 0 8px 0 #581c87, 0 14px 30px rgba(147, 51, 234, 0.45);
+  box-shadow: 0 8px 0 #991b1b, 0 14px 30px rgba(185, 28, 28, 0.42);
 }
 
 .gorilla-shack-tile__logo {
@@ -776,9 +776,9 @@ html.dark .game-card.is-featured a.hero-cta-btn:hover {
   border-radius: 10px;
   object-fit: cover;
   flex-shrink: 0;
-  background: #050208;
-  border: 1.5px solid #a855f7;
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+  background: #061710;
+  border: 1.5px solid #f6c915;
+  box-shadow: 0 0 12px rgba(246, 201, 21, 0.4);
 }
 
 .gorilla-shack-tile__body {
@@ -797,7 +797,7 @@ html.dark .game-card.is-featured a.hero-cta-btn:hover {
   font-weight: 800;
   letter-spacing: 1.3px;
   text-transform: uppercase;
-  color: #c084fc;
+  color: #fca5a5;
 }
 
 .gorilla-shack-tile__dot {
@@ -1774,6 +1774,97 @@ body.popup-studio-active {
   animation: collab-burst-spark 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* ============================================================================
+ * Site-Wide Christmas Theme: Fairy Lights & Luminance-Matched Evergreen Harmony
+ * Transforms royal-purple surfaces across all solo & interactive games into
+ * matching-luminance deep evergreen pine & frosted snow surfaces while
+ * preserving exact WCAG contrast with white & gold text.
+ * ============================================================================ */
+@keyframes christmasTwinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.48; transform: scale(0.86); }
+}
 
+.christmas-bulb {
+  animation: christmasTwinkle 2.4s ease-in-out infinite;
+}
 
+@media (prefers-reduced-motion: reduce) {
+  .christmas-bulb {
+    animation: none;
+  }
+}
 
+/* Dark evergreen surface harmony for standalone games */
+html.dark .dark\:bg-\[\#160524\],
+.bg-\[\#160524\],
+html.dark .dark\:bg-\[\#140421\],
+.bg-\[\#140421\] {
+  background-color: #071a12;
+}
+
+html.dark .dark\:bg-\[\#160524\]\/95,
+.bg-\[\#160524\]\/95 {
+  background-color: rgba(7, 26, 18, 0.95);
+}
+
+html.dark .dark\:bg-\[\#12041E\],
+html.dark .dark\:bg-\[\#12041e\],
+.bg-\[\#12041E\],
+.bg-\[\#12041e\] {
+  background-color: #05140d;
+}
+
+html.dark .dark\:bg-\[\#1B052C\],
+.bg-\[\#1B052C\],
+html.dark .dark\:bg-\[\#1A062B\],
+.bg-\[\#1A062B\],
+html.dark .dark\:bg-\[\#1E0730\],
+.bg-\[\#1E0730\] {
+  background-color: #0a2418;
+}
+
+html.dark .dark\:bg-\[\#2B0938\],
+.bg-\[\#2B0938\],
+html.dark .dark\:bg-\[\#24083B\],
+.bg-\[\#24083B\],
+html.dark .dark\:bg-\[\#220838\],
+.bg-\[\#220838\] {
+  background-color: #0e3121;
+}
+
+html.dark .dark\:bg-\[\#2B0938\]\/90,
+.bg-\[\#2B0938\]\/90 {
+  background-color: rgba(14, 49, 33, 0.92);
+}
+
+html.dark .dark\:hover\:bg-\[\#3A0F4D\]:hover,
+.hover\:bg-\[\#3A0F4D\]:hover,
+html.dark .dark\:hover\:bg-\[\#3D0D52\]:hover,
+.hover\:bg-\[\#3D0D52\]:hover {
+  background-color: #14452e;
+}
+
+/* Light winter-frost surface harmony for standalone games */
+.bg-\[\#F5EEFC\],
+.bg-\[\#FAF7FF\],
+.bg-\[\#faf7ff\] {
+  background-color: #f3f9f5;
+}
+
+.bg-\[\#F4ECFC\],
+.bg-\[\#F8F4FC\],
+.bg-\[\#F2E9FB\] {
+  background-color: #e7f3ec;
+}
+
+.hover\:bg-\[\#EADBF9\]:hover,
+.hover\:bg-\[\#EDE2FA\]:hover {
+  background-color: #d6eadf;
+}
+
+.border-\[\#D7C4EC\],
+.border-\[\#E3D4F4\],
+.border-\[\#DFCEEE\] {
+  border-color: #bdd6c7;
+}

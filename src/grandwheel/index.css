@@ -9,23 +9,23 @@
   font-family: var(--gw-display);
 }
 
-/* Broadcast Studio Stage Backdrops (The Missing Piece Royal Plum & Gold) */
+/* Broadcast Studio Stage Backdrops (Christmas Evergreen, Crimson & Champagne Gold) */
 .grandwheel-root.gw-stage-dark {
   background:
-    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(126, 34, 206, 0.34), transparent 70%),
-    radial-gradient(ellipse 48% 45% at 14% 86%, rgba(16, 185, 129, 0.12), transparent 65%),
-    radial-gradient(ellipse 52% 48% at 88% 84%, rgba(246, 201, 21, 0.14), transparent 65%),
-    linear-gradient(180deg, #1E0732 0%, #160524 55%, #0D0216 100%);
-  color: #FAF7FF;
+    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(185, 28, 28, 0.28), transparent 70%),
+    radial-gradient(ellipse 48% 45% at 14% 86%, rgba(16, 185, 129, 0.14), transparent 65%),
+    radial-gradient(ellipse 52% 48% at 88% 84%, rgba(246, 201, 21, 0.16), transparent 65%),
+    linear-gradient(180deg, #0B281B 0%, #071A12 55%, #04100A 100%);
+  color: #F4FBF6;
 }
 
 .grandwheel-root.gw-stage-light {
   background:
-    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(147, 51, 234, 0.1), transparent 70%),
-    radial-gradient(ellipse 45% 45% at 12% 88%, rgba(16, 185, 129, 0.08), transparent 65%),
-    radial-gradient(ellipse 45% 45% at 88% 88%, rgba(212, 164, 55, 0.14), transparent 65%),
-    linear-gradient(180deg, #FBF8FF 0%, #F4ECFB 58%, #ECE1F6 100%);
-  color: #220636;
+    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(185, 28, 28, 0.08), transparent 70%),
+    radial-gradient(ellipse 45% 45% at 12% 88%, rgba(16, 185, 129, 0.09), transparent 65%),
+    radial-gradient(ellipse 45% 45% at 88% 88%, rgba(212, 164, 55, 0.15), transparent 65%),
+    linear-gradient(180deg, #F6FAF7 0%, #EAF3EC 58%, #DFECE3 100%);
+  color: #0D2818;
 }
 
 /* 3D Puzzle Tile Flip Utilities */

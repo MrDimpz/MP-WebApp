@@ -88,20 +88,35 @@ export function BattlefieldCanvas() {
       const redInverted = now < gameEngine.redPowerUps.invertedUntil;
       const blueInverted = now < gameEngine.bluePowerUps.invertedUntil;
 
-      // 1. DYNAMIC SPLIT TERRITORY BACKGROUNDS (Royal Purple-infused Crimson vs Sapphire)
+      // 1. DYNAMIC SPLIT TERRITORY BACKGROUNDS (Christmas Holly Crimson vs Glacial Evergreen)
       const redGrad = ctx.createLinearGradient(0, 0, 0, Math.max(10, borderY));
-      redGrad.addColorStop(0, redInverted ? '#32104F' : '#3E0829');
-      redGrad.addColorStop(0.55, redInverted ? '#23083C' : '#2C0622');
-      redGrad.addColorStop(1, redInverted ? '#46146B' : '#4E0C31');
+      redGrad.addColorStop(0, redInverted ? '#3D0F2B' : '#4D0B17');
+      redGrad.addColorStop(0.55, redInverted ? '#28091E' : '#2F060F');
+      redGrad.addColorStop(1, redInverted ? '#541439' : '#631020');
       ctx.fillStyle = redGrad;
       ctx.fillRect(-20, -20, W + 40, borderY + 20);
 
       const blueGrad = ctx.createLinearGradient(0, borderY, 0, H);
-      blueGrad.addColorStop(0, blueInverted ? '#3B1161' : '#10254F');
-      blueGrad.addColorStop(0.45, blueInverted ? '#21083B' : '#0E1538');
-      blueGrad.addColorStop(1, blueInverted ? '#2E0C4F' : '#131D46');
+      blueGrad.addColorStop(0, blueInverted ? '#32143B' : '#0A2F2C');
+      blueGrad.addColorStop(0.45, blueInverted ? '#1D0A26' : '#061E24');
+      blueGrad.addColorStop(1, blueInverted ? '#2A0E36' : '#0F3A3D');
       ctx.fillStyle = blueGrad;
       ctx.fillRect(-20, borderY, W + 40, H - borderY + 20);
+
+      // Gentle drifting Christmas snow across the battlefield
+      ctx.save();
+      for (let i = 0; i < 32; i++) {
+        const seed = (i + 1) * 19.73;
+        const speed = 14 + (i % 5) * 5;
+        const fx = ((((seed * 53.1) % W) + Math.sin(time * 0.8 + seed) * 14 + W) % W);
+        const fy = (seed * 37.9 + time * speed) % H;
+        const fr = 1.0 + (i % 3) * 0.55;
+        ctx.fillStyle = i % 5 === 0 ? 'rgba(246, 201, 21, 0.25)' : 'rgba(240, 253, 244, 0.28)';
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
 
       // 2. TACTICAL BATTLEFIELD GRID & TERRITORY MARKERS
       ctx.save();
@@ -370,7 +385,7 @@ export function BattlefieldCanvas() {
         const boxW = metrics.width + padX * 2;
         const boxH = c.subtext ? 31 : 21;
 
-        ctx.fillStyle = 'rgba(24, 4, 36, 0.92)';
+        ctx.fillStyle = 'rgba(7, 29, 20, 0.94)';
         ctx.strokeStyle = c.color;
         ctx.lineWidth = c.isNuclear || c.isGold || c.isPurple ? 2 : 1.3;
         roundRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 5);

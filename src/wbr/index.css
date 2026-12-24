@@ -1,9 +1,9 @@
-/* Scoped Short Fuse studio styles — Royal Purple & Starlight Gold */
+/* Scoped Short Fuse studio styles — Christmas Evergreen, Crimson & Champagne Gold */
 .wbr-studio-grid-bg {
-  background-color: #180424;
+  background-color: #061710;
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(246, 201, 21, 0.14) 0%, transparent 48%),
-    radial-gradient(circle at 50% 100%, rgba(168, 85, 247, 0.18) 0%, transparent 48%),
+    radial-gradient(circle at 50% 0%, rgba(246, 201, 21, 0.16) 0%, transparent 48%),
+    radial-gradient(circle at 50% 100%, rgba(185, 28, 28, 0.20) 0%, transparent 48%),
     linear-gradient(rgba(246, 201, 21, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(246, 201, 21, 0.045) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;

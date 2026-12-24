@@ -9,6 +9,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { CookieBanner } from '@/components/cookie-banner';
 import { MobileHeaderDrawer } from '@/components/mobile-header-drawer';
+import { ChristmasGarland, ChristmasSnowfall } from '@/components/christmas-atmosphere';
 import { refreshRegisteredUserLoadouts } from '@/lib/shortfuse-cosmetics';
 import HomePage from '@/routes/home';
 
@@ -215,7 +216,7 @@ function RouteFallback({ transparent = false }: { transparent?: boolean }) {
       className={
         transparent
           ? 'min-h-screen w-full bg-transparent'
-          : 'min-h-screen w-full flex items-center justify-center bg-[#160524] text-[#F6C915] font-sans text-sm font-semibold'
+          : 'min-h-screen w-full flex items-center justify-center bg-[#071A12] text-[#F6C915] font-sans text-sm font-semibold'
       }
       aria-busy="true"
     >
@@ -320,6 +321,7 @@ function AppShell() {
   if (isStandaloneGame) {
     return (
       <>
+        <ChristmasSnowfall disabled={isOverlayRoute || isPopupRoute} />
         {!isPopupRoute && !isCakePingRoute && !isTtluRoute && !isChatRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>
@@ -416,6 +418,8 @@ function AppShell() {
 
   return (
     <div className="mp-site">
+      <ChristmasSnowfall />
+      <ChristmasGarland />
       <SiteHeader />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
@@ -482,8 +486,8 @@ class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#160524] text-[#F5F3F7] p-6">
-          <div className="max-w-md w-full rounded-2xl bg-[#2B0948] border-2 border-[#D4A437] p-6 text-center space-y-4 shadow-2xl">
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#071A12] text-[#F5F7F5] p-6">
+          <div className="max-w-md w-full rounded-2xl bg-[#0D2B1E] border-2 border-[#D4A437] p-6 text-center space-y-4 shadow-2xl">
             <img
               src="/brand-logo.png"
               alt="The Missing Piece"
@@ -492,7 +496,7 @@ class ErrorBoundary extends Component<
             <h1 className="text-lg font-extrabold text-[#F6C915]">
               Something went wrong
             </h1>
-            <p className="text-xs text-[#D6CBE2] leading-relaxed">
+            <p className="text-xs text-[#CFE2D7] leading-relaxed">
               We ran into an unexpected issue loading your session or game state. Your saved
               progress remains safely stored.
             </p>
@@ -508,7 +512,7 @@ class ErrorBoundary extends Component<
                   this.setState({ hasError: false, message: '' });
                   window.location.href = '/';
                 }}
-                className="px-4 py-2 rounded-xl bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] font-bold text-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#DC2626] text-white font-bold text-xs cursor-pointer"
               >
                 Return Home
               </button>

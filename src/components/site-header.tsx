@@ -145,7 +145,7 @@ export function SiteHeader() {
         type="button"
         onClick={() => setMobileMenuOpen(true)}
         aria-label="Open menu"
-        className="md:hidden fixed top-2.5 right-2.5 z-50 inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#F6C915]/70 bg-[#2B0938]/90 text-[#F6C915] shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
+        className="md:hidden fixed top-2.5 right-2.5 z-50 inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#F6C915]/75 bg-[#0C2B1D]/92 text-[#F6C915] shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
       >
         <Menu size={20} />
       </button>
@@ -162,16 +162,16 @@ export function SiteHeader() {
           <div
             className={`w-[84vw] max-w-xs h-full border-l shadow-2xl flex flex-col overflow-hidden ${
               darkMode
-                ? 'bg-[#160524] border-[#F6C915]/30 text-[#FAF7FF]'
-                : 'bg-[#FAF7FF] border-[#D7C4EC] text-[#2B0938]'
+                ? 'bg-[#071A12] border-[#F6C915]/30 text-[#F4F8F5]'
+                : 'bg-[#F6FAF7] border-[#BDD6C7] text-[#0F3322]'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div
               className={`px-4 py-3.5 border-b flex items-center justify-between gap-2 ${
                 darkMode
-                  ? 'bg-[#24083B] border-[#F6C915]/25'
-                  : 'bg-[#F2E9FB] border-[#DFCEEE]'
+                  ? 'bg-[#0D2B1E] border-[#F6C915]/25'
+                  : 'bg-[#E5F1EA] border-[#C5DDD0]'
               }`}
             >
               <Link
@@ -182,7 +182,7 @@ export function SiteHeader() {
                 <img
                   src="/brand-logo.png"
                   alt="The Missing Piece"
-                  className="w-9 h-9 rounded-lg object-contain bg-[#2B0944] p-0.5 border border-[#F6C915]/45 shrink-0"
+                  className="w-9 h-9 rounded-lg object-contain bg-[#0D2B1E] p-0.5 border border-[#F6C915]/45 shrink-0"
                 />
                 <span className="font-extrabold text-xs tracking-wider uppercase leading-tight">
                   The Missing
@@ -197,7 +197,7 @@ export function SiteHeader() {
                 className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer ${
                   darkMode
                     ? 'bg-white/10 text-white hover:bg-white/20'
-                    : 'bg-[#2B0938]/10 text-[#2B0938] hover:bg-[#2B0938]/20'
+                    : 'bg-[#0F3322]/10 text-[#0F3322] hover:bg-[#0F3322]/20'
                 }`}
               >
                 <X size={18} />

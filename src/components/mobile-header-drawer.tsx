@@ -156,7 +156,7 @@ export function MobileHeaderDrawer() {
           onClick={() => setOpen(true)}
           aria-label="Open menu"
           title="Menu"
-          className="md:hidden fixed top-2 right-2 z-[42] inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#F6C915]/65 bg-[#1B052C]/95 text-[#F6C915] shadow-lg cursor-pointer active:scale-95 transition-transform"
+          className="md:hidden fixed top-2 right-2 z-[42] inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#F6C915]/70 bg-[#0B291C]/95 text-[#F6C915] shadow-lg cursor-pointer active:scale-95 transition-transform"
         >
           <Menu className="w-4 h-4" />
         </button>
@@ -170,10 +170,10 @@ export function MobileHeaderDrawer() {
             onClick={() => setOpen(false)}
           />
           <div
-            className="md:hidden fixed top-0 right-0 bottom-0 w-[min(340px,88vw)] z-[44] bg-[#faf7ff] dark:bg-[#12041e] border-l border-[#D4A437]/40 shadow-2xl pointer-events-none"
+            className="md:hidden fixed top-0 right-0 bottom-0 w-[min(340px,88vw)] z-[44] bg-[#f6faf7] dark:bg-[#061710] border-l border-[#D4A437]/40 shadow-2xl pointer-events-none"
             aria-hidden="true"
           />
-          <div className="md:hidden fixed top-0 right-0 w-[min(340px,88vw)] h-[52px] z-[46] flex items-center justify-between gap-2 px-4 border-b border-[#D4A437]/30 bg-[#faf7ff] dark:bg-[#160524] text-[#2b0938] dark:text-[#F5F3F7]">
+          <div className="md:hidden fixed top-0 right-0 w-[min(340px,88vw)] h-[52px] z-[46] flex items-center justify-between gap-2 px-4 border-b border-[#D4A437]/30 bg-[#f6faf7] dark:bg-[#071A12] text-[#0F3322] dark:text-[#F4F8F5]">
             <div className="flex items-center gap-2 min-w-0">
               <img
                 src="/brand-logo.png"
@@ -188,7 +188,7 @@ export function MobileHeaderDrawer() {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close menu"
-              className="w-8 h-8 rounded-lg bg-[#efe7fb] dark:bg-white/10 text-[#2b0938] dark:text-white flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[#e5f1ea] dark:bg-white/10 text-[#0F3322] dark:text-white flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

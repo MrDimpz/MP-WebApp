@@ -519,20 +519,20 @@ export class MultiWormEngine {
     tCtx.clip();
 
     const earthGrad = tCtx.createLinearGradient(0, 560, 0, MW_WATER_Y + 90);
-    earthGrad.addColorStop(0.0, '#99643a');
-    earthGrad.addColorStop(0.28, '#7c4c28');
-    earthGrad.addColorStop(0.62, '#5c351a');
-    earthGrad.addColorStop(1.0, '#361f10');
+    earthGrad.addColorStop(0.0, '#6a4b3c');
+    earthGrad.addColorStop(0.28, '#4e372f');
+    earthGrad.addColorStop(0.62, '#352726');
+    earthGrad.addColorStop(1.0, '#1c1820');
     tCtx.fillStyle = earthGrad;
     tCtx.fillRect(0, 520, MW_W, MW_H - 520);
 
     const strataOffsets = [42, 98, 165, 250, 355];
     const strataColors = [
-      'rgba(60, 32, 14, 0.24)',
-      'rgba(166, 114, 68, 0.16)',
-      'rgba(46, 24, 10, 0.28)',
-      'rgba(32, 18, 9, 0.35)',
-      'rgba(22, 12, 6, 0.45)',
+      'rgba(186, 230, 253, 0.16)',
+      'rgba(120, 86, 68, 0.20)',
+      'rgba(30, 41, 59, 0.28)',
+      'rgba(15, 23, 42, 0.36)',
+      'rgba(9, 15, 28, 0.48)',
     ];
     strataOffsets.forEach((off, idx) => {
       tCtx.beginPath();
@@ -558,17 +558,17 @@ export class MultiWormEngine {
       tCtx.translate(rx, ry);
       tCtx.rotate(rot);
       tCtx.fillStyle =
-        i % 3 === 0 ? 'rgba(205, 155, 104, 0.18)' : 'rgba(34, 18, 9, 0.32)';
+        i % 3 === 0 ? 'rgba(186, 230, 253, 0.16)' : 'rgba(15, 23, 42, 0.30)';
       tCtx.beginPath();
       tCtx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
       tCtx.fill();
       tCtx.restore();
     }
 
-    // 2. Lush 3-layer emerald grass crust
+    // 2. Thick 3-layer Christmas snowdrift crust
     tCtx.beginPath();
     for (let x = 0; x < MW_W; x += 4) {
-      const droop = 24 + Math.sin(x * 0.08) * 5 + Math.cos(x * 0.21) * 3.5;
+      const droop = 26 + Math.sin(x * 0.075) * 6 + Math.cos(x * 0.2) * 3.5;
       if (x === 0) tCtx.moveTo(x, this.terrainProfile[x] + droop);
       else tCtx.lineTo(x, this.terrainProfile[x] + droop);
     }
@@ -576,12 +576,12 @@ export class MultiWormEngine {
       tCtx.lineTo(x, this.terrainProfile[x] - 2);
     }
     tCtx.closePath();
-    tCtx.fillStyle = '#22691b';
+    tCtx.fillStyle = '#7dd3fc';
     tCtx.fill();
 
     tCtx.beginPath();
     for (let x = 0; x < MW_W; x += 4) {
-      const droop = 16 + Math.sin(x * 0.09 + 0.8) * 4.5 + Math.cos(x * 0.24) * 3;
+      const droop = 18 + Math.sin(x * 0.09 + 0.8) * 5 + Math.cos(x * 0.24) * 3;
       if (x === 0) tCtx.moveTo(x, this.terrainProfile[x] + droop);
       else tCtx.lineTo(x, this.terrainProfile[x] + droop);
     }
@@ -589,34 +589,34 @@ export class MultiWormEngine {
       tCtx.lineTo(x, this.terrainProfile[x] - 2);
     }
     tCtx.closePath();
-    const grassGrad = tCtx.createLinearGradient(0, 540, 0, 960);
-    grassGrad.addColorStop(0, '#5ad434');
-    grassGrad.addColorStop(1, '#39a124');
-    tCtx.fillStyle = grassGrad;
+    const snowGrad = tCtx.createLinearGradient(0, 540, 0, 960);
+    snowGrad.addColorStop(0, '#f8fafc');
+    snowGrad.addColorStop(1, '#dbeafe');
+    tCtx.fillStyle = snowGrad;
     tCtx.fill();
 
     tCtx.beginPath();
     for (let x = 0; x < MW_W; x += 4) {
-      if (x === 0) tCtx.moveTo(x, this.terrainProfile[x] + 6.5);
-      else tCtx.lineTo(x, this.terrainProfile[x] + 6.5);
+      if (x === 0) tCtx.moveTo(x, this.terrainProfile[x] + 8);
+      else tCtx.lineTo(x, this.terrainProfile[x] + 8);
     }
     for (let x = MW_W - 1; x >= 0; x -= 4) {
       tCtx.lineTo(x, this.terrainProfile[x] - 2);
     }
     tCtx.closePath();
-    tCtx.fillStyle = '#8ef056';
+    tCtx.fillStyle = '#ffffff';
     tCtx.fill();
     tCtx.restore();
 
-    // Crisp dark top turf outline
+    // Crisp icy winter snow ridge outline
     tCtx.save();
     tCtx.beginPath();
     for (let x = 0; x < MW_W; x += 4) {
       if (x === 0) tCtx.moveTo(x, this.terrainProfile[x]);
       else tCtx.lineTo(x, this.terrainProfile[x]);
     }
-    tCtx.strokeStyle = '#1b4a14';
-    tCtx.lineWidth = 4;
+    tCtx.strokeStyle = '#38bdf8';
+    tCtx.lineWidth = 3.5;
     tCtx.lineJoin = 'round';
     tCtx.stroke();
     tCtx.restore();
@@ -3837,29 +3837,66 @@ export class MultiWormEngine {
   }
 
   private drawSky(ctx: CanvasRenderingContext2D) {
+    // Christmas Winter Night Sky with shimmering Northern Lights
     const sky = ctx.createLinearGradient(0, 0, 0, MW_WATER_Y);
-    sky.addColorStop(0.0, '#1e5aa8');
-    sky.addColorStop(0.32, '#3b82d6');
-    sky.addColorStop(0.68, '#7dd3fc');
-    sky.addColorStop(1.0, '#bae6fd');
+    sky.addColorStop(0.0, '#071a2f');
+    sky.addColorStop(0.34, '#0c2d4a');
+    sky.addColorStop(0.68, '#164c6b');
+    sky.addColorStop(1.0, '#2a6f8c');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, MW_W, MW_H);
 
-    // Warm sun glow
-    const sunGrad = ctx.createRadialGradient(890, 210, 14, 890, 210, 240);
-    sunGrad.addColorStop(0, 'rgba(255, 250, 210, 0.92)');
-    sunGrad.addColorStop(0.28, 'rgba(254, 240, 138, 0.42)');
-    sunGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
-    ctx.fillStyle = sunGrad;
+    // Subtle shimmering Aurora Borealis ribbon across the winter sky
+    ctx.save();
+    const auroraShift = Math.sin(this.time * 0.45) * 42;
+    const auroraGrad = ctx.createLinearGradient(0, 120, MW_W, 420);
+    auroraGrad.addColorStop(0, 'rgba(34, 197, 94, 0)');
+    auroraGrad.addColorStop(0.28, 'rgba(52, 211, 153, 0.16)');
+    auroraGrad.addColorStop(0.55, 'rgba(125, 211, 252, 0.14)');
+    auroraGrad.addColorStop(0.8, 'rgba(246, 201, 21, 0.11)');
+    auroraGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+    ctx.fillStyle = auroraGrad;
     ctx.beginPath();
-    ctx.arc(890, 210, 240, 0, Math.PI * 2);
+    ctx.moveTo(0, 290);
+    ctx.bezierCurveTo(280, 140 + auroraShift, 640, 360 - auroraShift, MW_W, 210);
+    ctx.lineTo(MW_W, 380);
+    ctx.bezierCurveTo(660, 460 - auroraShift * 0.6, 300, 270 + auroraShift * 0.6, 0, 410);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Twinkling winter stars
+    ctx.save();
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 227 + 61) % (MW_W - 40)) + 20;
+      const sy = ((i * 131 + 37) % 440) + 18;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(this.time * (1.2 + (i % 5) * 0.35) + i * 1.9));
+      ctx.fillStyle = i % 6 === 0 ? `rgba(253, 230, 138, ${tw.toFixed(2)})` : `rgba(255, 255, 255, ${(tw * 0.85).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 7 === 0 ? 2.4 : 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Glowing Winter Full Moon
+    const moonGrad = ctx.createRadialGradient(895, 215, 16, 895, 215, 210);
+    moonGrad.addColorStop(0, 'rgba(255, 252, 235, 0.96)');
+    moonGrad.addColorStop(0.24, 'rgba(224, 242, 254, 0.42)');
+    moonGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    ctx.fillStyle = moonGrad;
+    ctx.beginPath();
+    ctx.arc(895, 215, 210, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fffbeb';
+    ctx.beginPath();
+    ctx.arc(895, 215, 34, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft clouds
+    // Soft winter clouds
     for (const c of this.clouds) {
       ctx.save();
-      ctx.globalAlpha = c.alpha;
-      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = c.alpha * 0.58;
+      ctx.fillStyle = '#e0f2fe';
       ctx.beginPath();
       ctx.ellipse(c.x, c.y, c.w * 0.45, c.h * 0.55, 0, 0, Math.PI * 2);
       ctx.ellipse(c.x - c.w * 0.25, c.y + 8, c.w * 0.32, c.h * 0.44, 0, 0, Math.PI * 2);
@@ -3868,19 +3905,43 @@ export class MultiWormEngine {
       ctx.restore();
     }
 
-    // Distant horizon hills
+    // Distant snowy pine-forest horizon hills
     ctx.save();
-    ctx.fillStyle = 'rgba(42, 102, 158, 0.24)';
+    ctx.fillStyle = 'rgba(13, 52, 42, 0.48)';
     ctx.beginPath();
     ctx.moveTo(0, MW_WATER_Y);
-    ctx.lineTo(0, 820);
+    ctx.lineTo(0, 815);
     ctx.quadraticCurveTo(220, 665, 480, 795);
     ctx.quadraticCurveTo(780, 625, MW_W, 775);
     ctx.lineTo(MW_W, MW_WATER_Y);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(65, 132, 184, 0.24)';
+    // Distant evergreen pine silhouettes along the snowy ridge
+    const pineTrees = [85, 165, 240, 315, 455, 610, 710, 795, 880, 975];
+    for (let i = 0; i < pineTrees.length; i++) {
+      const tx = pineTrees[i];
+      const baseY = 748 + Math.sin(tx * 0.011) * 44;
+      const h = 42 + (i % 3) * 14;
+      const w = 18 + (i % 3) * 5;
+      ctx.fillStyle = 'rgba(10, 58, 38, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(tx, baseY - h);
+      ctx.lineTo(tx - w, baseY);
+      ctx.lineTo(tx + w, baseY);
+      ctx.closePath();
+      ctx.fill();
+      // Snowy pine cap
+      ctx.fillStyle = 'rgba(240, 249, 255, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(tx, baseY - h);
+      ctx.lineTo(tx - w * 0.45, baseY - h * 0.55);
+      ctx.lineTo(tx + w * 0.45, baseY - h * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(19, 78, 62, 0.36)';
     ctx.beginPath();
     ctx.moveTo(0, MW_WATER_Y);
     ctx.lineTo(0, 875);
@@ -3891,10 +3952,26 @@ export class MultiWormEngine {
     ctx.fill();
     ctx.restore();
 
+    // Live wind-driven falling snowfall inside the arena!
+    ctx.save();
+    const windDrift = this.settings.windEnabled ? this.wind * 34 : 0;
+    for (let i = 0; i < 56; i++) {
+      const speedY = 38 + (i % 5) * 16;
+      const rawY = ((i * 79 + this.time * speedY) % (MW_WATER_Y + 40)) - 20;
+      const sway = Math.sin(this.time * (1.1 + (i % 4) * 0.3) + i) * 18;
+      const rawX = (((i * 193 + this.time * (windDrift + ((i % 3) - 1) * 12) + sway) % MW_W) + MW_W) % MW_W;
+      const radius = 1.6 + (i % 4) * 0.9;
+      ctx.fillStyle = i % 5 === 0 ? 'rgba(254, 243, 199, 0.72)' : 'rgba(255, 255, 255, 0.76)';
+      ctx.beginPath();
+      ctx.arc(rawX, rawY, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
     // Subtle wind streaks (stronger & brighter at lower heights)
     if (this.settings.windEnabled && Math.abs(this.wind) > 0.2) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.34)';
       ctx.lineCap = 'round';
       for (const ws of this.windStreaks) {
         const depthFrac = Math.max(0, Math.min(1, (ws.y - 120) / (MW_WATER_Y - 120)));
@@ -3937,43 +4014,60 @@ export class MultiWormEngine {
       ctx.rotate(m.rot);
       if (m.submerged) ctx.globalAlpha = 0.82;
 
-      const r = 11.5;
+      const r = 12;
       const blink = Math.sin(this.time * (m.disturbed ? 24 : 7) + m.pulsePhase) > 0;
 
       // Danger halo when disturbed / airborne
       if (m.disturbed) {
-        ctx.fillStyle = blink ? 'rgba(239, 68, 68, 0.42)' : 'rgba(251, 146, 60, 0.30)';
+        ctx.fillStyle = blink ? 'rgba(239, 68, 68, 0.45)' : 'rgba(246, 201, 21, 0.34)';
         ctx.beginPath();
-        ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+        ctx.arc(0, 0, r + 9, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 8 iron naval-mine spikes
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.2;
+      // 8 festive gold-tipped ornament mine spikes
+      ctx.strokeStyle = '#f6c915';
+      ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * (r - 2), Math.sin(a) * (r - 2));
-        ctx.lineTo(Math.cos(a) * (r + 5.5), Math.sin(a) * (r + 5.5));
+        ctx.lineTo(Math.cos(a) * (r + 5), Math.sin(a) * (r + 5));
         ctx.stroke();
       }
 
-      // Iron casing
-      const bodyGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, r);
-      bodyGrad.addColorStop(0, m.disturbed ? '#7f1d1d' : '#475569');
-      bodyGrad.addColorStop(1, '#0f172a');
+      // Golden Christmas ornament cap on top
+      ctx.fillStyle = '#F6C915';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.4;
+      drawRoundedRect(ctx, -4.5, -r - 4.5, 9, 5, 1.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crimson holiday bauble mine body
+      const bodyGrad = ctx.createRadialGradient(-3.5, -3.5, 2, 0, 0, r);
+      bodyGrad.addColorStop(0, m.disturbed ? '#f87171' : '#ef4444');
+      bodyGrad.addColorStop(0.65, '#b91c1c');
+      bodyGrad.addColorStop(1, '#450a0a');
       ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = m.disturbed ? '#f87171' : '#94a3b8';
+      ctx.strokeStyle = m.disturbed ? '#fde047' : '#fca5a5';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Armed blinking LED core
-      ctx.fillStyle = m.disturbed ? (blink ? '#fef08a' : '#ef4444') : blink ? '#ef4444' : '#7f1d1d';
+      // Festive gold horizontal band
+      ctx.strokeStyle = 'rgba(246, 201, 21, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r + 2, 0);
+      ctx.lineTo(r - 2, 0);
+      ctx.stroke();
+
+      // Armed blinking holiday LED core
+      ctx.fillStyle = m.disturbed ? (blink ? '#ffffff' : '#fde047') : blink ? '#fef08a' : '#22c55e';
       ctx.beginPath();
       ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
       ctx.fill();
@@ -3987,7 +4081,7 @@ export class MultiWormEngine {
     const baseY = this.waterY;
     if (!isFrontLayer) {
       ctx.save();
-      ctx.fillStyle = this.risingWaterActive ? '#0c6b86' : '#0e7490';
+      ctx.fillStyle = this.risingWaterActive ? '#0a5272' : '#0b4a6f';
       ctx.beginPath();
       ctx.moveTo(0, MW_H);
       for (let x = 0; x <= MW_W; x += 24) {
@@ -4000,11 +4094,11 @@ export class MultiWormEngine {
       ctx.restore();
     } else {
       ctx.save();
-      // Semi-translucent foreground water so underwater craters, diving rockets & sunken tombstones remain visible
+      // Semi-translucent glacial Arctic water so underwater craters, rockets & tombstones stay visible
       const seaGrad = ctx.createLinearGradient(0, baseY, 0, MW_H);
-      seaGrad.addColorStop(0, 'rgba(14, 165, 233, 0.48)');
-      seaGrad.addColorStop(0.38, 'rgba(3, 105, 161, 0.64)');
-      seaGrad.addColorStop(1, 'rgba(12, 34, 62, 0.80)');
+      seaGrad.addColorStop(0, 'rgba(56, 189, 248, 0.48)');
+      seaGrad.addColorStop(0.38, 'rgba(14, 116, 144, 0.66)');
+      seaGrad.addColorStop(1, 'rgba(7, 30, 52, 0.84)');
       ctx.fillStyle = seaGrad;
       ctx.beginPath();
       ctx.moveTo(0, MW_H);
@@ -4021,6 +4115,23 @@ export class MultiWormEngine {
       ctx.closePath();
       ctx.fill();
 
+      // Gently bobbing floating ice floes on the Arctic waves
+      const floes = [120, 345, 580, 815, 970];
+      for (let i = 0; i < floes.length; i++) {
+        const fx = floes[i] + Math.sin(t * 0.6 + i * 2) * 14;
+        const fy =
+          baseY +
+          3 +
+          Math.sin(fx * 0.022 - t * (this.risingWaterActive ? 3.4 : 2.8)) * waveAmp;
+        const fw = 34 + (i % 3) * 12;
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.88)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.9)';
+        ctx.lineWidth = 1.6;
+        drawRoundedRect(ctx, fx - fw / 2, fy - 5, fw, 10, 5);
+        ctx.fill();
+        ctx.stroke();
+      }
+
       ctx.beginPath();
       for (let x = 0; x <= MW_W; x += 20) {
         const wy =
@@ -4032,8 +4143,8 @@ export class MultiWormEngine {
         else ctx.lineTo(x, wy);
       }
       ctx.strokeStyle = this.risingWaterActive
-        ? 'rgba(186, 230, 253, 0.95)'
-        : 'rgba(224, 242, 254, 0.85)';
+        ? 'rgba(224, 242, 254, 0.96)'
+        : 'rgba(240, 249, 255, 0.88)';
       ctx.lineWidth = this.risingWaterActive ? 6 : 5;
       ctx.stroke();
       ctx.restore();
@@ -4258,12 +4369,29 @@ export class MultiWormEngine {
     ctx.ellipse(3.5, -14 + bob * 0.5, 5, 11, 0.08, 0, Math.PI * 2);
     ctx.fill();
 
-    // Headband / bandana
-    ctx.fillStyle = player.palette.band;
-    drawRoundedRect(ctx, -11, -32 + bob, 22, 6, 3);
-    ctx.fill();
+    // Festive Christmas Santa Hat perched on every worm!
+    ctx.fillStyle = '#dc2626';
     ctx.strokeStyle = '#181826';
     ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-10, -32 + bob);
+    ctx.quadraticCurveTo(-2, -49 + bob, 9, -37 + bob);
+    ctx.quadraticCurveTo(-5, -43 + bob, -15, -36 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Fluffy white Santa hat fur trim
+    ctx.fillStyle = '#ffffff';
+    drawRoundedRect(ctx, -11.5, -34 + bob, 23, 6.2, 3.1);
+    ctx.fill();
+    ctx.stroke();
+
+    // Fluffy white pom-pom at the drooping tip
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-15.5, -35.5 + bob, 4.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
     // Eyes
@@ -4346,7 +4474,7 @@ export class MultiWormEngine {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#3f6212';
+      ctx.fillStyle = '#15803d';
       drawRoundedRect(ctx, -11, -4.5, 34, 9, 2.5);
       ctx.fill();
       ctx.stroke();
@@ -4354,9 +4482,11 @@ export class MultiWormEngine {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.fillRect(-9, -3, 29, 2.4);
 
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(17, -4.5, 4, 9);
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(14, -4.5, 4, 9);
+      ctx.fillStyle = '#f6c915';
+      ctx.fillRect(18, -4.5, 3, 9);
+      ctx.fillStyle = '#14532d';
       drawRoundedRect(ctx, 21, -5.5, 5, 11, 1.5);
       ctx.fill();
       ctx.stroke();
@@ -4765,8 +4895,8 @@ export class MultiWormEngine {
       ctx.moveTo(c.cx, c.startLineY);
       ctx.bezierCurveTo(c.cx, c.cp1y, c.targetX, c.cp2y, c.targetX, c.targetY);
       ctx.strokeStyle = isHot
-        ? `rgba(22, 5, 36, ${(0.25 + 0.34 * sp).toFixed(2)})`
-        : 'rgba(22, 5, 36, 0.16)';
+        ? `rgba(7, 29, 20, ${(0.25 + 0.34 * sp).toFixed(2)})`
+        : 'rgba(7, 29, 20, 0.18)';
       ctx.lineWidth = isHot ? 4.4 + 3.2 * sp : 3.2;
       ctx.stroke();
 
@@ -4836,10 +4966,10 @@ export class MultiWormEngine {
       }
       drawRoundedRect(ctx, c.x0, c.topY, c.w, cardH, Math.min(14, cardH * 0.25));
       ctx.fillStyle = isHot
-        ? 'rgba(35, 6, 58, 0.96)'
+        ? 'rgba(13, 46, 31, 0.96)'
         : aimed
-          ? 'rgba(35, 6, 58, 0.90)'
-          : 'rgba(22, 5, 36, 0.84)';
+          ? 'rgba(13, 46, 31, 0.92)'
+          : 'rgba(7, 29, 20, 0.86)';
       ctx.fill();
       ctx.strokeStyle = isHot ? c.lineStyle.color : aimed ? '#F6C915' : c.lineStyle.color;
       ctx.lineWidth = isHot ? 2.8 : aimed ? 2.2 : 1.6;
@@ -4928,7 +5058,7 @@ export class MultiWormEngine {
         const bx = Math.max(boxW * 0.5 + 8, Math.min(MW_W - boxW * 0.5 - 8, p.x));
         const topY = tagY - boxH * 0.5;
         drawRoundedRect(ctx, bx - boxW / 2, topY, boxW, boxH, 6);
-        ctx.fillStyle = 'rgba(22, 5, 36, 0.88)';
+        ctx.fillStyle = 'rgba(7, 29, 20, 0.90)';
         ctx.fill();
         ctx.strokeStyle = p._rosterStyle
           ? p._rosterStyle.color
@@ -4966,8 +5096,8 @@ export class MultiWormEngine {
       drawRoundedRect(ctx, bx - boxW / 2, topY, boxW, boxH, 7);
       ctx.fillStyle =
         p.hasAimThisRound && this.phase === 'AIMING'
-          ? 'rgba(35, 6, 58, 0.92)'
-          : 'rgba(22, 5, 36, 0.80)';
+          ? 'rgba(13, 46, 31, 0.92)'
+          : 'rgba(7, 29, 20, 0.82)';
       ctx.fill();
       ctx.strokeStyle =
         p.hasAimThisRound && this.phase === 'AIMING' ? '#F6C915' : p.palette.body;
@@ -5004,7 +5134,7 @@ export class MultiWormEngine {
         ctx.save();
         const tx = Math.max(46, Math.min(MW_W - 46, r.x));
         const ty = 148;
-        ctx.fillStyle = 'rgba(22, 5, 36, 0.88)';
+        ctx.fillStyle = 'rgba(7, 29, 20, 0.90)';
         drawRoundedRect(ctx, tx - 44, ty - 14, 88, 28, 6);
         ctx.fill();
         ctx.strokeStyle = '#F6C915';
@@ -5059,12 +5189,27 @@ export class MultiWormEngine {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#f8fafc';
+      // Candy-cane striped festive rocket fuselage
+      ctx.fillStyle = '#ffffff';
       drawRoundedRect(ctx, -12, -5, 22, 10, 3);
       ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#dc2626';
+      for (let sx = -14; sx < 12; sx += 7) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -6);
+        ctx.lineTo(sx + 3.5, -6);
+        ctx.lineTo(sx + 0.5, 6);
+        ctx.lineTo(sx - 3, 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      drawRoundedRect(ctx, -12, -5, 22, 10, 3);
       ctx.stroke();
 
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = '#16a34a';
       ctx.beginPath();
       ctx.moveTo(8, -5);
       ctx.quadraticCurveTo(19, 0, 8, 5);
@@ -5149,9 +5294,9 @@ export class MultiWormEngine {
     const barH = 54;
 
     drawRoundedRect(ctx, barX, barY, barW, barH, 16);
-    ctx.fillStyle = 'rgba(22, 5, 36, 0.90)';
+    ctx.fillStyle = 'rgba(7, 29, 20, 0.92)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(212, 164, 55, 0.55)';
+    ctx.strokeStyle = 'rgba(246, 201, 21, 0.60)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -5171,8 +5316,8 @@ export class MultiWormEngine {
     ctx.fillText('WORM', titleStartX + mwW, barY + 21);
 
     ctx.font = '700 12px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#D6CBE2';
-    ctx.fillText('THE MISSING PIECE LIVE', titleStartX, barY + 40);
+    ctx.fillStyle = '#cfe5d8';
+    ctx.fillText('CHRISTMAS EDITION · LIVE', titleStartX, barY + 40);
 
     // Center: Phase indicator pill
     const phaseLabel =
@@ -5202,7 +5347,7 @@ export class MultiWormEngine {
     const pillX = MW_W / 2 - pillW / 2;
     const pillY = barY + (barH - pillH) / 2;
     drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 10);
-    ctx.fillStyle = 'rgba(43, 9, 56, 0.95)';
+    ctx.fillStyle = 'rgba(13, 46, 31, 0.96)';
     ctx.fill();
     ctx.strokeStyle = phaseColor;
     ctx.lineWidth = 2;
@@ -5218,7 +5363,7 @@ export class MultiWormEngine {
     ctx.fillStyle = '#F6C915';
     ctx.fillText(`R${this.round}  ·  ${aliveCount}/${totalCount}`, barX + barW - 18, barY + 22);
     ctx.font = '700 12px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#D6CBE2';
+    ctx.fillStyle = '#cfe5d8';
     ctx.fillText(
       this.phase === 'JOINING' ? 'OPEN LOBBY' : `${aliveCount} WORMS ALIVE`,
       barX + barW - 18,
@@ -5236,7 +5381,7 @@ export class MultiWormEngine {
     const windX = (MW_W - windBoxW) / 2;
 
     drawRoundedRect(ctx, windX, windY, windBoxW, windBoxH, isAiming ? 15 : 12);
-    ctx.fillStyle = 'rgba(22, 5, 36, 0.88)';
+    ctx.fillStyle = 'rgba(7, 29, 20, 0.90)';
     ctx.fill();
     ctx.strokeStyle = isAiming
       ? Math.abs(wVal) > 0.05
@@ -5391,7 +5536,7 @@ export class MultiWormEngine {
       }
 
       drawRoundedRect(ctx, cdX, cdY, cdW, cdH, 14);
-      ctx.fillStyle = urgent ? 'rgba(69, 10, 10, 0.92)' : 'rgba(22, 5, 36, 0.90)';
+      ctx.fillStyle = urgent ? 'rgba(69, 10, 10, 0.92)' : 'rgba(7, 29, 20, 0.92)';
       ctx.fill();
       ctx.strokeStyle = urgent ? '#ef4444' : '#F6C915';
       ctx.lineWidth = urgent ? 3 : 2.2;
@@ -5453,7 +5598,7 @@ export class MultiWormEngine {
           const aliveOnTeam = this.players.filter((p) => p.alive && p.teamIndex === t).length;
           const bx = startX + t * (badgeW + gap);
           drawRoundedRect(ctx, bx, stripY, badgeW, 24, 7);
-          ctx.fillStyle = 'rgba(22, 5, 36, 0.88)';
+          ctx.fillStyle = 'rgba(7, 29, 20, 0.90)';
           ctx.fill();
           ctx.strokeStyle = aliveOnTeam > 0 ? team.accent : 'rgba(148, 163, 184, 0.3)';
           ctx.lineWidth = 1.6;
@@ -5488,7 +5633,7 @@ export class MultiWormEngine {
           ? 'rgba(12, 74, 110, 0.94)'
           : this.suddenDeathActive
             ? 'rgba(127, 29, 29, 0.92)'
-            : 'rgba(22, 5, 36, 0.90)';
+            : 'rgba(7, 29, 20, 0.92)';
         ctx.fill();
         ctx.strokeStyle = this.risingWaterActive
           ? '#38bdf8'
@@ -5549,7 +5694,7 @@ export class MultiWormEngine {
     ctx.translate(-cardW / 2, -cardH / 2);
 
     drawRoundedRect(ctx, 0, 0, cardW, cardH, 24);
-    ctx.fillStyle = 'rgba(22, 5, 36, 0.94)';
+    ctx.fillStyle = 'rgba(7, 29, 20, 0.95)';
     ctx.fill();
     ctx.strokeStyle = this.isDraw ? '#fb923c' : '#F6C915';
     ctx.lineWidth = 4;
@@ -5565,26 +5710,26 @@ export class MultiWormEngine {
     ctx.fillText(heading, cardW / 2, 48);
 
     ctx.font = '700 23px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#EAE2F3';
+    ctx.fillStyle = '#e5f2eb';
     const elimWord = kills.length === 1 ? '1 elimination' : `${kills.length} eliminations`;
     const aliveWord =
       popup.aliveCount === 1 ? '1 worm left' : `${popup.aliveCount} worms standing`;
     ctx.fillText(`${elimWord}  ·  ${aliveWord}`, cardW / 2, 92);
 
-    ctx.fillStyle = 'rgba(212, 164, 55, 0.25)';
+    ctx.fillStyle = 'rgba(212, 164, 55, 0.28)';
     ctx.fillRect(padX, 114, innerW, 2);
 
     let curY = headerH + 6;
     if (shownKills.length === 0) {
       ctx.font = '700 25px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = '#D6CBE2';
+      ctx.fillStyle = '#cfe5d8';
       ctx.fillText('No eliminations this round — everyone survived!', cardW / 2, curY + 34);
       curY += 74;
     } else {
       const boxH = rowH - 8;
       shownKills.forEach((k) => {
         drawRoundedRect(ctx, padX, curY, innerW, boxH, 14);
-        ctx.fillStyle = 'rgba(43, 9, 56, 0.85)';
+        ctx.fillStyle = 'rgba(13, 46, 31, 0.90)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(212, 164, 55, 0.22)';
         ctx.lineWidth = 1.5;
@@ -5754,7 +5899,7 @@ export class MultiWormEngine {
     ctx.translate(-cardW / 2, -cardH / 2);
 
     drawRoundedRect(ctx, 0, 0, cardW, cardH, 26);
-    ctx.fillStyle = 'rgba(22, 5, 36, 0.96)';
+    ctx.fillStyle = 'rgba(7, 29, 20, 0.96)';
     ctx.fill();
     ctx.strokeStyle = '#F6C915';
     ctx.lineWidth = 4.5;
@@ -5767,14 +5912,14 @@ export class MultiWormEngine {
     ctx.fillText('HOW TO AIM IN CHAT', cardW / 2, 52, innerW);
 
     ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#EAE2F3';
+    ctx.fillStyle = '#e5f2eb';
     ctx.fillText('Type your move in TikTok chat before 0s!', cardW / 2, 102, innerW);
 
     const rows = [
       { badge: '1', accent: '#38bdf8', cmd: 'left / right', desc: 'FACE YOUR WORM LEFT OR RIGHT' },
       { badge: '2', accent: '#4ade80', cmd: '45 80', desc: 'ANGLE (0–90°) + POWER (10–100)' },
       { badge: '3', accent: '#F6C915', cmd: 'left 60 75', desc: 'ALL IN ONE! WATCH THE WIND BAR' },
-      { badge: '4', accent: '#c084fc', cmd: 'jump left/right', desc: 'HOP ONCE PER TURN TO REPOSITION' },
+      { badge: '4', accent: '#f87171', cmd: 'jump left/right', desc: 'HOP ONCE PER TURN TO REPOSITION' },
     ];
 
     const rowH = 114;
@@ -5783,9 +5928,9 @@ export class MultiWormEngine {
 
     for (const row of rows) {
       drawRoundedRect(ctx, padX, curY, innerW, rowH, 18);
-      ctx.fillStyle = 'rgba(43, 9, 56, 0.92)';
+      ctx.fillStyle = 'rgba(13, 46, 31, 0.94)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(212, 164, 55, 0.30)';
+      ctx.strokeStyle = 'rgba(212, 164, 55, 0.34)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -5796,14 +5941,14 @@ export class MultiWormEngine {
       ctx.fill();
       ctx.font = '900 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#160524';
+      ctx.fillStyle = '#071a12';
       ctx.fillText(row.badge, padX + 38, midY + 1);
 
       const cmdBoxX = padX + 78;
       const cmdBoxW = 348;
       const cmdBoxH = 70;
       drawRoundedRect(ctx, cmdBoxX, midY - cmdBoxH / 2, cmdBoxW, cmdBoxH, 14);
-      ctx.fillStyle = 'rgba(16, 4, 28, 0.96)';
+      ctx.fillStyle = 'rgba(5, 20, 14, 0.96)';
       ctx.fill();
       ctx.strokeStyle = row.accent;
       ctx.lineWidth = 3;
@@ -5834,7 +5979,7 @@ export class MultiWormEngine {
     const ratio = Math.max(0, Math.min(1, popup.timer / popup.maxTimer));
     ctx.textAlign = 'center';
     ctx.font = '800 26px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#EAE2F3';
+    ctx.fillStyle = '#e5f2eb';
     ctx.fillText(
       `Change aim anytime · Closing in ${Math.ceil(popup.timer)}s`,
       cardW / 2,
@@ -5884,9 +6029,9 @@ export class MultiWormEngine {
     ctx.scale(popScale, popScale);
     ctx.translate(-cardW / 2, -cardH / 2);
 
-    // Outer card surface
+    // Outer card surface (Christmas Evergreen Velvet)
     drawRoundedRect(ctx, 0, 0, cardW, cardH, 24);
-    ctx.fillStyle = 'rgba(18, 3, 30, 0.95)';
+    ctx.fillStyle = 'rgba(7, 29, 20, 0.96)';
     ctx.fill();
     ctx.strokeStyle = tut.accent;
     ctx.lineWidth = 4.5;
@@ -5899,11 +6044,11 @@ export class MultiWormEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '900 25px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#160524';
+    ctx.fillStyle = '#071a12';
     ctx.fillText(`STEP ${tut.stepIndex + 1} / ${tut.totalSteps}`, padX + 102, 38);
 
     ctx.font = '800 23px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(234, 226, 243, 0.78)';
+    ctx.fillStyle = 'rgba(229, 242, 235, 0.82)';
     ctx.fillText('HOW TO PLAY', cardW / 2, 38);
 
     // Step indicator dots on the right
@@ -5936,7 +6081,7 @@ export class MultiWormEngine {
     const cmdX = (cardW - cmdW) / 2;
     const cmdY = 128;
     drawRoundedRect(ctx, cmdX, cmdY, cmdW, cmdH, 16);
-    ctx.fillStyle = 'rgba(10, 2, 18, 0.98)';
+    ctx.fillStyle = 'rgba(5, 20, 14, 0.98)';
     ctx.fill();
     ctx.strokeStyle = tut.accent;
     ctx.lineWidth = 3.2;
@@ -5946,7 +6091,7 @@ export class MultiWormEngine {
 
     // Subtitle (large, phone-readable, 1–2 wrapped lines)
     ctx.font = '800 32px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#F3ECF9';
+    ctx.fillStyle = '#f3faf6';
     if (subLines.length === 1) {
       ctx.fillText(subLines[0], cardW / 2, 224, innerW);
     } else {
@@ -5971,14 +6116,14 @@ export class MultiWormEngine {
       const bubbleX = (MW_W - bubbleW) / 2;
 
       drawRoundedRect(ctx, bubbleX, bubbleY, bubbleW, bubbleH, 32);
-      ctx.fillStyle = 'rgba(15, 4, 26, 0.95)';
+      ctx.fillStyle = 'rgba(7, 29, 20, 0.96)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(246, 201, 21, 0.85)';
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // Live pink/red dot
-      ctx.fillStyle = '#fb7185';
+      // Festive holly red dot
+      ctx.fillStyle = '#ef4444';
       ctx.beginPath();
       ctx.arc(bubbleX + 28, bubbleY + bubbleH / 2, 8, 0, Math.PI * 2);
       ctx.fill();
@@ -6026,7 +6171,7 @@ export class MultiWormEngine {
       ctx.scale(scalePop, scalePop);
 
       drawRoundedRect(ctx, -480, -74, 960, 148, 24);
-      ctx.fillStyle = 'rgba(22, 5, 36, 0.94)';
+      ctx.fillStyle = 'rgba(7, 29, 20, 0.95)';
       ctx.fill();
       ctx.strokeStyle = b.color;
       ctx.lineWidth = 4.5;
@@ -6039,7 +6184,7 @@ export class MultiWormEngine {
       ctx.fillText(b.title, 0, b.subtitle ? -20 : 0, 900);
       if (b.subtitle) {
         ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-        ctx.fillStyle = '#F3ECF9';
+        ctx.fillStyle = '#f3faf6';
         ctx.fillText(b.subtitle, 0, 32, 900);
       }
       ctx.restore();
@@ -6062,7 +6207,7 @@ export class MultiWormEngine {
       ctx.save();
       ctx.translate(MW_W / 2, 295);
       drawRoundedRect(ctx, -390, -118, 780, 236, 24);
-      ctx.fillStyle = 'rgba(22, 5, 36, 0.95)';
+      ctx.fillStyle = 'rgba(7, 29, 20, 0.96)';
       ctx.fill();
       ctx.strokeStyle = '#F6C915';
       ctx.lineWidth = 5;

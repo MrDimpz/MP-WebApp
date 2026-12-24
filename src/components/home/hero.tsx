@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ArrowDown, Sparkles } from 'lucide-react';
 
-export const heroImage = '/hero-image.png';
+export const heroImage = '/src/assets/images/christmas_hero_banner_1798149232340.jpg';
 
 export function Hero() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -56,7 +56,7 @@ export function Hero() {
             ref={videoRef}
             className="hero-bg-video"
             src="/hero-video.mp4"
-            poster="/hero-image.webp"
+            poster={heroImage}
             autoPlay
             muted
             loop
@@ -67,7 +67,7 @@ export function Hero() {
         </div>
         <div className="hero-copy-inner">
           <p className="eyebrow">
-            <span className="status-dot" /> THE MISSING PIECE · FIND YOUR SPACE
+            <span className="status-dot" /> THE MISSING PIECE · CHRISTMAS EDITION
           </p>
           <h1 id="hero-title">
             Your content.
@@ -78,8 +78,8 @@ export function Hero() {
             </span>
           </h1>
           <p className="hero-description">
-            Find your space to play. Launch TikTok LIVE interactive word games
-            <br className="desktop-break" /> and 12 free daily browser crosswords &amp; puzzles.
+            Celebrate the season with TikTok LIVE interactive games
+            <br className="desktop-break" /> and free daily browser crosswords &amp; puzzles.
           </p>
           <a className="button button-dark" href="#games">
             Let’s find your game <ArrowDown size={18} />
@@ -88,25 +88,23 @@ export function Hero() {
         </div>
       </div>
       <div className="hero-media">
-        <span className="vertical-label">BUILT AROUND PLAY</span>
-        <picture>
-          <source srcSet="/hero-image.webp" type="image/webp" />
-          <img
-            src={heroImage}
-            width={1472}
-            height={640}
-            decoding="async"
-            alt="Gold game controller and puzzle pieces on a purple background"
-            fetchPriority="high"
-          />
-        </picture>
+        <span className="vertical-label">HOLIDAY PLAY</span>
+        <img
+          src={heroImage}
+          width={1472}
+          height={640}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          alt="Gold retro game controller and wooden puzzle pieces on evergreen velvet with pine branches, holly berries, and warm Christmas lights"
+          fetchPriority="high"
+        />
         <span className="media-sticker">
-          Good content
+          Holiday cheer
           <br />
           starts with play.
-          <span aria-hidden="true">✳</span>
+          <span aria-hidden="true">❄</span>
         </span>
-        <span className="media-caption">FOR CREATORS. FOR THE FUN OF IT.</span>
+        <span className="media-caption">SEASON’S GREETINGS · FOR CREATORS &amp; PLAYERS</span>
       </div>
     </section>
   );

@@ -578,7 +578,7 @@ export default function MultiWormApp() {
       {/* Main Split Workspace: Left/Center 715:760 Arena + Right Host Control Panel */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
         {/* Arena Stage */}
-        <section className="relative flex-none lg:flex-1 lg:min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-gradient-to-b from-[#EDE2FA] via-[#F5EEFC] to-[#E9D9FA] dark:from-[#160524] dark:via-[#1E0731] dark:to-[#12031E]">
+        <section className="relative flex-none lg:flex-1 lg:min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-gradient-to-b from-[#dcece2] via-[#eef6f1] to-[#d4e8dc] dark:from-[#061810] dark:via-[#0b2a1c] dark:to-[#04110b]">
           {/* Subtle Missing Piece Emblem Backdrop */}
           <div
             aria-hidden="true"
@@ -594,7 +594,7 @@ export default function MultiWormApp() {
           <div className="relative z-10 w-full lg:h-full flex items-center justify-center">
             <canvas
               ref={canvasRef}
-              className="block w-full max-w-[540px] lg:max-w-full lg:max-h-full aspect-[715/760] h-auto lg:h-full lg:w-auto object-contain rounded-2xl border-2 border-[#D4A437]/70 shadow-[0_20px_56px_rgba(22,5,36,0.45)]"
+              className="block w-full max-w-[540px] lg:max-w-full lg:max-h-full aspect-[715/760] h-auto lg:h-full lg:w-auto object-contain rounded-2xl border-2 border-[#D4A437]/75 shadow-[0_20px_56px_rgba(4,20,13,0.52)]"
               aria-label="MultiWorm 2D destructible terrain artillery battle arena"
             />
           </div>

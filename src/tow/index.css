@@ -17,9 +17,9 @@
 }
 
 .tow-studio-grid-bg {
-  background-color: #160524;
+  background-color: #061710;
   background-image:
-    radial-gradient(circle at 50% 42%, rgba(74, 17, 114, 0.45) 0%, rgba(22, 5, 36, 0.96) 72%),
+    radial-gradient(circle at 50% 42%, rgba(16, 72, 46, 0.50) 0%, rgba(6, 23, 16, 0.96) 72%),
     linear-gradient(rgba(246, 201, 21, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(246, 201, 21, 0.045) 1px, transparent 1px);
   background-size: 100% 100%, 28px 28px, 28px 28px;

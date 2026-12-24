@@ -2201,7 +2201,7 @@ export class PhysicsArenaEngine {
     const h = this.height - pad * 2;
     const cornerRadius = 26;
 
-    // Subtle dark stadium pit fill
+    // Deep Christmas evergreen winter night stadium pit fill
     const bgGrad = ctx.createRadialGradient(
       this.width / 2,
       this.height / 2,
@@ -2210,8 +2210,9 @@ export class PhysicsArenaEngine {
       this.height / 2,
       Math.max(w, h) * 0.68
     );
-    bgGrad.addColorStop(0, '#25083B');
-    bgGrad.addColorStop(1, '#0A0E19');
+    bgGrad.addColorStop(0, '#0E3323');
+    bgGrad.addColorStop(0.65, '#071D14');
+    bgGrad.addColorStop(1, '#04100B');
 
     ctx.save();
     this.roundRect(ctx, pad, pad, w, h, cornerRadius);
@@ -2221,9 +2222,29 @@ export class PhysicsArenaEngine {
     const cx = this.width / 2;
     const cy = this.height / 2;
 
-    // Subtle floor geometry: concentric arena rings in Battle Mode (Race Mode draws vertical track separately)
+    // Gentle Christmas snowfall drifting softly inside the clipped stadium pit
+    ctx.save();
+    this.roundRect(ctx, pad, pad, w, h, cornerRadius);
+    ctx.clip();
+    const snowTime = this.elapsedTime;
+    for (let i = 0; i < 28; i++) {
+      const seed = (i + 1) * 17.31;
+      const speed = 12 + (i % 5) * 4.5;
+      const sx =
+        pad +
+        ((((seed * 47.9) % w) + Math.sin(snowTime * 0.7 + seed) * 14 + w) % w);
+      const sy = pad + ((seed * 31.7 + snowTime * speed) % h);
+      const r = 1.0 + (i % 3) * 0.55;
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(246, 201, 21, 0.22)' : 'rgba(240, 253, 244, 0.24)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle frosted floor geometry: concentric arena rings in Battle Mode (Race Mode draws vertical track separately)
     if (this.gameMode !== 'RACE') {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+      ctx.strokeStyle = 'rgba(220, 252, 231, 0.055)';
       ctx.lineWidth = 1;
       const r1 = Math.min(w, h) * 0.2;
       const r2 = Math.min(w, h) * 0.38;
@@ -2368,7 +2389,7 @@ export class PhysicsArenaEngine {
       const bh = 15;
       const bx = rightX - bw;
       const by = cy - bh - 3;
-      ctx.fillStyle = 'rgba(36, 6, 27, 0.92)';
+      ctx.fillStyle = 'rgba(42, 10, 18, 0.94)';
       this.roundRect(ctx, bx, by, bw, bh, 4);
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 42, 109, 0.85)';
