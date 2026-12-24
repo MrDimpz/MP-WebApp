@@ -18,7 +18,7 @@ export function MpwhOverlayView({
   isReceivingHostSync,
 }: MpwhOverlayViewProps) {
   const bgClass =
-    bgMode === 'transparent' ? 'bg-transparent' : 'bg-[#12031E]';
+    bgMode === 'transparent' ? 'bg-transparent' : 'bg-[#05140D]';
 
   const hasBoards = Boolean(state && state.boards.length > 0 && state.status !== 'idle');
   const isWon = Boolean(state && state.status === 'won');
@@ -29,9 +29,13 @@ export function MpwhOverlayView({
     <div
       className={`dark w-full max-w-[715px] h-[760px] max-h-screen mx-auto ${bgClass} text-white p-1 flex flex-col overflow-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
     >
-      <div className="w-full flex-1 min-h-0 rounded-2xl border border-[#F6C915]/55 bg-[#1B052E]/95 shadow-2xl overflow-hidden flex flex-col">
+      <div className="relative w-full flex-1 min-h-0 rounded-2xl border border-[#F6C915]/55 bg-[#092217]/95 shadow-2xl overflow-hidden flex flex-col">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 z-20 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+        />
         {/* Compact Overlay Brand Bar */}
-        <div className="h-10 px-3 border-b border-[#D4A437]/30 bg-[#140321]/90 flex items-center justify-between gap-2 shrink-0">
+        <div className="h-10 px-3 border-b border-[#D4A437]/30 bg-[#071A12]/92 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <img
               src="/assets/aistudio/3d_logo_944e5372.png"
@@ -40,7 +44,7 @@ export function MpwhOverlayView({
             />
             <div className="min-w-0 flex items-center gap-2">
               <span className="text-sm font-black tracking-tight text-white truncate">
-                WORD HUNT EXTREME
+                WORD HUNT EXTREME ❄
               </span>
               {state && (
                 <span className="text-[11px] font-bold text-[#F6C915] font-mono tabular-nums whitespace-nowrap shrink-0">
@@ -56,7 +60,7 @@ export function MpwhOverlayView({
                 <Radio className="w-3 h-3" />@{state.tiktokUsername}
               </span>
             ) : (
-              <span className="text-[#C8B2E4]">
+              <span className="text-[#BFD9C9]">
                 {isReceivingHostSync ? 'LIVE SYNC' : 'WAITING FOR HOST'}
               </span>
             )}
@@ -85,7 +89,7 @@ export function MpwhOverlayView({
                   ? 'border-[#F6C915]/60 bg-[#F6C915]/15'
                   : isGaveUp
                   ? 'border-rose-400/45 bg-rose-950/35'
-                  : 'border-[#D4A437]/25 bg-[#140321]/80'
+                  : 'border-[#D4A437]/25 bg-[#071A12]/85'
               }`}
             >
               {isWon && hasWinners && state ? (

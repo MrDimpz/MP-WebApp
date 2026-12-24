@@ -190,9 +190,13 @@ const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = (
     meta.defaultSort === 'points' && rankedEntries.some((entry) => entry.points > 0);
 
   const barContent = (
-    <div className="w-full rounded-xl bg-[#130322]/92 border border-[#F6C915]/40 backdrop-blur-md px-2.5 py-1.5 flex items-center gap-2 shadow-[0_10px_28px_rgba(0,0,0,0.68)] text-white">
+    <div className="relative overflow-hidden w-full rounded-xl bg-[#071D14]/94 border border-[#F6C915]/45 backdrop-blur-md px-2.5 py-1.5 flex items-center gap-2 shadow-[0_10px_28px_rgba(0,0,0,0.68)] text-white">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+      />
       <div className="inline-flex items-center gap-1.5 shrink-0 pr-1.5 border-r border-[#F6C915]/25">
-        <span className="w-5 h-5 rounded-md bg-gradient-to-b from-[#FFE47A] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow shrink-0">
+        <span className="w-5 h-5 rounded-md bg-gradient-to-b from-[#FFE47A] to-[#D4A437] text-[#071A12] flex items-center justify-center shadow shrink-0">
           {rankedEntries.length > 0 ? (
             <Crown className="w-3 h-3" />
           ) : (
@@ -201,9 +205,9 @@ const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = (
         </span>
         <div className="leading-none">
           <div className="text-[9.5px] font-black uppercase tracking-wider text-[#FFE47A]">
-            All-Time
+            All-Time ❄
           </div>
-          <div className="text-[8.5px] font-bold text-[#C8B2DE] whitespace-nowrap">
+          <div className="text-[8.5px] font-bold text-[#BFD9C9] whitespace-nowrap">
             {totalPages > 1
               ? startOffset === 0
                 ? 'Top 1–3'
@@ -214,7 +218,7 @@ const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = (
       </div>
 
       {visibleSlice.length === 0 ? (
-        <div className="flex-1 min-w-0 flex items-center justify-between gap-2 text-[10.5px] font-semibold text-[#D6CBE2] truncate">
+        <div className="flex-1 min-w-0 flex items-center justify-between gap-2 text-[10.5px] font-semibold text-[#D6E8DD] truncate">
           <span className="truncate">
             Play rounds to claim #1 on the {meta.shortTitle} All-Time Leaderboard
           </span>
@@ -233,11 +237,11 @@ const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = (
                   ? 'text-slate-200'
                   : rank === 3
                     ? 'text-amber-400'
-                    : 'text-[#C8B2DE]';
+                    : 'text-[#BFD9C9]';
             const cardBorder =
               rank === 1
-                ? 'bg-[#2E0A4C]/90 border-[#F6C915]/55'
-                : 'bg-[#210638]/85 border-[#F6C915]/22';
+                ? 'bg-[#123826]/92 border-[#F6C915]/55'
+                : 'bg-[#0C291C]/88 border-[#F6C915]/24';
 
             return (
               <div
@@ -255,8 +259,8 @@ const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = (
                     displayName={entry.name}
                     src={entry.avatarUrl}
                     alt={entry.name}
-                    className="w-4 h-4 border border-[#F6C915]/50 bg-[#2B0944] shrink-0"
-                    fallbackClassName="bg-[#3D1260] text-[8px] font-black text-[#FFE47A]"
+                    className="w-4 h-4 border border-[#F6C915]/50 bg-[#0D2E1F] shrink-0"
+                    fallbackClassName="bg-[#991B1B] text-[8px] font-black text-[#FFE47A]"
                   />
                   <span className="text-[10.5px] font-bold text-white truncate">
                     {entry.name}
@@ -333,21 +337,25 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-2.5 sm:p-4 bg-[#090212]/86 backdrop-blur-sm pointer-events-none"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-2.5 sm:p-4 bg-[#04110B]/88 backdrop-blur-sm pointer-events-none"
       aria-label="Live All-Time Scoreboard Showcase"
     >
       <div className="w-full max-w-[660px] max-h-[94vh] rounded-2xl p-[2px] bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#7A5311] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_50px_rgba(246,201,21,0.28)] flex flex-col">
-        <div className="rounded-[14px] bg-gradient-to-b from-[#2E0A4D] via-[#1C0530] to-[#11031D] text-white overflow-hidden flex flex-col max-h-[calc(94vh-4px)]">
+        <div className="relative rounded-[14px] bg-gradient-to-b from-[#113826] via-[#092116] to-[#05140D] text-white overflow-hidden flex flex-col max-h-[calc(94vh-4px)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+          />
           {/* Header */}
-          <div className="px-4 py-3 border-b border-[#F6C915]/30 bg-[#170428]/90 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 py-3 border-b border-[#F6C915]/30 bg-[#071A12]/92 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#1D0830] flex items-center justify-center shadow-lg shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#D4A437] text-[#071A12] flex items-center justify-center shadow-lg shrink-0">
                 <Trophy className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#FFE47A]">
                   <Sparkles className="w-3 h-3 text-[#F6C915]" />
-                  <span>{modalState.subtitle || 'All-Time Hall of Fame'}</span>
+                  <span>{modalState.subtitle || 'All-Time Hall of Fame · Christmas Edition'}</span>
                 </div>
                 <h2 className="text-base sm:text-lg font-black tracking-tight text-white truncate">
                   {modalState.title || 'All-Time Interactive Scoreboard'}
@@ -355,7 +363,7 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
               </div>
             </div>
 
-            <div className="text-right font-mono text-[11px] tabular-nums shrink-0 text-[#D6CBE2]">
+            <div className="text-right font-mono text-[11px] tabular-nums shrink-0 text-[#D1E5D9]">
               <div>
                 <strong className="text-white">{safeNum(modalState.totalPlayers)}</strong> players
               </div>
@@ -376,7 +384,7 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                 <div className="text-base font-extrabold text-white">
                   No All-Time Scores Recorded Yet
                 </div>
-                <div className="text-xs text-[#C8B2DE] mt-1">
+                <div className="text-xs text-[#BFD9C9] mt-1">
                   Win rounds and score points to claim #1 on the Hall of Fame!
                 </div>
               </div>
@@ -384,7 +392,7 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
               <>
                 {/* 1st Place Champion Spotlight */}
                 {champion && (
-                  <div className="relative rounded-2xl border-2 border-[#F6C915]/85 bg-gradient-to-b from-[#491376]/95 via-[#300A51]/95 to-[#1F0536]/95 px-4 py-3 text-center shadow-[0_0_32px_rgba(246,201,21,0.24)] overflow-hidden">
+                  <div className="relative rounded-2xl border-2 border-[#F6C915]/85 bg-gradient-to-b from-[#7F1D1D]/92 via-[#133D2A]/95 to-[#081F15]/95 px-4 py-3 text-center shadow-[0_0_32px_rgba(246,201,21,0.24)] overflow-hidden">
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(246,201,21,0.34)_0%,transparent_72%)] blur-xl"
@@ -401,13 +409,13 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                           src={champion.avatarUrl}
                           alt={champion.name}
                           hatScale={1.15}
-                          className="relative w-16 h-16 border-[3px] border-[#F6C915] bg-[#24073D] shadow-[0_0_20px_rgba(246,201,21,0.5)]"
-                          fallbackClassName="bg-gradient-to-br from-[#9333EA] to-[#4C1D95] text-xl font-black text-[#FFE47A]"
+                          className="relative w-16 h-16 border-[3px] border-[#F6C915] bg-[#0B291C] shadow-[0_0_20px_rgba(246,201,21,0.5)]"
+                          fallbackClassName="bg-gradient-to-br from-[#B91C1C] to-[#7F1D1D] text-xl font-black text-[#FFE47A]"
                         />
                       </div>
 
                       <div className="text-left min-w-0 flex-1">
-                        <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FFE47A] to-[#D4A437] text-[#1D0830] text-[10px] font-black uppercase tracking-widest shadow">
+                        <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FFE47A] to-[#D4A437] text-[#071A12] text-[10px] font-black uppercase tracking-widest shadow">
                           <Crown className="w-3 h-3" />
                           <span>All-Time #1 Champion</span>
                         </div>
@@ -437,7 +445,7 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                             </>
                           )}
                           {champion.subLabel && (
-                            <span className="text-[11px] font-sans font-semibold text-[#D6CBE2]">
+                            <span className="text-[11px] font-sans font-semibold text-[#D1E5D9]">
                               · {champion.subLabel}
                             </span>
                           )}
@@ -462,8 +470,8 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                           key={`${entry.key}-${rank}`}
                           className={`rounded-xl border px-3 py-2 flex items-center gap-2.5 min-w-0 ${
                             isSecond
-                              ? 'bg-gradient-to-b from-slate-200/12 to-[#1D0632]/90 border-slate-300/50'
-                              : 'bg-gradient-to-b from-amber-500/12 to-[#1D0632]/90 border-amber-500/50'
+                              ? 'bg-gradient-to-b from-slate-200/12 to-[#0A261A]/90 border-slate-300/50'
+                              : 'bg-gradient-to-b from-amber-500/12 to-[#0A261A]/90 border-amber-500/50'
                           }`}
                         >
                           <div className="relative shrink-0">
@@ -474,14 +482,14 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                               alt={entry.name}
                               className={`w-10 h-10 border-2 ${
                                 isSecond ? 'border-slate-300' : 'border-amber-500'
-                              } bg-[#24073D]`}
-                              fallbackClassName="bg-[#3D1260] text-xs font-black text-white"
+                              } bg-[#0B291C]`}
+                              fallbackClassName="bg-[#991B1B] text-xs font-black text-white"
                             />
                             <span
                               className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shadow ${
                                 isSecond
-                                  ? 'bg-slate-200 text-[#1D0830]'
-                                  : 'bg-amber-500 text-[#1D0830]'
+                                  ? 'bg-slate-200 text-[#071A12]'
+                                  : 'bg-amber-500 text-[#071A12]'
                               }`}
                             >
                               {rank}
@@ -512,7 +520,7 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                       return (
                         <div
                           key={`${entry.key}-${rank}`}
-                          className="rounded-lg px-2.5 py-1.5 bg-[#22073A]/85 border border-white/12 flex items-center justify-between gap-2 min-w-0"
+                          className="rounded-lg px-2.5 py-1.5 bg-[#0C2B1D]/88 border border-white/12 flex items-center justify-between gap-2 min-w-0"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="w-6 text-center font-mono text-xs font-black text-[#FFE47A] tabular-nums shrink-0">
@@ -523,8 +531,8 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                               displayName={entry.name}
                               src={entry.avatarUrl}
                               alt={entry.name}
-                              className="w-6 h-6 border border-[#F6C915]/45 bg-[#2B0944] shrink-0"
-                              fallbackClassName="bg-[#3D1260] text-[9px] font-black text-[#FFE47A]"
+                              className="w-6 h-6 border border-[#F6C915]/45 bg-[#0D2E1F] shrink-0"
+                              fallbackClassName="bg-[#991B1B] text-[9px] font-black text-[#FFE47A]"
                             />
                             <span className="text-xs font-bold text-white truncate">
                               {entry.name}

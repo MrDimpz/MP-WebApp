@@ -15,39 +15,39 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Missing Piece Royal Plum & Brushed Gold Studio Stage Backdrops */
+/* Christmas Evergreen, Holly Crimson & Brushed Gold Studio Stage Backdrops */
 .pointless-root.pl-stage-dark {
   background:
-    radial-gradient(ellipse 80% 52% at 50% 6%, rgba(126, 34, 206, 0.34) 0%, rgba(52, 10, 84, 0.24) 48%, transparent 76%),
-    radial-gradient(ellipse 56% 42% at 88% 88%, rgba(246, 201, 21, 0.12) 0%, transparent 65%),
-    radial-gradient(ellipse 46% 42% at 12% 86%, rgba(16, 185, 129, 0.1) 0%, transparent 65%),
-    linear-gradient(180deg, #1E0732 0%, #140423 55%, #0D0216 100%);
-  color: #FAF7FF;
+    radial-gradient(ellipse 80% 52% at 50% 6%, rgba(185, 28, 28, 0.28) 0%, rgba(16, 72, 46, 0.26) 48%, transparent 76%),
+    radial-gradient(ellipse 56% 42% at 88% 88%, rgba(246, 201, 21, 0.14) 0%, transparent 65%),
+    radial-gradient(ellipse 46% 42% at 12% 86%, rgba(16, 185, 129, 0.12) 0%, transparent 65%),
+    linear-gradient(180deg, #0B281B 0%, #071A12 55%, #04100A 100%);
+  color: #F4FBF6;
 }
 
 .pointless-root.pl-stage-light {
   background:
-    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(147, 51, 234, 0.12), transparent 70%),
+    radial-gradient(ellipse 75% 55% at 50% -10%, rgba(185, 28, 28, 0.08), transparent 70%),
     radial-gradient(ellipse 48% 44% at 88% 88%, rgba(212, 164, 55, 0.14), transparent 65%),
-    linear-gradient(180deg, #FBF8FF 0%, #F4ECFB 58%, #ECE1F6 100%);
-  color: #220636;
+    linear-gradient(180deg, #F6FAF7 0%, #EAF3EC 58%, #DFECE3 100%);
+  color: #0D2818;
 }
 
 /* Missing Piece Brushed Gold Broadcast Bezel */
 .pointless-root .pl-gold-bezel {
   background: linear-gradient(145deg, #FFF0A6 0%, #F6C915 36%, #9E6B0E 68%, #FFE07D 100%);
   box-shadow:
-    0 20px 50px -15px rgba(10, 1, 20, 0.8),
+    0 20px 50px -15px rgba(4, 16, 10, 0.8),
     0 0 34px -8px rgba(246, 201, 21, 0.28),
     inset 0 1px 1px rgba(255, 255, 255, 0.45);
 }
 
-/* Missing Piece Royal Amethyst & Gold Studio Bezel for Pointless Tower */
+/* Christmas Holly Crimson & Gold Studio Bezel for Pointless Tower */
 .pointless-root .pl-tower-bezel {
-  background: linear-gradient(160deg, #FFE47A 0%, #9333EA 36%, #4C1D95 70%, #F6C915 100%);
+  background: linear-gradient(160deg, #FFE47A 0%, #B91C1C 36%, #14532D 70%, #F6C915 100%);
   box-shadow:
-    0 20px 44px -14px rgba(10, 1, 20, 0.85),
-    0 0 36px -8px rgba(147, 51, 234, 0.38);
+    0 20px 44px -14px rgba(4, 16, 10, 0.85),
+    0 0 36px -8px rgba(185, 28, 28, 0.38);
 }
 
 /* 3D Clue Tile Flip Mechanics */
@@ -78,19 +78,19 @@
   transform: rotateX(180deg);
 }
 
-/* Missing Piece Royal Plum Tile Surfaces */
+/* Christmas Evergreen & Crimson Tile Surfaces */
 .pointless-root .pl-tile-front {
-  background: linear-gradient(180deg, #4B1478 0%, #310B52 54%, #22063B 100%);
+  background: linear-gradient(180deg, #164A32 0%, #0E3322 54%, #082015 100%);
   box-shadow:
-    inset 0 1px 2px rgba(233, 213, 255, 0.24),
-    inset 0 -3px 6px rgba(10, 2, 20, 0.72);
+    inset 0 1px 2px rgba(220, 252, 231, 0.22),
+    inset 0 -3px 6px rgba(4, 16, 10, 0.72);
 }
 
 .pointless-root .pl-tile-revealed {
-  background: linear-gradient(180deg, #5B1990 0%, #3A0E61 55%, #250741 100%);
+  background: linear-gradient(180deg, #991B1B 0%, #7F1D1D 55%, #450A0A 100%);
   box-shadow:
     inset 0 2px 4px rgba(255, 228, 122, 0.24),
-    inset 0 -3px 6px rgba(10, 2, 20, 0.6),
+    inset 0 -3px 6px rgba(10, 2, 2, 0.6),
     0 0 22px -4px rgba(246, 201, 21, 0.32);
 }
 

@@ -17,6 +17,7 @@ import {
 import { useInteractiveAuthStore } from '@/lib/interactive-key-auth';
 import { isVerifiedRegisteredUser, useUnifiedAuth } from '@/lib/unified-game-auth';
 import { UnifiedAuthModal } from '@/components/solo-games/unified-auth-modal';
+import { ChristmasGarland } from '@/components/christmas-atmosphere';
 import {
   buildLiveOverlayUrl,
   DEFAULT_PUBLIC_STUDIO_ORIGIN,
@@ -206,10 +207,10 @@ interface ScaledOverlayStageProps {
 
 const CHECKERBOARD_STYLE: React.CSSProperties = {
   backgroundImage:
-    'linear-gradient(45deg, #171b26 25%, transparent 25%), linear-gradient(-45deg, #171b26 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #171b26 75%), linear-gradient(-45deg, transparent 75%, #171b26 75%)',
+    'linear-gradient(45deg, #0d2b1e 25%, transparent 25%), linear-gradient(-45deg, #0d2b1e 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #0d2b1e 75%), linear-gradient(-45deg, transparent 75%, #0d2b1e 75%)',
   backgroundSize: '18px 18px',
   backgroundPosition: '0 0, 0 9px, 9px -9px, -9px 0',
-  backgroundColor: '#0f131c',
+  backgroundColor: '#061710',
 };
 
 function ScaledOverlayStage({
@@ -266,11 +267,11 @@ function ScaledOverlayStage({
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center bg-[#090b10]"
+      className="relative flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center bg-[#05120C]"
       style={bgMode === 'transparent' ? CHECKERBOARD_STYLE : undefined}
     >
       <div
-        className="relative overflow-hidden rounded-lg border border-white/10 shadow-inner"
+        className="relative overflow-hidden rounded-lg border border-[#F6C915]/20 shadow-inner"
         style={{
           width: `${scaledW}px`,
           height: `${scaledH}px`,
@@ -291,7 +292,7 @@ function ScaledOverlayStage({
             }}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-[#0d111a] text-xs font-mono text-slate-400">
+          <div className="w-full h-full flex items-center justify-center bg-[#081F15] text-xs font-mono text-[#BFD9C9]">
             Loading {title}…
           </div>
         )}
@@ -407,7 +408,7 @@ export function InteractiveOverlaysWallPage() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#090B10] text-slate-100 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#05120C] text-emerald-50 flex items-center justify-center p-6">
         <p className="text-sm font-bold text-[#F6C915]">Checking your account…</p>
       </div>
     );
@@ -415,13 +416,13 @@ export function InteractiveOverlaysWallPage() {
 
   if (!isRegisteredSignedIn) {
     return (
-      <div className="min-h-screen bg-[#090B10] text-slate-100 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-lg rounded-2xl bg-[#121526] border-2 border-[#D4A437]/75 shadow-[0_24px_60px_rgba(0,0,0,0.9)] p-6 sm:p-8">
+      <div className="min-h-screen bg-[#05120C] text-emerald-50 flex items-center justify-center p-4 sm:p-8">
+        <div className="w-full max-w-lg rounded-2xl bg-[#0A2217] border-2 border-[#D4A437]/75 shadow-[0_24px_60px_rgba(0,0,0,0.9)] p-6 sm:p-8">
           <div className="flex items-center gap-3 mb-5">
             <img
               src="/brand-logo.png"
               alt="The Missing Piece"
-              className="w-11 h-11 rounded-xl border border-amber-400/60 object-cover bg-[#090b14]"
+              className="w-11 h-11 rounded-xl border border-amber-400/60 object-cover bg-[#061710]"
             />
             <div>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-400">
@@ -453,7 +454,7 @@ export function InteractiveOverlaysWallPage() {
                 setAuthModalMode('register');
                 setShowAuthModal(true);
               }}
-              className="w-full py-3 px-4 rounded-xl bg-[#26143d] hover:bg-[#331b52] border border-amber-400/55 text-amber-200 font-extrabold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+              className="w-full py-3 px-4 rounded-xl bg-[#991B1B] hover:bg-[#B91C1C] border border-amber-400/55 text-amber-100 font-extrabold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
             >
               <UserPlus className="w-4 h-4" />
               <span>Create Free Account</span>
@@ -481,28 +482,28 @@ export function InteractiveOverlaysWallPage() {
 
   return (
     <div
-      className={`min-h-screen bg-[#090B10] text-slate-100 flex flex-col ${
+      className={`min-h-screen bg-[#05120C] text-emerald-50 flex flex-col ${
         layoutMode === 'fit' ? 'lg:h-screen lg:overflow-hidden' : ''
       }`}
     >
       {/* Top Broadcast Wall Header */}
-      <header className="shrink-0 border-b border-slate-800/90 bg-[#0F121B] px-4 py-2.5">
+      <header className="shrink-0 border-b border-[#F6C915]/25 bg-[#081C13] px-4 py-2.5">
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700/80 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#F6C915]/30 bg-[#0D2B1E] hover:bg-[#143D2B] text-xs font-semibold text-emerald-50 whitespace-nowrap shrink-0 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Main Page</span>
             </Link>
-            <div className="h-5 w-px bg-slate-800 hidden sm:block" aria-hidden="true" />
+            <div className="h-5 w-px bg-[#F6C915]/20 hidden sm:block" aria-hidden="true" />
             <div className="flex items-center gap-2 min-w-0">
               <MonitorPlay className="w-4 h-4 text-[#F6C915] shrink-0" />
               <h1 className="text-sm sm:text-base font-bold tracking-tight text-white truncate">
-                All Interactive Overlays
+                All Interactive Overlays · Christmas Edition
               </h1>
-              <span className="hidden md:inline text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
+              <span className="hidden md:inline text-xs text-[#A9C9B6] font-mono tabular-nums whitespace-nowrap">
                 · {INTERACTIVE_OVERLAY_SPECS.length} Live Feeds · Channel {activeChannel || 'default'}
               </span>
             </div>
@@ -628,6 +629,7 @@ export function InteractiveOverlaysWallPage() {
           </div>
         </div>
       </header>
+      <ChristmasGarland />
 
       {/* 7-Overlay Multiview Grid */}
       <main
@@ -642,18 +644,18 @@ export function InteractiveOverlaysWallPage() {
             <section
               key={card.id}
               aria-label={`${card.title} overlay`}
-              className={`rounded-xl border border-slate-800 bg-[#11141D] flex flex-col overflow-hidden ${
+              className={`rounded-xl border border-[#F6C915]/25 bg-[#0A2116] flex flex-col overflow-hidden ${
                 layoutMode === 'fit'
                   ? 'min-h-[340px] lg:min-h-0'
                   : 'min-h-[440px]'
               } ${card.colSpanTwo ? 'md:col-span-2 lg:col-span-2' : ''}`}
             >
-              <div className="shrink-0 px-3 py-2 border-b border-slate-800/90 flex items-center justify-between gap-2 bg-[#151925]">
+              <div className="shrink-0 px-3 py-2 border-b border-[#F6C915]/20 flex items-center justify-between gap-2 bg-[#0E2B1E]">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-white truncate">
                     {card.title}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+                  <div className="text-[11px] text-[#A9C9B6] font-mono tabular-nums truncate">
                     {card.sizeLabel}
                   </div>
                 </div>
@@ -731,15 +733,15 @@ export function InteractiveOverlaysWallPage() {
           onClick={() => setFocusedId(null)}
         >
           <div
-            className="w-full max-w-5xl h-[88vh] rounded-2xl border border-slate-700 bg-[#11141D] flex flex-col overflow-hidden shadow-2xl"
+            className="w-full max-w-5xl h-[88vh] rounded-2xl border border-[#F6C915]/35 bg-[#0A2116] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="shrink-0 px-4 py-3 border-b border-slate-800 bg-[#151925] flex items-center justify-between gap-3">
+            <div className="shrink-0 px-4 py-3 border-b border-[#F6C915]/25 bg-[#0E2B1E] flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-white truncate">
                   {focusedCard.title}
                 </h2>
-                <p className="text-xs text-slate-400 font-mono tabular-nums truncate">
+                <p className="text-xs text-[#A9C9B6] font-mono tabular-nums truncate">
                   {focusedCard.sizeLabel} · {focusedCard.studioUrl}
                 </p>
               </div>

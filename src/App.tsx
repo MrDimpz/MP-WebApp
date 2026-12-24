@@ -318,10 +318,13 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [location.pathname, location.hash]);
 
+  const isEmbeddedOverlay =
+    isOverlayRoute && new URLSearchParams(location.search).get('embed') === '1';
+
   if (isStandaloneGame) {
     return (
       <>
-        <ChristmasSnowfall disabled={isOverlayRoute || isPopupRoute} />
+        <ChristmasSnowfall disabled={isPopupRoute || isEmbeddedOverlay} />
         {!isPopupRoute && !isCakePingRoute && !isTtluRoute && !isChatRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>

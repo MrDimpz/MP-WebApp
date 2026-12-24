@@ -62,9 +62,13 @@ export function OverlayStage({ snapshot, bgMode }: OverlayStageProps) {
     <div
       className={`min-h-screen w-full flex items-center justify-center p-2 sm:p-3 overflow-hidden ${bgStyle}`}
     >
-      <div className="w-full max-w-[700px] rounded-2xl border-2 border-[#D4A437] bg-[#1B052E]/96 text-white shadow-2xl overflow-hidden flex flex-col">
+      <div className="relative w-full max-w-[700px] rounded-2xl border-2 border-[#D4A437] bg-[#082015]/96 text-white shadow-2xl overflow-hidden flex flex-col">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 z-20 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+        />
         {/* Compact Branded Overlay Header */}
-        <div className="flex items-center justify-between gap-2 px-4 py-2 bg-gradient-to-r from-[#280844] via-[#3A0E61] to-[#280844] border-b border-[#D4A437]/45">
+        <div className="flex items-center justify-between gap-2 px-4 py-2 bg-gradient-to-r from-[#0F3524] via-[#7F1D1D]/85 to-[#0F3524] border-b border-[#D4A437]/45">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/brand-logo.png"
@@ -73,9 +77,9 @@ export function OverlayStage({ snapshot, bgMode }: OverlayStageProps) {
             />
             <div className="min-w-0">
               <div className="text-base font-extrabold tracking-tight text-[#F6C915] leading-none truncate">
-                FLIPGRID LIVE
+                FLIPGRID LIVE ❄
               </div>
-              <div className="text-[11px] font-bold text-[#D6CBE2] mt-0.5 truncate">
+              <div className="text-[11px] font-bold text-[#CBE3D4] mt-0.5 truncate">
                 Round {snapshot.roundNumber} · {dim}×{dim}{' '}
                 {snapshot.tileMode === 'symbols' ? 'Symbols' : 'Numbers'}
               </div>
@@ -148,7 +152,7 @@ export function OverlayStage({ snapshot, bgMode }: OverlayStageProps) {
         </div>
 
         {/* Board Grid */}
-        <div className="relative p-3 bg-[radial-gradient(circle_at_50%_30%,#340D57_0%,#19052B_75%,#12031F_100%)]">
+        <div className="relative p-3 bg-[radial-gradient(circle_at_50%_30%,#14452E_0%,#092217_75%,#05140D_100%)]">
           <div className="w-full max-w-[500px] mx-auto">
             <div
               className={`grid items-center mb-1.5 ${isCompact ? 'gap-1.5' : 'gap-2'}`}
@@ -201,7 +205,7 @@ export function OverlayStage({ snapshot, bgMode }: OverlayStageProps) {
                     return (
                       <div key={coord} className="fg-tile-perspective aspect-square w-full">
                         <div className={`fg-tile-inner ${isFlipped ? 'fg-is-flipped' : ''}`}>
-                          <div className="fg-tile-face flex items-center justify-center rounded-xl border border-[#D4A437]/55 bg-gradient-to-b from-[#461370] to-[#260740] shadow-md">
+                          <div className="fg-tile-face flex items-center justify-center rounded-xl border border-[#D4A437]/55 bg-gradient-to-b from-[#991B1B] to-[#5F1010] shadow-md">
                             <span
                               className={`font-mono font-extrabold text-[#F6C915] tabular-nums ${
                                 isCompact ? 'text-sm' : 'text-xl'
@@ -216,7 +220,7 @@ export function OverlayStage({ snapshot, bgMode }: OverlayStageProps) {
                             <span
                               className={`absolute top-1 left-1.5 font-mono font-bold leading-none ${
                                 isCompact ? 'text-[9px]' : 'text-[10px]'
-                              } ${isMatched ? 'text-emerald-700' : 'text-purple-700/75'}`}
+                              } ${isMatched ? 'text-emerald-700' : 'text-[#991B1B]/80'}`}
                             >
                               {coord}
                             </span>

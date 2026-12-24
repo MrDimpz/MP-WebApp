@@ -71,23 +71,27 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
       } ${isTransparent ? 'bg-transparent' : 'feud-stage-dark'}`}
     >
       <div
-        className={`relative w-full max-w-[695px] h-full max-h-[744px] rounded-2xl border border-[#F6C915]/45 bg-gradient-to-b from-[#23063B]/95 via-[#170428]/96 to-[#10021C]/98 p-2.5 flex flex-col gap-2 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden ${
+        className={`relative w-full max-w-[695px] h-full max-h-[744px] rounded-2xl border border-[#F6C915]/50 bg-gradient-to-b from-[#0E3121]/95 via-[#092116]/96 to-[#05140D]/98 p-2.5 flex flex-col gap-2 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden ${
           hasFullModalOpen ? 'min-h-[600px]' : ''
         }`}
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 z-20 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+        />
         {/* Top Broadcast Bar */}
         <div className="shrink-0 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <img
               src="/brand-logo.png"
               alt="The Missing Piece"
-              className="w-7 h-7 rounded-lg object-contain bg-[#2B0944] p-0.5 border border-[#F6C915]/50 shrink-0"
+              className="w-7 h-7 rounded-lg object-contain bg-[#0D2E1F] p-0.5 border border-[#F6C915]/50 shrink-0"
             />
             <div className="leading-tight min-w-0">
               <div className="font-feud-display text-base font-bold uppercase tracking-wider text-white truncate">
-                FEUD <span className="text-[#F6C915]">LIVE</span>
+                FEUD <span className="text-[#F6C915]">LIVE</span> ❄
               </div>
-              <div className="text-[10px] font-semibold text-[#C8B2DE] truncate">
+              <div className="text-[10px] font-semibold text-[#BFD9C9] truncate">
                 {snapshot.isLiveConnected && snapshot.liveHandle
                   ? `@${snapshot.liveHandle} · Target ${snapshot.threshold} pts`
                   : `The Missing Piece · Target ${snapshot.threshold} pts`}
@@ -100,8 +104,8 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
               isUrgent
                 ? 'bg-red-950/80 border-red-400 text-red-200 animate-pulse'
                 : isGuessing
-                ? 'bg-[#2B0944] border-[#F6C915]/60 text-[#FFE47A]'
-                : 'bg-[#1D0630] border-white/15 text-[#C8B2DE]'
+                ? 'bg-[#0F3524] border-[#F6C915]/60 text-[#FFE47A]'
+                : 'bg-[#081F15] border-white/15 text-[#BFD9C9]'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -110,7 +114,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
         </div>
 
         {/* Survey Prompt Banner */}
-        <div className="shrink-0 rounded-xl bg-[#140322]/90 border border-[#F6C915]/30 px-3 py-1.5 space-y-1">
+        <div className="shrink-0 rounded-xl bg-[#071A12]/92 border border-[#F6C915]/30 px-3 py-1.5 space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#FFE47A]">
             <span className="inline-flex items-center gap-1.5 truncate">
               {isFinalPhase ? (

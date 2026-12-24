@@ -1795,24 +1795,63 @@ body.popup-studio-active {
   }
 }
 
-/* Dark evergreen surface harmony for standalone games */
+/* Dark evergreen surface harmony for standalone games & live overlays */
 html.dark .dark\:bg-\[\#160524\],
 .bg-\[\#160524\],
 html.dark .dark\:bg-\[\#140421\],
-.bg-\[\#140421\] {
+.bg-\[\#140421\],
+.bg-\[\#140322\],
+.bg-\[\#140323\],
+.bg-\[\#150424\],
+.bg-\[\#160426\],
+.bg-\[\#180424\],
+.bg-\[\#180428\] {
   background-color: #071a12;
 }
 
 html.dark .dark\:bg-\[\#160524\]\/95,
-.bg-\[\#160524\]\/95 {
-  background-color: rgba(7, 26, 18, 0.95);
+.bg-\[\#160524\]\/95,
+.bg-\[\#160524\]\/92,
+.bg-\[\#160524\]\/85,
+.bg-\[\#140322\]\/90,
+.bg-\[\#140321\]\/90,
+.bg-\[\#140321\]\/80,
+.bg-\[\#150324\]\/90,
+.bg-\[\#150324\]\/80,
+.bg-\[\#180424\]\/95,
+.bg-\[\#180424\]\/96,
+.bg-\[\#170428\]\/95,
+.bg-\[\#170428\]\/92,
+.bg-\[\#170428\]\/90,
+.bg-\[\#170428\]\/88 {
+  background-color: rgba(7, 26, 18, 0.94);
 }
 
 html.dark .dark\:bg-\[\#12041E\],
 html.dark .dark\:bg-\[\#12041e\],
 .bg-\[\#12041E\],
-.bg-\[\#12041e\] {
+.bg-\[\#12041e\],
+.bg-\[\#12031E\],
+.bg-\[\#12031F\],
+.bg-\[\#11031D\],
+.bg-\[\#10021C\],
+.bg-\[\#10031c\],
+.bg-\[\#0F021A\],
+.bg-\[\#0e0219\],
+.bg-\[\#0e021a\] {
   background-color: #05140d;
+}
+
+.bg-\[\#11031D\]\/90,
+.bg-\[\#11031D\]\/88,
+.bg-\[\#11031D\]\/85,
+.bg-\[\#11031D\]\/82,
+.bg-\[\#12031E\]\/85,
+.bg-\[\#12031E\]\/75,
+.bg-\[\#120221\]\/90,
+.bg-\[\#0C0216\]\/88,
+.bg-\[\#0B0115\]\/85 {
+  background-color: rgba(5, 20, 13, 0.90);
 }
 
 html.dark .dark\:bg-\[\#1B052C\],
@@ -1820,8 +1859,38 @@ html.dark .dark\:bg-\[\#1B052C\],
 html.dark .dark\:bg-\[\#1A062B\],
 .bg-\[\#1A062B\],
 html.dark .dark\:bg-\[\#1E0730\],
-.bg-\[\#1E0730\] {
+.bg-\[\#1E0730\],
+.bg-\[\#1A052C\],
+.bg-\[\#1C0530\],
+.bg-\[\#1c0530\],
+.bg-\[\#1C0630\],
+.bg-\[\#1D0630\],
+.bg-\[\#1D0631\],
+.bg-\[\#1D0830\],
+.bg-\[\#1E0533\],
+.bg-\[\#1F0632\] {
   background-color: #0a2418;
+}
+
+.bg-\[\#1A052C\]\/92,
+.bg-\[\#1a052c\]\/95,
+.bg-\[\#1A052C\]\/88,
+.bg-\[\#1B052E\]\/96,
+.bg-\[\#1B052E\]\/95,
+.bg-\[\#1B052E\]\/80,
+.bg-\[\#1C0530\]\/92,
+.bg-\[\#1D0533\]\/95,
+.bg-\[\#1D0632\]\/80,
+.bg-\[\#19042B\]\/92,
+.bg-\[\#19042B\]\/90,
+.bg-\[\#19042B\]\/85,
+.bg-\[\#190529\]\/98 {
+  background-color: rgba(10, 36, 24, 0.94);
+}
+
+.bg-\[\#1B052D\]\/60,
+.bg-\[\#1A052C\]\/45 {
+  background-color: rgba(10, 36, 24, 0.55);
 }
 
 html.dark .dark\:bg-\[\#2B0938\],
@@ -1829,20 +1898,121 @@ html.dark .dark\:bg-\[\#2B0938\],
 html.dark .dark\:bg-\[\#24083B\],
 .bg-\[\#24083B\],
 html.dark .dark\:bg-\[\#220838\],
-.bg-\[\#220838\] {
+.bg-\[\#220838\],
+.bg-\[\#210738\],
+.bg-\[\#22073A\],
+.bg-\[\#23063A\],
+.bg-\[\#230838\],
+.bg-\[\#240736\],
+.bg-\[\#24073D\],
+.bg-\[\#260C3B\],
+.bg-\[\#2B0846\],
+.bg-\[\#2B0944\],
+.bg-\[\#2c0947\],
+.bg-\[\#2C0B48\],
+.bg-\[\#2c0b49\],
+.bg-\[\#2D0B4A\],
+.bg-\[\#2E1149\],
+.bg-\[\#310A4E\],
+.bg-\[\#350B56\],
+.bg-\[\#360E57\],
+.bg-\[\#3B0764\],
+.bg-\[\#3D1260\] {
   background-color: #0e3121;
 }
 
 html.dark .dark\:bg-\[\#2B0938\]\/90,
-.bg-\[\#2B0938\]\/90 {
+.bg-\[\#2B0938\]\/90,
+.bg-\[\#220738\]\/95,
+.bg-\[\#22073A\]\/85,
+.bg-\[\#23063A\]\/85,
+.bg-\[\#23063A\]\/80,
+.bg-\[\#23063A\]\/70,
+.bg-\[\#24083A\]\/90,
+.bg-\[\#24083C\]\/90,
+.bg-\[\#260840\]\/85,
+.bg-\[\#26093E\]\/90,
+.bg-\[\#2B0944\]\/85,
+.bg-\[\#2E0A4C\]\/90,
+.bg-\[\#360E57\]\/90,
+.bg-\[\#360E5A\]\/95 {
   background-color: rgba(14, 49, 33, 0.92);
+}
+
+/* Harmonize dark-plum Tailwind gradient stops on overlays & game cards */
+.from-\[\#160524\],
+.from-\[\#170426\],
+.from-\[\#1B052E\],
+.from-\[\#23063A\],
+.from-\[\#23063B\]\/95,
+.from-\[\#260740\],
+.from-\[\#260740\]\/95,
+.from-\[\#280844\],
+.from-\[\#2A0944\],
+.from-\[\#2B0948\],
+.from-\[\#2E0A4D\],
+.from-\[\#340A54\],
+.from-\[\#340C59\],
+.from-\[\#461370\],
+.from-\[\#4A1478\]\/95,
+.from-\[\#491376\]\/95 {
+  --tw-gradient-from: #0f3524 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(15 53 36 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+.via-\[\#170428\]\/96,
+.via-\[\#1A052C\],
+.via-\[\#1A052C\]\/96,
+.via-\[\#1B052E\],
+.via-\[\#1B052F\],
+.via-\[\#1C0530\],
+.via-\[\#21063A\],
+.via-\[\#220739\],
+.via-\[\#2B0948\],
+.via-\[\#300A51\]\/95,
+.via-\[\#3A0E61\] {
+  --tw-gradient-to: rgb(9 33 22 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), #092116 var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
+.to-\[\#10021C\]\/98,
+.to-\[\#11031D\],
+.to-\[\#12031E\],
+.to-\[\#12031E\]\/98,
+.to-\[\#130320\],
+.to-\[\#130321\],
+.to-\[\#140322\],
+.to-\[\#160524\],
+.to-\[\#1B052C\],
+.to-\[\#1B052E\],
+.to-\[\#1D0632\]\/90,
+.to-\[\#1F0536\]\/95,
+.to-\[\#22063B\]\/95,
+.to-\[\#260740\],
+.to-\[\#280844\],
+.to-\[\#2B0948\] {
+  --tw-gradient-to: #05140d var(--tw-gradient-to-position);
 }
 
 html.dark .dark\:hover\:bg-\[\#3A0F4D\]:hover,
 .hover\:bg-\[\#3A0F4D\]:hover,
 html.dark .dark\:hover\:bg-\[\#3D0D52\]:hover,
-.hover\:bg-\[\#3D0D52\]:hover {
+.hover\:bg-\[\#3D0D52\]:hover,
+.hover\:bg-\[\#3A0E4D\]:hover {
   background-color: #14452e;
+}
+
+/* Soft frosted-mint harmony for lavender muted text on dark evergreen overlays */
+.text-\[\#C8B2DE\],
+.text-\[\#C9B6DF\],
+.text-\[\#C8B2E4\],
+.text-\[\#D1BEE8\],
+.text-\[\#D4C0EC\],
+.text-\[\#D5BEEB\],
+.text-\[\#D6CBE2\],
+.text-\[\#D9C7EE\] {
+  color: #c5dfd0;
 }
 
 /* Light winter-frost surface harmony for standalone games */

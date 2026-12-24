@@ -83,11 +83,17 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
   return (
     <div
-      className="grandwheel-root relative h-dvh w-full flex items-center justify-center overflow-hidden select-none p-1 bg-[#140322]"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 50% 18%, rgba(98, 22, 152, 0.72) 0%, rgba(33, 6, 56, 0.94) 55%, #11021D 100%)',
-      }}
+      className={`grandwheel-root relative h-dvh w-full flex items-center justify-center overflow-hidden select-none p-1 ${
+        isTransparent ? 'bg-transparent' : 'bg-[#061710]'
+      }`}
+      style={
+        isTransparent
+          ? undefined
+          : {
+              backgroundImage:
+                'radial-gradient(circle at 50% 18%, rgba(185, 28, 28, 0.36) 0%, rgba(11, 43, 29, 0.94) 55%, #05120C 100%)',
+            }
+      }
     >
       {/* Missing Piece Tiled Background Pattern (matches site-wide brand canvas) */}
       <div
@@ -105,12 +111,16 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
       {/* Broadcast Container — maximizes board area and eliminates dead space */}
       <div
-        className={`relative z-10 w-full max-w-[760px] h-full flex flex-col justify-between px-2 py-1.5 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/50 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
+        className={`relative z-10 w-full max-w-[760px] h-full flex flex-col justify-between px-2 py-1.5 gap-1.5 overflow-hidden rounded-2xl border-2 border-[#F6C915]/55 shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
-            ? 'bg-gradient-to-b from-[#260740]/95 via-[#1A052C]/96 to-[#12031E]/98'
-            : 'bg-gradient-to-b from-[#260740] via-[#1A052C] to-[#12031E]'
+            ? 'bg-gradient-to-b from-[#0E3121]/94 via-[#092116]/96 to-[#05140D]/98'
+            : 'bg-gradient-to-b from-[#0E3121] via-[#092116] to-[#05140D]'
         }`}
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 z-20 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+        />
         {/* Centered Missing Piece 3D Emblem Watermark */}
         <div
           aria-hidden="true"
@@ -253,8 +263,8 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                   cx="46"
                   cy="46"
                   r="42"
-                  fill="rgba(22, 5, 36, 0.92)"
-                  stroke="rgba(246, 201, 21, 0.28)"
+                  fill="rgba(7, 29, 20, 0.94)"
+                  stroke="rgba(246, 201, 21, 0.36)"
                   strokeWidth="1.5"
                 />
                 <circle

@@ -154,20 +154,24 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
       className={`h-dvh w-full flex flex-col p-1.5 sm:p-2 gap-1.5 sm:gap-2 overflow-hidden select-none ${
         isTransparent
           ? 'bg-transparent'
-          : 'bg-gradient-to-b from-[#160524] via-[#1B052E] to-[#11031D]'
+          : 'bg-gradient-to-b from-[#071D14] via-[#0B2B1C] to-[#05140D]'
       }`}
     >
       {/* Full-Viewport Main Broadcast Card */}
       <div
-        className={`flex-1 min-h-0 w-full flex flex-col rounded-2xl sm:rounded-3xl border-2 border-[#D4A437]/55 overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
+        className={`relative flex-1 min-h-0 w-full flex flex-col rounded-2xl sm:rounded-3xl border-2 border-[#D4A437]/55 overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
-            ? 'bg-[#160524]/92 backdrop-blur-md'
-            : 'bg-gradient-to-b from-[#23063A] via-[#1B052E] to-[#160524]'
+            ? 'bg-[#071A12]/94 backdrop-blur-md'
+            : 'bg-gradient-to-b from-[#0E3121] via-[#092217] to-[#061710]'
         }`}
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 z-20 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+        />
         {/* Branded Top Bar */}
         {showHeader && (
-          <div className="shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-[#2B0948] via-[#3A0E61] to-[#2B0948] border-b border-[#D4A437]/40 flex items-center justify-between gap-2">
+          <div className="shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-[#0F3524] via-[#7F1D1D]/85 to-[#0F3524] border-b border-[#D4A437]/40 flex items-center justify-between gap-2">
             <div className="flex items-center gap-3 min-w-0">
               <img
                 src="/brand-logo.png"
@@ -177,7 +181,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-base sm:text-lg font-black uppercase tracking-wider text-[#FFE47A]">
-                    INTRODROP LIVE
+                    INTRODROP LIVE ❄
                   </span>
                   <span className="px-2 py-0.5 rounded bg-[#F6C915]/20 border border-[#F6C915]/45 text-[11px] sm:text-xs font-black text-[#FFE47A] font-mono">
                     {s.trackNumber}/{s.totalTracks || 10}
@@ -189,7 +193,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
                     </span>
                   )}
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-[#D6CBE2] truncate">
+                <p className="text-xs sm:text-sm font-semibold text-[#CBE3D4] truncate">
                   {s.packName || 'Music Intro Quiz'}
                 </p>
               </div>
@@ -207,7 +211,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
                     NEXT {s.autoAdvanceLeft}s
                   </span>
                 )}
-              <span className="px-2.5 sm:px-3 py-1 rounded-lg bg-[#160524]/85 border border-[#D4A437]/40 text-xs sm:text-sm font-black font-mono text-[#F6C915]">
+              <span className="px-2.5 sm:px-3 py-1 rounded-lg bg-[#071A12]/88 border border-[#D4A437]/40 text-xs sm:text-sm font-black font-mono text-[#F6C915]">
                 {s.clipDuration}s CLIP
               </span>
               {s.tiktokStatus === 'connected' && (

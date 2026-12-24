@@ -6,16 +6,16 @@
  * - Porcelain White & Silver Medallion Ring (#f8fafc / #f1f5f9)
  */
 .lexi-root {
-  --color-slate-950: #11031c;
-  --color-slate-900: #1e0730;
-  --color-slate-800: #341050;
-  --color-slate-700: #4f1b78;
-  --color-slate-600: #6f2c9e;
-  --color-slate-500: #9664bd;
-  --color-slate-400: #ceb6e6;
-  --color-slate-300: #e7daf5;
-  --color-slate-200: #f5f0fc;
-  --color-slate-100: #fdfbfe;
+  --color-slate-950: #061710;
+  --color-slate-900: #0a2418;
+  --color-slate-800: #113826;
+  --color-slate-700: #1a4f36;
+  --color-slate-600: #266b4a;
+  --color-slate-500: #5b9679;
+  --color-slate-400: #a9ceb9;
+  --color-slate-300: #d3e8dc;
+  --color-slate-200: #eef7f2;
+  --color-slate-100: #f8fcf9;
 
   --color-amber-500: #eab308;
   --color-amber-400: #facc15;
@@ -28,31 +28,31 @@
 
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  background-color: #11031c;
+  background-color: #061710;
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.14) 0%, transparent 45%),
-    radial-gradient(circle at 15% 25%, rgba(124, 58, 237, 0.28) 0%, transparent 50%),
-    radial-gradient(circle at 85% 75%, rgba(147, 51, 234, 0.22) 0%, transparent 55%);
+    radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 15% 25%, rgba(185, 28, 28, 0.24) 0%, transparent 50%),
+    radial-gradient(circle at 85% 75%, rgba(21, 128, 61, 0.24) 0%, transparent 55%);
   background-attachment: fixed;
   position: relative;
 }
 
 html:not(.dark) .lexi-root:not(.lexi-overlay) {
-  --color-slate-950: #f6f1fc;
+  --color-slate-950: #eff6f1;
   --color-slate-900: #ffffff;
-  --color-slate-800: #ede4fa;
-  --color-slate-700: #d7c4ec;
-  --color-slate-600: #bfa5de;
-  --color-slate-500: #7c589e;
-  --color-slate-400: #5c3a78;
-  --color-slate-300: #442263;
-  --color-slate-200: #2f0e49;
-  --color-slate-100: #1d0630;
-  background-color: #f6f1fc;
+  --color-slate-800: #e2f0e7;
+  --color-slate-700: #c3decb;
+  --color-slate-600: #99c4a8;
+  --color-slate-500: #4c7c60;
+  --color-slate-400: #315e45;
+  --color-slate-300: #1e4530;
+  --color-slate-200: #123121;
+  --color-slate-100: #092014;
+  background-color: #eff6f1;
   background-image:
     radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.16) 0%, transparent 45%),
-    radial-gradient(circle at 15% 25%, rgba(168, 85, 247, 0.12) 0%, transparent 50%),
-    radial-gradient(circle at 85% 75%, rgba(147, 51, 234, 0.10) 0%, transparent 55%);
+    radial-gradient(circle at 15% 25%, rgba(185, 28, 28, 0.08) 0%, transparent 50%),
+    radial-gradient(circle at 85% 75%, rgba(21, 128, 61, 0.10) 0%, transparent 55%);
 }
 
 .lexi-root h1,
@@ -74,16 +74,16 @@ html:not(.dark) .lexi-root:not(.lexi-overlay) {
   perspective: 1100px;
 }
 
-/* 1. Porcelain-White & Royal Amethyst Framed 3D Arcade Tile (matching screenshot tiles with brand palette) */
+/* 1. Frosted Snow & Evergreen Framed 3D Arcade Tile */
 .tile-3d-royal {
-  background: linear-gradient(180deg, #ffffff 0%, #f5effc 72%, #e5d4f7 100%);
-  border: 2.5px solid #e9d8fd;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f8f4 72%, #d8ecdf 100%);
+  border: 2.5px solid #d1fae5;
   box-shadow:
-    0 7px 0 0 #230638,
-    0 9px 0 1px #9664bd,
-    0 14px 20px -4px rgba(17, 3, 28, 0.72),
+    0 7px 0 0 #092417,
+    0 9px 0 1px #2f7d57,
+    0 14px 20px -4px rgba(5, 20, 13, 0.72),
     inset 0 2px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -2px 4px rgba(111, 44, 158, 0.2);
+    inset 0 -2px 4px rgba(20, 83, 45, 0.18);
   transform: translateY(0) rotateX(4deg);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease;
 }
@@ -92,7 +92,7 @@ html:not(.dark) .lexi-root:not(.lexi-overlay) {
   transform: translateY(-3px) rotateX(6deg) scale(1.03);
   border-color: #fde047;
   box-shadow:
-    0 10px 0 0 #230638,
+    0 10px 0 0 #092417,
     0 12px 0 1px #facc15,
     0 18px 26px -4px rgba(250, 204, 21, 0.32),
     inset 0 2px 2px rgba(255, 255, 255, 1);
@@ -101,42 +101,42 @@ html:not(.dark) .lexi-root:not(.lexi-overlay) {
 .tile-3d-royal:active:not(:disabled) {
   transform: translateY(5px) rotateX(2deg);
   box-shadow:
-    0 2px 0 0 #230638,
+    0 2px 0 0 #092417,
     0 3px 0 1px #facc15,
     0 5px 10px rgba(0, 0, 0, 0.55);
 }
 
-/* Arcade Game-Show Cabinet Outer Frame */
+/* Christmas Evergreen Game-Show Cabinet Outer Frame */
 .arcade-board-cabinet {
-  background: linear-gradient(180deg, #5b1f8c 0%, #4a1775 45%, #3a105e 100%);
-  border: 4px solid #d8c2f2;
+  background: linear-gradient(180deg, #165235 0%, #0f3b26 45%, #092618 100%);
+  border: 4px solid #f6c915;
   box-shadow:
-    0 0 0 3px #230638,
+    0 0 0 3px #7f1d1d,
     0 20px 50px rgba(0, 0, 0, 0.8),
     inset 0 2px 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 40px rgba(26, 4, 43, 0.65);
+    inset 0 0 40px rgba(4, 20, 12, 0.65);
 }
 
 /* Dotted Halftone Screen inside Top Marquee */
 .arcade-halftone-screen {
-  background-color: #210636;
-  background-image: radial-gradient(rgba(168, 85, 247, 0.26) 1.5px, transparent 1.5px);
+  background-color: #082115;
+  background-image: radial-gradient(rgba(246, 201, 21, 0.22) 1.5px, transparent 1.5px);
   background-size: 7px 7px;
   box-shadow:
     inset 0 4px 14px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 2px rgba(192, 132, 252, 0.3);
+    inset 0 0 0 2px rgba(246, 201, 21, 0.30);
 }
 
 /* Perforated Track behind Hexagonal Tile Stage */
 .arcade-chevron-track {
-  background-color: #26083d;
+  background-color: #0b2a1c;
   background-image:
-    radial-gradient(circle, #140221 2.2px, transparent 2.5px),
-    radial-gradient(circle, #140221 2.2px, transparent 2.5px);
+    radial-gradient(circle, #05160e 2.2px, transparent 2.5px),
+    radial-gradient(circle, #05160e 2.2px, transparent 2.5px);
   background-size: 10px 44px;
   background-position: 0 5px, 0 33px;
-  border-top: 2px solid #9f6fd6;
-  border-bottom: 2px solid #9f6fd6;
+  border-top: 2px solid #d4a437;
+  border-bottom: 2px solid #d4a437;
   box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.7);
 }
 

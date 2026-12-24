@@ -55,12 +55,16 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
       className={`min-h-screen max-h-screen w-full overflow-hidden flex flex-col items-center justify-center p-2.5 select-none ${
         isTransparent
           ? 'bg-transparent'
-          : 'bg-gradient-to-b from-[#170426] via-[#220739] to-[#130320]'
+          : 'bg-gradient-to-b from-[#071D14] via-[#0C2E1F] to-[#05140D]'
       }`}
     >
       <div className="w-full max-w-[695px] flex flex-col gap-2">
         {/* Top Broadcast Bar */}
-        <div className="rounded-2xl bg-[#1a052c]/95 border-2 border-[#D4A437]/75 px-4 py-2 shadow-[0_10px_28px_rgba(9,2,18,0.65)] flex items-center justify-between gap-3">
+        <div className="relative overflow-hidden rounded-2xl bg-[#081F15]/95 border-2 border-[#D4A437]/75 px-4 py-2 shadow-[0_10px_28px_rgba(4,16,10,0.65)] flex items-center justify-between gap-3">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
+          />
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/aistudio/3d_logo_944e5372.png"
@@ -70,15 +74,15 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-sm tracking-tight text-[#F6C915] truncate">
-                  INKSTREAM
+                  INKSTREAM ❄
                 </span>
                 {state && state.phase !== 'LOBBY' && (
-                  <span className="text-[11px] font-bold text-[#D9C7EE] whitespace-nowrap">
+                  <span className="text-[11px] font-bold text-[#CBE3D4] whitespace-nowrap">
                     · R{Math.max(1, state.currentRound)}/{state.totalRounds}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#C9B6DF] truncate">
+              <p className="text-[11px] text-[#B5D3C2] truncate">
                 {state
                   ? state.phase === 'DRAWING'
                     ? state.hasFirstStroke
@@ -104,7 +108,7 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-sm font-extrabold ${
                   state.phase === 'DRAWING' && state.timeRemaining <= 10
                     ? 'bg-rose-600/25 border-rose-400 text-rose-200'
-                    : 'bg-[#2c0947] border-[#F6C915]/55 text-[#F6C915]'
+                    : 'bg-[#0F3524] border-[#F6C915]/55 text-[#F6C915]'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />
@@ -121,7 +125,7 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
         </div>
 
         {/* Masked Word / Revealed Word Banner */}
-        <div className="rounded-xl bg-[#220738]/95 border border-[#F6C915]/50 px-4 py-1.5 text-center shadow-lg">
+        <div className="rounded-xl bg-[#0C2B1D]/95 border border-[#F6C915]/50 px-4 py-1.5 text-center shadow-lg">
           {state?.phase === 'DRAWING' ? (
             <div className="flex items-center justify-center gap-2.5 flex-wrap">
               <span className="font-mono text-xl sm:text-2xl font-black tracking-[0.22em] text-white">
@@ -141,14 +145,14 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
               </span>
             </div>
           ) : (
-            <span className="text-xs font-bold uppercase tracking-widest text-[#D9C7EE]">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#CBE3D4]">
               Type your guesses in TikTok LIVE chat!
             </span>
           )}
         </div>
 
         {/* Crisp White 4:3 Drawing Canvas */}
-        <div className="relative w-full aspect-[4/3] max-h-[518px] rounded-2xl overflow-hidden bg-white border-2 border-[#F6C915] shadow-[0_16px_40px_rgba(9,2,18,0.7)]">
+        <div className="relative w-full aspect-[4/3] max-h-[518px] rounded-2xl overflow-hidden bg-white border-2 border-[#F6C915] shadow-[0_16px_40px_rgba(4,16,10,0.7)]">
           <canvas
             ref={canvasRef}
             width={CANVAS_WIDTH}
@@ -157,7 +161,7 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
           />
 
           {state?.recentWinnerText && state.phase === 'DRAWING' && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-[#1a052c]/95 border border-[#F6C915] text-[#F6C915] text-xs font-extrabold shadow-lg whitespace-nowrap">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-[#081F15]/95 border border-[#F6C915] text-[#F6C915] text-xs font-extrabold shadow-lg whitespace-nowrap">
               {state.recentWinnerText}
             </div>
           )}
@@ -165,14 +169,14 @@ export const InkStreamOverlayView: React.FC<InkStreamOverlayViewProps> = ({
 
         {/* Compact Top TikTok Chat Leaderboard */}
         {state && state.tiktokLeaderboard.length > 0 && (
-          <div className="rounded-2xl bg-[#1a052c]/95 border border-[#D4A437]/60 px-3.5 py-2 shadow-lg">
+          <div className="rounded-2xl bg-[#081F15]/95 border border-[#D4A437]/60 px-3.5 py-2 shadow-lg">
             <div className="flex items-center justify-between mb-1.5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#F6C915]">
                 <Crown className="w-3.5 h-3.5" />
                 Top Chat Guessers
               </span>
               {state.tiktokUsername && (
-                <span className="text-[10px] font-semibold text-[#C9B6DF]">
+                <span className="text-[10px] font-semibold text-[#B5D3C2]">
                   @{state.tiktokUsername}
                 </span>
               )}

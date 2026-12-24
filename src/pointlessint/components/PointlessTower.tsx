@@ -273,7 +273,7 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
                   {/* Exact 0%..100% Inner Column Track */}
                   <div className="relative w-full h-full">
                     {/* Clipped Fill & Broadcast Striation Layer */}
-                    <div className="absolute inset-0 rounded-lg bg-[#140424] overflow-hidden">
+                    <div className="absolute inset-0 rounded-lg bg-[#05140D] overflow-hidden">
                       {/* Exact 1-Point Precision Fill Bar */}
                       <div
                         className="absolute left-0 right-0 bottom-0 transition-[height] duration-75 ease-linear"
@@ -281,7 +281,7 @@ export const PointlessTower: React.FC<PointlessTowerProps> = ({
                           height: `${fillPct}%`,
                           background: isWrong
                             ? 'linear-gradient(90deg, #991B1B 0%, #EF4444 50%, #991B1B 100%)'
-                            : 'linear-gradient(0deg, #10B981 0%, #34D399 16%, #9333EA 45%, #7E22CE 75%, #581C87 100%)',
+                            : 'linear-gradient(0deg, #10B981 0%, #34D399 20%, #F6C915 50%, #DC2626 78%, #991B1B 100%)',
                         }}
                       />
 
