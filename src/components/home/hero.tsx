@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { ArrowDown, Sparkles } from 'lucide-react';
+import christmasHeroBanner from '@/assets/images/christmas_hero_banner_1798149232340.jpg';
 
-export const heroImage = '/src/assets/images/christmas_hero_banner_1798149232340.jpg';
+export const heroImage = christmasHeroBanner;
 
 export function Hero() {
   const videoRef = useRef<HTMLVideoElement | null>(null);

@@ -236,7 +236,7 @@ html.dark .hero-copy .play-word svg {
 .hero-copy .button-dark, .mp-site .hero-copy a.button-dark { background: var(--yellow); color: var(--ink); border-color: var(--ink); }
 .hero-copy .button-dark:hover, .mp-site .hero-copy a.button-dark:hover { background: var(--paper); color: var(--ink); box-shadow: 3px 3px 0 var(--paper); }
 .hero-note { margin: 16px 0 0; font-size: 11px; color: var(--quiet); }
-.hero-media { height: 420px; background: var(--ink); position: relative; overflow: hidden; border-block: 1px solid var(--ink); }
+.hero-media { height: 420px; background: #071A12; position: relative; overflow: hidden; border-block: 1px solid var(--ink); }
 .hero-media img { width: 100%; height: 100%; object-fit: cover; object-position: center 52%; }
 .vertical-label { color: white; position: absolute; z-index: 1; left: 28px; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; font-size: 10px; font-weight: 600; letter-spacing: 2px; }
 .media-sticker { position: absolute; right: 10%; top: 53px; padding: 18px 23px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 6px; box-shadow: 5px 5px 0 var(--ink); transform: rotate(7deg); font-size: 17px; font-weight: 600; line-height: 1.25; }
