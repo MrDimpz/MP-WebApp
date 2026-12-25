@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Hash, LogIn, MessageSquare, Send, X } from 'lucide-react';
 import { COLLAB_MAX_PLAYERS, getCollabColor } from '../data/colorPalette';
-import type { CollabChatMessage } from '../lib/collabSync';
+import { isBareClueNumberMessage, type CollabChatMessage } from '../lib/collabSync';
 import type { PlacedWord } from '../../mpcolossal/utils/crosswordGenerator';
 import { UserProfileIcon } from '../../components/user-profile-icon';
 
@@ -50,6 +50,7 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const stickToBottomRef = useRef(true);
 
   const handleScroll = () => {
@@ -71,6 +72,11 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
     e.preventDefault();
     const trimmed = draft.trim();
     if (!trimmed || sending || !isSignedIn || readOnlyArchive) return;
+    if (isBareClueNumberMessage(trimmed)) {
+      setSendError("Add a short message with the clue number (e.g. 'Check 42A').");
+      inputRef.current?.focus();
+      return;
+    }
     setSendError(null);
     setSending(true);
     try {
@@ -87,7 +93,11 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
   const insertActiveClueRef = () => {
     if (!activeWord) return;
     const tag = `${activeWord.number}${activeWord.direction === 'across' ? 'A' : 'D'}`;
+    setSendError(null);
     setDraft((prev) => (prev ? `${prev} ${tag} ` : `${tag} `));
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
   };
 
   const renderMessageText = (text: string) => {
@@ -236,17 +246,21 @@ export const CollabChatPanel: React.FC<CollabChatPanelProps> = ({
                   </button>
                 )}
                 <input
+                  ref={inputRef}
                   type="text"
                   value={draft}
                   maxLength={400}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (sendError) setSendError(null);
+                  }}
                   onKeyDown={(e) => e.stopPropagation()}
                   placeholder="Chat with solvers (e.g. 'Check 42A')..."
                   className="flex-1 min-w-0 px-2.5 py-2 text-xs rounded-lg bg-white dark:bg-[#1f0633] border border-purple-300 dark:border-purple-700/70 text-[#2B0938] dark:text-white placeholder-slate-400 dark:placeholder-purple-400/70 focus:outline-none focus:border-[#F6C915]"
                 />
                 <button
                   type="submit"
-                  disabled={sending || !draft.trim()}
+                  disabled={sending || !draft.trim() || isBareClueNumberMessage(draft)}
                   aria-label="Send chat message"
                   className="p-2 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] disabled:opacity-45 cursor-pointer shrink-0 transition-colors"
                 >

@@ -18,6 +18,7 @@ interface CollabMiniMapProps {
   };
   onCenterCell: (row: number, col: number) => void;
   onClose?: () => void;
+  compactStream?: boolean;
 }
 
 export const CollabMiniMap: React.FC<CollabMiniMapProps> = ({
@@ -28,6 +29,7 @@ export const CollabMiniMap: React.FC<CollabMiniMapProps> = ({
   viewportRect,
   onCenterCell,
   onClose,
+  compactStream = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -35,7 +37,7 @@ export const CollabMiniMap: React.FC<CollabMiniMapProps> = ({
 
   const boardCols = puzzle.cols;
   const boardRows = puzzle.rows;
-  const canvasSize = expanded ? 300 : 210;
+  const canvasSize = compactStream ? (expanded ? 220 : 132) : expanded ? 300 : 210;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -136,13 +138,25 @@ export const CollabMiniMap: React.FC<CollabMiniMapProps> = ({
   };
 
   return (
-    <div className="bg-white/95 dark:bg-[#1a0624]/95 border-2 border-purple-300 dark:border-[#D4A437]/60 rounded-xl p-3 shadow-2xl select-none text-[#2B0938] dark:text-[#F5F3F7]">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-[#3b0d47] dark:text-white">
+    <div
+      className={`${
+        compactStream
+          ? 'bg-white/90 dark:bg-[#1a0624]/88 backdrop-blur-sm p-2'
+          : 'bg-white/95 dark:bg-[#1a0624]/95 p-3'
+      } border-2 border-purple-300 dark:border-[#D4A437]/70 rounded-xl shadow-2xl select-none text-[#2B0938] dark:text-[#F5F3F7]`}
+    >
+      <div className={`flex items-center justify-between gap-2 ${compactStream ? 'mb-1.5' : 'mb-2'}`}>
+        <div
+          className={`flex items-center gap-1 font-bold text-[#3b0d47] dark:text-white ${
+            compactStream && !expanded ? 'text-[11px]' : 'text-xs'
+          }`}
+        >
           <Compass className="w-3.5 h-3.5 text-amber-500 dark:text-[#F6C915] shrink-0" />
-          <span className="whitespace-nowrap">Atlas Radar ({boardRows}×{boardCols})</span>
+          <span className="whitespace-nowrap">
+            {compactStream && !expanded ? 'Atlas Radar' : `Atlas Radar (${boardRows}×${boardCols})`}
+          </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
@@ -186,11 +200,17 @@ export const CollabMiniMap: React.FC<CollabMiniMapProps> = ({
         />
       </div>
 
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600 dark:text-purple-300 font-mono">
+      <div
+        className={`${
+          compactStream && !expanded ? 'mt-1.5 text-[10px]' : 'mt-2 text-[11px]'
+        } flex items-center justify-between text-slate-600 dark:text-purple-300 font-mono`}
+      >
         <span>
-          R{Math.max(1, viewportRect.startRow + 1)} · C{Math.max(1, viewportRect.startCol + 1)}
+          R{Math.max(1, viewportRect.startRow + 1)}·C{Math.max(1, viewportRect.startCol + 1)}
         </span>
-        <span className="text-amber-600 dark:text-[#F6C915] font-semibold">Click/Drag to Jump</span>
+        <span className="text-amber-600 dark:text-[#F6C915] font-semibold">
+          {compactStream && !expanded ? 'Tap/Drag' : 'Click/Drag to Jump'}
+        </span>
       </div>
     </div>
   );

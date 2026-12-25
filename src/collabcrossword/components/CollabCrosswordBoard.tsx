@@ -621,12 +621,6 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
       }`}
     >
       <div
-        ref={containerRef}
-        onScroll={handleScroll}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
         style={
           streamMode
             ? {
@@ -635,98 +629,110 @@ export const CollabCrosswordBoard: React.FC<CollabCrosswordBoardProps> = ({
               }
             : { width: '100%', height: '100%' }
         }
-        className={`relative overflow-auto custom-scrollbar ${
+        className={`relative ${
           streamMode
-            ? 'rounded-xl border-2 border-[#D4A437] shadow-[0_12px_40px_rgba(0,0,0,0.45)]'
+            ? 'box-content rounded-xl border-2 border-[#D4A437] shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden'
             : ''
-        } ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        }`}
       >
         <div
-          style={{
-            width: totalBoardWidth,
-            height: totalBoardHeight,
-            backgroundColor: darkMode ? '#140420' : '#240836',
-          }}
-          className="relative shrink-0"
-        >
-          {renderedCells}
-
-          {/* Celebratory solved-word starburst indicators */}
-          {solvedBursts.map((burst) => {
-            const cx = (burst.centerCol + 0.5) * effectiveCellSize;
-            const cy = (burst.centerRow + 0.5) * effectiveCellSize;
-            const ringSize = Math.max(44, effectiveCellSize * 1.45);
-            const sparkDist = Math.max(28, effectiveCellSize * 1.2);
-            const sparkAngles = [0, 45, 90, 135, 180, 225, 270, 315];
-            return (
-              <div
-                key={burst.id}
-                aria-hidden="true"
-                style={{ left: cx, top: cy }}
-                className="pointer-events-none absolute z-30"
-              >
-                <span
-                  style={{
-                    width: ringSize,
-                    height: ringSize,
-                    borderColor: '#F6C915',
-                    boxShadow: `0 0 18px ${burst.colorHex}, inset 0 0 12px rgba(246, 201, 21, 0.7)`,
-                  }}
-                  className="collab-burst-ring-el absolute left-0 top-0 rounded-full border-[3px]"
-                />
-                {sparkAngles.map((deg, idx) => (
-                  <span
-                    key={deg}
-                    style={
-                      {
-                        '--burst-angle': `${deg}deg`,
-                        '--burst-dist': `${sparkDist + (idx % 2 === 0 ? 8 : -2)}px`,
-                        backgroundColor: idx % 2 === 0 ? '#F6C915' : burst.colorHex,
-                        boxShadow: `0 0 8px ${idx % 2 === 0 ? '#F6C915' : burst.colorHex}`,
-                      } as React.CSSProperties
-                    }
-                    className="collab-burst-spark-el absolute left-0 top-0 w-2 h-2 rounded-full"
-                  />
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {!streamMode && (
-        <div
-          className={`absolute top-2.5 right-2.5 z-30 flex items-center gap-1.5 ${
-            cellSize !== defaultCellSize ? 'flex' : 'flex md:hidden'
+          ref={containerRef}
+          onScroll={handleScroll}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className={`relative w-full h-full overflow-auto custom-scrollbar ${
+            isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
-          onTouchStart={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
         >
-          {cellSize !== defaultCellSize && (
-            <span className="px-2 py-1 rounded-lg bg-[#1d062b]/90 text-[#F6C915] border border-[#D4A437]/70 text-[11px] font-mono font-bold shadow-lg select-none">
-              {Math.round((cellSize / defaultCellSize) * 100)}%
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (onResetView) {
-                onResetView();
-              } else {
-                centerOnCell(selectedCellRef.current.row, selectedCellRef.current.col, true);
-              }
+          <div
+            style={{
+              width: totalBoardWidth,
+              height: totalBoardHeight,
+              backgroundColor: darkMode ? '#140420' : '#240836',
             }}
-            aria-label="Reset zoom and center view"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border border-[#D4A437] text-xs font-extrabold shadow-lg cursor-pointer whitespace-nowrap touch-manipulation"
+            className="relative shrink-0"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset View</span>
-          </button>
-        </div>
-      )}
+            {renderedCells}
 
-      {overlayContent}
+            {/* Celebratory solved-word starburst indicators */}
+            {solvedBursts.map((burst) => {
+              const cx = (burst.centerCol + 0.5) * effectiveCellSize;
+              const cy = (burst.centerRow + 0.5) * effectiveCellSize;
+              const ringSize = Math.max(44, effectiveCellSize * 1.45);
+              const sparkDist = Math.max(28, effectiveCellSize * 1.2);
+              const sparkAngles = [0, 45, 90, 135, 180, 225, 270, 315];
+              return (
+                <div
+                  key={burst.id}
+                  aria-hidden="true"
+                  style={{ left: cx, top: cy }}
+                  className="pointer-events-none absolute z-30"
+                >
+                  <span
+                    style={{
+                      width: ringSize,
+                      height: ringSize,
+                      borderColor: '#F6C915',
+                      boxShadow: `0 0 18px ${burst.colorHex}, inset 0 0 12px rgba(246, 201, 21, 0.7)`,
+                    }}
+                    className="collab-burst-ring-el absolute left-0 top-0 rounded-full border-[3px]"
+                  />
+                  {sparkAngles.map((deg, idx) => (
+                    <span
+                      key={deg}
+                      style={
+                        {
+                          '--burst-angle': `${deg}deg`,
+                          '--burst-dist': `${sparkDist + (idx % 2 === 0 ? 8 : -2)}px`,
+                          backgroundColor: idx % 2 === 0 ? '#F6C915' : burst.colorHex,
+                          boxShadow: `0 0 8px ${idx % 2 === 0 ? '#F6C915' : burst.colorHex}`,
+                        } as React.CSSProperties
+                      }
+                      className="collab-burst-spark-el absolute left-0 top-0 w-2 h-2 rounded-full"
+                    />
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {!streamMode && (
+          <div
+            className={`absolute top-2.5 right-2.5 z-30 flex items-center gap-1.5 ${
+              cellSize !== defaultCellSize ? 'flex' : 'flex md:hidden'
+            }`}
+            onTouchStart={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {cellSize !== defaultCellSize && (
+              <span className="px-2 py-1 rounded-lg bg-[#1d062b]/90 text-[#F6C915] border border-[#D4A437]/70 text-[11px] font-mono font-bold shadow-lg select-none">
+                {Math.round((cellSize / defaultCellSize) * 100)}%
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onResetView) {
+                  onResetView();
+                } else {
+                  centerOnCell(selectedCellRef.current.row, selectedCellRef.current.col, true);
+                }
+              }}
+              aria-label="Reset zoom and center view"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F6C915] hover:bg-[#FFE047] text-[#1D0830] border border-[#D4A437] text-xs font-extrabold shadow-lg cursor-pointer whitespace-nowrap touch-manipulation"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset View</span>
+            </button>
+          </div>
+        )}
+
+        {overlayContent}
+      </div>
     </div>
   );
 };

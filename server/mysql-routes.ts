@@ -1775,7 +1775,14 @@ export function registerMysqlRoutes(app: Express): void {
         const messageId = String(raw?.messageId || "").trim().slice(0, 64);
         const uid = String(raw?.userId || "").trim();
         const text = typeof raw?.text === "string" ? raw.text.trim().slice(0, 400) : "";
-        if (!messageId || !isValidId(uid, 128) || !text) continue;
+        if (
+          !messageId ||
+          !isValidId(uid, 128) ||
+          !text ||
+          /^\s*#?\d{1,5}\s*(?:[ad]|across|down)\s*$/i.test(text)
+        ) {
+          continue;
+        }
         const colorIdRaw = String(raw?.colorId || "").trim();
         const colorHexRaw = String(raw?.colorHex || "").trim();
         const avatarUrl =

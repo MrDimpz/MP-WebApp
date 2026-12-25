@@ -51,6 +51,7 @@ import {
   CollabCellWriteError,
   fetchCollabEditionStatus,
   fetchCollabState,
+  isBareClueNumberMessage,
   sendCollabChatMessage,
   updateCollabSeatStats,
   writeCollabSectorCells,
@@ -346,6 +347,9 @@ function CollabCrosswordWorkspace({
   const handleToggleStreamLayout = useCallback((next: boolean) => {
     setStreamLayout(next);
     setShowStreamMenu(false);
+    if (next) {
+      setShowRadarPopup(true);
+    }
     try {
       window.localStorage.setItem(STREAM_MODE_KEY, next ? '1' : '0');
     } catch {
@@ -380,7 +384,11 @@ function CollabCrosswordWorkspace({
   );
 
   const chatMessages = useMemo(
-    () => [...relayChat].sort((a, b) => a.createdAtMs - b.createdAtMs).slice(-150),
+    () =>
+      [...relayChat]
+        .filter((m) => m && typeof m.text === 'string' && !isBareClueNumberMessage(m.text))
+        .sort((a, b) => a.createdAtMs - b.createdAtMs)
+        .slice(-150),
     [relayChat]
   );
 
@@ -445,7 +453,13 @@ function CollabCrosswordWorkspace({
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [selectedSectorFilter, setSelectedSectorFilter] = useState<number | 'all'>('all');
-  const [showRadarPopup, setShowRadarPopup] = useState<boolean>(false);
+  const [showRadarPopup, setShowRadarPopup] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(STREAM_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [showStreamMenu, setShowStreamMenu] = useState<boolean>(false);
   const [paletteModalOpen, setPaletteModalOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
@@ -940,6 +954,7 @@ function CollabCrosswordWorkspace({
     socket.on('collab:chat-message', (payload: { edition?: CollabEditionId; message?: CollabChatMessage }) => {
       if (payload?.edition && payload.edition !== viewingEdition) return;
       if (!payload?.message || !payload.message.messageId) return;
+      if (isBareClueNumberMessage(payload.message.text || '')) return;
       setRelayChat((prev) => {
         if (prev.some((m) => m.messageId === payload.message!.messageId)) return prev;
         return [...prev, payload.message!].slice(-150);
@@ -1879,14 +1894,18 @@ function CollabCrosswordWorkspace({
         setAuthModalOpen(true);
         return;
       }
-      const sent = await sendCollabChatMessage(
+      const res = await sendCollabChatMessage(
         currentUser,
         mySeat?.colorId || '',
         text,
         viewingEdition
       );
-      if (!sent) {
-        setAuthModalOpen(true);
+      if (!res.ok) {
+        if (res.authRequired) {
+          setAuthModalOpen(true);
+          return;
+        }
+        throw new Error(res.message);
       }
     },
     [currentUser, mySeat?.colorId, viewingEdition, isReadOnlyArchive]
@@ -2515,8 +2534,11 @@ function CollabCrosswordWorkspace({
                   {showRadarPopup && (
                     <div
                       onPointerDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
                       onWheel={(e) => e.stopPropagation()}
-                      className="absolute bottom-2.5 right-2.5 z-30"
+                      className={`absolute z-30 ${
+                        streamLayout ? 'bottom-2 right-2' : 'bottom-2.5 right-2.5'
+                      }`}
                     >
                       <CollabMiniMap
                         puzzle={puzzle}
@@ -2526,6 +2548,7 @@ function CollabCrosswordWorkspace({
                         viewportRect={viewportRect}
                         onCenterCell={handleJumpToCoords}
                         onClose={() => setShowRadarPopup(false)}
+                        compactStream={streamLayout}
                       />
                     </div>
                   )}

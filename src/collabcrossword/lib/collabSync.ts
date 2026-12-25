@@ -69,6 +69,11 @@ export interface CollabServerSnapshot {
 export type PreviewRelaySnapshot = CollabServerSnapshot;
 
 const VALID_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const BARE_CLUE_NUMBER_ONLY_RE = /^\s*#?\d{1,5}\s*(?:[ad]|across|down)\s*$/i;
+
+export function isBareClueNumberMessage(text: string): boolean {
+  return BARE_CLUE_NUMBER_ONLY_RE.test(text);
+}
 
 /**
  * Wait for Firebase Auth to finish restoring any persisted user session before
@@ -230,7 +235,11 @@ export async function fetchCollabState(
       readOnly: Boolean(data.readOnly),
       seats: Array.isArray(data.seats) ? data.seats : [],
       cells: data.cells && typeof data.cells === 'object' ? data.cells : {},
-      chat: Array.isArray(data.chat) ? data.chat : [],
+      chat: Array.isArray(data.chat)
+        ? data.chat.filter(
+            (m) => m && typeof m.text === 'string' && !isBareClueNumberMessage(m.text)
+          )
+        : [],
     };
   } catch {
     return null;
@@ -523,11 +532,21 @@ export async function sendCollabChatMessage(
   colorId: string,
   text: string,
   edition?: CollabEditionId
-): Promise<boolean> {
+): Promise<{ ok: true } | { ok: false; authRequired?: boolean; message: string }> {
   const cleanText = text.trim().slice(0, 400);
-  if (!cleanText) return false;
+  if (!cleanText) {
+    return { ok: false, message: 'Message cannot be empty.' };
+  }
+  if (isBareClueNumberMessage(cleanText)) {
+    return {
+      ok: false,
+      message: "Add a short message with the clue number (e.g. 'Check 42A').",
+    };
+  }
   await waitForFirebaseAuthReady();
-  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) return false;
+  if (!hasVerifiedFirebaseAuth(user) && !shouldUsePreviewRelay(user)) {
+    return { ok: false, authRequired: true, message: 'Sign in required to send messages.' };
+  }
 
   const palette = getCollabColor(colorId);
   const res = await postCollabApiWithRetry('/api/collab-crossword/chat', {
@@ -539,7 +558,21 @@ export async function sendCollabChatMessage(
     colorHex: palette ? palette.inkHex : '#6D28D9',
     text: cleanText,
   });
-  return res.ok;
+  if (res.ok) {
+    return { ok: true };
+  }
+  const data = (await res.json().catch(() => ({}))) as { reason?: string; message?: string };
+  if (res.status === 401 || data.reason === 'AUTH_REQUIRED') {
+    return {
+      ok: false,
+      authRequired: true,
+      message: data.message || 'Sign in required to send messages.',
+    };
+  }
+  return {
+    ok: false,
+    message: data.message || 'Message could not be sent right now.',
+  };
 }
 
 /**

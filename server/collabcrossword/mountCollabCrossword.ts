@@ -99,6 +99,13 @@ const VALID_COLOR_ID_RE = /^c(0[1-9]|[1-3][0-9]|4[0-8])$/;
 const VALID_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const VALID_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const AI_STUDIO_TEST_HOST_RE = /^ais-(dev|pre)-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.run\.app$/i;
+const BARE_CLUE_NUMBER_ONLY_RE = /^\s*#?\d{1,5}\s*(?:[ad]|across|down)\s*$/i;
+const BARE_CLUE_NUMBER_MYSQL_REGEX =
+  '^#?[0-9]{1,5}[ ]*([AaDd]|[Aa][Cc][Rr][Oo][Ss][Ss]|[Dd][Oo][Ww][Nn])$';
+
+function isBareClueNumberMessage(text: string): boolean {
+  return BARE_CLUE_NUMBER_ONLY_RE.test(text);
+}
 
 const RELAY_BASE_DIR = path.resolve(process.cwd(), '.relay_data');
 const RELAY_STATE_FILES: Record<CollabEditionId, string> = {
@@ -320,7 +327,17 @@ function loadRelayState(edition: CollabEditionId): PersistedRelayState {
     return {
       seats: parsed && typeof parsed.seats === 'object' && parsed.seats ? parsed.seats : {},
       cells: parsed && typeof parsed.cells === 'object' && parsed.cells ? parsed.cells : {},
-      chat: Array.isArray(parsed?.chat) ? parsed.chat.slice(-150) : [],
+      chat: Array.isArray(parsed?.chat)
+        ? parsed.chat
+            .filter(
+              (m) =>
+                m &&
+                typeof m.text === 'string' &&
+                m.text.trim().length > 0 &&
+                !isBareClueNumberMessage(m.text)
+            )
+            .slice(-150)
+        : [],
     };
   } catch {
     return empty;
@@ -542,12 +559,26 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       `SELECT cell_key, letter, color_id, color_hex, user_id, display_name, updated_at_ms
          FROM ${tables.cells}`
     );
-    const [chatRows] = await pool.query<RowDataPacket[]>(
-      `SELECT message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms
-         FROM ${tables.chat}
-        ORDER BY created_at_ms DESC
-        LIMIT 150`
-    );
+    let chatRows: RowDataPacket[];
+    try {
+      const [filteredChatRows] = await pool.query<RowDataPacket[]>(
+        `SELECT message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms
+           FROM ${tables.chat}
+          WHERE TRIM(text) NOT REGEXP ?
+          ORDER BY created_at_ms DESC
+          LIMIT 150`,
+        [BARE_CLUE_NUMBER_MYSQL_REGEX]
+      );
+      chatRows = filteredChatRows;
+    } catch {
+      const [fallbackChatRows] = await pool.query<RowDataPacket[]>(
+        `SELECT message_id, user_id, display_name, avatar_url, color_id, color_hex, text, created_at_ms
+           FROM ${tables.chat}
+          ORDER BY created_at_ms DESC
+          LIMIT 500`
+      );
+      chatRows = fallbackChatRows;
+    }
 
     const seats: Record<string, RelayCollabSeat> = {};
     for (const r of seatRows) {
@@ -596,7 +627,8 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
         text: String(r.text || ''),
         createdAtMs: Number(r.created_at_ms) || Date.now(),
       }))
-      .filter((m) => m.messageId && m.text)
+      .filter((m) => m.messageId && m.text && !isBareClueNumberMessage(m.text))
+      .slice(0, 150)
       .reverse();
 
     editionStates[edition].seats = seats;
@@ -1512,7 +1544,16 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 400) : '';
 
     if (!VALID_UID_RE.test(userId) || !text) {
-      res.status(400).json({ ok: false });
+      res.status(400).json({ ok: false, message: 'Message cannot be empty.' });
+      return;
+    }
+
+    if (isBareClueNumberMessage(text)) {
+      res.status(400).json({
+        ok: false,
+        reason: 'CLUE_ONLY',
+        message: "Add a short message with the clue number (e.g. 'Check 42A').",
+      });
       return;
     }
 
@@ -1779,7 +1820,7 @@ export function mountCollabCrossword(app: express.Express, io: SocketIOServer) {
       const messageId = String(m.messageId || '').trim().slice(0, 64);
       const userId = String(m.userId || '').trim();
       const text = typeof m.text === 'string' ? m.text.trim().slice(0, 400) : '';
-      if (!messageId || !VALID_UID_RE.test(userId) || !text) continue;
+      if (!messageId || !VALID_UID_RE.test(userId) || !text || isBareClueNumberMessage(text)) continue;
       const rawColorId = String(m.colorId || '').trim();
       const rawHex = String(m.colorHex || '').trim();
       cleanChat.push({
