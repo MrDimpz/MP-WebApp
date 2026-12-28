@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- Studio Outer Background (matches Interactive Games gallery theme) -->
+    <linearGradient id="gcOuterBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#160524" />
+      <stop offset="50%" stop-color="#280942" />
+      <stop offset="100%" stop-color="#140421" />
+    </linearGradient>
+
+    <!-- Grand Cascade Default Missing Piece Evergreen Arena Sky -->
+    <linearGradient id="gcArenaBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#072217" />
+      <stop offset="48%" stop-color="#0E3826" />
+      <stop offset="100%" stop-color="#05140E" />
+    </linearGradient>
+
+    <!-- 3D Track Surface & Gold Rails -->
+    <linearGradient id="gcTrackBed" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0D3B2A" stop-opacity="0.92" />
+      <stop offset="50%" stop-color="#195A42" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#0B2F21" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="gcGoldRail" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2B2" />
+      <stop offset="50%" stop-color="#F6C915" />
+      <stop offset="100%" stop-color="#B88318" />
+    </linearGradient>
+
+    <!-- Boost Pad Glow -->
+    <linearGradient id="gcBoostGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#F6C915" stop-opacity="0.15" />
+    </linearGradient>
+
+    <!-- Marble 3D Glossy Gradients -->
+    <radialGradient id="mGold" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFFBEB" />
+      <stop offset="32%" stop-color="#FDE047" />
+      <stop offset="72%" stop-color="#D97706" />
+      <stop offset="100%" stop-color="#78350F" />
+    </radialGradient>
+    <radialGradient id="mGalaxy" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#F5D0FE" />
+      <stop offset="35%" stop-color="#A855F7" />
+      <stop offset="75%" stop-color="#3B0764" />
+      <stop offset="100%" stop-color="#0F0520" />
+    </radialGradient>
+    <radialGradient id="mEmerald" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#D1FAE5" />
+      <stop offset="35%" stop-color="#10B981" />
+      <stop offset="75%" stop-color="#065F46" />
+      <stop offset="100%" stop-color="#022C22" />
+    </radialGradient>
+    <radialGradient id="mLava" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="35%" stop-color="#F97316" />
+      <stop offset="75%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#450A0A" />
+    </radialGradient>
+    <radialGradient id="mFrost" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#F0F9FF" />
+      <stop offset="38%" stop-color="#38BDF8" />
+      <stop offset="78%" stop-color="#0369A1" />
+      <stop offset="100%" stop-color="#082F49" />
+    </radialGradient>
+    <radialGradient id="mRose" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFE4E6" />
+      <stop offset="38%" stop-color="#FB7185" />
+      <stop offset="78%" stop-color="#BE123C" />
+      <stop offset="100%" stop-color="#4C0519" />
+    </radialGradient>
+    <radialGradient id="mChrome" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="40%" stop-color="#CBD5E1" />
+      <stop offset="78%" stop-color="#475569" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </radialGradient>
+
+    <!-- Speed Trail Gradient -->
+    <linearGradient id="gcSpeedTrail" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6C915" stop-opacity="0" />
+      <stop offset="100%" stop-color="#FDE047" stop-opacity="0.85" />
+    </linearGradient>
+
+    <clipPath id="gcStageClip">
+      <rect x="200" y="68" width="240" height="264" rx="14" />
+    </clipPath>
+  </defs>
+
+  <!-- Royal Purple Grid Background -->
+  <rect width="640" height="360" fill="url(#gcOuterBg)" />
+  <g opacity="0.1" stroke="#F6C915" stroke-width="1">
+    <path d="M0 60 H640 M0 120 H640 M0 180 H640 M0 240 H640 M0 300 H640" />
+    <path d="M80 0 V360 M160 0 V360 M240 0 V360 M320 0 V360 M400 0 V360 M480 0 V360 M560 0 V360" />
+  </g>
+
+  <!-- Central 9:16 Vertical Broadcast Viewport Frame -->
+  <rect x="190" y="14" width="260" height="332" rx="22" fill="#081C14" stroke="#F6C915" stroke-width="2.5" />
+
+  <!-- Top Broadcast HUD Bar -->
+  <rect x="200" y="24" width="240" height="38" rx="10" fill="#0D2B1F" stroke="#D4A437" stroke-opacity="0.6" />
+  <text x="210" y="40" fill="#F6C915" font-family="system-ui, sans-serif" font-weight="900" font-size="10.8" letter-spacing="0.4">GRAND CASCADE</text>
+  <text x="210" y="52" fill="#A7F3D0" font-family="system-ui, sans-serif" font-weight="700" font-size="7.1">RACE 1 · 3D MARBLE RUN</text>
+
+  <rect x="318" y="30" width="54" height="24" rx="6" fill="#061710" stroke="#F6C915" stroke-opacity="0.7" />
+  <text x="345" y="41.5" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-weight="900" font-size="9.5">24.6s</text>
+  <text x="345" y="50" text-anchor="middle" fill="#34D399" font-family="system-ui, sans-serif" font-weight="800" font-size="6">48 RACING</text>
+
+  <text x="432" y="40" text-anchor="end" fill="#F6C915" font-family="system-ui, sans-serif" font-weight="800" font-size="7.8">142 M LEFT</text>
+  <rect x="380" y="45" width="52" height="5" rx="2.5" fill="#061710" />
+  <rect x="380" y="45" width="35" height="5" rx="2.5" fill="#10B981" />
+
+  <!-- Clipped 3D Vertical Marble Run Stage -->
+  <g clip-path="url(#gcStageClip)">
+    <rect x="200" y="68" width="240" height="264" fill="url(#gcArenaBg)" />
+
+    <!-- Subtle Emerald Depth Ambient Glows -->
+    <circle cx="318" cy="186" r="118" fill="#10B981" opacity="0.12" />
+    <circle cx="328" cy="242" r="72" fill="#F6C915" opacity="0.12" />
+
+    <!-- Subtle 3D Perspective Grid Lines -->
+    <g stroke="#34D399" stroke-opacity="0.1" stroke-width="1">
+      <line x1="200" y1="115" x2="440" y2="115" />
+      <line x1="200" y1="168" x2="440" y2="168" />
+      <line x1="200" y1="224" x2="440" y2="224" />
+      <line x1="200" y1="278" x2="440" y2="278" />
+      <line x1="260" y1="68" x2="215" y2="332" />
+      <line x1="320" y1="68" x2="320" y2="332" />
+      <line x1="380" y1="68" x2="425" y2="332" />
+    </g>
+
+    <!-- Winding 3D Marble Track Chute (S-Curve Descending Vertical Run) -->
+    <!-- Track Shadow -->
+    <path d="M 278 66 C 272 108, 396 122, 384 176 C 374 220, 236 226, 250 282 C 258 310, 314 324, 344 338"
+          fill="none" stroke="#030D09" stroke-width="86" stroke-linecap="round" opacity="0.72" />
+    <!-- Main Track Surface -->
+    <path d="M 278 66 C 272 108, 396 122, 384 176 C 374 220, 236 226, 250 282 C 258 310, 314 324, 344 338"
+          fill="none" stroke="url(#gcTrackBed)" stroke-width="72" stroke-linecap="round" />
+    <!-- Inner Track Lane Divider Dashed Line -->
+    <path d="M 278 66 C 272 108, 396 122, 384 176 C 374 220, 236 226, 250 282 C 258 310, 314 324, 344 338"
+          fill="none" stroke="#A7F3D0" stroke-width="1.4" stroke-dasharray="6 7" opacity="0.32" />
+
+    <!-- Gleaming Gold Track Outer Side Rails (Double-stroke border effect) -->
+    <path d="M 278 66 C 272 108, 396 122, 384 176 C 374 220, 236 226, 250 282 C 258 310, 314 324, 344 338"
+          fill="none" stroke="url(#gcGoldRail)" stroke-width="78" stroke-linecap="round" opacity="0.95" />
+    <path d="M 278 66 C 272 108, 396 122, 384 176 C 374 220, 236 226, 250 282 C 258 310, 314 324, 344 338"
+          fill="none" stroke="url(#gcTrackBed)" stroke-width="70" stroke-linecap="round" />
+    <path d="M 278 66 C 272 108, 396 122, 384 176 C 374 220, 236 226, 250 282 C 258 310, 314 324, 344 338"
+          fill="none" stroke="#6EE7B7" stroke-width="1.3" stroke-dasharray="5 6" opacity="0.28" />
+
+    <!-- Glowing Turbo Boost Pad Chevrons on Track Curve -->
+    <g transform="translate(302, 224) rotate(68)" opacity="0.92">
+      <path d="M -9 -10 L 0 -2 L 9 -10" fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M -9 -2 L 0 6 L 9 -2" fill="none" stroke="#F6C915" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M -9 6 L 0 14 L 9 6" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+
+    <!-- Rotating Brass/Gold Plinko Pegs & Spinner Obstacle -->
+    <g>
+      <!-- Upper pegs -->
+      <circle cx="318" cy="112" r="4.5" fill="#F6C915" stroke="#061710" stroke-width="1.3" />
+      <circle cx="348" cy="126" r="4.5" fill="#F6C915" stroke="#061710" stroke-width="1.3" />
+      <circle cx="378" cy="156" r="4.8" fill="#F6C915" stroke="#061710" stroke-width="1.3" />
+      <!-- Mid-track Golden Cross Spinner -->
+      <g transform="translate(362, 186) rotate(24)">
+        <rect x="-15" y="-3.2" width="30" height="6.4" rx="3.2" fill="#F6C915" stroke="#061710" stroke-width="1.2" />
+        <rect x="-3.2" y="-15" width="6.4" height="30" rx="3.2" fill="#F6C915" stroke="#061710" stroke-width="1.2" />
+        <circle cx="0" cy="0" r="4" fill="#FFFFFF" stroke="#061710" stroke-width="1" />
+      </g>
+      <!-- Lower funnel pegs -->
+      <circle cx="256" cy="252" r="4.8" fill="#F6C915" stroke="#061710" stroke-width="1.3" />
+      <circle cx="292" cy="272" r="4.8" fill="#F6C915" stroke="#061710" stroke-width="1.3" />
+    </g>
+
+    <!-- Trailing Pack of Racing Marbles (Upper Chute) -->
+    <!-- Chrome Marble -->
+    <circle cx="294" cy="94" r="6.8" fill="url(#mChrome)" stroke="#061710" stroke-width="1" />
+    <!-- Rose Marble -->
+    <circle cx="311" cy="98" r="7.2" fill="url(#mRose)" stroke="#061710" stroke-width="1" />
+    <!-- Ice Frost Marble -->
+    <circle cx="332" cy="116" r="7.6" fill="url(#mFrost)" stroke="#061710" stroke-width="1" />
+    <!-- Magma Lava Marble -->
+    <circle cx="364" cy="144" r="8.2" fill="url(#mLava)" stroke="#061710" stroke-width="1" />
+    <!-- Missing Piece Emerald Crown Marble (#3) -->
+    <g transform="translate(338, 174)">
+      <circle cx="0" cy="0" r="9.4" fill="url(#mEmerald)" stroke="#F6C915" stroke-width="1.3" />
+      <ellipse cx="-3" cy="-3.5" rx="2.8" ry="1.8" transform="rotate(-30 -3 -3.5)" fill="#FFFFFF" opacity="0.7" />
+      <rect x="-24" y="-22" width="48" height="11.5" rx="4" fill="#061710" fill-opacity="0.88" stroke="#10B981" stroke-width="0.9" />
+      <text x="0" y="-14" text-anchor="middle" fill="#D1FAE5" font-family="system-ui, sans-serif" font-weight="800" font-size="6.4">@pixel</text>
+    </g>
+
+    <!-- #2 Galaxy Marble with Glowing Cyan Aegis Shield Ring -->
+    <g transform="translate(328, 206)">
+      <circle cx="0" cy="0" r="14.5" fill="#38BDF8" fill-opacity="0.16" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="4 2" />
+      <circle cx="0" cy="0" r="10.2" fill="url(#mGalaxy)" stroke="#E9D5FF" stroke-width="1.1" />
+      <circle cx="3.5" cy="2" r="1" fill="#FFFFFF" opacity="0.9" />
+      <circle cx="-2" cy="4" r="0.8" fill="#FDE047" opacity="0.9" />
+      <ellipse cx="-3.4" cy="-3.8" rx="3" ry="1.9" transform="rotate(-30 -3.4 -3.8)" fill="#FFFFFF" opacity="0.78" />
+      <rect x="-22" y="-25" width="44" height="11.5" rx="4" fill="#061710" fill-opacity="0.9" stroke="#38BDF8" stroke-width="0.9" />
+      <text x="0" y="-17" text-anchor="middle" fill="#E0F2FE" font-family="system-ui, sans-serif" font-weight="800" font-size="6.5">@leo</text>
+    </g>
+
+    <!-- #1 LEADER: 24K Gold Marble with Blazing Turbo Boost Trail -->
+    <path d="M 304 226 Q 274 238 258 268" fill="none" stroke="url(#gcSpeedTrail)" stroke-width="16" stroke-linecap="round" opacity="0.75" />
+    <g transform="translate(262, 266)">
+      <circle cx="0" cy="0" r="16" fill="#F6C915" fill-opacity="0.22" />
+      <circle cx="0" cy="0" r="11.4" fill="url(#mGold)" stroke="#FFFBEB" stroke-width="1.5" />
+      <ellipse cx="-3.6" cy="-4.2" rx="3.5" ry="2.2" transform="rotate(-30 -3.6 -4.2)" fill="#FFFFFF" opacity="0.88" />
+      <!-- #1 Leader Name Pill -->
+      <rect x="-29" y="-27" width="58" height="12.5" rx="4.5" fill="#061710" fill-opacity="0.94" stroke="#F6C915" stroke-width="1.2" />
+      <text x="0" y="-18.5" text-anchor="middle" fill="#F6C915" font-family="system-ui, sans-serif" font-weight="900" font-size="6.8">#1 @sarah</text>
+    </g>
+
+    <!-- Authentic Grand Cascade Top-Left Live Leaderboard Overlay -->
+    <g>
+      <rect x="206" y="74" width="84" height="58" rx="8" fill="#061710" fill-opacity="0.88" stroke="#D4A437" stroke-opacity="0.55" stroke-width="1" />
+      <text x="213" y="85" fill="#F6C915" font-family="system-ui, sans-serif" font-weight="800" font-size="6.5" letter-spacing="0.5">TOP RACERS</text>
+      <circle cx="215" cy="96" r="3.4" fill="url(#mGold)" />
+      <text x="222" y="98.5" fill="#FFFFFF" font-family="system-ui, sans-serif" font-weight="800" font-size="6.8">1. @sarah</text>
+      <circle cx="215" cy="109" r="3.4" fill="url(#mGalaxy)" />
+      <text x="222" y="111.5" fill="#E2E8F0" font-family="system-ui, sans-serif" font-weight="700" font-size="6.8">2. @leo</text>
+      <circle cx="215" cy="122" r="3.4" fill="url(#mEmerald)" />
+      <text x="222" y="124.5" fill="#CBD5E1" font-family="system-ui, sans-serif" font-weight="700" font-size="6.8">3. @pixel</text>
+    </g>
+
+    <!-- Authentic Right-Edge Vertical Progress Rail -->
+    <g>
+      <text x="428" y="84" text-anchor="middle" fill="#A7F3D0" font-family="monospace" font-weight="800" font-size="5.5">START</text>
+      <rect x="426" y="89" width="4" height="172" rx="2" fill="#061710" stroke="#34D399" stroke-opacity="0.4" stroke-width="0.8" />
+      <rect x="426" y="89" width="4" height="118" rx="2" fill="#10B981" />
+      <circle cx="428" cy="207" r="4.2" fill="#F6C915" stroke="#061710" stroke-width="1.2" />
+      <text x="428" y="272" text-anchor="middle" fill="#F6C915" font-family="monospace" font-weight="900" font-size="6.4">68%</text>
+    </g>
+
+    <!-- Bottom Chat Power-Up Strip -->
+    <rect x="208" y="302" width="224" height="22" rx="7" fill="#061710" fill-opacity="0.94" stroke="#F6C915" stroke-opacity="0.7" />
+    <text x="320" y="316" text-anchor="middle" fill="#F6C915" font-family="monospace" font-weight="800" font-size="8.2">!boost · !shield · !chaos · !skin</text>
+  </g>
+  <rect x="200" y="68" width="240" height="264" rx="14" fill="none" stroke="#D4A437" stroke-opacity="0.55" />
+
+  <!-- Side Feature Callouts (Matches Interactive Games Gallery Cards) -->
+  <g font-family="system-ui, sans-serif">
+    <rect x="22" y="66" width="148" height="58" rx="12" fill="#25073B" stroke="#D4A437" stroke-opacity="0.55" />
+    <text x="38" y="89" fill="#F6C915" font-weight="800" font-size="11">100-MARBLE RUN</text>
+    <text x="38" y="107" fill="#E9D5FF" font-size="10">2D &amp; 3D vertical tracks</text>
+
+    <rect x="22" y="226" width="148" height="58" rx="12" fill="#25073B" stroke="#D4A437" stroke-opacity="0.55" />
+    <text x="38" y="249" fill="#4ADE80" font-weight="800" font-size="11">PRE-RACE QUIZ</text>
+    <text x="38" y="267" fill="#E9D5FF" font-size="10">Type A–D for grid perks</text>
+
+    <rect x="470" y="66" width="148" height="58" rx="12" fill="#25073B" stroke="#D4A437" stroke-opacity="0.55" />
+    <text x="486" y="89" fill="#38BDF8" font-weight="800" font-size="11">LIVE POWER-UPS</text>
+    <text x="486" y="107" fill="#E9D5FF" font-size="10">!boost, !shield &amp; !chaos</text>
+
+    <rect x="470" y="226" width="148" height="58" rx="12" fill="#25073B" stroke="#D4A437" stroke-opacity="0.55" />
+    <text x="486" y="249" fill="#F6C915" font-weight="800" font-size="11">MARBLE SKINS</text>
+    <text x="486" y="267" fill="#E9D5FF" font-size="10">Galaxy, 24K Gold &amp; VIP</text>
+  </g>
+</svg>

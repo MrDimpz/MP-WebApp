@@ -498,6 +498,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "Colossal Co-Op", path: "/solo-games/colossal-coop" },
     ],
   },
+  "/solo-games/short-fuse": {
+    canonicalPath: "/solo-games/short-fuse",
+    title: "Short Fuse Solo — Word Elimination Arena vs Bots",
+    description:
+      "Play Short Fuse solo against customizable AI bots! Pick up to 49 bots, choose Easy to Expert difficulty, switch between Fight Arena and Climb Race, and beat the ticking fuse.",
+    keywords:
+      "short fuse solo, word elimination game vs bots, word bomb browser game, solo word arena, climb race word game, free browser word game",
+    ogImagePath: "/shortfuse-website-thumbnail.svg",
+    ogImageAlt: "Short Fuse Solo physics word elimination arena against AI bots",
+    robots: DEFAULT_ROBOTS,
+    heading: "Short Fuse Solo — Physics Word Elimination vs Bots",
+    summary:
+      "Outlast up to 49 customizable AI bots across escalating word-rule waves in Fight Arena or Climb Race mode with selectable difficulty, fuse speed, and 15 word categories.",
+    gameGenre: "Word Game",
+    isSolo: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Solo Word Games", path: "/solo-games" },
+      { name: "Short Fuse Solo", path: "/solo-games/short-fuse" },
+    ],
+  },
   "/solo-games/rebus": {
     canonicalPath: "/solo-games/rebus",
     title: "Missing Rebus — 733+ Visual Wordplay Puzzles",

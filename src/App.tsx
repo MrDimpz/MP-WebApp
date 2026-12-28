@@ -92,6 +92,7 @@ const FeudSoloPage = lazyWithRetry(() => import('@/routes/feud-solo'));
 const PointlessSoloPage = lazyWithRetry(() => import('@/routes/pointless-solo'));
 const FlipGridSoloPage = lazyWithRetry(() => import('@/routes/flipgrid-solo'));
 const IntroDropSoloPage = lazyWithRetry(() => import('@/routes/introdrop-solo'));
+const ShortFuseSoloPage = lazyWithRetry(() => import('@/routes/short-fuse-solo'));
 const SquaredIntGamePage = lazyWithRetry(() => import('@/routes/squaredint-game'));
 const WikirecGamePage = lazyWithRetry(() => import('@/routes/wikirec-game'));
 const WikiconGamePage = lazyWithRetry(() => import('@/routes/wikicon-game'));
@@ -154,6 +155,7 @@ const STANDALONE_GAME_PATHS = new Set([
   '/solo-games/pointless',
   '/solo-games/flipgrid',
   '/solo-games/introdrop',
+  '/solo-games/short-fuse',
   '/interactive-games/overlays',
   '/interactive-games/wikirec',
   '/interactive-games/wikirec/overlay',
@@ -362,6 +364,7 @@ function AppShell() {
           <Route path="/solo-games/pointless" element={<PointlessSoloPage />} />
           <Route path="/solo-games/flipgrid" element={<FlipGridSoloPage />} />
           <Route path="/solo-games/introdrop" element={<IntroDropSoloPage />} />
+          <Route path="/solo-games/short-fuse" element={<ShortFuseSoloPage />} />
           <Route path="/interactive-games/overlays" element={<InteractiveOverlaysWallPage />} />
           <Route path="/interactive-games/wikirec" element={<WikirecGamePage />} />
           <Route path="/interactive-games/wikirec/overlay" element={<WikirecGamePage />} />

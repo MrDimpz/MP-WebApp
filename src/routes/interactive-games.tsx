@@ -148,6 +148,12 @@ const INTERACTIVE_MOBILE_GAMES: MobileGameSelectorItem[] = [
     to: '/interactive-games/multiworm',
     thumbnail: '/multiworm-website-thumbnail.svg',
   },
+  {
+    id: 'cascade',
+    title: 'Grand Cascade',
+    href: 'https://cascade.missingpiecepuzzles.fun/',
+    thumbnail: '/cascade-website-thumbnail.svg',
+  },
 ];
 
 export function InteractiveGamesPage() {
@@ -1304,6 +1310,50 @@ export function InteractiveGamesPage() {
                   onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
                 />
               </div>
+            </div>
+          </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <span className="card-number">17 /</span>
+            </div>
+            <a
+              href="https://cascade.missingpiecepuzzles.fun/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="game-art game-art-thumb"
+              aria-label="Play Grand Cascade Marble Run at cascade.missingpiecepuzzles.fun"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/cascade-website-thumbnail.svg"
+                alt="Preview of Grand Cascade 2D/3D vertical marble run with racing marbles, golden track chutes, bumpers, live Top Racers leaderboard, progress rail, and chat power-ups"
+              />
+            </a>
+            <h3>Grand Cascade Marble Run</h3>
+            <p>
+              Drop up to 100 TikTok LIVE viewers into a 2D/3D vertical marble run! Answer the
+              pre-race quiz with <code>A</code>–<code>D</code> for grid perks, trigger live
+              power-ups like <code>!boost</code>, <code>!shield</code>, and <code>!chaos</code>,
+              and unlock custom marble skins on the dedicated Grand Cascade app.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <a
+                className="game-link"
+                href="https://cascade.missingpiecepuzzles.fun/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Play Grand Cascade{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </a>
             </div>
           </article>
         </div>

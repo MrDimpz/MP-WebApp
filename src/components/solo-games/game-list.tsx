@@ -91,6 +91,12 @@ export function SoloGameList() {
       thumbnail: collabV1Completed ? colossalCoopV2Thumb : '/colossal-coop-website-thumbnail.svg',
     },
     {
+      id: 'short-fuse',
+      title: 'Short Fuse Solo — Bot Arena',
+      to: '/solo-games/short-fuse',
+      thumbnail: '/shortfuse-website-thumbnail.svg',
+    },
+    {
       id: 'mpcolossal',
       title: 'MP Colossal — Giant Atlas',
       to: '/solo-games/mpcolossal',
@@ -269,7 +275,7 @@ export function SoloGameList() {
                   Welcome back, {getCleanDisplayName(user)}
                 </div>
                 <p className="text-xs sm:text-sm text-[#D6CBE2] mt-0.5 leading-relaxed">
-                  Your account is synced across all 24 solo puzzle, trivia &amp; music games with
+                  Your account is synced across all 25 solo puzzle, trivia &amp; music games with
                   automatic cloud saves and public leaderboard rankings.
                 </p>
               </>
@@ -641,6 +647,60 @@ export function SoloGameList() {
                     <span>Archive (Vol. 1)</span>
                   </Link>
                 )}
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article className="game-card is-featured">
+          <div className="card-top">
+            <span className="category-label">
+              <span className="status-dot" /> SOLO ARENA · CUSTOM BOT MATCH &amp; DIFFICULTY
+            </span>
+            <span className="card-number">BOT ARENA /</span>
+          </div>
+          <div className="featured-layout">
+            <Link
+              to="/solo-games/short-fuse"
+              className="game-art game-art-thumb"
+              aria-label="Open Short Fuse Solo — Physics Word Elimination Arena vs Bots"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/shortfuse-website-thumbnail.svg"
+                alt="Short Fuse Solo — Physics Word Elimination Arena vs AI Bots thumbnail"
+                referrerPolicy="no-referrer"
+              />
+            </Link>
+            <div className="featured-body">
+              <h3>
+                Short <span className="text-[#F6C915]">Fuse</span> — Solo Bot Arena
+              </h3>
+              <p>
+                Step into the ticking 2D physics word-elimination arena built for solo play against
+                customizable AI bots. Choose from 1 to 49 opponents across Easy, Medium, Hard, and
+                Expert difficulty, pick Relaxed to Blitz fuse timers, and switch between Fight
+                Arena (one unique word per wave) and Climb Race (longer words rocket you above the
+                cutoff) across 15 themed word categories.
+              </p>
+              <div className="featured-meta">
+                <span>1–49 AI Bots</span>
+                <span aria-hidden="true">·</span>
+                <span>4 Difficulty Levels</span>
+                <span aria-hidden="true">·</span>
+                <span>Fight Arena &amp; Climb Race</span>
+                <span aria-hidden="true">·</span>
+                <span>15 Word Categories</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
+                <Link className="game-link flex-1" to="/solo-games/short-fuse">
+                  Play Short Fuse Solo{' '}
+                  <span>
+                    <ArrowUpRight size={22} />
+                  </span>
+                </Link>
               </div>
             </div>
           </div>
