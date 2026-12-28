@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Crown, Eye, Flag, Play, RotateCcw, Settings2, Skull, Swords, Trophy } from 'lucide-react';
+import { Coins, Crown, Eye, Flag, Play, RotateCcw, Settings2, Skull, Swords, Trophy } from 'lucide-react';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { SmoothMarquee } from '@/components/smooth-marquee';
 import { AvatarHatOverlay, getTrailRingAccent } from '../wbr/components/CosmeticPreview';
@@ -522,6 +522,18 @@ export function SoloArenaCanvas({
                 </div>
               </div>
             </div>
+
+            {matchSummary.coinsEarned > 0 && (
+              <div className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F6C915]/14 border border-[#F6C915]/45 px-3 py-1.5 text-xs font-extrabold text-[#F6C915]">
+                <Coins className="w-3.5 h-3.5 shrink-0" />
+                <span className="tabular-nums">+{matchSummary.coinsEarned.toLocaleString()} Fuse Coins</span>
+                {matchSummary.victoryBonusCoins > 0 && (
+                  <span className="text-[10.5px] font-bold text-emerald-200/90">
+                    (incl. +{matchSummary.victoryBonusCoins}c win)
+                  </span>
+                )}
+              </div>
+            )}
 
             {matchSummary.longestWord && (
               <div className="mt-2.5 text-[11px] font-semibold text-emerald-100/80">

@@ -6,6 +6,8 @@ import {
   DIFFICULTY_PRESETS,
   FUSE_PACE_PRESETS,
   FusePace,
+  SOLO_VICTORY_COINS,
+  SOLO_WORD_COINS,
   SoloMatchConfig,
   SoloStats,
 } from './types';
@@ -54,7 +56,7 @@ export function SetupOverlay({
                 <span className="text-emerald-300 text-xs font-extrabold">SOLO</span>
               </h2>
               <p className="text-[11px] text-emerald-100/75 mt-0.5 truncate">
-                Configure bots, difficulty &amp; fuse speed
+                +{SOLO_WORD_COINS}c/word · +{SOLO_VICTORY_COINS}c win (50% solo rate)
               </p>
             </div>
           </div>

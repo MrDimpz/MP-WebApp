@@ -145,6 +145,12 @@ export interface SoloStats {
   longestWord: string;
 }
 
+export const LIVE_WORD_COINS = 25;
+export const LIVE_VICTORY_COINS = 150;
+export const SOLO_COIN_MULTIPLIER = 0.5;
+export const SOLO_WORD_COINS = Math.round(LIVE_WORD_COINS * SOLO_COIN_MULTIPLIER); // 13c (50% of 25c)
+export const SOLO_VICTORY_COINS = Math.round(LIVE_VICTORY_COINS * SOLO_COIN_MULTIPLIER); // 75c (50% of 150c)
+
 export interface SoloMatchSummary {
   outcome: 'VICTORY' | 'ELIMINATED';
   placement: number;
@@ -153,6 +159,8 @@ export interface SoloMatchSummary {
   wordsSubmitted: string[];
   longestWord: string;
   championName?: string;
+  coinsEarned: number;
+  victoryBonusCoins: number;
 }
 
 export const DEFAULT_SOLO_CONFIG: SoloMatchConfig = {

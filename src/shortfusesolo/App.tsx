@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Bomb,
   CheckCircle2,
+  Coins,
   FastForward,
   Flag,
   HelpCircle,
@@ -64,6 +65,8 @@ import {
   loadSoloStats,
   saveSoloConfig,
   saveSoloStats,
+  SOLO_VICTORY_COINS,
+  SOLO_WORD_COINS,
   SoloMatchConfig,
   SoloMatchSummary,
   SoloStats,
@@ -105,7 +108,7 @@ function buildCustomRules(config: SoloMatchConfig): CustomGameRules {
 
 export default function ShortFuseSoloApp() {
   const { user: currentUser } = useUnifiedAuth();
-  const { loadout: equippedLoadout } = useShortFuseCosmetics(currentUser);
+  const { coins, loadout: equippedLoadout, addCoins } = useShortFuseCosmetics(currentUser);
   const { darkMode, toggleDarkMode } = useSiteTheme();
 
   const loggedInName = useMemo(() => {
@@ -125,6 +128,8 @@ export default function ShortFuseSoloApp() {
 
   const equippedLoadoutRef = useRef(equippedLoadout);
   equippedLoadoutRef.current = equippedLoadout;
+  const addCoinsRef = useRef(addCoins);
+  addCoinsRef.current = addCoins;
 
   // Populate playerName automatically from logged-in account if not customized
   useEffect(() => {
@@ -220,6 +225,7 @@ export default function ShortFuseSoloApp() {
   const waveComboRef = useRef<number>(0);
   const lastTickSecRef = useRef<number>(99);
   const humanWordsRef = useRef<string[]>([]);
+  const matchCoinsEarnedRef = useRef<number>(0);
   const matchRecordedRef = useRef<boolean>(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const feedbackClearTimerRef = useRef<number | null>(null);
@@ -420,13 +426,15 @@ export default function ShortFuseSoloApp() {
 
       if (isHuman) {
         humanWordsRef.current = [...humanWordsRef.current, cleanWord];
+        addCoinsRef.current(SOLO_WORD_COINS);
+        matchCoinsEarnedRef.current += SOLO_WORD_COINS;
         setWordInput('');
         showTransientFeedback(
           {
             kind: 'success',
             message: isRaceMode
-              ? `${cleanWord} · +${gainedMeters}m climb!`
-              : `SAFE with "${cleanWord}"!`,
+              ? `${cleanWord} · +${gainedMeters}m · +${SOLO_WORD_COINS}c`
+              : `SAFE with "${cleanWord}"! (+${SOLO_WORD_COINS}c)`,
           },
           2600
         );
@@ -618,6 +626,10 @@ export default function ShortFuseSoloApp() {
         triggerVictoryConfetti();
         const submitted = humanWordsRef.current;
         const longest = submitted.reduce((best, w) => (w.length > best.length ? w : best), '');
+        if (!matchRecordedRef.current) {
+          addCoinsRef.current(SOLO_VICTORY_COINS);
+          matchCoinsEarnedRef.current += SOLO_VICTORY_COINS;
+        }
         recordMatchOutcome('VICTORY', waveRef.current);
         setMatchSummary({
           outcome: 'VICTORY',
@@ -627,6 +639,8 @@ export default function ShortFuseSoloApp() {
           wordsSubmitted: [...submitted],
           longestWord: longest,
           championName: winner.username,
+          coinsEarned: matchCoinsEarnedRef.current,
+          victoryBonusCoins: SOLO_VICTORY_COINS,
         });
       } else if (!matchSummaryRef.current) {
         const submitted = humanWordsRef.current;
@@ -640,6 +654,8 @@ export default function ShortFuseSoloApp() {
           wordsSubmitted: [...submitted],
           longestWord: longest,
           championName: winner.username,
+          coinsEarned: matchCoinsEarnedRef.current,
+          victoryBonusCoins: 0,
         });
       }
     },
@@ -789,6 +805,8 @@ export default function ShortFuseSoloApp() {
             longestWord: longest,
             championName:
               remainingSurvivors.length === 1 ? remainingSurvivors[0].username : undefined,
+            coinsEarned: matchCoinsEarnedRef.current,
+            victoryBonusCoins: 0,
           });
           if (remainingSurvivors.length === 1) {
             startVictoryPhase(remainingSurvivors[0]);
@@ -878,6 +896,7 @@ export default function ShortFuseSoloApp() {
       setPlayers(allPlayers);
 
       humanWordsRef.current = [];
+      matchCoinsEarnedRef.current = 0;
       matchRecordedRef.current = false;
       setMatchSummary(null);
       setSpectatingBots(false);
@@ -1215,6 +1234,14 @@ export default function ShortFuseSoloApp() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <div
+            title="Fuse Coins (50% solo earn rate)"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#113324] border border-[#F6C915]/35 text-[#F6C915] font-mono text-xs font-extrabold tabular-nums shrink-0"
+          >
+            <Coins className="w-3.5 h-3.5 shrink-0" />
+            <span>{coins.toLocaleString()}</span>
+          </div>
+
           <button
             type="button"
             onClick={() => setShowSetup(true)}
