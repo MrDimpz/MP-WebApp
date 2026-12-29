@@ -544,28 +544,30 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       {renderCategory && (
         <div
           className={`relative -mt-1 z-10 shrink-0 ${
-            compact ? 'w-[78%] max-w-xs' : 'w-[84%] sm:w-[70%] max-w-md'
+            compact ? 'w-[84%] max-w-sm' : 'w-[88%] sm:w-[76%] max-w-lg'
           }`}
         >
           <div
-            className={`rounded-b-lg p-[2px] pt-0 gw-gold-bezel ${
+            className={`rounded-b-xl p-[2px] pt-0 gw-gold-bezel ${
               darkMode
-                ? 'shadow-[0_8px_22px_rgba(10,1,20,0.55)]'
-                : 'shadow-[0_8px_20px_rgba(43,9,56,0.2)]'
+                ? 'shadow-[0_10px_24px_rgba(0,0,0,0.68)]'
+                : 'shadow-[0_8px_20px_rgba(43,9,56,0.28)]'
             }`}
           >
             <div
-              className={`rounded-b-[6px] bg-gradient-to-b from-[#340A54] to-[#1B052C] text-center border-t border-[#F6C915]/35 ${
+              className={`rounded-b-[10px] bg-gradient-to-b from-[#3B0D60] via-[#220538] to-[#120220] text-center border-t border-[#FFE47A]/55 ${
                 compact
-                  ? 'px-3 py-0.5'
+                  ? 'px-3.5 py-1'
                   : large
-                  ? 'px-5 py-1 sm:py-1.5'
+                  ? 'px-6 py-1.5 sm:py-2'
                   : 'px-5 py-1.5 sm:py-2'
               }`}
             >
               <div
-                className={`font-gw-display font-bold tracking-[0.14em] uppercase text-[#FFE47A] truncate ${
-                  compact ? 'text-[11px] sm:text-xs' : 'text-sm sm:text-base lg:text-lg'
+                className={`font-gw-display font-extrabold tracking-[0.15em] uppercase gw-category-title truncate ${
+                  compact
+                    ? 'text-xs sm:text-sm'
+                    : 'text-base sm:text-lg lg:text-xl'
                 }`}
               >
                 {category}

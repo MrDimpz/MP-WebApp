@@ -7,6 +7,7 @@ export interface IncomingTikTokChatEvent {
   likeCount?: number;
   giftName?: string;
   diamondCount?: number;
+  repeatCount?: number;
 }
 
 export function parseIncomingTikFinityMessage(
@@ -67,10 +68,10 @@ export function parseIncomingTikFinityMessage(
       if (data.giftType === 1 && repeatEnd === false) {
         return null;
       }
+      const repeatCount = Math.max(1, Number(data.repeatCount || 1));
       const diamondCount = Math.max(
         1,
-        Number(data.diamondCount || data.diamonds || 1) *
-          Math.max(1, Number(data.repeatCount || 1))
+        Number(data.diamondCount || data.diamonds || 1)
       );
       const giftName = String(data.giftName || data.gift?.name || 'Gift');
       return {
@@ -80,6 +81,7 @@ export function parseIncomingTikFinityMessage(
         avatarUrl,
         giftName,
         diamondCount,
+        repeatCount,
       };
     }
 

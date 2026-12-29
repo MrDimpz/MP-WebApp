@@ -9,6 +9,19 @@
   font-family: var(--gw-display);
 }
 
+/* High-contrast champagne-gold category title with fine black stroke */
+.grandwheel-root .gw-category-title {
+  color: #FFF099;
+  -webkit-text-stroke: 0.9px #000000;
+  paint-order: stroke fill;
+  text-shadow:
+    -1px -1px 0 #000000,
+     1px -1px 0 #000000,
+    -1px  1px 0 #000000,
+     1px  1px 0 #000000,
+     0    2px 4px rgba(0, 0, 0, 0.85);
+}
+
 /* Broadcast Studio Stage Backdrops (Christmas Evergreen, Crimson & Champagne Gold) */
 .grandwheel-root.gw-stage-dark {
   background:

@@ -43,7 +43,9 @@ interface HostDrawerProps {
   onDisconnectWs: () => void;
   simRunning: boolean;
   onToggleSim: () => void;
-  onSimulateAction: (action: 'consonant' | 'vowel' | 'solve' | 'likes' | 'gift') => void;
+  onSimulateAction: (
+    action: 'consonant' | 'solve' | 'likes' | 'rose1' | 'rose5'
+  ) => void;
   onManualChatSubmit: (username: string, message: string) => void;
   settings: GwIntSettings;
   onUpdateSettings: (patch: Partial<GwIntSettings>) => void;
@@ -290,20 +292,13 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => onSimulateAction('consonant')}
                 className="px-2 py-1.5 rounded-lg bg-[#2F0D4A] hover:bg-[#3F1363] border border-[#F6C915]/25 text-[11px] font-bold text-[#FFE47A] cursor-pointer"
               >
-                + Consonant
-              </button>
-              <button
-                type="button"
-                onClick={() => onSimulateAction('vowel')}
-                className="px-2 py-1.5 rounded-lg bg-[#2F0D4A] hover:bg-[#3F1363] border border-sky-400/30 text-[11px] font-bold text-sky-300 cursor-pointer"
-              >
-                + Vowel
+                + Consonant Vote
               </button>
               <button
                 type="button"
@@ -314,20 +309,27 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => onSimulateAction('likes')}
-                className="px-2 py-1.5 rounded-lg bg-pink-950/60 hover:bg-pink-900/60 border border-pink-500/35 text-[11px] font-bold text-pink-200 cursor-pointer flex items-center justify-center gap-1.5"
+                className="px-2 py-1.5 rounded-lg bg-pink-950/60 hover:bg-pink-900/60 border border-pink-500/35 text-[11px] font-bold text-pink-200 cursor-pointer flex items-center justify-center gap-1"
               >
-                <Heart className="w-3 h-3 text-pink-400" /> +25 Likes
+                <Heart className="w-3 h-3 text-pink-400 shrink-0" /> +100 Likes
               </button>
               <button
                 type="button"
-                onClick={() => onSimulateAction('gift')}
-                className="px-2 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-[#F6C915]/35 text-[11px] font-bold text-[#FFE47A] cursor-pointer flex items-center justify-center gap-1.5"
+                onClick={() => onSimulateAction('rose1')}
+                className="px-2 py-1.5 rounded-lg bg-rose-950/65 hover:bg-rose-900/65 border border-rose-400/40 text-[11px] font-bold text-rose-200 cursor-pointer flex items-center justify-center gap-1"
               >
-                <Gift className="w-3 h-3 text-[#F6C915]" /> Rose Gift
+                <Gift className="w-3 h-3 text-rose-300 shrink-0" /> +1 Rose
+              </button>
+              <button
+                type="button"
+                onClick={() => onSimulateAction('rose5')}
+                className="px-2 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-[#F6C915]/40 text-[11px] font-bold text-[#FFE47A] cursor-pointer flex items-center justify-center gap-1"
+              >
+                🌹 +5 Roses
               </button>
             </div>
 
@@ -343,7 +345,7 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
                 type="text"
                 value={testMsg}
                 onChange={(e) => setTestMsg(e.target.value)}
-                placeholder="Letter or full phrase..."
+                placeholder="Consonant or full phrase..."
                 className="flex-1 min-w-0 rounded-lg bg-[#140322] border border-[#5B2C82]/70 px-2.5 py-1.5 text-xs text-white placeholder-[#8B6FA3] focus:outline-none focus:border-[#F6C915]"
               />
               <button
@@ -488,40 +490,48 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
             </div>
 
             <div className="space-y-2 pt-1">
-              {[
-                {
-                  key: 'autoNextRound' as const,
-                  label: 'Auto-Advance After Solve',
-                  desc: 'Starts next puzzle automatically after a viewer solves it',
-                },
-                {
-                  key: 'freeVowelsInChat' as const,
-                  label: 'Reward Voted Vowels',
-                  desc: 'Award half tile cash when chat votes in a vowel',
-                },
-              ].map((toggle) => {
-                const checked = settings[toggle.key];
-                return (
-                  <button
-                    key={toggle.key}
-                    type="button"
-                    onClick={() => onUpdateSettings({ [toggle.key]: !checked })}
-                    className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg bg-[#160524] hover:bg-[#1E0732] border border-white/10 text-left cursor-pointer transition-colors"
-                  >
-                    <div>
-                      <div className="text-xs font-bold text-white">{toggle.label}</div>
-                      <div className="text-[10px] text-[#B79AD4]">{toggle.desc}</div>
-                    </div>
-                    <span
-                      className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                        checked ? 'bg-emerald-500 justify-end' : 'bg-white/20 justify-start'
-                      }`}
-                    >
-                      <span className="w-4 h-4 rounded-full bg-white shadow" />
-                    </span>
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ autoNextRound: !settings.autoNextRound })
+                }
+                className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg bg-[#160524] hover:bg-[#1E0732] border border-white/10 text-left cursor-pointer transition-colors"
+              >
+                <div>
+                  <div className="text-xs font-bold text-white">
+                    Auto-Advance After Solve
+                  </div>
+                  <div className="text-[10px] text-[#B79AD4]">
+                    Starts next puzzle automatically after a viewer solves it
+                  </div>
+                </div>
+                <span
+                  className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                    settings.autoNextRound
+                      ? 'bg-emerald-500 justify-end'
+                      : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-4 h-4 rounded-full bg-white shadow" />
+                </span>
+              </button>
+
+              <div className="px-2.5 py-2 rounded-lg bg-rose-950/35 border border-rose-400/35 text-left">
+                <div className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
+                  <span>🌹</span> Vowels Unlock via Roses Only
+                </div>
+                <div className="text-[10px] text-[#D1BEE8] mt-0.5 leading-snug">
+                  Chat vowel voting (A, E, I, O, U) is disabled.{' '}
+                  <strong className="text-[#FFE47A]">
+                    {settings.roseSingleGoal} Roses
+                  </strong>{' '}
+                  from 1 viewer or{' '}
+                  <strong className="text-[#FFE47A]">
+                    {settings.roseCumulativeGoal} cumulative roses
+                  </strong>{' '}
+                  reveals a random vowel in the answer.
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
@@ -556,10 +566,11 @@ export const HostDrawer: React.FC<HostDrawerProps> = ({
                   className="w-full rounded-lg bg-[#140322] border border-[#5B2C82]/70 px-2.5 py-1.5 text-xs font-bold text-pink-300"
                 >
                   <option value={0}>Never</option>
-                  <option value={25}>25 Likes</option>
-                  <option value={50}>50 Likes</option>
                   <option value={100}>100 Likes</option>
                   <option value={250}>250 Likes</option>
+                  <option value={500}>500 Likes</option>
+                  <option value={1000}>1,000 Likes</option>
+                  <option value={2000}>2,000 Likes</option>
                 </select>
               </div>
             </div>

@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   Crown,
-  Heart,
   Radio,
   Zap,
   Timer,
@@ -14,6 +13,7 @@ import { ConfettiOverlay } from '@/grandwheel/components/ConfettiOverlay';
 import { GwIntOverlaySnapshot } from '../types';
 import { VoteTickerPill } from './VoteTickerPill';
 import { SolvePopupModal } from './SolvePopupModal';
+import { GoalSwitchBar } from './GoalSwitchBar';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { OverlayAllTimeScoreboard } from '@/components/interactive-games/overlay-all-time-scoreboard';
 import { LeaderboardPopupModal } from './LeaderboardPopupModal';
@@ -59,11 +59,6 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
     snapshot.topVotedLetters && snapshot.topVotedLetters.length > 0
       ? snapshot.topVotedLetters[0]
       : null;
-
-  const likePct = Math.min(
-    100,
-    Math.round((snapshot.likeProgress / Math.max(1, snapshot.likeGoal)) * 100)
-  );
 
   const totalDur = Math.max(1, snapshot.voteDurationSec || 20);
   const timePct = Math.max(
@@ -314,7 +309,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                   {Math.max(0, Math.ceil(snapshot.voteTimeRemaining))}s
                 </span>
                 <span className="mt-0.5 text-[8px] font-extrabold uppercase tracking-wider text-emerald-300">
-                  {leadingVote ? `#${leadingVote.letter}` : 'A–Z'}
+                  {leadingVote ? `#${leadingVote.letter}` : 'B–Z'}
                 </span>
               </div>
             </div>
@@ -381,21 +376,17 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
         {/* 5. Bottom Compact Telemetry: Likes Meter + A-Z Tracker + Top Viewers + Chat Prompt */}
         <div className="relative z-10 shrink-0 space-y-1.5">
-          {/* Likes-to-Free-Letter Bar (hidden when set to Never) */}
-          {snapshot.likeGoal > 0 && (
-            <div className="px-2.5 py-1 rounded-lg bg-[#1A052C]/92 border border-pink-500/35 flex items-center gap-2">
-              <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0 fill-pink-400" />
-              <div className="flex-1 h-2 rounded-full bg-black/50 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${likePct}%` }}
-                />
-              </div>
-              <span className="text-[10px] font-extrabold text-pink-200 whitespace-nowrap">
-                {snapshot.likeProgress}/{snapshot.likeGoal} → FREE LETTER
-              </span>
-            </div>
-          )}
+          {/* Alternating Likes (Free Letter) & Roses (Random Vowel) Bar */}
+          <GoalSwitchBar
+            likeProgress={snapshot.likeProgress}
+            likeGoal={snapshot.likeGoal}
+            roseProgress={snapshot.roseProgress ?? 0}
+            roseSingleGoal={snapshot.roseSingleGoal ?? 5}
+            roseCumulativeGoal={snapshot.roseCumulativeGoal ?? 10}
+            remainingVowelsCount={snapshot.remainingVowelsCount ?? 1}
+            darkMode
+            compact
+          />
 
           {/* Compact A-Z Letter Status Grid */}
           <div className="px-2 py-1.5 rounded-xl bg-[#1A052C]/92 border border-[#F6C915]/25">
@@ -416,7 +407,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
                         : votes > 0
                         ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-400/70'
                         : vowel
-                        ? 'bg-sky-500/25 text-sky-200 border border-sky-400/45'
+                        ? 'bg-rose-500/20 text-rose-200 border border-rose-400/50'
                         : 'bg-[#360E57] text-[#FFE47A] border border-[#F6C915]/35'
                     }`}
                   >
@@ -469,9 +460,13 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({
 
           {/* Chat How-To-Play Ticker */}
           <div className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#2B0944]/95 via-[#3B0F5E]/95 to-[#2B0944]/95 border border-[#F6C915]/50 text-center shadow-lg">
-            <p className="text-[11px] font-extrabold tracking-wide text-[#FFE47A]">
-              CHAT: Vote a <span className="text-white">LETTER</span> (top vote
-              wins!) or type the <span className="text-emerald-300">FULL PHRASE</span>!
+            <p className="text-[10.5px] font-extrabold tracking-wide text-[#FFE47A]">
+              CHAT: Vote a <span className="text-white">CONSONANT</span> ·{' '}
+              <span className="text-rose-300">
+                🌹 {snapshot.roseSingleGoal ?? 5} Roses (1 user) or{' '}
+                {snapshot.roseCumulativeGoal ?? 10} Total = Vowel
+              </span>{' '}
+              · Type <span className="text-emerald-300">FULL PHRASE</span>!
             </p>
           </div>
         </div>

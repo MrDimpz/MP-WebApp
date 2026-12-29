@@ -62,6 +62,8 @@ export interface GwIntSettings {
   freeVowelsInChat: boolean;
   roundSolveBonus: number;
   likeGoalForFreeLetter: number;
+  roseSingleGoal: number;
+  roseCumulativeGoal: number;
 }
 
 export interface GwIntSolverEntry {
@@ -138,6 +140,10 @@ export interface GwIntOverlaySnapshot {
   recentFeed: ChatFeedItem[];
   likeProgress: number;
   likeGoal: number;
+  roseProgress: number;
+  roseSingleGoal: number;
+  roseCumulativeGoal: number;
+  remainingVowelsCount: number;
   autoMode: boolean;
   autoNextCountdown: number | null;
   freeVowelsInChat: boolean;

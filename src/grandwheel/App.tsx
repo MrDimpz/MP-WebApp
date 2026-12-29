@@ -1397,8 +1397,8 @@ export default function GrandWheelApp() {
             </button>
           </div>
 
-          {/* Row 2: Compact 4x14 Phrase Board + Slim Category Banner (width-capped so height always fits 1 screen) */}
-          <div className="shrink-0 w-full max-w-[440px] mx-auto">
+          {/* Row 2: Expanded Phrase Board + High-Contrast Category Banner */}
+          <div className="flex-[1.35] min-h-[175px] w-full flex flex-col">
             <PuzzleBoard
               grid={boardLayout.grid}
               category={currentPuzzle.category}
@@ -1408,18 +1408,20 @@ export default function GrandWheelApp() {
               compact
               showCategoryBanner
               darkMode={darkMode}
+              expandTiles
+              fillHeight
             />
           </div>
 
           {/* Row 3: Middle Cockpit — Interactive Wheel + Banner & Action Buttons side-by-side */}
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(124px,43%)_1fr] gap-2 items-center overflow-hidden">
+          <div className="flex-1 min-h-[126px] grid grid-cols-[minmax(118px,41%)_1fr] gap-2 items-center overflow-hidden">
             <div className="h-full min-h-0 flex items-center justify-center overflow-hidden">
               <SpinningWheel
                 ref={wheelRef}
                 canSpin={canSpin}
                 darkMode={darkMode}
-                minSize={116}
-                maxSize={176}
+                minSize={108}
+                maxSize={164}
                 onSpinStart={handleWheelSpinStart}
                 onSpinComplete={handleWheelSpinComplete}
               />
@@ -1487,13 +1489,15 @@ export default function GrandWheelApp() {
           </div>
         </main>
       ) : (
-        <main className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-3 lg:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
+        <main className="flex-1 min-h-0 w-full max-w-[1560px] mx-auto px-3 sm:px-5 lg:px-6 py-2.5 lg:py-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
           {/* LEFT STAGE COLUMN: Interactive 24-Wedge Wheel + Turn Banner + Action Buttons */}
-          <section className="lg:col-span-5 flex flex-col items-center justify-between gap-2.5 min-h-0 order-2 lg:order-1">
+          <section className="lg:col-span-4 flex flex-col items-center justify-between gap-2.5 min-h-0 order-2 lg:order-1">
             <SpinningWheel
               ref={wheelRef}
               canSpin={canSpin}
               darkMode={darkMode}
+              minSize={220}
+              maxSize={380}
               onSpinStart={handleWheelSpinStart}
               onSpinComplete={handleWheelSpinComplete}
             />
@@ -1546,9 +1550,9 @@ export default function GrandWheelApp() {
             </div>
           </section>
 
-          {/* RIGHT STAGE COLUMN: Puzzle Board + Scoreboard + A-Z Keyboard */}
-          <section className="lg:col-span-7 flex flex-col justify-between gap-3 min-h-0 order-1 lg:order-2">
-            <div className="shrink-0">
+          {/* RIGHT STAGE COLUMN: Expanded Studio Puzzle Board + Scoreboard + A-Z Keyboard */}
+          <section className="lg:col-span-8 flex flex-col justify-between gap-2.5 min-h-0 order-1 lg:order-2">
+            <div className="flex-1 min-h-[280px] lg:min-h-[340px] flex flex-col">
               <PuzzleBoard
                 grid={boardLayout.grid}
                 category={currentPuzzle.category}
@@ -1556,6 +1560,9 @@ export default function GrandWheelApp() {
                 highlightedPositions={highlightedPositions}
                 puzzleKey={`${roundNumber}-${currentPuzzle.id}`}
                 darkMode={darkMode}
+                large
+                expandTiles
+                fillHeight
               />
             </div>
 

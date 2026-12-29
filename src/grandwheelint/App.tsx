@@ -13,7 +13,6 @@ import {
   SkipForward,
   Trophy,
   Crown,
-  Heart,
   Sparkles,
   Send,
   Bot,
@@ -111,6 +110,7 @@ import { OverlayStage } from './components/OverlayStage';
 import { VoteTickerPill } from './components/VoteTickerPill';
 import { SolvePopupModal } from './components/SolvePopupModal';
 import { LeaderboardPopupModal } from './components/LeaderboardPopupModal';
+import { GoalSwitchBar } from './components/GoalSwitchBar';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const SOLVE_LAG_GRACE_MS = 4000;
@@ -122,9 +122,11 @@ const DEFAULT_SETTINGS: GwIntSettings = {
   autoMode: false,
   autoNextDelaySec: 6,
   autoNextRound: true,
-  freeVowelsInChat: true,
+  freeVowelsInChat: false,
   roundSolveBonus: 1000,
-  likeGoalForFreeLetter: 50,
+  likeGoalForFreeLetter: 500,
+  roseSingleGoal: 5,
+  roseCumulativeGoal: 10,
 };
 
 function pickNextPuzzle(
@@ -247,7 +249,7 @@ export default function GrandWheelInteractiveApp() {
 
   // Stage feedback & winner
   const [bannerText, setBannerText] = useState<string>(
-    'Voting is LIVE! Chat: type a LETTER to vote (most popular wins) or type the FULL PHRASE!'
+    'Voting is LIVE! Chat: vote a CONSONANT · 🌹 5 Roses (1 person) or 10 Total = Random Vowel · Type FULL PHRASE!'
   );
   const [bannerTone, setBannerTone] = useState<BannerTone>('gold');
   const [lastActionViewer, setLastActionViewer] =
@@ -258,10 +260,16 @@ export default function GrandWheelInteractiveApp() {
   const [solvePopupDismissed, setSolvePopupDismissed] = useState<boolean>(false);
   const [autoNextCountdown, setAutoNextCountdown] = useState<number | null>(null);
 
-  // Viewer standings, feed, HOF, likes
+  // Viewer standings, feed, HOF, likes & rose vowel unlock tracker
   const [viewersMap, setViewersMap] = useState<Record<string, ViewerStanding>>({});
   const [chatFeed, setChatFeed] = useState<ChatFeedItem[]>([]);
   const [likeProgress, setLikeProgress] = useState<number>(0);
+  const [roseProgress, setRoseProgress] = useState<number>(0);
+  const perUserRosesRef = useRef<Record<string, number>>({});
+  const [goalPulse, setGoalPulse] = useState<{
+    mode: 'likes' | 'roses' | null;
+    seq: number;
+  }>({ mode: null, seq: 0 });
   const [hofEntries, setHofEntries] = useState<GwIntHofEntry[]>(() =>
     getInteractiveWinLeaderboard('grandwheelint')
       .slice(0, 10)
@@ -319,6 +327,7 @@ export default function GrandWheelInteractiveApp() {
     settings,
     puzzleSeq,
     likeProgress,
+    roseProgress,
   });
   stateRef.current = {
     phase,
@@ -332,6 +341,7 @@ export default function GrandWheelInteractiveApp() {
     settings,
     puzzleSeq,
     likeProgress,
+    roseProgress,
   };
 
   // Sync active streamer handle when authenticated
@@ -407,6 +417,15 @@ export default function GrandWheelInteractiveApp() {
     () => layoutPuzzleToGrid(currentPuzzle.phrase),
     [currentPuzzle.phrase]
   );
+
+  const remainingVowelsCount = useMemo(() => {
+    const unique = Array.from(getUniqueLettersInPhrase(currentPuzzle.phrase));
+    return unique.filter((ch) => isVowel(ch) && !guessedLetters.has(ch)).length;
+  }, [currentPuzzle.phrase, guessedLetters]);
+
+  const triggerGoalPulse = useCallback((mode: 'likes' | 'roses') => {
+    setGoalPulse((prev) => ({ mode, seq: prev.seq + 1 }));
+  }, []);
 
   const voteSummary = useMemo(
     () => computeVoteTallies(letterVotes),
@@ -511,7 +530,7 @@ export default function GrandWheelInteractiveApp() {
       setBannerTone('gold');
       setBannerText(
         customAnnouncement ||
-          `New Puzzle · ${puzzle.category}! Chat: vote a LETTER or type the FULL PHRASE!`
+          `New Puzzle · ${puzzle.category}! Chat: vote a CONSONANT · 🌹 5/10 Roses = Vowel · Type FULL PHRASE!`
       );
       setViewersMap((prev) => {
         const next: Record<string, ViewerStanding> = {};
@@ -708,7 +727,13 @@ export default function GrandWheelInteractiveApp() {
       );
       if (unguessed.length === 0) return;
 
-      const picked = unguessed[Math.floor(Math.random() * unguessed.length)];
+      const unguessedConsonants = unguessed.filter((ch) => !isVowel(ch));
+      const candidatePool =
+        sourceLabel === 'Auto Mode' && unguessedConsonants.length > 0
+          ? unguessedConsonants
+          : unguessed;
+      const picked =
+        candidatePool[Math.floor(Math.random() * candidatePool.length)];
       const { grid } = layoutPuzzleToGrid(puzzle.phrase);
       const positions: string[] = [];
       grid.forEach((row, r) =>
@@ -797,6 +822,110 @@ export default function GrandWheelInteractiveApp() {
       }
     },
     [pushFeed, finishRound]
+  );
+
+  // Reveal a random unrevealed vowel present in the current answer (unlocked via 5 solo / 10 cumulative Roses)
+  const revealRandomVowel = useCallback(
+    (
+      sourceLabel: string,
+      awardTo?: { username: string; nickname: string; avatarUrl?: string },
+      excludeLetters?: Set<string>
+    ): string | null => {
+      if (stateRef.current.phase !== 'PLAYING') return null;
+      const puzzle = stateRef.current.currentPuzzle;
+      const uniqueVowels = Array.from(
+        getUniqueLettersInPhrase(puzzle.phrase)
+      ).filter(
+        (ch) =>
+          isVowel(ch) &&
+          !stateRef.current.guessedLetters.has(ch) &&
+          !excludeLetters?.has(ch)
+      );
+      if (uniqueVowels.length === 0) return null;
+
+      const picked =
+        uniqueVowels[Math.floor(Math.random() * uniqueVowels.length)];
+      const { grid } = layoutPuzzleToGrid(puzzle.phrase);
+      const positions: string[] = [];
+      grid.forEach((row, r) =>
+        row.forEach((cell, c) => {
+          if (cell.char === picked && !cell.isAutoRevealed) {
+            positions.push(`${r}-${c}`);
+          }
+        })
+      );
+
+      setGuessedLetters((prev) => {
+        const next = new Set(prev);
+        next.add(picked);
+        return next;
+      });
+      setHighlightedPositions(new Set(positions));
+
+      const expectedSeq = stateRef.current.puzzleSeq;
+      positions.forEach((pos, idx) => {
+        const t = window.setTimeout(() => {
+          if (
+            stateRef.current.puzzleSeq !== expectedSeq ||
+            stateRef.current.phase !== 'PLAYING'
+          ) {
+            return;
+          }
+          soundEngine.playTileChime(idx);
+          setRevealedPositions((prev) => {
+            const next = new Set(prev);
+            next.add(pos);
+            return next;
+          });
+          setHighlightedPositions((prev) => {
+            const next = new Set(prev);
+            next.delete(pos);
+            return next;
+          });
+        }, 220 + idx * 270);
+        revealTimersRef.current.push(t);
+      });
+
+      setBannerTone('plum');
+      setBannerText(
+        `🌹 ${sourceLabel} unlocked VOWEL "${picked}" (${positions.length} tile${
+          positions.length === 1 ? '' : 's'
+        })!`
+      );
+      setLastActionViewer({
+        nickname: awardTo?.nickname || sourceLabel,
+        username: awardTo?.username || 'roses',
+        avatarUrl: awardTo?.avatarUrl,
+        detail: `🌹 Unlocked Vowel "${picked}" ×${positions.length}`,
+        tone: 'plum',
+      });
+
+      const allKeys = getAllRevealableKeys(puzzle.phrase);
+      const afterCount = new Set([
+        ...Array.from(stateRef.current.revealedPositions),
+        ...positions,
+      ]).size;
+      if (afterCount >= allKeys.length) {
+        const t = window.setTimeout(() => {
+          if (
+            stateRef.current.puzzleSeq !== expectedSeq ||
+            stateRef.current.phase !== 'PLAYING'
+          ) {
+            return;
+          }
+          finishRound(
+            awardTo?.username || 'studio',
+            awardTo?.nickname || sourceLabel,
+            awardTo?.avatarUrl,
+            awardTo ? 'solved' : 'host_reveal'
+          );
+        }, 450 + positions.length * 270);
+        revealTimersRef.current.push(t);
+      }
+
+      return picked;
+    },
+    [finishRound]
   );
 
   // Reveal a letter (either the winning democratically voted letter OR a direct Host tap)
@@ -1060,7 +1189,7 @@ export default function GrandWheelInteractiveApp() {
       } else {
         setBannerTone('gold');
         setBannerText(
-          'No letter votes cast — new vote open! Type a LETTER in chat!'
+          'No votes cast — new vote open! Type a CONSONANT in chat!'
         );
       }
       return;
@@ -1130,7 +1259,7 @@ export default function GrandWheelInteractiveApp() {
     advanceToNextPuzzle,
   ]);
 
-  // Cast a democratic letter vote from a TikTok chat viewer
+  // Cast a democratic consonant vote from a TikTok chat viewer (vowels are Rose-only)
   const castLetterVote = useCallback(
     (
       letterRaw: string,
@@ -1138,6 +1267,7 @@ export default function GrandWheelInteractiveApp() {
     ) => {
       const letter = letterRaw.toUpperCase();
       if (!/^[A-Z]$/.test(letter)) return;
+      if (isVowel(letter)) return;
       const cur = stateRef.current;
       if (cur.phase !== 'PLAYING') return;
       if (cur.guessedLetters.has(letter)) return;
@@ -1172,22 +1302,33 @@ export default function GrandWheelInteractiveApp() {
         const count = Math.max(1, ev.likeCount || 1);
         const goal = Math.max(10, cur.settings.likeGoalForFreeLetter);
         const total = cur.likeProgress + count;
+        triggerGoalPulse('likes');
         if (total >= goal) {
-          setLikeProgress(total % goal);
-          revealBonusLetter(`${goal} LIKES GOAL`, {
+          const remainder = total % goal;
+          stateRef.current.likeProgress = remainder;
+          setLikeProgress(remainder);
+          revealBonusLetter(`${goal.toLocaleString()} LIKES GOAL`, {
             username: ev.username,
             nickname: ev.nickname,
             avatarUrl: ev.avatarUrl,
           });
         } else {
+          stateRef.current.likeProgress = total;
           setLikeProgress(total);
         }
         return;
       }
 
       if (ev.type === 'gift') {
-        const diamonds = Math.max(1, ev.diamondCount || 1);
-        const bonus = Math.max(250, Math.min(5000, diamonds * 50));
+        const repeatCount = Math.max(1, Math.round(ev.repeatCount || 1));
+        const unitDiamonds = Math.max(1, Math.round(ev.diamondCount || 1));
+        const totalDiamonds = unitDiamonds * repeatCount;
+        const isRoseGift = /rose/i.test(ev.giftName || '');
+        const rosesAdded = isRoseGift
+          ? Math.max(repeatCount, totalDiamonds)
+          : totalDiamonds;
+        const bonus = Math.max(100, Math.min(5000, totalDiamonds * 50));
+
         upsertViewer(ev.username, ev.nickname, ev.avatarUrl, (v) => ({
           ...v,
           roundBank: v.roundBank + bonus,
@@ -1196,22 +1337,117 @@ export default function GrandWheelInteractiveApp() {
         creditInteractiveScoreByTikTokHandle({
           tiktokUsername: ev.username,
           gameId: 'grandwheelint',
-          pointsEarned: Math.max(25, Math.round(bonus / 10)),
-          reason: `Sent ${ev.giftName || 'Gift'} on Grand Wheel Live (+£${bonus.toLocaleString()})`,
+          pointsEarned: Math.max(15, Math.round(bonus / 10)),
+          reason: `Sent ${rosesAdded}× ${ev.giftName || 'Rose'} on Grand Wheel Live (+£${bonus.toLocaleString()})`,
         });
-        pushFeed({
-          username: ev.username,
-          nickname: ev.nickname,
-          avatarUrl: ev.avatarUrl,
-          text: `Sent ${ev.giftName || 'Gift'} → Free Letter!`,
-          kind: 'gift',
-          reward: bonus,
-        });
-        revealBonusLetter(`${ev.nickname}'s ${ev.giftName || 'Gift'}`, {
-          username: ev.username,
-          nickname: ev.nickname,
-          avatarUrl: ev.avatarUrl,
-        });
+
+        triggerGoalPulse('roses');
+
+        const singleGoal = Math.max(1, cur.settings.roseSingleGoal || 5);
+        const cumulativeGoal = Math.max(
+          singleGoal,
+          cur.settings.roseCumulativeGoal || 10
+        );
+        const cleanKey =
+          ev.username.trim().replace(/^@+/, '').toLowerCase() || 'gifter';
+
+        let userRoses = (perUserRosesRef.current[cleanKey] || 0) + rosesAdded;
+        let totalRoses = cur.roseProgress + rosesAdded;
+
+        const availableVowelsCount =
+          cur.phase === 'PLAYING'
+            ? Array.from(
+                getUniqueLettersInPhrase(cur.currentPuzzle.phrase)
+              ).filter((ch) => isVowel(ch) && !cur.guessedLetters.has(ch)).length
+            : 0;
+        let remainingCanUnlock = availableVowelsCount;
+        const excludedThisTick = new Set<string>();
+        const unlockedVowels: string[] = [];
+
+        // 1) Check single-viewer 5-rose unlock threshold
+        while (remainingCanUnlock > 0 && userRoses >= singleGoal) {
+          const picked = revealRandomVowel(
+            `${ev.nickname} (${singleGoal} Roses)`,
+            {
+              username: ev.username,
+              nickname: ev.nickname,
+              avatarUrl: ev.avatarUrl,
+            },
+            excludedThisTick
+          );
+          if (!picked) break;
+          excludedThisTick.add(picked);
+          unlockedVowels.push(picked);
+          userRoses -= singleGoal;
+          totalRoses = Math.max(0, totalRoses - singleGoal);
+          remainingCanUnlock -= 1;
+        }
+        perUserRosesRef.current[cleanKey] = userRoses;
+
+        // 2) Check 10-rose cumulative chat unlock threshold
+        while (remainingCanUnlock > 0 && totalRoses >= cumulativeGoal) {
+          const picked = revealRandomVowel(
+            `${cumulativeGoal} Cumulative Roses`,
+            {
+              username: ev.username,
+              nickname: ev.nickname,
+              avatarUrl: ev.avatarUrl,
+            },
+            excludedThisTick
+          );
+          if (!picked) break;
+          excludedThisTick.add(picked);
+          unlockedVowels.push(picked);
+          totalRoses -= cumulativeGoal;
+          perUserRosesRef.current = {};
+          remainingCanUnlock -= 1;
+        }
+
+        stateRef.current.roseProgress = totalRoses;
+        setRoseProgress(totalRoses);
+
+        const roseLabel = `${rosesAdded} ${rosesAdded === 1 ? 'Rose' : 'Roses'}`;
+        if (unlockedVowels.length > 0) {
+          pushFeed({
+            username: ev.username,
+            nickname: ev.nickname,
+            avatarUrl: ev.avatarUrl,
+            text: `🌹 ${roseLabel} → Vowel${unlockedVowels.length > 1 ? 's' : ''} ${unlockedVowels.join(', ')}!`,
+            kind: 'vowel',
+            reward: bonus,
+          });
+        } else if (cur.phase === 'PLAYING' && availableVowelsCount === 0) {
+          setBannerTone('plum');
+          setBannerText(
+            `🌹 ${ev.nickname} sent ${roseLabel} — all vowels are already revealed! (${totalRoses}/${cumulativeGoal} roses saved)`
+          );
+          pushFeed({
+            username: ev.username,
+            nickname: ev.nickname,
+            avatarUrl: ev.avatarUrl,
+            text: `🌹 ${roseLabel} saved (all vowels open)`,
+            kind: 'gift',
+            reward: bonus,
+          });
+        } else {
+          const toSingle = Math.max(
+            0,
+            singleGoal - (perUserRosesRef.current[cleanKey] || 0)
+          );
+          const toTotal = Math.max(0, cumulativeGoal - totalRoses);
+          pushFeed({
+            username: ev.username,
+            nickname: ev.nickname,
+            avatarUrl: ev.avatarUrl,
+            text: `🌹 ${roseLabel} (${totalRoses}/${cumulativeGoal} total${
+              toSingle > 0 && toSingle < toTotal
+                ? ` · ${toSingle} more for solo vowel`
+                : ''
+            })`,
+            kind: 'gift',
+            reward: bonus,
+          });
+        }
         return;
       }
 
@@ -1332,6 +1568,8 @@ export default function GrandWheelInteractiveApp() {
     [
       isOverlay,
       revealBonusLetter,
+      revealRandomVowel,
+      triggerGoalPulse,
       upsertViewer,
       pushFeed,
       castLetterVote,
@@ -1413,6 +1651,7 @@ export default function GrandWheelInteractiveApp() {
           avatarUrl: ev?.profilePictureUrl || undefined,
           giftName: String(ev?.giftName || 'Gift'),
           diamondCount: Number(ev?.diamondCount || 1),
+          repeatCount: Math.max(1, Number(ev?.repeatCount || 1)),
         });
       },
     });
@@ -1444,7 +1683,7 @@ export default function GrandWheelInteractiveApp() {
 
   // Built-in Democratic Bot Simulator
   const runSimulatedAction = useCallback(
-    (action: 'consonant' | 'vowel' | 'solve' | 'likes' | 'gift') => {
+    (action: 'consonant' | 'solve' | 'likes' | 'rose1' | 'rose5') => {
       const bot = pickRandomSimViewer();
       const cur = stateRef.current;
 
@@ -1454,19 +1693,20 @@ export default function GrandWheelInteractiveApp() {
           username: bot.username,
           nickname: bot.nickname,
           avatarUrl: bot.avatarUrl,
-          likeCount: 25,
+          likeCount: 100,
         });
         return;
       }
 
-      if (action === 'gift') {
+      if (action === 'rose1' || action === 'rose5') {
         handleIncomingEvent({
           type: 'gift',
           username: bot.username,
           nickname: bot.nickname,
           avatarUrl: bot.avatarUrl,
           giftName: 'Rose',
-          diamondCount: 5,
+          diamondCount: 1,
+          repeatCount: action === 'rose5' ? 5 : 1,
         });
         return;
       }
@@ -1489,7 +1729,7 @@ export default function GrandWheelInteractiveApp() {
         getUniqueLettersInPhrase(cur.currentPuzzle.phrase)
       ).filter((ch) => !cur.guessedLetters.has(ch));
 
-      // Occasionally rally behind a currently voted letter to mimic crowd consensus
+      // Occasionally rally behind a currently voted consonant to mimic crowd consensus
       const currentTallies = computeVoteTallies(cur.letterVotes).tallies;
       if (
         action === 'consonant' &&
@@ -1497,9 +1737,10 @@ export default function GrandWheelInteractiveApp() {
         Math.random() < 0.42
       ) {
         const rallyLetter =
-          currentTallies[Math.min(currentTallies.length - 1, Math.floor(Math.random() * 2))]
-            .letter;
-        if (!cur.guessedLetters.has(rallyLetter)) {
+          currentTallies[
+            Math.min(currentTallies.length - 1, Math.floor(Math.random() * 2))
+          ].letter;
+        if (!cur.guessedLetters.has(rallyLetter) && !isVowel(rallyLetter)) {
           handleIncomingEvent({
             type: 'chat',
             username: bot.username,
@@ -1509,22 +1750,6 @@ export default function GrandWheelInteractiveApp() {
           });
           return;
         }
-      }
-
-      if (action === 'vowel') {
-        const availVowels = remaining.filter((ch) => isVowel(ch));
-        const inPuzzleVowels = inPuzzle.filter((ch) => isVowel(ch));
-        const pool = inPuzzleVowels.length > 0 ? inPuzzleVowels : availVowels;
-        if (pool.length === 0) return;
-        const pick = pool[Math.floor(Math.random() * pool.length)];
-        handleIncomingEvent({
-          type: 'chat',
-          username: bot.username,
-          nickname: bot.nickname,
-          avatarUrl: bot.avatarUrl,
-          comment: pick,
-        });
-        return;
       }
 
       const availCons = remaining.filter((ch) => !isVowel(ch));
@@ -1552,11 +1777,10 @@ export default function GrandWheelInteractiveApp() {
       const cur = stateRef.current;
       if (cur.phase !== 'PLAYING' || cur.timerPaused) return;
       const allKeys = getAllRevealableKeys(cur.currentPuzzle.phrase);
-      const pct = allKeys.length > 0 ? cur.revealedPositions.size / allKeys.length : 0;
+      const pct =
+        allKeys.length > 0 ? cur.revealedPositions.size / allKeys.length : 0;
       if (pct >= 0.62 && Math.random() < 0.25) {
         runSimulatedAction('solve');
-      } else if (Math.random() < 0.28) {
-        runSimulatedAction('vowel');
       } else {
         runSimulatedAction('consonant');
       }
@@ -1704,6 +1928,10 @@ export default function GrandWheelInteractiveApp() {
       recentFeed: chatFeed.slice(0, 4),
       likeProgress,
       likeGoal: settings.likeGoalForFreeLetter,
+      roseProgress,
+      roseSingleGoal: settings.roseSingleGoal,
+      roseCumulativeGoal: settings.roseCumulativeGoal,
+      remainingVowelsCount,
       autoMode: settings.autoMode,
       autoNextCountdown,
       freeVowelsInChat: settings.freeVowelsInChat,
@@ -1734,6 +1962,10 @@ export default function GrandWheelInteractiveApp() {
     chatFeed,
     likeProgress,
     settings.likeGoalForFreeLetter,
+    roseProgress,
+    settings.roseSingleGoal,
+    settings.roseCumulativeGoal,
+    remainingVowelsCount,
     settings.autoMode,
     settings.freeVowelsInChat,
     autoNextCountdown,
@@ -1818,10 +2050,6 @@ export default function GrandWheelInteractiveApp() {
   const mobileRingOffset = mobileRingCircumference * (1 - timePct / 100);
   const ringColor = isLowTime ? '#FB7185' : isMidTime ? '#FBBF24' : '#F6C915';
 
-  const likePct = Math.min(
-    100,
-    Math.round((likeProgress / Math.max(1, settings.likeGoalForFreeLetter)) * 100)
-  );
   const memberLabel = currentUser ? getCleanDisplayName(currentUser) : 'Sign In';
   const isRoundEnded = phase === 'ROUND_WON';
 
@@ -2167,7 +2395,7 @@ export default function GrandWheelInteractiveApp() {
                     {Math.max(0, Math.ceil(voteTimeRemaining))}s
                   </span>
                   <span className="mt-0.5 text-[9px] font-extrabold uppercase tracking-wider text-emerald-400">
-                    {leadingVote ? `TOP: ${leadingVote.letter}` : 'TYPE A–Z'}
+                    {leadingVote ? `TOP: ${leadingVote.letter}` : 'VOTE B–Z'}
                   </span>
                 </div>
               </button>
@@ -2235,21 +2463,20 @@ export default function GrandWheelInteractiveApp() {
             </div>
           </div>
 
-          {/* 4. Likes-to-Free-Letter Progress Bar */}
-          {settings.likeGoalForFreeLetter > 0 && (
-            <div className="relative z-10 shrink-0 px-2.5 py-1.5 rounded-xl bg-[#160426]/92 border border-pink-500/35 flex items-center gap-2">
-              <Heart className="w-3.5 h-3.5 text-pink-400 fill-pink-400 shrink-0" />
-              <div className="flex-1 h-2 rounded-full bg-black/55 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${likePct}%` }}
-                />
-              </div>
-              <span className="text-[10.5px] font-extrabold tracking-wide text-white whitespace-nowrap tabular-nums">
-                {likeProgress}/{settings.likeGoalForFreeLetter} → FREE LETTER
-              </span>
-            </div>
-          )}
+          {/* 4. Alternating Likes (Free Letter) & Roses (Random Vowel) Bar */}
+          <GoalSwitchBar
+            likeProgress={likeProgress}
+            likeGoal={settings.likeGoalForFreeLetter}
+            roseProgress={roseProgress}
+            roseSingleGoal={settings.roseSingleGoal}
+            roseCumulativeGoal={settings.roseCumulativeGoal}
+            remainingVowelsCount={remainingVowelsCount}
+            pulseMode={goalPulse.mode}
+            pulseSeq={goalPulse.seq}
+            darkMode
+            compact
+            interactive
+          />
 
           {/* 5. Compact 13x2 Interactive A-Z Letter Board (A-M / N-Z) */}
           <div className="relative z-10 shrink-0 p-1.5 rounded-xl bg-[#140322]/92 border border-[#F6C915]/25">
@@ -2264,6 +2491,11 @@ export default function GrandWheelInteractiveApp() {
                     key={letter}
                     type="button"
                     disabled={used || isRoundEnded}
+                    title={
+                      vowel
+                        ? `Vowel (${letter}) — 🌹 ${settings.roseSingleGoal} Roses (1 person) or ${settings.roseCumulativeGoal} Total · Host tap to reveal`
+                        : `Consonant (${letter}) — Chat vote or Host tap`
+                    }
                     onClick={() => {
                       setLetterVotes((prev) => {
                         const next: Record<string, GwIntVoteEntry> = {};
@@ -2282,7 +2514,7 @@ export default function GrandWheelInteractiveApp() {
                         : votes > 0
                         ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-400/75'
                         : vowel
-                        ? 'bg-[#10294A]/75 text-sky-100 border border-sky-400/75'
+                        ? 'bg-rose-950/75 text-rose-200 border border-rose-400/65'
                         : 'bg-[#260740] text-white border border-[#F6C915]/35'
                     }`}
                   >
@@ -2396,27 +2628,19 @@ export default function GrandWheelInteractiveApp() {
               darkMode={darkMode}
             />
 
-            {/* Likes-to-Free-Letter Progress Bar (hidden when set to Never) */}
-            {settings.likeGoalForFreeLetter > 0 && (
-              <div
-                className={`px-3 py-1 rounded-xl border flex items-center gap-2.5 ${
-                  darkMode
-                    ? 'bg-[#1D0630] border-pink-500/30'
-                    : 'bg-white border-pink-300'
-                }`}
-              >
-                <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500 shrink-0" />
-                <div className="flex-1 h-2 rounded-full bg-black/25 dark:bg-black/50 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-pink-500 via-[#F6C915] to-emerald-400 transition-all duration-300"
-                    style={{ width: `${likePct}%` }}
-                  />
-                </div>
-                <span className="text-[11px] font-extrabold text-pink-600 dark:text-pink-300 whitespace-nowrap">
-                  {likeProgress}/{settings.likeGoalForFreeLetter} Likes → Free Letter
-                </span>
-              </div>
-            )}
+            {/* Alternating Likes (Free Letter) & Roses (Random Vowel) Bar */}
+            <GoalSwitchBar
+              likeProgress={likeProgress}
+              likeGoal={settings.likeGoalForFreeLetter}
+              roseProgress={roseProgress}
+              roseSingleGoal={settings.roseSingleGoal}
+              roseCumulativeGoal={settings.roseCumulativeGoal}
+              remainingVowelsCount={remainingVowelsCount}
+              pulseMode={goalPulse.mode}
+              pulseSeq={goalPulse.seq}
+              darkMode={darkMode}
+              interactive
+            />
           </div>
 
           {/* 3. Compact Letter Vote Timer + Expanded Live A-Z Ballot & Quick Host Bar */}
@@ -2645,12 +2869,12 @@ export default function GrandWheelInteractiveApp() {
               }`}
             >
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9A6E00] dark:text-[#FFE47A]">
-                    Live Letter Ballot (Chat Votes · Host Tap)
+                    Live Letter Ballot (Consonant Votes · Host Tap)
                   </span>
                   <span className="text-[10px] font-bold text-[#6B4A8A] dark:text-[#C8B2DE]">
-                    Blue = Vowels · Gold = Consonants
+                    🌹 Vowels = {settings.roseSingleGoal}/{settings.roseCumulativeGoal} Roses · Gold = Vote Consonants
                   </span>
                 </div>
 
@@ -2665,6 +2889,11 @@ export default function GrandWheelInteractiveApp() {
                         key={letter}
                         type="button"
                         disabled={used || isRoundEnded}
+                        title={
+                          vowel
+                            ? `Vowel (${letter}) — 🌹 ${settings.roseSingleGoal} Roses (1 person) or ${settings.roseCumulativeGoal} Total · Host tap to reveal`
+                            : `Consonant (${letter}) — Chat vote or Host tap`
+                        }
                         onClick={() => {
                           setLetterVotes((prev) => {
                             const next: Record<string, GwIntVoteEntry> = {};
@@ -2688,14 +2917,22 @@ export default function GrandWheelInteractiveApp() {
                               : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-950 border border-emerald-400'
                             : vowel
                             ? darkMode
-                              ? 'bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/50'
-                              : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300'
+                              ? 'bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-400/55'
+                              : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300'
                             : darkMode
                             ? 'bg-[#340A54] hover:bg-[#491273] text-[#FFE47A] border border-[#F6C915]/40'
                             : 'bg-[#F4ECFC] hover:bg-[#EADBF9] text-[#3B0F5E] border border-[#C9AEE6]'
                         }`}
                       >
                         {letter}
+                        {!used && vowel && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-1 -right-1 text-[9px] leading-none pointer-events-none"
+                          >
+                            🌹
+                          </span>
+                        )}
                         {!used && votes > 0 && (
                           <span
                             className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-sans font-black flex items-center justify-center shadow ${
@@ -2771,9 +3008,11 @@ export default function GrandWheelInteractiveApp() {
                     : 'bg-[#FAF6FE] border-[#E3D4F4] text-[#4C266D]'
                 }`}
               >
-                TikTok Chat: Type a <strong className="text-[#F6C915]">LETTER</strong> to
-                vote (most popular gets picked when the timer hits 0) or type the{' '}
-                <strong className="text-emerald-500">FULL PHRASE</strong> to solve!
+                TikTok Chat: Vote a <strong className="text-[#F6C915]">CONSONANT</strong> ·{' '}
+                <strong className="text-rose-400">
+                  🌹 {settings.roseSingleGoal} Roses (1 person) or {settings.roseCumulativeGoal} Total = Random Vowel
+                </strong>{' '}
+                · Type <strong className="text-emerald-500">FULL PHRASE</strong> to solve!
               </div>
             </div>
           </div>
@@ -3121,7 +3360,7 @@ export default function GrandWheelInteractiveApp() {
                 type="text"
                 value={quickChatInput}
                 onChange={(e) => setQuickChatInput(e.target.value)}
-                placeholder="Simulate vote (letter) or full phrase..."
+                placeholder="Simulate consonant vote or full phrase..."
                 className={`flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#F6C915] ${
                   darkMode
                     ? 'bg-[#12031E] border-[#5B2C82]/70 text-white placeholder-[#8B6FA3]'
@@ -3186,6 +3425,9 @@ export default function GrandWheelInteractiveApp() {
         onResetSessionScores={() => {
           setViewersMap({});
           setChatFeed([]);
+          setRoseProgress(0);
+          stateRef.current.roseProgress = 0;
+          perUserRosesRef.current = {};
         }}
       />
 
