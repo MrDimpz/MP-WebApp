@@ -365,6 +365,8 @@ export default function QuizCityApp() {
 
   /**
    * Handles a live answer submission (from Direct Play Bar, TikTok LIVE chat, or Simulated Live Chat).
+   * - Viewers type `!play` (in Lobby or mid-game) to join and claim a 3D plot on the city grid.
+   * - Live TikTok chat viewers must join with `!play` before their answers count, preventing random chat chatter from stealing city plots.
    */
   const recordSubmission = useCallback(
     (
@@ -372,6 +374,7 @@ export default function QuizCityApp() {
       answerText: string,
       isHuman: boolean,
       viewerColors?: { colorHex: string; accentHex: string },
+      requireJoinCommand = false,
     ) => {
       const cleanName = rawUsername.trim() || 'BuilderYou';
       const cleanAnswer = answerText.trim();
@@ -379,18 +382,84 @@ export default function QuizCityApp() {
 
       if (isHuman) soundEngine.unlock();
 
-      // In LOBBY, typing immediately claims a plot and snaps Level 1 Foundation!
-      if (phase === 'LOBBY') {
-        const existed = plotsRef.current.some(
-          (p) => p.username.toLowerCase() === cleanName.toLowerCase(),
-        );
-        const plot = ensurePlayerPlot(cleanName, viewerColors, isHuman);
+      const key = cleanName.toLowerCase();
+      const isPlayCommand = /^!play(?:\s|$)/i.test(cleanAnswer);
+      const existingPlot = plotsRef.current.find(
+        (p) => p.username.toLowerCase() === key,
+      );
+
+      // `!play` joins the game and claims a plot in LOBBY or mid-game (without consuming the round's answer lock)
+      if (isPlayCommand) {
+        if (phase === 'CITY_COMPLETE') {
+          if (isHuman) {
+            showFeedback('City is complete! Start a new city to play again.', 'info');
+          }
+          return;
+        }
+
+        const plot = existingPlot ?? ensurePlayerPlot(cleanName, viewerColors, isHuman);
         if (!plot) {
           if (isHuman) showFeedback('All 25 city plots are claimed!', 'warn');
           return;
         }
 
-        if (!existed || plot.pieces === 0) {
+        if (!existingPlot || plot.pieces === 0) {
+          const updatedPlots = plotsRef.current.map((p) =>
+            p.plotIndex === plot.plotIndex
+              ? {
+                  ...p,
+                  pieces: Math.max(p.pieces, 1),
+                  lastUpdatedAt: Date.now(),
+                }
+              : p,
+          );
+          plotsRef.current = updatedPlots;
+          setPlots(updatedPlots);
+          enqueueDrops([
+            {
+              id: `join-${plot.plotIndex}-${Date.now()}`,
+              plotIndex: plot.plotIndex,
+              newPieces: 1,
+              isGolden: false,
+              colorHex: plot.colorHex,
+              accentHex: plot.accentHex,
+              delayMs: 0,
+            },
+          ]);
+          appendChat({
+            username: plot.username,
+            colorHex: plot.colorHex,
+            text: '!play — joined & claimed a foundation plot!',
+            status: 'correct',
+            isHuman,
+          });
+          if (isHuman) {
+            showFeedback(
+              `Welcome ${plot.username}! Plot claimed — foundation slab snapped in.`,
+              'success',
+            );
+          }
+        } else if (isHuman) {
+          showFeedback(
+            `${plot.username} already has a plot! Answer A–D or text to build.`,
+            'info',
+          );
+        }
+        return;
+      }
+
+      // In LOBBY, live chat viewers must use `!play` to claim a plot; direct play bar also allows quick claiming
+      if (phase === 'LOBBY') {
+        if (requireJoinCommand) {
+          return;
+        }
+        const plot = existingPlot ?? ensurePlayerPlot(cleanName, viewerColors, isHuman);
+        if (!plot) {
+          if (isHuman) showFeedback('All 25 city plots are claimed!', 'warn');
+          return;
+        }
+
+        if (!existingPlot || plot.pieces === 0) {
           const updatedPlots = plotsRef.current.map((p) =>
             p.plotIndex === plot.plotIndex
               ? {
@@ -437,6 +506,11 @@ export default function QuizCityApp() {
         return;
       }
 
+      // Ignore other bang commands (like !help) during trivia rounds
+      if (cleanAnswer.startsWith('!')) {
+        return;
+      }
+
       // During QUESTION phase, capture one locked-in answer per player per round
       if (phase !== 'QUESTION' || !currentQuestion) {
         if (isHuman) {
@@ -450,7 +524,11 @@ export default function QuizCityApp() {
         return;
       }
 
-      const key = cleanName.toLowerCase();
+      // Live chat viewers must join with `!play` before their chat messages lock in as answers
+      if (requireJoinCommand && !existingPlot) {
+        return;
+      }
+
       if (roundSubmissionsRef.current.has(key)) {
         if (isHuman) {
           showFeedback('Answer already locked in for this round!', 'info');
@@ -458,7 +536,7 @@ export default function QuizCityApp() {
         return;
       }
 
-      const plot = ensurePlayerPlot(cleanName, viewerColors, isHuman);
+      const plot = existingPlot ?? ensurePlayerPlot(cleanName, viewerColors, isHuman);
       const elapsedMs = Math.max(
         180,
         Math.round(performance.now() - roundStartRef.current),
@@ -831,7 +909,7 @@ export default function QuizCityApp() {
           if (phase === 'LOBBY') {
             recordSubmission(
               viewer.username,
-              'Ready to build!',
+              '!play',
               false,
               viewer,
             );
@@ -1008,7 +1086,7 @@ export default function QuizCityApp() {
       if (avatarUrl) {
         captureLiveTikTokPlayerAvatar(cleanHandle, avatarUrl);
       }
-      recordSubmission(cleanName, cleanMsg, false);
+      recordSubmission(cleanName, cleanMsg, false, undefined, true);
     },
     [isOverlay, recordSubmission],
   );

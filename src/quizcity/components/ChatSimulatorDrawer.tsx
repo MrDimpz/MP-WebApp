@@ -192,11 +192,17 @@ export const ChatSimulatorDrawer: React.FC<ChatSimulatorDrawerProps> = ({
       <div className="flex-1 overflow-y-auto thin-scroll px-3.5 py-3 space-y-2 text-[13px]">
         {messages.length === 0 ? (
           <div className="py-10 text-center text-slate-500 text-xs leading-relaxed">
-            Connect your TikTok LIVE stream above, or click{' '}
+            Connect your TikTok LIVE stream above — viewers type{' '}
+            <code className="px-1 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold">
+              !play
+            </code>{' '}
+            to join, then answer{' '}
+            <span className="font-semibold text-slate-700">A–D</span> or text.
+            Or click{' '}
             <span className="font-semibold text-slate-700">
               Trigger Chat Burst
             </span>{' '}
-            to watch the city snap together right away.
+            to test right away.
           </div>
         ) : (
           messages.map((msg) => {

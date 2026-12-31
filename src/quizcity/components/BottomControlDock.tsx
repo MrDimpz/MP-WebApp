@@ -154,8 +154,8 @@ export const BottomControlDock: React.FC<BottomControlDockProps> = ({
               aria-label="Type your trivia answer"
               placeholder={
                 phase === 'LOBBY'
-                  ? 'Type anything to claim your plot...'
-                  : 'Type your answer or A / B / C / D...'
+                  ? 'Type !play to join and claim your plot...'
+                  : 'Type !play to join, or answer A / B / C / D...'
               }
               className="flex-1 min-w-[140px] px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
             />

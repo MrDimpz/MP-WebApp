@@ -95,8 +95,13 @@ export const StageOverlayCard: React.FC<StageOverlayCardProps> = ({
             Missing Piece: Quiz City
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-            Every right answer drops an interlocking 3D house piece into your
-            plot. Type below to claim a plot early, or launch the session now.
+            Type{' '}
+            <code className="px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono font-bold text-xs">
+              !play
+            </code>{' '}
+            in live chat to join and claim your plot, then answer{' '}
+            <span className="font-semibold text-slate-800">A–D</span> or the full
+            answer to drop 3D puzzle towers!
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             <button
@@ -226,10 +231,22 @@ export const StageOverlayCard: React.FC<StageOverlayCardProps> = ({
               </div>
             ) : (
               <p className="mt-2 text-xs text-slate-500">
-                Fill-in-the-blank mode active — type your answer in the play bar
-                below!
+                Fill-in-the-blank mode active — type your answer in live chat or
+                the play bar below!
               </p>
             )}
+            <p className="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2 flex-wrap">
+              <span>
+                New viewer? Type{' '}
+                <code className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold">
+                  !play
+                </code>{' '}
+                in chat to claim a plot
+              </span>
+              <span className="font-medium text-slate-600">
+                Answer <strong className="text-slate-800">A–D</strong> or type it
+              </span>
+            </p>
           </div>
         </div>
       </div>

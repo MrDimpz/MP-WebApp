@@ -1388,12 +1388,12 @@ export function InteractiveGamesPage() {
             </Link>
             <h3>Missing Piece: Quiz City</h3>
             <p>
-              Build a living 3D puzzle-piece skyline live in TikTok chat! Viewers answer 520+
-              trivia questions (or your own custom packs) by typing <code>A</code>–<code>D</code>{' '}
-              or the full answer to claim plots and drop interlocking towers from cottages to
-              golden megatall spires across 4 3D themes (Blueprint, Cyberpunk, Medieval, Space
-              Colony), <code>16:9</code> / <code>9:16</code> / Chroma modes, and a synced LIVE
-              Studio Overlay.
+              Build a living 3D puzzle-piece skyline live in TikTok chat! Viewers type{' '}
+              <code>!play</code> to join and claim a plot, then answer 520+ trivia questions (or
+              your own custom packs) with <code>A</code>–<code>D</code> or the full answer to drop
+              interlocking towers from cottages to golden megatall spires across 4 3D themes
+              (Blueprint, Cyberpunk, Medieval, Space Colony), <code>16:9</code> /{' '}
+              <code>9:16</code> / Chroma modes, and a synced LIVE Studio Overlay.
             </p>
             <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
               <Link className="game-link" to="/interactive-games/quizcity">
