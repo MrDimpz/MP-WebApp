@@ -27,9 +27,17 @@ import type {
   TikTokVoteOption,
 } from '../types/tiktok';
 
-const MAX_CHAT_HISTORY = 120;
+const MAX_CHAT_HISTORY = 50;
 const STANDINGS_STORAGE_KEY = 'mp_introdrop_session_standings_v1';
 const CONFIG_STORAGE_KEY = 'mp_introdrop_tiktok_config_v1';
+
+const IDLE_VOTE_SNAPSHOT: TikTokRoomSnapshot['vote'] = {
+  isOpen: false,
+  options: [],
+  totalVotes: 0,
+  winnerPackId: null,
+  winnerPackName: null,
+};
 
 export const DEFAULT_TIKTOK_CONFIG: TikTokScoringConfig = {
   basePoints: 100,
@@ -160,9 +168,38 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
   const roomIdRef = useRef<string | null>(null);
   const errorMessageRef = useRef<string | null>(null);
 
+  const snapshotFlushTimerRef = useRef<number | null>(null);
+  const persistStandingsTimerRef = useRef<number | null>(null);
+
+  const flushStandingsNow = useCallback(() => {
+    if (persistStandingsTimerRef.current !== null) {
+      window.clearTimeout(persistStandingsTimerRef.current);
+      persistStandingsTimerRef.current = null;
+    }
+    persistStandings(standingsRef.current);
+  }, []);
+
+  const schedulePersistStandings = useCallback(() => {
+    if (persistStandingsTimerRef.current !== null) return;
+    persistStandingsTimerRef.current = window.setTimeout(() => {
+      persistStandingsTimerRef.current = null;
+      persistStandings(standingsRef.current);
+    }, 1000);
+  }, []);
+
   const buildSnapshot = useCallback((): TikTokRoomSnapshot => {
     const r = roundRef.current;
     const v = voteRef.current;
+    const voteSnapshot =
+      !v.isOpen && v.options.length === 0 && v.winnerPackId === null && v.winnerPackName === null
+        ? IDLE_VOTE_SNAPSHOT
+        : {
+            isOpen: v.isOpen,
+            options: v.options.map((o) => ({ ...o })),
+            totalVotes: v.votesByUser.size,
+            winnerPackId: v.winnerPackId,
+            winnerPackName: v.winnerPackName,
+          };
     return {
       connectionStatus: connStatusRef.current,
       channelUsername: channelUsernameRef.current,
@@ -180,13 +217,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         revealedAt: r.revealedAt,
         winners: [...r.winners],
       },
-      vote: {
-        isOpen: v.isOpen,
-        options: v.options.map((o) => ({ ...o })),
-        totalVotes: v.votesByUser.size,
-        winnerPackId: v.winnerPackId,
-        winnerPackName: v.winnerPackName,
-      },
+      vote: voteSnapshot,
       leaderboard: sortStandings(standingsRef.current),
       chatFeed: [...chatFeedRef.current],
     };
@@ -195,8 +226,37 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
   const [snapshot, setSnapshot] = useState<TikTokRoomSnapshot>(() => buildSnapshot());
 
   const syncSnapshot = useCallback(() => {
+    if (snapshotFlushTimerRef.current !== null) {
+      window.clearTimeout(snapshotFlushTimerRef.current);
+      snapshotFlushTimerRef.current = null;
+    }
     setSnapshot(buildSnapshot());
   }, [buildSnapshot]);
+
+  const scheduleSnapshotSync = useCallback(
+    (delayMs = 120) => {
+      if (snapshotFlushTimerRef.current !== null) return;
+      snapshotFlushTimerRef.current = window.setTimeout(() => {
+        snapshotFlushTimerRef.current = null;
+        setSnapshot(buildSnapshot());
+      }, delayMs);
+    },
+    [buildSnapshot]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (snapshotFlushTimerRef.current !== null) {
+        window.clearTimeout(snapshotFlushTimerRef.current);
+        snapshotFlushTimerRef.current = null;
+      }
+      if (persistStandingsTimerRef.current !== null) {
+        window.clearTimeout(persistStandingsTimerRef.current);
+        persistStandingsTimerRef.current = null;
+        persistStandings(standingsRef.current);
+      }
+    };
+  }, []);
 
   const handleIncomingChat = useCallback(
     (input: {
@@ -298,7 +358,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
           };
 
           standingsRef.current.set(uniqueId, updatedStanding);
-          persistStandings(standingsRef.current);
+          schedulePersistStandings();
 
           winnerPayload = {
             uniqueId,
@@ -364,13 +424,18 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
       };
 
       chatFeedRef.current = [...chatFeedRef.current.slice(-(MAX_CHAT_HISTORY - 1)), msg];
-      syncSnapshot();
+
+      if (winnerPayload || votedOption || input.source === 'local') {
+        syncSnapshot();
+      } else {
+        scheduleSnapshotSync(120);
+      }
 
       if (winnerPayload) {
         onWinnerRef.current?.(winnerPayload);
       }
     },
-    [isOverlay, syncSnapshot]
+    [isOverlay, schedulePersistStandings, scheduleSnapshotSync, syncSnapshot]
   );
 
   // Connect to Missing Piece unified liveChatBridge
@@ -530,7 +595,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
           standing.currentStreak = 0;
         }
       }
-      persistStandings(standingsRef.current);
+      flushStandingsNow();
     }
 
     cur.isOpen = false;
@@ -541,7 +606,7 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
         : msg
     );
     syncSnapshot();
-  }, [syncSnapshot]);
+  }, [flushStandingsNow, syncSnapshot]);
 
   const resetRound = useCallback(() => {
     roundRef.current = {
@@ -607,16 +672,16 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
   const resetLeaderboard = useCallback(() => {
     standingsRef.current.clear();
     chatFeedRef.current = [];
-    persistStandings(standingsRef.current);
+    flushStandingsNow();
     syncSnapshot();
-  }, [syncSnapshot]);
+  }, [flushStandingsNow, syncSnapshot]);
 
   // Reset ONLY the 10-song Session Leaderboard (keeps live chat history flowing)
   const resetSessionStandings = useCallback(() => {
     standingsRef.current.clear();
-    persistStandings(standingsRef.current);
+    flushStandingsNow();
     syncSnapshot();
-  }, [syncSnapshot]);
+  }, [flushStandingsNow, syncSnapshot]);
 
   // Award 1 Overall Win to the #1 Session Leader(s) when a 10-song set completes
   const awardSessionSetWin = useCallback((): {

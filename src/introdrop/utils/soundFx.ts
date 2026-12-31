@@ -1,43 +1,56 @@
 let sharedAudioCtx: AudioContext | null = null;
 
-function getAudioContext(): AudioContext | null {
+const FX_COOLDOWN_MS: Record<'correct' | 'wrong' | 'reveal' | 'tick', number> = {
+  correct: 90,
+  wrong: 120,
+  reveal: 120,
+  tick: 80,
+};
+
+const lastPlayedAt: Record<'correct' | 'wrong' | 'reveal' | 'tick', number> = {
+  correct: 0,
+  wrong: 0,
+  reveal: 0,
+  tick: 0,
+};
+
+export function getSharedIntroDropAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  if (!sharedAudioCtx) {
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
-    sharedAudioCtx = new AudioCtx();
-  }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
+    try {
+      sharedAudioCtx = new AudioCtx();
+    } catch {
+      return null;
+    }
   }
   return sharedAudioCtx;
 }
 
-export function playStudioFx(
-  type: 'correct' | 'wrong' | 'reveal' | 'tick',
-  enabled: boolean
-): void {
-  if (!enabled) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const wireAutoDisconnect = (osc: OscillatorNode, gain: GainNode) => {
-    osc.onended = () => {
-      try {
-        osc.disconnect();
-      } catch {
-        // ignore
-      }
-      try {
-        gain.disconnect();
-      } catch {
-        // ignore
-      }
-    };
+function wireAutoDisconnect(osc: OscillatorNode, gain: GainNode): void {
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+    } catch {
+      // ignore
+    }
+    try {
+      gain.disconnect();
+    } catch {
+      // ignore
+    }
   };
+}
+
+function scheduleStudioFx(
+  ctx: AudioContext,
+  type: 'correct' | 'wrong' | 'reveal' | 'tick'
+): void {
+  if (ctx.state !== 'running') return;
+  const now = ctx.currentTime;
 
   try {
     if (type === 'correct') {
@@ -104,3 +117,36 @@ export function playStudioFx(
     // AudioContext errors are non-fatal
   }
 }
+
+export function playStudioFx(
+  type: 'correct' | 'wrong' | 'reveal' | 'tick',
+  enabled: boolean
+): void {
+  if (!enabled) return;
+  const nowMs = Date.now();
+  if (nowMs - lastPlayedAt[type] < FX_COOLDOWN_MS[type]) {
+    return;
+  }
+  const ctx = getSharedIntroDropAudioContext();
+  if (!ctx) return;
+
+  if (ctx.state === 'running') {
+    lastPlayedAt[type] = nowMs;
+    scheduleStudioFx(ctx, type);
+    return;
+  }
+
+  if (ctx.state === 'suspended') {
+    // Drop stale countdown ticks while waking up the audio graph; schedule important cues once running
+    lastPlayedAt[type] = nowMs;
+    ctx
+      .resume()
+      .then(() => {
+        if (type !== 'tick' && ctx.state === 'running') {
+          scheduleStudioFx(ctx, type);
+        }
+      })
+      .catch(() => {});
+  }
+}
+

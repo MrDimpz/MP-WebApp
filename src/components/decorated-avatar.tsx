@@ -100,7 +100,7 @@ export interface DecoratedAvatarProps {
  * purchased/equipped avatar decorations (hat + trail ring glow) wherever
  * they appear across the site, leaderboards, chat feeds, and games.
  */
-export function DecoratedAvatar({
+export const DecoratedAvatar = React.memo(function DecoratedAvatar({
   uid,
   handle,
   displayName,
@@ -229,4 +229,4 @@ export function DecoratedAvatar({
       )}
     </span>
   );
-}
+});

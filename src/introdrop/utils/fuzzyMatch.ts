@@ -5,19 +5,21 @@
  * parenthetical/bracketed tags, diacritics, and all punctuation.
  */
 
-const EXTRANEOUS_KEYWORDS =
-  '(?:remaster(?:ed)?|live|radio\\s+edit|single\\s+(?:edit|version|mix)|album\\s+(?:edit|version|mix)|original\\s+(?:mix|version|motion\\s+picture|soundtrack|recording)|extended(?:\\s+(?:mix|version|edit))?|club\\s+mix|dub\\s+mix|acoustic(?:\\s+version)?|unplugged|demo(?:\\s+version)?|deluxe(?:\\s+edition)?|bonus(?:\\s+track)?|anniversary(?:\\s+(?:edition|mix|remaster))?|special\\s+edition|expanded\\s+edition|collector\'?s?\\s+edition|mono|stereo|explicit|clean|instrumental|karaoke|remix|mix|edit|version|re-?recorded|taylor\'?s?\\s+version|from\\s+the\\s+vault|official(?:\\s+(?:audio|video|lyric))?|soundtrack|motion\\s+picture|feat\\.?|ft\\.?|featuring|with\\s+[^\\)\\]\\}]+|session|mtv\\s+unplugged|bbc\\s+session|in\\s+concert|at\\s+the\\s+[^\\)\\]\\}]+|\\d{4}(?:\\s+remaster(?:ed)?|\\s+mix|\\s+version|\\s+edit)?)';
+const MAX_INPUT_LEN = 140;
+const MAX_LEV_LEN = 80;
+const MAX_BRACKET_PASSES = 6;
+const MAX_TARGET_CACHE = 200;
 
-const BRACKET_CONTENT_REGEX = /\s*[\(\[\{][^)\]\}]*[\)\]\}]\s*/g;
+const EXTRANEOUS_KEYWORDS =
+  '(?:remaster(?:ed)?|live|radio\\s+edit|single\\s+(?:edit|version|mix)|album\\s+(?:edit|version|mix)|original\\s+(?:mix|version|motion\\s+picture|soundtrack|recording)|extended(?:\\s+(?:mix|version|edit))?|club\\s+mix|dub\\s+mix|acoustic(?:\\s+version)?|unplugged|demo(?:\\s+version)?|deluxe(?:\\s+edition)?|bonus(?:\\s+track)?|anniversary(?:\\s+(?:edition|mix|remaster))?|special\\s+edition|expanded\\s+edition|collector\'?s?\\s+edition|mono|stereo|explicit|clean|instrumental|karaoke|remix|mix|edit|version|re-?recorded|taylor\'?s?\\s+version|from\\s+the\\s+vault|official(?:\\s+(?:audio|video|lyric))?|soundtrack|motion\\s+picture|feat\\.?|ft\\.?|featuring|with\\s+\\S+|session|mtv\\s+unplugged|bbc\\s+session|in\\s+concert|at\\s+the\\s+\\S+|\\d{4}(?:\\s+remaster(?:ed)?|\\s+mix|\\s+version|\\s+edit)?)';
+
+const BRACKET_CONTENT_REGEX = /\s*[\(\[\{]([^)\]\}]*)[\)\]\}]\s*/g;
 const UNCLOSED_BRACKET_REGEX = /\s*[\(\[\{][^)\]\}]*$/;
 
-const EXTRANEOUS_BRACKET_REGEX = new RegExp(
-  `\\s*[\\(\\[\\{][^)\\]\\}]*\\b${EXTRANEOUS_KEYWORDS}\\b[^)\\]\\}]*[\\)\\]\\}]\\s*`,
-  'gi'
-);
+const EXTRANEOUS_KEYWORD_TEST = new RegExp(`\\b${EXTRANEOUS_KEYWORDS}\\b`, 'i');
 
 const DASH_SUFFIX_REGEX = new RegExp(
-  `\\s*[-–—/:]\\s*(?:(?:19|20)\\d{2}\\s+)?(?:\\d+(?:st|nd|rd|th)\\s+)?(?:${EXTRANEOUS_KEYWORDS}|from\\s+["'“”]?.*|live\\s+(?:at|in|from|on)\\b.*).*$`,
+  `\\s*[-–—/:]\\s*(?:(?:19|20)\\d{2}\\s+)?(?:\\d+(?:st|nd|rd|th)\\s+)?(?:${EXTRANEOUS_KEYWORDS}|from\\s+["'“”]?|live\\s+(?:at|in|from|on)\\b).*$`,
   'i'
 );
 
@@ -38,7 +40,8 @@ function finalizeNormalizedTokens(text: string): string {
 }
 
 function stripBaseDiacriticsAndLower(raw: string): string {
-  return raw
+  const bounded = raw.length > MAX_INPUT_LEN ? raw.slice(0, MAX_INPUT_LEN) : raw;
+  return bounded
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
@@ -52,11 +55,13 @@ function stripBaseDiacriticsAndLower(raw: string): string {
 export function normalizeMusicString(raw: string): string {
   if (!raw) return '';
   let text = stripBaseDiacriticsAndLower(raw);
-  // Iteratively strip brackets (handles nested/multiple parentheticals)
+  // Iteratively strip brackets (bounded to prevent pathological inputs)
   let prev = '';
-  while (prev !== text) {
+  let passes = 0;
+  while (prev !== text && passes < MAX_BRACKET_PASSES) {
     prev = text;
     text = text.replace(BRACKET_CONTENT_REGEX, ' ');
+    passes += 1;
   }
   text = text.replace(UNCLOSED_BRACKET_REGEX, ' ');
   text = text.replace(DASH_SUFFIX_REGEX, '');
@@ -80,16 +85,22 @@ export function normalizeMusicStringKeepNonExtraneousBrackets(raw: string): stri
   if (!raw) return '';
   let text = stripBaseDiacriticsAndLower(raw);
   let prev = '';
-  while (prev !== text) {
+  let passes = 0;
+  while (prev !== text && passes < MAX_BRACKET_PASSES) {
     prev = text;
-    text = text.replace(EXTRANEOUS_BRACKET_REGEX, ' ');
+    text = text.replace(BRACKET_CONTENT_REGEX, (match, inner: string) =>
+      EXTRANEOUS_KEYWORD_TEST.test(inner) ? ' ' : match
+    );
+    passes += 1;
   }
   text = text.replace(DASH_SUFFIX_REGEX, '');
   text = text.replace(TRAILING_EXTRANEOUS_REGEX, '');
   return finalizeNormalizedTokens(text);
 }
 
-export function levenshteinDistance(a: string, b: string): number {
+export function levenshteinDistance(rawA: string, rawB: string): number {
+  const a = rawA.length > MAX_LEV_LEN ? rawA.slice(0, MAX_LEV_LEN) : rawA;
+  const b = rawB.length > MAX_LEV_LEN ? rawB.slice(0, MAX_LEV_LEN) : rawB;
   const m = a.length;
   const n = b.length;
   if (m === 0) return n;
@@ -153,23 +164,17 @@ export interface GuessEvaluation {
   similarity: number;
 }
 
-export function evaluateTypedGuess(
-  userGuess: string,
-  targetTitle: string,
-  targetArtist: string
-): GuessEvaluation {
-  const guessVariants = Array.from(
-    new Set(
-      [
-        normalizeMusicString(userGuess),
-        normalizeMusicStringKeepNonExtraneousBrackets(userGuess),
-      ].filter((s) => s.length >= 2)
-    )
-  );
+interface NormalizedTarget {
+  titleVariants: string[];
+  cleanArtist: string;
+}
 
-  if (guessVariants.length === 0) {
-    return { isCorrect: false, matchedPart: 'none', similarity: 0 };
-  }
+const normalizedTargetCache = new Map<string, NormalizedTarget>();
+
+function getNormalizedTarget(targetTitle: string, targetArtist: string): NormalizedTarget {
+  const key = `${targetTitle}\0${targetArtist}`;
+  const cached = normalizedTargetCache.get(key);
+  if (cached) return cached;
 
   const titleVariants = Array.from(
     new Set(
@@ -180,12 +185,41 @@ export function evaluateTypedGuess(
     )
   );
   const cleanArtist = normalizeMusicString(targetArtist);
+  const entry: NormalizedTarget = { titleVariants, cleanArtist };
+
+  if (normalizedTargetCache.size >= MAX_TARGET_CACHE) {
+    normalizedTargetCache.clear();
+  }
+  normalizedTargetCache.set(key, entry);
+  return entry;
+}
+
+export function evaluateTypedGuess(
+  userGuess: string,
+  targetTitle: string,
+  targetArtist: string
+): GuessEvaluation {
+  const boundedGuess = userGuess.length > MAX_INPUT_LEN ? userGuess.slice(0, MAX_INPUT_LEN) : userGuess;
+  const guessVariants = Array.from(
+    new Set(
+      [
+        normalizeMusicString(boundedGuess),
+        normalizeMusicStringKeepNonExtraneousBrackets(boundedGuess),
+      ].filter((s) => s.length >= 2)
+    )
+  );
+
+  if (guessVariants.length === 0) {
+    return { isCorrect: false, matchedPart: 'none', similarity: 0 };
+  }
+
+  const { titleVariants, cleanArtist } = getNormalizedTarget(targetTitle, targetArtist);
 
   let bestTitleSim = 0;
   let bestCombined = 0;
   let passedTypoTolerance = false;
 
-  const dashSplit = userGuess.split(/\s+[-–—]\s+|\s+by\s+/i);
+  const dashSplit = boundedGuess.split(/\s+[-–—]\s+|\s+by\s+/i);
 
   for (const cleanGuess of guessVariants) {
     for (const cleanTitle of titleVariants) {

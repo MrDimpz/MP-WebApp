@@ -2918,92 +2918,155 @@ const TEST_BYPASS_USER: UnifiedPlayerUser = {
   linkedTikTokHandle: "@teststreamer",
 };
 
-export function useUnifiedAuth() {
-  const [user, setUser] = useState<UnifiedPlayerUser | null>(() => {
-    if (auth.currentUser && !auth.currentUser.isAnonymous) {
-      return toUnifiedUserFromFirebase(auth.currentUser);
+type UnifiedAuthStoreSnapshot = {
+  user: UnifiedPlayerUser | null;
+  loading: boolean;
+};
+
+let unifiedAuthStoreStarted = false;
+let unifiedAuthSnapshot: UnifiedAuthStoreSnapshot = {
+  user: null,
+  loading: true,
+};
+const unifiedAuthSubscribers = new Set<(snap: UnifiedAuthStoreSnapshot) => void>();
+
+function readCurrentUnifiedUserSync(): UnifiedPlayerUser | null {
+  if (auth.currentUser && !auth.currentUser.isAnonymous) {
+    const session = getActiveSiteSession();
+    if (session && session.uid === auth.currentUser.uid) {
+      return session;
     }
-    if (isTestAuthBypassActive()) {
-      return TEST_BYPASS_USER;
-    }
-    const cached = getActiveSiteSession();
-    if (
-      cached &&
-      !cached.uid.startsWith("google_") &&
-      !cached.uid.startsWith("site_")
-    ) {
-      return cached;
-    }
-    return null;
-  });
-  const [loading, setLoading] = useState<boolean>(
-    () => !(authInitialResolved || isTestAuthBypassActive()),
+    return toUnifiedUserFromFirebase(auth.currentUser);
+  }
+  if (isTestAuthBypassActive()) {
+    return TEST_BYPASS_USER;
+  }
+  const cached = getActiveSiteSession();
+  if (
+    cached &&
+    !cached.uid.startsWith("google_") &&
+    !cached.uid.startsWith("site_")
+  ) {
+    return cached;
+  }
+  return null;
+}
+
+function isSameUnifiedUser(
+  a: UnifiedPlayerUser | null,
+  b: UnifiedPlayerUser | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.uid === b.uid &&
+    a.displayName === b.displayName &&
+    a.email === b.email &&
+    a.photoURL === b.photoURL &&
+    a.linkedTikTokHandle === b.linkedTikTokHandle
   );
+}
+
+function publishUnifiedAuthSnapshot(
+  nextUser: UnifiedPlayerUser | null,
+  nextLoading: boolean,
+): void {
+  if (
+    unifiedAuthSnapshot.loading === nextLoading &&
+    isSameUnifiedUser(unifiedAuthSnapshot.user, nextUser)
+  ) {
+    return;
+  }
+  unifiedAuthSnapshot = { user: nextUser, loading: nextLoading };
+  unifiedAuthSubscribers.forEach((cb) => cb(unifiedAuthSnapshot));
+}
+
+function ensureUnifiedAuthStoreStarted(): void {
+  if (unifiedAuthStoreStarted || typeof window === "undefined") return;
+  unifiedAuthStoreStarted = true;
+
+  unifiedAuthSnapshot = {
+    user: readCurrentUnifiedUserSync(),
+    loading: !(authInitialResolved || isTestAuthBypassActive()),
+  };
+
+  ensureFirebaseAuthBridge();
+
+  if (!didInitialLocalDirectorySync) {
+    didInitialLocalDirectorySync = true;
+    if (auth.currentUser && !auth.currentUser.isAnonymous) {
+      const unified = toUnifiedUserFromFirebase(auth.currentUser);
+      const isGoogle = auth.currentUser.providerData?.some(
+        (p) => p?.providerId === "google.com",
+      );
+      recordRegisteredUser({
+        uid: unified.uid,
+        displayName: unified.displayName,
+        linkedTikTokHandle: unified.linkedTikTokHandle,
+        authProvider: isGoogle ? "google" : "email",
+      });
+    }
+  }
+
+  const syncLocalSession = () => {
+    if (auth.currentUser && !auth.currentUser.isAnonymous) {
+      const session = getActiveSiteSession();
+      const nextUser =
+        session && session.uid === auth.currentUser.uid
+          ? session
+          : toUnifiedUserFromFirebase(auth.currentUser);
+      publishUnifiedAuthSnapshot(nextUser, unifiedAuthSnapshot.loading);
+    } else if (isTestAuthBypassActive()) {
+      publishUnifiedAuthSnapshot(TEST_BYPASS_USER, false);
+    } else {
+      publishUnifiedAuthSnapshot(null, unifiedAuthSnapshot.loading);
+    }
+  };
+
+  onAuthStateChanged(auth, (fbUser) => {
+    if (fbUser && !fbUser.isAnonymous) {
+      const unified = toUnifiedUserFromFirebase(fbUser);
+      publishUnifiedAuthSnapshot(unified, false);
+    } else if (isTestAuthBypassActive()) {
+      publishUnifiedAuthSnapshot(TEST_BYPASS_USER, false);
+    } else {
+      publishUnifiedAuthSnapshot(null, false);
+    }
+  });
+
+  window.addEventListener("mp-site-auth-updated", syncLocalSession);
+  window.addEventListener("mp-tiktok-link-updated", syncLocalSession);
+  window.addEventListener("mp-tiktok-avatar-updated", syncLocalSession);
+  window.addEventListener(CLOUD_HYDRATED_EVENT, syncLocalSession);
+  window.addEventListener("storage", syncLocalSession);
+}
+
+export function useUnifiedAuth() {
+  ensureUnifiedAuthStoreStarted();
+
+  const [snap, setSnap] = useState<UnifiedAuthStoreSnapshot>(() => ({
+    user: unifiedAuthSnapshot.user ?? readCurrentUnifiedUserSync(),
+    loading: unifiedAuthSnapshot.loading,
+  }));
 
   useEffect(() => {
-    ensureFirebaseAuthBridge();
-
-    // Sync only the current authenticated user if already signed in
-    if (!didInitialLocalDirectorySync) {
-      didInitialLocalDirectorySync = true;
-      if (auth.currentUser && !auth.currentUser.isAnonymous) {
-        const unified = toUnifiedUserFromFirebase(auth.currentUser);
-        const isGoogle = auth.currentUser.providerData?.some(
-          (p) => p?.providerId === "google.com",
-        );
-        recordRegisteredUser({
-          uid: unified.uid,
-          displayName: unified.displayName,
-          linkedTikTokHandle: unified.linkedTikTokHandle,
-          authProvider: isGoogle ? "google" : "email",
-        });
-      }
-    }
-
-    const syncLocalSession = () => {
-      if (auth.currentUser && !auth.currentUser.isAnonymous) {
-        const session = getActiveSiteSession();
-        if (session && session.uid === auth.currentUser.uid) {
-          setUser(session);
-        } else {
-          setUser(toUnifiedUserFromFirebase(auth.currentUser));
-        }
-      } else if (isTestAuthBypassActive()) {
-        setUser(TEST_BYPASS_USER);
-        setLoading(false);
-      } else {
-        setUser(null);
-      }
+    ensureUnifiedAuthStoreStarted();
+    setSnap((prev) =>
+      prev.loading === unifiedAuthSnapshot.loading &&
+      isSameUnifiedUser(prev.user, unifiedAuthSnapshot.user)
+        ? prev
+        : unifiedAuthSnapshot,
+    );
+    const onUpdate = (next: UnifiedAuthStoreSnapshot) => {
+      setSnap(next);
     };
-
-    const unsub = onAuthStateChanged(auth, (fbUser) => {
-      if (fbUser && !fbUser.isAnonymous) {
-        const unified = toUnifiedUserFromFirebase(fbUser);
-        setUser(unified);
-      } else if (isTestAuthBypassActive()) {
-        setUser(TEST_BYPASS_USER);
-      } else {
-        setUser(null);
-      }
-      setLoading(false);
-    });
-
-    window.addEventListener("mp-site-auth-updated", syncLocalSession);
-    window.addEventListener("mp-tiktok-link-updated", syncLocalSession);
-    window.addEventListener("mp-tiktok-avatar-updated", syncLocalSession);
-    window.addEventListener(CLOUD_HYDRATED_EVENT, syncLocalSession);
-    window.addEventListener("storage", syncLocalSession);
+    unifiedAuthSubscribers.add(onUpdate);
     return () => {
-      unsub();
-      window.removeEventListener("mp-site-auth-updated", syncLocalSession);
-      window.removeEventListener("mp-tiktok-link-updated", syncLocalSession);
-      window.removeEventListener("mp-tiktok-avatar-updated", syncLocalSession);
-      window.removeEventListener(CLOUD_HYDRATED_EVENT, syncLocalSession);
-      window.removeEventListener("storage", syncLocalSession);
+      unifiedAuthSubscribers.delete(onUpdate);
     };
   }, []);
 
-  return { user, loading, authReady: !loading };
+  return { user: snap.user, loading: snap.loading, authReady: !snap.loading };
 }
 
 export function isVerifiedRegisteredUser(

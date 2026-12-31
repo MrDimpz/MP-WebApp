@@ -597,6 +597,11 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     ]
   );
 
+  const handleRevealRef = useRef(handleReveal);
+  handleRevealRef.current = handleReveal;
+  const handlePlayCurrentRef = useRef(handlePlayCurrent);
+  handlePlayCurrentRef.current = handlePlayCurrent;
+
   // Always start the live player guess countdown whenever the active intro clip hits its duration limit
   useEffect(() => {
     if (audioState.clipEndedCount === lastHandledClipEndRef.current) return;
@@ -953,7 +958,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     if (!isTikTokMode || !settings.heardleMode || isRevealed || firstCorrectDelayLeft === null) return;
     if (isFullClipActive) return;
     if (firstCorrectDelayLeft <= 0) {
-      handleReveal(true);
+      setFirstCorrectDelayLeft(null);
+      handleRevealRef.current(true);
       return;
     }
     const timer = window.setTimeout(() => {
@@ -962,14 +968,10 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       if (next > 0) {
         playStudioFx('tick', settings.soundFxEnabled);
       }
-      if (next <= 0) {
-        handleReveal(true);
-      }
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [
     firstCorrectDelayLeft,
-    handleReveal,
     isFullClipActive,
     isRevealed,
     isTikTokMode,
@@ -983,7 +985,10 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     if (isFullClipActive || firstCorrectDelayLeft !== null) return;
     if (liveGuessLeft === null) return;
 
-    const handleZero = () => {
+    if (liveGuessLeft <= 0) {
+      // Transition state FIRST so an early return from play/reveal can never loop at 0
+      setLiveTimerPhase('ended');
+      setLiveGuessLeft(null);
       if (
         isTikTokMode &&
         settings.heardleMode &&
@@ -993,14 +998,10 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         const idx = CLIP_OPTIONS.indexOf(clipDuration);
         const nextDur = CLIP_OPTIONS[Math.min(CLIP_OPTIONS.length - 1, idx + 1)] ?? 30;
         setClipDuration(nextDur);
-        void handlePlayCurrent(nextDur);
+        void handlePlayCurrentRef.current(nextDur);
         return;
       }
-      handleReveal(true);
-    };
-
-    if (liveGuessLeft <= 0) {
-      handleZero();
+      handleRevealRef.current(true);
       return;
     }
 
@@ -1010,16 +1011,11 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       if (next > 0 && next <= 5) {
         playStudioFx('tick', settings.soundFxEnabled);
       }
-      if (next <= 0) {
-        handleZero();
-      }
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [
     clipDuration,
     firstCorrectDelayLeft,
-    handlePlayCurrent,
-    handleReveal,
     isFullClipActive,
     isRevealed,
     isTikTokMode,
@@ -1166,12 +1162,16 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     tiktokSnapshot.vote.isOpen,
   ]);
 
+  const handleFinishVoteRef = useRef(handleFinishVote);
+  handleFinishVoteRef.current = handleFinishVote;
+
   // Next-Round Vote Countdown Timer effect (paused/overridden while playing full clip!)
   useEffect(() => {
     if (soloOnly || !tiktokSnapshot.vote.isOpen || voteSecondsLeft === null) return;
     if (isFullClipActive) return;
     if (voteSecondsLeft <= 0) {
-      handleFinishVote();
+      setVoteSecondsLeft(null);
+      handleFinishVoteRef.current();
       return;
     }
     const timer = window.setTimeout(() => {
@@ -1180,13 +1180,9 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       if (next > 0 && next <= 5) {
         playStudioFx('tick', settings.soundFxEnabled);
       }
-      if (next <= 0) {
-        handleFinishVote();
-      }
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [
-    handleFinishVote,
     isFullClipActive,
     settings.soundFxEnabled,
     soloOnly,

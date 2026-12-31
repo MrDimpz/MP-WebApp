@@ -28,32 +28,67 @@ interface CacheEntry {
 
 type CacheMap = Record<string, CacheEntry>;
 
+let memoryCache: CacheMap | null = null;
+let saveCacheTimer: number | null = null;
+
 function loadCache(): CacheMap {
+  if (memoryCache !== null) return memoryCache;
   try {
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as CacheMap;
+    if (!raw) {
+      memoryCache = {};
+      return memoryCache;
+    }
+    const parsed = JSON.parse(raw) as CacheMap;
+    memoryCache = parsed && typeof parsed === 'object' ? parsed : {};
+    return memoryCache;
   } catch {
-    return {};
+    memoryCache = {};
+    return memoryCache;
   }
 }
 
-function saveCache(cache: CacheMap): void {
+function flushCacheToStorage(): void {
+  if (saveCacheTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(saveCacheTimer);
+    saveCacheTimer = null;
+  }
+  if (!memoryCache) return;
   try {
-    const keys = Object.keys(cache);
+    const keys = Object.keys(memoryCache);
     if (keys.length > MAX_CACHE_ENTRIES) {
-      const sorted = keys.sort((a, b) => (cache[a]?.timestamp ?? 0) - (cache[b]?.timestamp ?? 0));
+      const sorted = keys.sort(
+        (a, b) => (memoryCache?.[a]?.timestamp ?? 0) - (memoryCache?.[b]?.timestamp ?? 0)
+      );
       for (let i = 0; i < keys.length - MAX_CACHE_ENTRIES; i++) {
-        delete cache[sorted[i]];
+        delete memoryCache[sorted[i]];
       }
     }
-    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(cache));
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(memoryCache));
   } catch {
     // Ignore quota errors cleanly
   }
 }
 
+function saveCache(cache: CacheMap): void {
+  memoryCache = cache;
+  if (typeof window === 'undefined') {
+    flushCacheToStorage();
+    return;
+  }
+  if (saveCacheTimer !== null) return;
+  saveCacheTimer = window.setTimeout(() => {
+    saveCacheTimer = null;
+    flushCacheToStorage();
+  }, 2000);
+}
+
 export function clearITunesCache(): void {
+  if (saveCacheTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(saveCacheTimer);
+    saveCacheTimer = null;
+  }
+  memoryCache = {};
   try {
     localStorage.removeItem(CACHE_STORAGE_KEY);
   } catch {
@@ -442,6 +477,9 @@ export async function runSequentialTrackLookup(
 
     if (!outcome.fromCache && i < queue.length - 1) {
       await sleep(Math.max(250, delayMs));
+    } else if (outcome.fromCache && i % 5 === 4 && i < queue.length - 1) {
+      // Yield back to the browser event loop during rapid cache hits so timers and audio stay smooth
+      await sleep(16);
     }
   }
 

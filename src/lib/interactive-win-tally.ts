@@ -37,13 +37,35 @@ function getStorageKey(gameId: string): string {
   return `${STORAGE_PREFIX}${gameId}`;
 }
 
+const winTallyMemoryCache = new Map<string, WinTallyMap>();
+let winTallyStorageHooked = false;
+
+function ensureWinTallyStorageListener(): void {
+  if (winTallyStorageHooked || typeof window === 'undefined') return;
+  winTallyStorageHooked = true;
+  window.addEventListener('storage', (e) => {
+    if (e.key && e.key.startsWith(STORAGE_PREFIX)) {
+      winTallyMemoryCache.delete(e.key.slice(STORAGE_PREFIX.length));
+    }
+  });
+}
+
 function readMap(gameId: string): WinTallyMap {
+  ensureWinTallyStorageListener();
+  const cached = winTallyMemoryCache.get(gameId);
+  if (cached) return cached;
   try {
     const raw = window.localStorage.getItem(getStorageKey(gameId));
-    if (!raw) return {};
+    if (!raw) {
+      const empty: WinTallyMap = {};
+      winTallyMemoryCache.set(gameId, empty);
+      return empty;
+    }
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
-      return parsed as WinTallyMap;
+      const map = parsed as WinTallyMap;
+      winTallyMemoryCache.set(gameId, map);
+      return map;
     }
   } catch {
     // ignore storage errors
@@ -52,6 +74,7 @@ function readMap(gameId: string): WinTallyMap {
 }
 
 function writeMap(gameId: string, map: WinTallyMap): void {
+  winTallyMemoryCache.set(gameId, { ...map });
   try {
     window.localStorage.setItem(getStorageKey(gameId), JSON.stringify(map));
   } catch {

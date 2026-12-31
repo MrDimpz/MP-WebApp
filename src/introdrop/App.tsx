@@ -28,6 +28,7 @@ import type {
   GameSettings,
   IntroDropOverlaySnapshot,
   QuizPack,
+  QuizTrack,
   RoundResult,
   ToastNotice,
 } from './types/quiz';
@@ -105,6 +106,8 @@ export default function IntroDropApp() {
     total: number;
     label: string;
   } | null>(null);
+  const activePackRef = useRef(activePack);
+  activePackRef.current = activePack;
   const fetchAbortRef = useRef<AbortController | null>(null);
   const autoFetchedInitialRef = useRef(false);
 
@@ -235,7 +238,7 @@ export default function IntroDropApp() {
 
   const startBatchFetch = useCallback(
     async (packOverride?: QuizPack) => {
-      const targetPack = packOverride ?? activePack;
+      const targetPack = packOverride ?? activePackRef.current;
       const needsLookup = targetPack.tracks.filter(
         (t) => t.status !== 'matched' || !t.selectedMatch?.previewUrl
       );
@@ -250,6 +253,47 @@ export default function IntroDropApp() {
       setIsBatchFetching(true);
       setBatchProgress({ completed: 0, total: needsLookup.length, label: 'Loading audio clips…' });
 
+      // Coalesce background track patches so active gameplay & answer timers are not thrashed by 100+ re-renders
+      const pendingPatches = new Map<string, Partial<QuizTrack>>();
+      let flushTimer: number | null = null;
+      let lastProgressAt = 0;
+      let hasUnlockedPlayable = targetPack.tracks.some((t) => Boolean(t.selectedMatch?.previewUrl));
+
+      const flushPendingPatches = () => {
+        if (flushTimer !== null) {
+          window.clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        if (pendingPatches.size === 0) return;
+        const batch = new Map(pendingPatches);
+        pendingPatches.clear();
+        setActivePack((prev) => {
+          if (prev.id !== targetPack.id) return prev;
+          return {
+            ...prev,
+            tracks: prev.tracks.map((t) => {
+              const p = batch.get(t.id);
+              return p ? { ...t, ...p } : t;
+            }),
+          };
+        });
+        if (targetPack.isTemporary) {
+          setTempPacks((prev) =>
+            prev.map((tp) =>
+              tp.id === targetPack.id
+                ? {
+                    ...tp,
+                    tracks: tp.tracks.map((t) => {
+                      const p = batch.get(t.id);
+                      return p ? { ...t, ...p } : t;
+                    }),
+                  }
+                : tp
+            )
+          );
+        }
+      };
+
       try {
         const outcome = await runSequentialTrackLookup(
           targetPack.tracks,
@@ -258,30 +302,33 @@ export default function IntroDropApp() {
           {
             signal: controller.signal,
             onProgress: (completed, total, label) => {
-              setBatchProgress({ completed, total, label });
+              const now = Date.now();
+              if (!hasUnlockedPlayable || completed >= total || now - lastProgressAt >= 500) {
+                lastProgressAt = now;
+                setBatchProgress({ completed, total, label });
+              }
             },
             onTrackUpdate: (trackId, patch) => {
-              setActivePack((prev) => ({
-                ...prev,
-                tracks: prev.tracks.map((t) => (t.id === trackId ? { ...t, ...patch } : t)),
-              }));
-              if (targetPack.isTemporary) {
-                setTempPacks((prev) =>
-                  prev.map((tp) =>
-                    tp.id === targetPack.id
-                      ? {
-                          ...tp,
-                          tracks: tp.tracks.map((t) =>
-                            t.id === trackId ? { ...t, ...patch } : t
-                          ),
-                        }
-                      : tp
-                  )
-                );
+              // Skip transient 'searching' updates once the pack already has playable songs
+              if (hasUnlockedPlayable && patch.status === 'searching' && !patch.selectedMatch) {
+                return;
+              }
+              const prevPatch = pendingPatches.get(trackId);
+              pendingPatches.set(trackId, prevPatch ? { ...prevPatch, ...patch } : patch);
+
+              if (!hasUnlockedPlayable && patch.selectedMatch?.previewUrl) {
+                hasUnlockedPlayable = true;
+                flushPendingPatches();
+                return;
+              }
+              if (flushTimer === null) {
+                flushTimer = window.setTimeout(flushPendingPatches, 650);
               }
             },
           }
         );
+
+        flushPendingPatches();
 
         if (!outcome.cancelled) {
           notify(
@@ -292,6 +339,7 @@ export default function IntroDropApp() {
           );
         }
       } finally {
+        flushPendingPatches();
         if (fetchAbortRef.current === controller) {
           fetchAbortRef.current = null;
           setIsBatchFetching(false);
@@ -299,12 +347,12 @@ export default function IntroDropApp() {
         }
       }
     },
-    [activePack, notify, settings.country, settings.fetchDelayMs]
+    [notify, settings.country, settings.fetchDelayMs]
   );
 
   const handleRefreshTrackPreview = useCallback(
     async (trackId: string): Promise<string | null> => {
-      const target = activePack.tracks.find((t) => t.id === trackId);
+      const target = activePackRef.current.tracks.find((t) => t.id === trackId);
       if (!target) return null;
       const outcome = await searchTrackOnITunes(
         target.queryArtist,
@@ -331,7 +379,7 @@ export default function IntroDropApp() {
       }
       return null;
     },
-    [activePack.tracks, settings.country]
+    [settings.country]
   );
 
   // Auto-fetch starter pack previews on first visit so user can immediately press Play
@@ -465,12 +513,19 @@ export default function IntroDropApp() {
     );
   }, []);
 
+  const handleGoToBuilder = useCallback(() => setActiveTab('builder'), []);
+  const handleGoToScoreboard = useCallback(() => setActiveTab('scoreboard'), []);
+  const handleSyncedOverlayState = useCallback((incoming: IntroDropOverlaySnapshot | null) => {
+    if (incoming) setSyncedOverlaySnapshot(incoming);
+  }, []);
+
   // Quantize overlay audio progress/elapsed (~2Hz) so Socket.IO & BroadcastChannel aren't flooded during clip playback
   const quantizedAudioProgress = Math.round(audioEngine.state.progress * 20) / 20;
   const quantizedAudioElapsed = Math.round(audioEngine.state.elapsed * 2) / 2;
 
   // Build real-time overlay snapshot for TikTok LIVE Studio
-  const localOverlaySnapshot = useMemo<IntroDropOverlaySnapshot>(() => {
+  const localOverlaySnapshot = useMemo<IntroDropOverlaySnapshot | null>(() => {
+    if (isOverlay) return null;
     const snap = tiktokQuiz.snapshot;
     return {
       packName: activePack.name,
@@ -538,6 +593,7 @@ export default function IntroDropApp() {
     activePack.name,
     audioEngine.state.isLoading,
     audioEngine.state.isPlaying,
+    isOverlay,
     quantizedAudioElapsed,
     quantizedAudioProgress,
     sessionScore,
@@ -560,9 +616,7 @@ export default function IntroDropApp() {
     channel: overlayConfig.channel,
     isOverlay,
     localState: isOverlay ? null : localOverlaySnapshot,
-    onSyncedState: (incoming) => {
-      if (incoming) setSyncedOverlaySnapshot(incoming);
-    },
+    onSyncedState: handleSyncedOverlayState,
   });
 
   // Broadcast Overlay Mode
@@ -666,8 +720,8 @@ export default function IntroDropApp() {
             onSetClipDuration={audioEngine.setClipDuration}
             onRefreshTrackPreview={handleRefreshTrackPreview}
             onSelectPack={handleSelectPack}
-            onGoToBuilder={() => setActiveTab('builder')}
-            onGoToScoreboard={() => setActiveTab('scoreboard')}
+            onGoToBuilder={handleGoToBuilder}
+            onGoToScoreboard={handleGoToScoreboard}
             onOpenAllTime={handleOpenAllTime}
             onShufflePack={handleShufflePack}
             sessionScore={sessionScore}
@@ -773,7 +827,7 @@ export default function IntroDropApp() {
           {toasts.map((t) => (
             <div
               key={t.id}
-              className={`px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-bold flex items-center justify-between gap-3 backdrop-blur-md ${
+              className={`px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-bold flex items-center justify-between gap-3 ${
                 t.tone === 'success'
                   ? 'bg-emerald-950/90 border-emerald-400/50 text-emerald-100'
                   : t.tone === 'warning'

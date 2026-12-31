@@ -793,6 +793,58 @@ export function resolvePlayerAvatarLoadout(params: {
   );
 }
 
+let avatarLoadoutBusStarted = false;
+const avatarLoadoutBusSubscribers = new Set<() => void>();
+let lastVisibilityRefreshAt = 0;
+
+function isSamePlayerLoadout(
+  a: PlayerLoadout | null,
+  b: PlayerLoadout | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.hat === b.hat &&
+    a.trail === b.trail &&
+    a.elimEffect === b.elimEffect &&
+    (a.tombstone || 'classic_stone') === (b.tombstone || 'classic_stone')
+  );
+}
+
+function ensureAvatarLoadoutBusStarted(): void {
+  if (avatarLoadoutBusStarted || typeof window === 'undefined') return;
+  avatarLoadoutBusStarted = true;
+
+  let scheduled = false;
+  const broadcast = () => {
+    if (scheduled) return;
+    scheduled = true;
+    window.setTimeout(() => {
+      scheduled = false;
+      avatarLoadoutBusSubscribers.forEach((cb) => cb());
+    }, 0);
+  };
+
+  const onVisibility = () => {
+    if (document.hidden) return;
+    const now = Date.now();
+    const uid = auth.currentUser?.uid;
+    if (uid && isUserCloudHydrated(uid) && now - lastVisibilityRefreshAt >= 15_000) {
+      lastVisibilityRefreshAt = now;
+      void refreshWbrCosmeticsBucketFromCloud({ force: false });
+    }
+    broadcast();
+  };
+
+  window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, broadcast);
+  window.addEventListener(CLOUD_HYDRATED_EVENT, broadcast);
+  window.addEventListener('mp-registered-users-updated', broadcast);
+  window.addEventListener('mp-tiktok-link-updated', broadcast);
+  window.addEventListener('mp-site-auth-updated', broadcast);
+  window.addEventListener('storage', broadcast);
+  document.addEventListener('visibilitychange', onVisibility);
+}
+
 export function usePlayerAvatarLoadout(params: {
   uid?: string | null;
   handle?: string | null;
@@ -811,38 +863,21 @@ export function usePlayerAvatarLoadout(params: {
 
   useEffect(() => {
     if (hideCosmetics) {
-      setLoadout(null);
+      setLoadout((prev) => (prev === null ? prev : null));
       return;
     }
     ensurePublicLoadoutsLoaded();
+    ensureAvatarLoadoutBusStarted();
     const sync = () => {
-      setLoadout(compute());
-    };
-    const onVisibility = () => {
-      if (document.hidden) return;
-      if (currentAuthUser?.uid && isUserCloudHydrated(currentAuthUser.uid)) {
-        void refreshWbrCosmeticsBucketFromCloud({ force: false });
-      }
-      sync();
+      const next = compute();
+      setLoadout((prev) => (isSamePlayerLoadout(prev, next) ? prev : next));
     };
     sync();
-    window.addEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
-    window.addEventListener(CLOUD_HYDRATED_EVENT, sync);
-    window.addEventListener('mp-registered-users-updated', sync);
-    window.addEventListener('mp-tiktok-link-updated', sync);
-    window.addEventListener('mp-site-auth-updated', sync);
-    window.addEventListener('storage', sync);
-    document.addEventListener('visibilitychange', onVisibility);
+    avatarLoadoutBusSubscribers.add(sync);
     return () => {
-      window.removeEventListener(WBR_COSMETICS_UPDATED_EVENT, sync);
-      window.removeEventListener(CLOUD_HYDRATED_EVENT, sync);
-      window.removeEventListener('mp-registered-users-updated', sync);
-      window.removeEventListener('mp-tiktok-link-updated', sync);
-      window.removeEventListener('mp-site-auth-updated', sync);
-      window.removeEventListener('storage', sync);
-      document.removeEventListener('visibilitychange', onVisibility);
+      avatarLoadoutBusSubscribers.delete(sync);
     };
-  }, [compute, hideCosmetics, currentAuthUser?.uid]);
+  }, [compute, hideCosmetics]);
 
   return loadout;
 }

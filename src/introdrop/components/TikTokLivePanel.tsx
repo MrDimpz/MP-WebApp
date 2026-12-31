@@ -25,7 +25,7 @@ import {
   hydrateInteractiveAllTimeFromMysql,
   subscribeInteractiveAllTime,
 } from '@/lib/interactive-all-time';
-import type { TikTokRoomSnapshot, TikTokScoringConfig } from '../types/tiktok';
+import type { TikTokChatMessage, TikTokRoomSnapshot, TikTokScoringConfig } from '../types/tiktok';
 import type { LiveTimerPhase } from '../types/quiz';
 
 interface TikTokLivePanelProps {
@@ -62,7 +62,7 @@ const SpeedBonusReadout: React.FC<{
     setElapsedTick(Date.now() - startedAt);
     const id = window.setInterval(() => {
       setElapsedTick(Date.now() - startedAt);
-    }, 500);
+    }, 1000);
     return () => window.clearInterval(id);
   }, [isOpen, startedAt]);
 
@@ -81,6 +81,55 @@ const SpeedBonusReadout: React.FC<{
     </span>
   );
 });
+
+const ChatFeedRow: React.FC<{ msg: TikTokChatMessage }> = React.memo(({ msg }) => (
+  <div
+    className={`flex items-start gap-2 p-2 rounded-xl border text-xs transition-colors ${
+      msg.isCorrect
+        ? 'bg-emerald-500/15 border-emerald-400/40'
+        : msg.isClose
+          ? 'bg-[#F6C915]/10 border-[#F6C915]/35'
+          : 'bg-[#23063A]/55 border-[#D4A437]/10'
+    }`}
+  >
+    <DecoratedAvatar
+      handle={msg.uniqueId}
+      displayName={msg.nickname}
+      src={msg.avatarUrl}
+      sizeClass="w-7 h-7"
+      className="shrink-0 mt-0.5"
+    />
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="font-bold text-[#FFE47A] truncate">
+          {msg.nickname}
+          {msg.source === 'local' && (
+            <span className="ml-1 text-[9px] uppercase tracking-wider text-[#B89FD4] font-semibold">
+              (test)
+            </span>
+          )}
+        </span>
+        {msg.isCorrect && msg.pointsAwarded ? (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 text-[10px] font-black font-mono shrink-0">
+            <CheckCircle2 className="w-3 h-3" />
+            #{msg.rank} +{msg.pointsAwarded}
+          </span>
+        ) : msg.isClose ? (
+          <span className="px-1.5 py-0.5 rounded bg-[#F6C915]/20 text-[#FFE47A] text-[10px] font-bold shrink-0">
+            Close!
+          </span>
+        ) : null}
+      </div>
+      <p
+        className={`text-xs break-words mt-0.5 ${
+          msg.masked ? 'italic text-emerald-200' : 'text-[#F5F3F7]'
+        }`}
+      >
+        {msg.displayComment}
+      </p>
+    </div>
+  </div>
+));
 
 export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = React.memo(({
   snapshot,
@@ -338,55 +387,7 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = React.memo(({
                 </p>
               </div>
             ) : (
-              snapshot.chatFeed.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex items-start gap-2 p-2 rounded-xl border text-xs transition-colors ${
-                    msg.isCorrect
-                      ? 'bg-emerald-500/15 border-emerald-400/40'
-                      : msg.isClose
-                        ? 'bg-[#F6C915]/10 border-[#F6C915]/35'
-                        : 'bg-[#23063A]/55 border-[#D4A437]/10'
-                  }`}
-                >
-                  <DecoratedAvatar
-                    handle={msg.uniqueId}
-                    displayName={msg.nickname}
-                    src={msg.avatarUrl}
-                    sizeClass="w-7 h-7"
-                    className="shrink-0 mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-bold text-[#FFE47A] truncate">
-                        {msg.nickname}
-                        {msg.source === 'local' && (
-                          <span className="ml-1 text-[9px] uppercase tracking-wider text-[#B89FD4] font-semibold">
-                            (test)
-                          </span>
-                        )}
-                      </span>
-                      {msg.isCorrect && msg.pointsAwarded ? (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 text-[10px] font-black font-mono shrink-0">
-                          <CheckCircle2 className="w-3 h-3" />
-                          #{msg.rank} +{msg.pointsAwarded}
-                        </span>
-                      ) : msg.isClose ? (
-                        <span className="px-1.5 py-0.5 rounded bg-[#F6C915]/20 text-[#FFE47A] text-[10px] font-bold shrink-0">
-                          Close!
-                        </span>
-                      ) : null}
-                    </div>
-                    <p
-                      className={`text-xs break-words mt-0.5 ${
-                        msg.masked ? 'italic text-emerald-200' : 'text-[#F5F3F7]'
-                      }`}
-                    >
-                      {msg.displayComment}
-                    </p>
-                  </div>
-                </div>
-              ))
+              snapshot.chatFeed.map((msg) => <ChatFeedRow key={msg.id} msg={msg} />)
             )}
             <div ref={chatEndRef} />
           </>
