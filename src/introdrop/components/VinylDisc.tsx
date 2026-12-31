@@ -13,7 +13,7 @@ interface VinylDiscProps {
   sizeClass?: string;
 }
 
-export const VinylDisc: React.FC<VinylDiscProps> = ({
+export const VinylDisc: React.FC<VinylDiscProps> = React.memo(({
   isPlaying,
   isRevealed,
   artworkUrl,
@@ -43,7 +43,7 @@ export const VinylDisc: React.FC<VinylDiscProps> = ({
       <div
         className={`relative ${sizeClasses} mx-auto shrink-0 introdrop-stage-reveal select-none`}
       >
-        <div className="absolute -inset-1.5 sm:-inset-2 rounded-2xl bg-gradient-to-tr from-[#F6C915]/30 via-[#A855F7]/25 to-[#FFE47A]/30 blur-lg opacity-85" />
+        <div className="absolute -inset-1.5 sm:-inset-2 rounded-2xl bg-gradient-to-tr from-[#F6C915]/25 via-[#A855F7]/20 to-[#FFE47A]/25 opacity-85" />
         <div className="relative w-full h-full rounded-2xl overflow-hidden border-2 border-[#F6C915]/75 bg-[#1B052E] shadow-[0_14px_34px_rgba(0,0,0,0.55)]">
           {artworkUrl && !imgFailed ? (
             <img
@@ -78,13 +78,16 @@ export const VinylDisc: React.FC<VinylDiscProps> = ({
     <div
       className={`relative ${sizeClasses} mx-auto shrink-0 select-none flex items-center justify-center`}
     >
-      {/* Ambient gold/plum aura */}
+      {/* Ambient gold/plum aura (zero CSS filter blur for smooth OBS/TikTok LIVE Studio compositing) */}
       <div
-        className={`absolute -inset-2 sm:-inset-2.5 rounded-full transition-opacity duration-500 blur-lg sm:blur-xl ${
-          isPlaying
-            ? 'opacity-90 bg-gradient-to-tr from-[#F6C915]/35 via-[#A855F7]/30 to-[#FFE47A]/35'
-            : 'opacity-45 bg-gradient-to-tr from-[#D4A437]/20 via-[#5B1F8B]/20 to-transparent'
+        className={`absolute -inset-3 rounded-full transition-opacity duration-500 pointer-events-none ${
+          isPlaying ? 'opacity-90' : 'opacity-45'
         }`}
+        style={{
+          background: isPlaying
+            ? 'radial-gradient(circle, rgba(246,201,21,0.28) 0%, rgba(168,85,247,0.16) 52%, transparent 72%)'
+            : 'radial-gradient(circle, rgba(212,164,55,0.16) 0%, rgba(91,31,139,0.12) 52%, transparent 72%)',
+        }}
       />
 
       {/* Spinning vinyl platter */}
@@ -147,4 +150,4 @@ export const VinylDisc: React.FC<VinylDiscProps> = ({
       </div>
     </div>
   );
-};
+});

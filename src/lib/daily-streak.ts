@@ -40,7 +40,8 @@ export type DailyStreakGameId =
   | 'flipgridint'
   | 'flipgrid'
   | 'introdrop'
-  | 'multiworm';
+  | 'multiworm'
+  | 'quizcity';
 
 export interface StoredGameStreak {
   solvedDates: string[];

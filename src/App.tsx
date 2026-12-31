@@ -112,6 +112,7 @@ const PointlessGamePage = lazyWithRetry(() => import('@/routes/pointless-game'))
 const FlipGridGamePage = lazyWithRetry(() => import('@/routes/flipgrid-game'));
 const IntroDropGamePage = lazyWithRetry(() => import('@/routes/introdrop-game'));
 const MultiWormGamePage = lazyWithRetry(() => import('@/routes/multiworm-game'));
+const QuizCityGamePage = lazyWithRetry(() => import('@/routes/quizcity-game'));
 const InteractiveOverlaysWallPage = lazyWithRetry(() => import('@/routes/interactive-overlays'));
 const PopupPage = lazyWithRetry(() => import('@/routes/popup'));
 const CakePingPage = lazyWithRetry(() => import('@/routes/cakeping'));
@@ -207,6 +208,8 @@ const STANDALONE_GAME_PATHS = new Set([
   '/interactive-games/introdrop/overlay',
   '/interactive-games/multiworm',
   '/interactive-games/multiworm/overlay',
+  '/interactive-games/quizcity',
+  '/interactive-games/quizcity/overlay',
   '/popup',
   '/popup/overlay',
   '/chat',
@@ -322,11 +325,14 @@ function AppShell() {
 
   const isEmbeddedOverlay =
     isOverlayRoute && new URLSearchParams(location.search).get('embed') === '1';
+  const isInteractiveGameRoute = location.pathname.startsWith('/interactive-games');
 
   if (isStandaloneGame) {
     return (
       <>
-        <ChristmasSnowfall disabled={isPopupRoute || isEmbeddedOverlay} />
+        <ChristmasSnowfall
+          disabled={isPopupRoute || isEmbeddedOverlay || isOverlayRoute || isInteractiveGameRoute}
+        />
         {!isPopupRoute && !isCakePingRoute && !isTtluRoute && !isChatRoute && <MobileHeaderDrawer />}
         <Suspense fallback={<RouteFallback transparent={isOverlayRoute} />}>
           <Routes>
@@ -416,6 +422,8 @@ function AppShell() {
           <Route path="/interactive-games/introdrop/overlay" element={<IntroDropGamePage />} />
           <Route path="/interactive-games/multiworm" element={<MultiWormGamePage />} />
           <Route path="/interactive-games/multiworm/overlay" element={<MultiWormGamePage />} />
+          <Route path="/interactive-games/quizcity" element={<QuizCityGamePage />} />
+          <Route path="/interactive-games/quizcity/overlay" element={<QuizCityGamePage />} />
           </Routes>
         </Suspense>
       </>
@@ -456,6 +464,7 @@ function AppShell() {
           <Route path="/interactive-games/flipgridint" element={<FlipGridGamePage />} />
           <Route path="/interactive-games/introdrop" element={<IntroDropGamePage />} />
           <Route path="/interactive-games/multiworm" element={<MultiWormGamePage />} />
+          <Route path="/interactive-games/quizcity" element={<QuizCityGamePage />} />
           <Route path="/solo-games" element={<SoloGamesPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />

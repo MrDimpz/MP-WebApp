@@ -495,10 +495,14 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     ]
   );
 
+  const audioStateRef = useRef(audioState);
+  audioStateRef.current = audioState;
+
   const handlePlayCurrent = useCallback(
     async (overrideDuration?: ClipDurationOption) => {
       if (!currentTrack || !currentMatch?.previewUrl) return;
       const dur = overrideDuration ?? clipDuration;
+      const latestAudio = audioStateRef.current;
 
       // Daily limit gate check when opening a fresh round
       const roundToken = `${pack.id}_${currentTrack.id}_${trackIndex}`;
@@ -508,8 +512,8 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       }
 
       if (
-        audioState.isPlaying &&
-        audioState.activeTrackId === currentTrack.id &&
+        latestAudio.isPlaying &&
+        latestAudio.activeTrackId === currentTrack.id &&
         overrideDuration === undefined
       ) {
         setIsPlayingFullClip(false);
@@ -518,11 +522,11 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       }
 
       if (
-        !audioState.isPlaying &&
-        audioState.activeTrackId === currentTrack.id &&
-        audioState.progress > 0 &&
-        audioState.progress < 0.98 &&
-        Math.abs(audioState.clipDuration - dur) < 0.05 &&
+        !latestAudio.isPlaying &&
+        latestAudio.activeTrackId === currentTrack.id &&
+        latestAudio.progress > 0 &&
+        latestAudio.progress < 0.98 &&
+        Math.abs(latestAudio.clipDuration - dur) < 0.05 &&
         overrideDuration === undefined
       ) {
         setIsPlayingFullClip(false);
@@ -573,10 +577,6 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
       });
     },
     [
-      audioState.activeTrackId,
-      audioState.clipDuration,
-      audioState.isPlaying,
-      audioState.progress,
       clipDuration,
       currentMatch,
       currentTrack,
@@ -633,18 +633,16 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
         defaultClipDuration: sec,
         heardleMode: false,
       });
-      if (currentTrack && audioState.activeTrackId === currentTrack.id) {
-        if (audioState.isPlaying) {
+      const latestAudio = audioStateRef.current;
+      if (currentTrack && latestAudio.activeTrackId === currentTrack.id) {
+        if (latestAudio.isPlaying) {
           onSetClipDuration?.(sec);
-        } else if (audioState.progress > 0 && audioState.progress < 1) {
+        } else if (latestAudio.progress > 0 && latestAudio.progress < 1) {
           onStopAudio();
         }
       }
     },
     [
-      audioState.activeTrackId,
-      audioState.isPlaying,
-      audioState.progress,
       currentTrack,
       onSetClipDuration,
       onStopAudio,
@@ -662,17 +660,15 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
     }
     onUpdateSettings(patch);
     setClipDuration(nextDuration);
-    if (currentTrack && audioState.activeTrackId === currentTrack.id) {
-      if (audioState.isPlaying) {
+    const latestAudio = audioStateRef.current;
+    if (currentTrack && latestAudio.activeTrackId === currentTrack.id) {
+      if (latestAudio.isPlaying) {
         onSetClipDuration?.(nextDuration);
-      } else if (audioState.progress > 0 && audioState.progress < 1) {
+      } else if (latestAudio.progress > 0 && latestAudio.progress < 1) {
         onStopAudio();
       }
     }
   }, [
-    audioState.activeTrackId,
-    audioState.isPlaying,
-    audioState.progress,
     currentTrack,
     onNotify,
     onSetClipDuration,

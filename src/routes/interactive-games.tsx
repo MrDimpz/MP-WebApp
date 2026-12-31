@@ -154,6 +154,12 @@ const INTERACTIVE_MOBILE_GAMES: MobileGameSelectorItem[] = [
     href: 'https://cascade.missingpiecepuzzles.fun/',
     thumbnail: '/cascade-website-thumbnail.svg',
   },
+  {
+    id: 'quizcity',
+    title: 'Quiz City',
+    to: '/interactive-games/quizcity',
+    thumbnail: '/quizcity-website-thumbnail.svg',
+  },
 ];
 
 export function InteractiveGamesPage() {
@@ -1354,6 +1360,59 @@ export function InteractiveGamesPage() {
                   <ArrowUpRight size={22} />
                 </span>
               </a>
+            </div>
+          </article>
+
+          <article className="game-card">
+            <div className="card-top">
+              <span className="category-label">
+                <span className="status-dot" /> NOW PLAYING
+              </span>
+              <div className="flex items-center gap-2">
+                {renderLimitBadge('quizcity')}
+                <span className="card-number">18 /</span>
+              </div>
+            </div>
+            <Link
+              to="/interactive-games/quizcity"
+              className="game-art game-art-thumb"
+              aria-label="Play Missing Piece: Quiz City 3D TikTok LIVE trivia city-builder"
+            >
+              <img
+                className="game-thumbnail"
+                loading="lazy"
+                decoding="async"
+                src="/quizcity-website-thumbnail.svg"
+                alt="Preview of Missing Piece: Quiz City 3D floating island skyline with interlocking puzzle-piece skyscrapers, golden fastest-answer crowns, blueprint grid, and A/B/C/D trivia overlay"
+              />
+            </Link>
+            <h3>Missing Piece: Quiz City</h3>
+            <p>
+              Build a living 3D puzzle-piece skyline live in TikTok chat! Viewers answer 520+
+              trivia questions (or your own custom packs) by typing <code>A</code>–<code>D</code>{' '}
+              or the full answer to claim plots and drop interlocking towers from cottages to
+              golden megatall spires across 4 3D themes (Blueprint, Cyberpunk, Medieval, Space
+              Colony), <code>16:9</code> / <code>9:16</code> / Chroma modes, and a synced LIVE
+              Studio Overlay.
+            </p>
+            <div className="mt-auto pt-2 flex items-center justify-between gap-2 flex-wrap">
+              <Link className="game-link" to="/interactive-games/quizcity">
+                Play Quiz City{' '}
+                <span>
+                  <ArrowUpRight size={22} />
+                </span>
+              </Link>
+              <div className="flex items-center gap-2 flex-wrap">
+                {renderAllTimeButton('quizcity', 'Quiz City')}
+                <LiveOverlayButton
+                  gameTitle="Quiz City"
+                  gameSlug="quizcity"
+                  streamerHandle={activeStreamer?.username}
+                  recommendedSize="1280 × 720 or 720 × 1280"
+                  label="LIVE Overlay"
+                  onRequireAuth={isRegisteredSignedIn ? undefined : () => openAuthModal('login')}
+                />
+              </div>
             </div>
           </article>
         </div>

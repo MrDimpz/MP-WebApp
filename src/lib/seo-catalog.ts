@@ -1112,6 +1112,28 @@ export const SEO_ROUTES: Record<string, RouteSeoMeta> = {
       { name: "MultiWorm Live", path: "/interactive-games/multiworm" },
     ],
   },
+  "/interactive-games/quizcity": {
+    canonicalPath: "/interactive-games/quizcity",
+    title: "Quiz City — 3D TikTok LIVE Trivia City-Builder | The Missing Piece",
+    description:
+      "Build a living 3D puzzle-piece city live in TikTok chat! Viewers answer 520+ trivia questions with A–D or text to snap interlocking 3D towers from cottages to golden megatall spires across 4 themes and synced LIVE Studio Overlays.",
+    keywords:
+      "quiz city, missing piece quiz city, 3d tiktok live trivia game, interactive city builder stream game, tiktok live quiz overlay, 3d puzzle skyline, the missing piece",
+    ogImagePath: "/quizcity-website-thumbnail.svg",
+    ogImageAlt: "Missing Piece: Quiz City 3D floating island skyline with colourful interlocking puzzle-piece skyscrapers, golden crown bonuses, and live trivia HUD",
+    robots: DEFAULT_ROBOTS,
+    heading: "Missing Piece: Quiz City — 3D Trivia City-Builder",
+    summary:
+      "Interactive 3D Three.js TikTok LIVE trivia city-builder where viewers answer A–D or text questions to claim plots and drop colourful interlocking puzzle-piece towers across 4 themes (Blueprint, Cyberpunk, Medieval, Space Colony) with 16:9, 9:16, and transparent chroma overlays.",
+    gameGenre: "Interactive Live 3D Trivia City-Builder",
+    isInteractive: true,
+    inLanguages: ["en"],
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Interactive Games", path: "/interactive-games" },
+      { name: "Quiz City", path: "/interactive-games/quizcity" },
+    ],
+  },
   "/about": {
     canonicalPath: "/about",
     title: "About The Missing Piece — Independent Puzzle Studio",
@@ -1462,6 +1484,7 @@ export function buildStructuredData(meta: RouteSeoMeta, origin = SITE_ORIGIN): R
           { "@type": "ListItem", position: 15, name: "FlipGrid Live", url: `${origin}/interactive-games/flipgrid` },
           { "@type": "ListItem", position: 16, name: "IntroDrop Live", url: `${origin}/interactive-games/introdrop` },
           { "@type": "ListItem", position: 17, name: "MultiWorm Live", url: `${origin}/interactive-games/multiworm` },
+          { "@type": "ListItem", position: 18, name: "Quiz City", url: `${origin}/interactive-games/quizcity` },
         ],
       },
     });

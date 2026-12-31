@@ -193,6 +193,15 @@ const INTERACTIVE_OVERLAY_SPECS: OverlayGameSpec[] = [
     virtualHeight: 760,
     sizeLabel: '715 × 760 · 1430 × 1520',
   },
+  {
+    id: 'quizcity',
+    title: 'Quiz City',
+    hostPath: '/interactive-games/quizcity',
+    overlaySlug: 'quizcity',
+    virtualWidth: 1280,
+    virtualHeight: 720,
+    sizeLabel: '1280 × 720 · 720 × 1280',
+  },
 ];
 
 interface ScaledOverlayStageProps {

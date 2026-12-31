@@ -46,7 +46,43 @@ interface TikTokLivePanelProps {
 
 type PanelSubTab = 'chat' | 'leaderboard' | 'rules';
 
-export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
+const SpeedBonusReadout: React.FC<{
+  isOpen: boolean;
+  startedAt: number | null;
+  speedWindowSec: number;
+  maxSpeedBonus: number;
+}> = React.memo(({ isOpen, startedAt, speedWindowSec, maxSpeedBonus }) => {
+  const [elapsedTick, setElapsedTick] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen || !startedAt) {
+      setElapsedTick(0);
+      return;
+    }
+    setElapsedTick(Date.now() - startedAt);
+    const id = window.setInterval(() => {
+      setElapsedTick(Date.now() - startedAt);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [isOpen, startedAt]);
+
+  if (!isOpen) {
+    return <span className="text-[#B89FD4]">Press Play to open chat guessing</span>;
+  }
+
+  const speedWindowMs = Math.max(1000, speedWindowSec * 1000);
+  const speedRatio = startedAt ? Math.max(0, 1 - elapsedTick / speedWindowMs) : 1;
+  const currentSpeedBonus = Math.round(maxSpeedBonus * speedRatio);
+
+  return (
+    <span className="font-semibold text-[#F5F3F7]">
+      Speed Bonus:{' '}
+      <span className="text-[#FFE47A] font-mono font-bold">+{currentSpeedBonus}</span>
+    </span>
+  );
+});
+
+export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = React.memo(({
   snapshot,
   onConnect,
   onDisconnect,
@@ -65,7 +101,6 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
   const [usernameInput, setUsernameInput] = useState(snapshot.channelUsername || '');
   const [simUser, setSimUser] = useState('GuestViewer');
   const [simMessage, setSimMessage] = useState('');
-  const [elapsedTick, setElapsedTick] = useState(0);
   const [overallBoard, setOverallBoard] = useState<
     ReturnType<typeof getInteractiveAllTimeLeaderboard>
   >(() => getInteractiveAllTimeLeaderboard('introdrop', 'points'));
@@ -77,17 +112,6 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
       setUsernameInput(snapshot.channelUsername);
     }
   }, [snapshot.channelUsername, usernameInput]);
-
-  useEffect(() => {
-    if (!snapshot.round.isOpen || !snapshot.round.startedAt) {
-      setElapsedTick(0);
-      return;
-    }
-    const id = window.setInterval(() => {
-      setElapsedTick(Date.now() - (snapshot.round.startedAt ?? Date.now()));
-    }, 120);
-    return () => window.clearInterval(id);
-  }, [snapshot.round.isOpen, snapshot.round.startedAt]);
 
   const lastChatId = snapshot.chatFeed[snapshot.chatFeed.length - 1]?.id ?? '';
 
@@ -113,13 +137,6 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
 
   const isConnected = snapshot.connectionStatus === 'connected';
   const isConnecting = snapshot.connectionStatus === 'connecting';
-
-  const speedWindowMs = snapshot.config.speedWindowSec * 1000;
-  const speedRatio =
-    snapshot.round.isOpen && snapshot.round.startedAt
-      ? Math.max(0, 1 - elapsedTick / speedWindowMs)
-      : 1;
-  const currentSpeedBonus = Math.round(snapshot.config.maxSpeedBonus * speedRatio);
 
   const handleConnectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -233,14 +250,12 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
                 snapshot.round.isOpen ? 'text-[#F6C915]' : 'text-[#7A5999]'
               }`}
             />
-            {snapshot.round.isOpen ? (
-              <span className="font-semibold text-[#F5F3F7]">
-                Speed Bonus:{' '}
-                <span className="text-[#FFE47A] font-mono font-bold">+{currentSpeedBonus}</span>
-              </span>
-            ) : (
-              <span className="text-[#B89FD4]">Press Play to open chat guessing</span>
-            )}
+            <SpeedBonusReadout
+              isOpen={snapshot.round.isOpen}
+              startedAt={snapshot.round.startedAt}
+              speedWindowSec={snapshot.config.speedWindowSec}
+              maxSpeedBonus={snapshot.config.maxSpeedBonus}
+            />
           </div>
 
           {firstCorrectDelayLeft !== null ? (
@@ -694,4 +709,4 @@ export const TikTokLivePanel: React.FC<TikTokLivePanelProps> = ({
       </form>
     </div>
   );
-};
+});

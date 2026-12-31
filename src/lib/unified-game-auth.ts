@@ -106,7 +106,8 @@ export type InteractiveGameId =
   | "pointlessint"
   | "flipgridint"
   | "introdrop"
-  | "multiworm";
+  | "multiworm"
+  | "quizcity";
 
 export { OperationType, handleFirestoreError };
 export type { FirestoreErrorInfo };
@@ -250,6 +251,7 @@ export const INTERACTIVE_GAME_LABELS: Record<InteractiveGameId, string> = {
   flipgridint: "FlipGrid Live",
   introdrop: "IntroDrop Live",
   multiworm: "MultiWorm Live",
+  quizcity: "Quiz City",
 };
 
 const LOCAL_LEADERBOARD_STORAGE_KEY = "mp_unified_solo_leaderboards_v1";
@@ -2110,6 +2112,7 @@ export function creditInteractiveScoreByTikTokHandle(params: {
       flipgridint: 0,
       introdrop: 0,
       multiworm: 0,
+      quizcity: 0,
     },
     recentEvents: [],
     updatedAt: Date.now(),
@@ -2293,6 +2296,7 @@ export async function syncAndClaimViewerWalletForCurrentUser(options?: {
               flipgridint: 0,
               introdrop: 0,
               multiworm: 0,
+              quizcity: 0,
             },
             recentEvents: [],
             updatedAt: Date.now(),

@@ -24,6 +24,21 @@ export function playStudioFx(
   if (!ctx) return;
   const now = ctx.currentTime;
 
+  const wireAutoDisconnect = (osc: OscillatorNode, gain: GainNode) => {
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+      } catch {
+        // ignore
+      }
+      try {
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+  };
+
   try {
     if (type === 'correct') {
       const notes = [523.25, 659.25, 783.99];
@@ -37,6 +52,7 @@ export function playStudioFx(
         gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.065 + 0.28);
         osc.connect(gain);
         gain.connect(ctx.destination);
+        wireAutoDisconnect(osc, gain);
         osc.start(now + i * 0.065);
         osc.stop(now + i * 0.065 + 0.3);
       });
@@ -51,6 +67,7 @@ export function playStudioFx(
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      wireAutoDisconnect(osc, gain);
       osc.start(now);
       osc.stop(now + 0.26);
     } else if (type === 'reveal') {
@@ -65,6 +82,7 @@ export function playStudioFx(
         gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.24);
         osc.connect(gain);
         gain.connect(ctx.destination);
+        wireAutoDisconnect(osc, gain);
         osc.start(now + i * 0.08);
         osc.stop(now + i * 0.08 + 0.26);
       });
@@ -78,6 +96,7 @@ export function playStudioFx(
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      wireAutoDisconnect(osc, gain);
       osc.start(now);
       osc.stop(now + 0.08);
     }

@@ -188,33 +188,42 @@ export default function IntroDropApp() {
     }
   }, [isOverlay]);
 
+  const lastAdminRefreshAtRef = useRef<number>(0);
+
   useEffect(() => {
     if (isOverlay) return;
+    lastAdminRefreshAtRef.current = Date.now();
     void refreshAdminPacks();
     const onUpdated = () => {
+      lastAdminRefreshAtRef.current = Date.now();
       void refreshAdminPacks();
     };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshAdminPacks();
-      }
+    const onFocusOrVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastAdminRefreshAtRef.current < 60_000) return;
+      lastAdminRefreshAtRef.current = now;
+      void refreshAdminPacks();
     };
     window.addEventListener(INTRODROP_ADMIN_PACKS_UPDATED_EVENT, onUpdated);
-    window.addEventListener('focus', onUpdated);
-    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
     return () => {
       window.removeEventListener(INTRODROP_ADMIN_PACKS_UPDATED_EVENT, onUpdated);
-      window.removeEventListener('focus', onUpdated);
-      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [isOverlay, refreshAdminPacks]);
 
-  // Persist active pack snapshot ONLY for permanent packs (never persist temporary streamer playlists)
+  // Debounced persistence of active pack snapshot (prevents 50+ synchronous JSON.stringify writes during batch sync)
   useEffect(() => {
     if (isOverlay) return;
     if (activePack.isTemporary || activePack.id.startsWith('temp-')) return;
-    saveActivePackId(activePack.id);
-    saveActivePackSnapshot(activePack);
+    const timer = window.setTimeout(() => {
+      saveActivePackId(activePack.id);
+      saveActivePackSnapshot(activePack);
+    }, 900);
+    return () => window.clearTimeout(timer);
   }, [activePack, isOverlay]);
 
   const cancelBatchFetch = useCallback(() => {
@@ -335,10 +344,13 @@ export default function IntroDropApp() {
     }
   }, [activePack, isOverlay, startBatchFetch]);
 
+  const stopAudio = audioEngine.stop;
+  const resetTikTokSessionStandings = tiktokQuiz.resetSessionStandings;
+
   const handleSelectPack = useCallback(
     (packId: string, autoFetch = true) => {
       cancelBatchFetch();
-      audioEngine.stop();
+      stopAudio();
       const found =
         tempPacks.find((p) => p.id === packId) ||
         adminPacks.find((p) => p.id === packId) ||
@@ -358,13 +370,13 @@ export default function IntroDropApp() {
         }
       }
     },
-    [adminPacks, audioEngine, cancelBatchFetch, startBatchFetch, tempPacks]
+    [adminPacks, cancelBatchFetch, startBatchFetch, stopAudio, tempPacks]
   );
 
   const handleAddTemporaryPack = useCallback(
     (tempPack: QuizPack, autoFetch = true) => {
       cancelBatchFetch();
-      audioEngine.stop();
+      stopAudio();
       const normalized: QuizPack = prepareRandomizedPackOrder(
         {
           ...clonePack(tempPack),
@@ -385,7 +397,7 @@ export default function IntroDropApp() {
         void startBatchFetch(normalized);
       }
     },
-    [audioEngine, cancelBatchFetch, startBatchFetch]
+    [cancelBatchFetch, startBatchFetch, stopAudio]
   );
 
   const handleRemoveTemporaryPack = useCallback(
@@ -393,14 +405,14 @@ export default function IntroDropApp() {
       setTempPacks((prev) => prev.filter((p) => p.id !== packId));
       if (activePack.id === packId) {
         cancelBatchFetch();
-        audioEngine.stop();
+        stopAudio();
         const fallback = adminPacks[0] ?? STARTER_PACKS[0];
         setActivePack(prepareRandomizedPackOrder(clonePack(fallback), false));
         setRoundSeed((s) => s + 1);
       }
       notify('Removed temporary playlist.', 'info');
     },
-    [activePack.id, adminPacks, audioEngine, cancelBatchFetch, notify]
+    [activePack.id, adminPacks, cancelBatchFetch, notify, stopAudio]
   );
 
   const combinedSavedAndTempPacks = useMemo(
@@ -411,9 +423,9 @@ export default function IntroDropApp() {
   const handleShufflePack = useCallback(() => {
     setActivePack((prev) => prepareRandomizedPackOrder(prev, false));
     setRoundSeed((s) => s + 1);
-    tiktokQuiz.resetSessionStandings();
+    resetTikTokSessionStandings();
     notify('Dealt a fresh shuffled round of up to 10 songs & reset Session Board.', 'info');
-  }, [notify, tiktokQuiz]);
+  }, [notify, resetTikTokSessionStandings]);
 
   const handleRecordRoundResult = useCallback((res: RoundResult) => {
     setResults((prev) => [...prev, res]);
@@ -453,6 +465,10 @@ export default function IntroDropApp() {
     );
   }, []);
 
+  // Quantize overlay audio progress/elapsed (~2Hz) so Socket.IO & BroadcastChannel aren't flooded during clip playback
+  const quantizedAudioProgress = Math.round(audioEngine.state.progress * 20) / 20;
+  const quantizedAudioElapsed = Math.round(audioEngine.state.elapsed * 2) / 2;
+
   // Build real-time overlay snapshot for TikTok LIVE Studio
   const localOverlaySnapshot = useMemo<IntroDropOverlaySnapshot>(() => {
     const snap = tiktokQuiz.snapshot;
@@ -465,8 +481,8 @@ export default function IntroDropApp() {
       clipDuration: stageSync.clipDuration,
       isPlaying: audioEngine.state.isPlaying,
       isLoadingAudio: audioEngine.state.isLoading,
-      audioProgress: audioEngine.state.progress,
-      audioElapsed: audioEngine.state.elapsed,
+      audioProgress: quantizedAudioProgress,
+      audioElapsed: quantizedAudioElapsed,
       isRevealed: stageSync.isRevealed,
       roundOutcome: stageSync.roundOutcome,
       revealedTitle: stageSync.revealedTitle,
@@ -520,10 +536,10 @@ export default function IntroDropApp() {
     };
   }, [
     activePack.name,
-    audioEngine.state.elapsed,
     audioEngine.state.isLoading,
     audioEngine.state.isPlaying,
-    audioEngine.state.progress,
+    quantizedAudioElapsed,
+    quantizedAudioProgress,
     sessionScore,
     sessionStreak,
     settings.autoModeEnabled,
@@ -557,7 +573,7 @@ export default function IntroDropApp() {
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-[#160524] via-[#1B052E] to-[#11031D] text-[#F5F3F7] flex flex-col">
       {/* Branded Missing Piece Top Header */}
-      <header className="sticky top-0 z-30 bg-[#160524]/95 backdrop-blur-md border-b border-[#D4A437]/30 px-3 sm:px-5 py-2.5">
+      <header className="sticky top-0 z-30 bg-[#160524] border-b border-[#D4A437]/30 px-3 sm:px-5 py-2.5">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Back + Brand Identity */}
           <div className="flex items-center gap-2.5 min-w-0">

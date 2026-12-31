@@ -93,7 +93,8 @@ export function InteractiveStreamGate({
           gameSlug !== "pointlessint" &&
           gameSlug !== "flipgridint" &&
           gameSlug !== "introdrop" &&
-          gameSlug !== "multiworm" && (
+          gameSlug !== "multiworm" &&
+          gameSlug !== "quizcity" && (
             <OverlayAllTimeScoreboard gameId={gameSlug} variant="dock" />
           )}
         <OverlayAllTimeModalShowcase gameId={gameSlug} />

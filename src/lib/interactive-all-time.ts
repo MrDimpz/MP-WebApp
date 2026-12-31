@@ -171,6 +171,15 @@ export const INTERACTIVE_GAMES_META: InteractiveGameMeta[] = [
     winsLabel: 'Wins',
   },
   {
+    id: 'quizcity',
+    title: 'Quiz City',
+    shortTitle: 'Quiz City',
+    route: '/interactive-games/quizcity',
+    defaultSort: 'wins',
+    pointsLabel: 'Points',
+    winsLabel: 'Wins',
+  },
+  {
     id: 'lexi',
     title: 'Lexi Tiles',
     shortTitle: 'Lexi Tiles',

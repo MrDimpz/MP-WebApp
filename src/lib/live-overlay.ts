@@ -467,6 +467,11 @@ const VOLATILE_OVERLAY_TIMER_KEYS = new Set([
   'spawnedAt',
   'createdAt',
   'lastWordTimestamp',
+  'audioProgress',
+  'audioElapsed',
+  'liveGuessLeft',
+  'autoAdvanceLeft',
+  'firstCorrectDelayLeft',
 ]);
 
 function stripVolatileOverlayTimerFields(val: unknown, depth = 0): unknown {

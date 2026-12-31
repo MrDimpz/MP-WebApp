@@ -161,7 +161,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
       <div
         className={`relative flex-1 min-h-0 w-full flex flex-col rounded-2xl sm:rounded-3xl border-2 border-[#D4A437]/55 overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.65)] ${
           isTransparent
-            ? 'bg-[#071A12]/94 backdrop-blur-md'
+            ? 'bg-[#071A12]/96'
             : 'bg-gradient-to-b from-[#0E3121] via-[#092217] to-[#061710]'
         }`}
       >

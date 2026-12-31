@@ -36,19 +36,19 @@ export function ChristmasSnowfall({ disabled = false }: { disabled?: boolean }) 
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = 1;
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = 1;
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
 
-    const flakeCount = width < 768 ? 34 : 58;
+    const flakeCount = width < 768 ? 28 : 42;
     const flakes: Snowflake[] = Array.from({ length: flakeCount }, (_, i) => {
       const depth = (i % 3) / 2; // 0, 0.5, 1
       return {
@@ -76,7 +76,13 @@ export function ChristmasSnowfall({ disabled = false }: { disabled?: boolean }) 
         return;
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      const rawDtMs = now - lastTs;
+      if (rawDtMs < 32) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(0.06, Math.max(0.001, rawDtMs / 1000));
       lastTs = now;
       elapsed += dt;
 

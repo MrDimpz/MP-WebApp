@@ -11,7 +11,7 @@ interface AudioWaveformProps {
 
 const BAR_HEIGHTS = [34, 62, 48, 86, 56, 94, 42, 78, 66, 98, 52, 82, 46, 74, 58, 90, 40, 68, 50, 76];
 
-export const AudioWaveform: React.FC<AudioWaveformProps> = ({
+export const AudioWaveform: React.FC<AudioWaveformProps> = React.memo(({
   isPlaying,
   progress,
   elapsed,
@@ -44,7 +44,7 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = ({
                 isPlaying ? 'introdrop-eq-active' : ''
               } ${
                 isPassed
-                  ? 'bg-gradient-to-t from-[#D4A437] via-[#F6C915] to-[#FFE47A] shadow-[0_0_8px_rgba(246,201,21,0.45)]'
+                  ? 'bg-gradient-to-t from-[#D4A437] via-[#F6C915] to-[#FFE47A]'
                   : isPlaying
                     ? 'bg-[#A855F7]/75'
                     : 'bg-[#4E2375]/65'
@@ -75,4 +75,4 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = ({
       </div>
     </div>
   );
-};
+});

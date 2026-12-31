@@ -83,6 +83,7 @@ const ALLOWED_INTERACTIVE_GAMES = new Set([
   "flipgridint",
   "introdrop",
   "multiworm",
+  "quizcity",
   "lexi",
 ]);
 
