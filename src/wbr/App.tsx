@@ -2210,6 +2210,7 @@ export default function App() {
             gameMode={customRules.gameMode}
             raceElimPercent={customRules.raceElimPercent}
             timeRemaining={timeRemaining}
+            totalPhaseDuration={totalPhaseDuration}
             feedbackEvent={feedbackEvent}
             wordFlashes={wordFlashes}
             waveEliminatedPlayers={waveEliminatedPlayers}

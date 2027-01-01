@@ -82,3 +82,42 @@
   background: rgba(246, 201, 21, 0.38);
   border-radius: 9999px;
 }
+
+@keyframes wbrPromoShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  42%, 100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.wbr-promo-shimmer {
+  animation: wbrPromoShimmer 3.6s ease-in-out infinite;
+}
+
+@keyframes wbrPromoGlow {
+  0%, 100% {
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.52), 0 0 12px rgba(246, 201, 21, 0.32);
+  }
+  50% {
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6), 0 0 22px rgba(246, 201, 21, 0.62);
+  }
+}
+
+.wbr-promo-glow {
+  animation: wbrPromoGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes wbrPromoFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(6deg);
+  }
+}
+
+.wbr-promo-float {
+  animation: wbrPromoFloat 1.9s ease-in-out infinite;
+}

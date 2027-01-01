@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Crown, Flag, RotateCcw, Skull, Swords } from 'lucide-react';
+import { Crown, Flag, Globe, RotateCcw, ShoppingBag, Skull, Sparkles, Swords } from 'lucide-react';
 import { WinTallyBadge } from '@/components/interactive-games/win-tally-badge';
 import { DecoratedAvatar } from '@/components/decorated-avatar';
 import { SmoothMarquee } from '@/components/smooth-marquee';
@@ -16,6 +16,7 @@ interface PhysicsArenaCanvasProps {
   gameMode: GameMode;
   raceElimPercent: number;
   timeRemaining: number;
+  totalPhaseDuration: number;
   feedbackEvent: ArenaFeedbackEvent | null;
   wordFlashes: WordFlashEvent[];
   waveEliminatedPlayers: Player[];
@@ -32,6 +33,7 @@ export function PhysicsArenaCanvas({
   gameMode,
   raceElimPercent,
   timeRemaining,
+  totalPhaseDuration,
   feedbackEvent,
   wordFlashes,
   waveEliminatedPlayers,
@@ -435,17 +437,137 @@ export function PhysicsArenaCanvas({
         </div>
       )}
 
+      {/* Lobby Promo Banners: Shown for the first 50% of lobby time, then removed */}
+      {phase === 'LOBBY' &&
+        (totalPhaseDuration <= 0 || timeRemaining / totalPhaseDuration > 0.5) && (
+          <>
+            <div
+              className={`absolute z-30 flex justify-center pointer-events-none ${
+                isOverlay ? 'inset-x-4 top-3' : 'inset-x-3 top-2.5'
+              }`}
+            >
+              <div
+                className={`relative w-full rounded-2xl bg-gradient-to-r from-[#280744]/96 via-[#170428]/97 to-[#280744]/96 border-2 border-[#F6C915] text-center wbr-promo-glow ${
+                  isOverlay ? 'px-4 py-2.5 sm:py-3' : 'px-3 py-2 sm:py-2.5'
+                }`}
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-[14px]"
+                >
+                  <div className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#F6C915]/25 to-transparent wbr-promo-shimmer" />
+                </div>
+                <div
+                  className={`relative flex items-center justify-center gap-1.5 font-black uppercase tracking-[0.16em] text-[#67E8F9] leading-snug ${
+                    isOverlay
+                      ? 'text-[clamp(11px,2.1vw,15px)]'
+                      : 'text-[9.5px] sm:text-[10.5px]'
+                  }`}
+                >
+                  <Sparkles
+                    className={`text-[#F6C915] wbr-promo-float shrink-0 ${
+                      isOverlay ? 'w-4 h-4' : 'w-3 h-3'
+                    }`}
+                  />
+                  <span>PLAY FREE &amp; UPGRADE YOUR AVATAR</span>
+                  <Sparkles
+                    className={`text-[#F6C915] wbr-promo-float shrink-0 ${
+                      isOverlay ? 'w-4 h-4' : 'w-3 h-3'
+                    }`}
+                  />
+                </div>
+                <div
+                  className={`relative flex items-center justify-center ${
+                    isOverlay ? 'mt-1 gap-2.5' : 'mt-0.5 gap-1.5'
+                  }`}
+                >
+                  <Globe
+                    className={`text-[#F6C915] shrink-0 drop-shadow-[0_0_8px_rgba(246,201,21,0.75)] ${
+                      isOverlay ? 'w-6 h-6 sm:w-7 sm:h-7' : 'w-4 h-4 sm:w-[18px] sm:h-[18px]'
+                    }`}
+                  />
+                  <p
+                    className={`font-display font-black tracking-wide text-[#FFE066] leading-normal whitespace-nowrap [text-shadow:0_2px_6px_rgba(0,0,0,0.9),0_0_14px_rgba(246,201,21,0.55)] ${
+                      isOverlay
+                        ? 'text-[clamp(20px,4.5vw,32px)]'
+                        : 'text-[16px] sm:text-[19px]'
+                    }`}
+                  >
+                    missingpiecepuzzles.fun
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`absolute z-30 flex justify-center pointer-events-none ${
+                isOverlay
+                  ? knockedOutPlayers.length > 0
+                    ? 'inset-x-4 bottom-[86px]'
+                    : 'inset-x-4 bottom-[54px]'
+                  : knockedOutPlayers.length > 0
+                    ? 'inset-x-3 bottom-10'
+                    : 'inset-x-3 bottom-2.5'
+              }`}
+            >
+              <div
+                className={`relative w-full rounded-2xl bg-gradient-to-r from-[#34073E]/96 via-[#210533]/97 to-[#34073E]/96 border-2 border-[#F472B6]/90 text-center shadow-[0_8px_24px_rgba(0,0,0,0.55),0_0_16px_rgba(244,114,182,0.3)] ${
+                  isOverlay ? 'px-4 py-2.5 sm:py-3' : 'px-3 py-2 sm:py-2.5'
+                }`}
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-[14px]"
+                >
+                  <div className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/15 to-transparent wbr-promo-shimmer" />
+                </div>
+                <div
+                  className={`relative flex items-center justify-center ${
+                    isOverlay ? 'gap-2' : 'gap-1.5'
+                  }`}
+                >
+                  <ShoppingBag
+                    className={`text-[#F6C915] wbr-promo-float shrink-0 ${
+                      isOverlay ? 'w-5 h-5 sm:w-6 sm:h-6' : 'w-3.5 h-3.5 sm:w-4 sm:h-4'
+                    }`}
+                  />
+                  <p
+                    className={`font-black text-white leading-snug tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                      isOverlay
+                        ? 'text-[clamp(13px,2.5vw,19px)]'
+                        : 'text-[11px] sm:text-xs'
+                    }`}
+                  >
+                    Register &amp; link your{' '}
+                    <span className="text-[#67E8F9]">TikTok name</span> to buy items in the{' '}
+                    <span className="text-[#F6C915]">Avatar Shop</span>!
+                  </p>
+                </div>
+                <p
+                  className={`relative mt-1 font-extrabold uppercase tracking-[0.12em] text-[#F9A8D4] leading-snug ${
+                    isOverlay
+                      ? 'text-[clamp(10.5px,1.8vw,14px)]'
+                      : 'text-[9.5px] sm:text-[10.5px]'
+                  }`}
+                >
+                  Hats · Trails · Frames — Stand Out Live in the Arena!
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
       {/* Empty Lobby Helper Overlay */}
       {phase === 'LOBBY' && aliveCount === 0 && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-6 text-center">
-          <p className="font-display font-black text-2xl uppercase tracking-wide text-[#F6C915]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-6 py-20 text-center">
+          <p className="font-display font-black text-xl sm:text-2xl uppercase tracking-wide text-[#F6C915]">
             {waitingForStart
               ? 'LOBBY READY'
               : gameMode === 'RACE'
                 ? 'RACE TRACK OPEN'
                 : 'ARENA OPEN'}
           </p>
-          <p className="text-xs text-purple-200/85 mt-1 max-w-[245px]">
+          <p className="text-[11px] sm:text-xs text-purple-200/85 mt-1 max-w-[245px]">
             {waitingForStart
               ? 'Viewers can type in chat to join. Press Start when ready to launch the countdown.'
               : gameMode === 'RACE'
