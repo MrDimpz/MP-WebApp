@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   BroadcastMode,
+  CameraPose,
   CityThemeId,
   GamePhase,
   PieceDropCommand,
@@ -89,6 +90,7 @@ const MAX_PARTICLES = 260;
 export interface CityEngineCallbacks {
   onPieceLanded?: (level: number, isGolden: boolean) => void;
   onProjectedLabels?: (labels: ProjectedLabel[]) => void;
+  onCameraPoseChange?: (pose: CameraPose | null) => void;
 }
 
 export class QuizCityEngine {
@@ -129,6 +131,10 @@ export class QuizCityEngine {
   private phase: GamePhase = 'LOBBY';
   private userControlling = false;
   private userIdleTimer = 0;
+  private inspectMode = false;
+  private externalCameraPose: CameraPose | null = null;
+  private lastPoseEmitAt = 0;
+  private lastEmittedPoseKey = '';
   private autoOrbitAngle = Math.PI * 0.25;
   private focusTarget = new THREE.Vector3(0, 0.8, 0);
   private focusDistance = 22.5;
@@ -889,6 +895,28 @@ export class QuizCityEngine {
     for (const p of plots) {
       this.activePlotsMap.set(p.plotIndex, p);
     }
+
+    // Clear 3D buildings from any plot removed from state (e.g. bots cleared when LIVE connects)
+    for (const slot of this.plotSlots) {
+      if (!this.activePlotsMap.has(slot.plotIndex) && slot.builtLevel > 0) {
+        this.clearGroup(slot.builtGroup);
+        slot.builtLevel = 0;
+        slot.swayTrees = [];
+        slot.trophyGroup = null;
+        slot.beaconMeshes = [];
+        slot.spinRings = [];
+        slot.missingVisual.visible = true;
+      }
+    }
+
+    // Cancel any in-flight piece drop animations targeting removed plots
+    if (this.activeDrops.length > 0) {
+      this.activeDrops = this.activeDrops.filter((drop) => {
+        if (this.activePlotsMap.has(drop.slotIndex)) return true;
+        drop.obj.parent?.remove(drop.obj);
+        return false;
+      });
+    }
   }
 
   public resetCity(gridSize: 4 | 5) {
@@ -1058,6 +1086,66 @@ export class QuizCityEngine {
     slot.highlightOpacity = 0.95;
   }
 
+  public setInspectMode(enabled: boolean) {
+    if (this.inspectMode === enabled) return;
+    this.inspectMode = enabled;
+    if (enabled) {
+      // Hold current framing so the host can smoothly orbit, pan, zoom, and click towers
+      this.userControlling = true;
+      this.userIdleTimer = 0;
+      this.lastEmittedPoseKey = '';
+      this.emitCameraPose(true);
+    } else {
+      this.userControlling = false;
+      this.userIdleTimer = 0;
+      this.lastEmittedPoseKey = '';
+      this.callbacks.onCameraPoseChange?.(null);
+      this.resetCameraView();
+    }
+  }
+
+  public resetCameraView() {
+    const maxBuiltLevel = this.plotSlots.reduce(
+      (max, s) => Math.max(max, s.builtLevel),
+      0,
+    );
+    const maxH = getBuildingTopHeight(maxBuiltLevel);
+    const extraZoom = Math.max(0, (maxH - 4) * 0.85);
+    this.userControlling = false;
+    this.userIdleTimer = 0;
+    this.focusTarget.set(0, Math.min(1.3 + extraZoom * 0.28, 4.8), 0);
+    this.focusDistance = (this.gridSize === 5 ? 27 : 22.5) + extraZoom;
+    this.focusElevation = (this.gridSize === 5 ? 17.5 : 14.8) + extraZoom * 0.55;
+  }
+
+  public setExternalCameraPose(pose: CameraPose | null) {
+    this.externalCameraPose = pose;
+  }
+
+  private emitCameraPose(force = false) {
+    if (!this.callbacks.onCameraPoseChange || this.externalCameraPose) return;
+    const now = performance.now();
+    if (!force && now - this.lastPoseEmitAt < 140) return;
+
+    const r = (n: number) => Math.round(n * 100) / 100;
+    const pos: [number, number, number] = [
+      r(this.camera.position.x),
+      r(this.camera.position.y),
+      r(this.camera.position.z),
+    ];
+    const target: [number, number, number] = [
+      r(this.controls.target.x),
+      r(this.controls.target.y),
+      r(this.controls.target.z),
+    ];
+    const key = `${pos[0]},${pos[1]},${pos[2]}|${target[0]},${target[1]},${target[2]}`;
+    if (!force && key === this.lastEmittedPoseKey) return;
+
+    this.lastPoseEmitAt = now;
+    this.lastEmittedPoseKey = key;
+    this.callbacks.onCameraPoseChange({ pos, target });
+  }
+
   private handleResize() {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 1);
@@ -1069,16 +1157,61 @@ export class QuizCityEngine {
   }
 
   private updateCamera(dt: number) {
+    // When running as LIVE Overlay and host is actively inspecting the board, smoothly mirror host camera
+    if (this.externalCameraPose) {
+      const { pos, target } = this.externalCameraPose;
+      this.camera.position.x = THREE.MathUtils.damp(
+        this.camera.position.x,
+        pos[0],
+        7.5,
+        dt,
+      );
+      this.camera.position.y = THREE.MathUtils.damp(
+        this.camera.position.y,
+        pos[1],
+        7.5,
+        dt,
+      );
+      this.camera.position.z = THREE.MathUtils.damp(
+        this.camera.position.z,
+        pos[2],
+        7.5,
+        dt,
+      );
+      this.controls.target.x = THREE.MathUtils.damp(
+        this.controls.target.x,
+        target[0],
+        7.5,
+        dt,
+      );
+      this.controls.target.y = THREE.MathUtils.damp(
+        this.controls.target.y,
+        target[1],
+        7.5,
+        dt,
+      );
+      this.controls.target.z = THREE.MathUtils.damp(
+        this.controls.target.z,
+        target[2],
+        7.5,
+        dt,
+      );
+      this.controls.update();
+      return;
+    }
+
     if (this.userControlling) {
       this.userIdleTimer += dt;
-      if (this.userIdleTimer > 10) {
+      // Hold manual control indefinitely while host is inspecting the board
+      if (!this.inspectMode && this.userIdleTimer > 10) {
         this.userControlling = false;
       }
     }
 
     if (!this.userControlling) {
-      const orbitSpeed =
-        this.phase === 'CITY_COMPLETE'
+      const orbitSpeed = this.inspectMode
+        ? 0.045
+        : this.phase === 'CITY_COMPLETE'
           ? 0.28
           : this.phase === 'REVEAL'
             ? 0.14
@@ -1141,6 +1274,10 @@ export class QuizCityEngine {
       8.5,
     );
     this.controls.update();
+
+    if (this.inspectMode) {
+      this.emitCameraPose(false);
+    }
   }
 
   private updatePieceDrops(dt: number) {

@@ -28,6 +28,7 @@ import {
 } from '@/lib/unified-game-auth';
 import {
   BroadcastMode,
+  CameraPose,
   ChatMessage,
   ChromaBackdrop,
   CityThemeId,
@@ -82,6 +83,9 @@ interface QuizCityOverlaySnapshot {
   resetSeq: number;
   dropSeq: number;
   lastDrops: PieceDropCommand[];
+  hideScoreboard?: boolean;
+  hideFinalScoreboard?: boolean;
+  cameraPose?: CameraPose | null;
 }
 
 interface RealViewerMeta {
@@ -182,14 +186,19 @@ export default function QuizCityApp() {
   const sessionCountRef = useRef<number>(0);
   const completionRecordedRef = useRef<boolean>(false);
 
-  // Broadcast & Visual Preferences
-  const [themeId, setThemeId] = useState<CityThemeId>('blueprint-cream');
+  // Broadcast & Visual Preferences (Cyberpunk Neon default)
+  const [themeId, setThemeId] = useState<CityThemeId>('cyberpunk-neon');
   const [broadcastMode, setBroadcastMode] = useState<BroadcastMode>('16:9');
   const [chromaBackdrop, setChromaBackdrop] =
     useState<ChromaBackdrop>('checker');
   const [showBlueprintGrid, setShowBlueprintGrid] = useState(true);
   const [isMuted, setIsMuted] = useState(() => isOverlay);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [hideScoreboard, setHideScoreboard] = useState(false);
+  const [resetCameraSignal, setResetCameraSignal] = useState(0);
+  const [inspectCameraPose, setInspectCameraPose] = useState<CameraPose | null>(
+    null,
+  );
 
   // Keep overlay silent by default so OBS/Studio doesn't double-play audio
   useEffect(() => {
@@ -296,6 +305,7 @@ export default function QuizCityApp() {
       rawName: string,
       preferredColor?: { colorHex: string; accentHex: string },
       isHuman = false,
+      isBot = false,
     ): PlayerPlot | null => {
       const cleanName = rawName.trim() || 'Builder';
       const existing = plotsRef.current.find(
@@ -353,6 +363,7 @@ export default function QuizCityApp() {
         correctStreak: 0,
         lastUpdatedAt: Date.now(),
         isHuman,
+        isBot,
       };
 
       const nextPlots = [...plotsRef.current, newPlot];
@@ -397,7 +408,10 @@ export default function QuizCityApp() {
           return;
         }
 
-        const plot = existingPlot ?? ensurePlayerPlot(cleanName, viewerColors, isHuman);
+        const isBotPlot = !isHuman && !requireJoinCommand && Boolean(viewerColors);
+        const plot =
+          existingPlot ??
+          ensurePlayerPlot(cleanName, viewerColors, isHuman, isBotPlot);
         if (!plot) {
           if (isHuman) showFeedback('All 25 city plots are claimed!', 'warn');
           return;
@@ -453,7 +467,10 @@ export default function QuizCityApp() {
         if (requireJoinCommand) {
           return;
         }
-        const plot = existingPlot ?? ensurePlayerPlot(cleanName, viewerColors, isHuman);
+        const isBotPlot = !isHuman && !requireJoinCommand && Boolean(viewerColors);
+        const plot =
+          existingPlot ??
+          ensurePlayerPlot(cleanName, viewerColors, isHuman, isBotPlot);
         if (!plot) {
           if (isHuman) showFeedback('All 25 city plots are claimed!', 'warn');
           return;
@@ -536,7 +553,10 @@ export default function QuizCityApp() {
         return;
       }
 
-      const plot = existingPlot ?? ensurePlayerPlot(cleanName, viewerColors, isHuman);
+      const isBotPlot = !isHuman && !requireJoinCommand && Boolean(viewerColors);
+      const plot =
+        existingPlot ??
+        ensurePlayerPlot(cleanName, viewerColors, isHuman, isBotPlot);
       const elapsedMs = Math.max(
         180,
         Math.round(performance.now() - roundStartRef.current),
@@ -583,6 +603,8 @@ export default function QuizCityApp() {
   const handleCitySessionComplete = useCallback(() => {
     if (isOverlay || completionRecordedRef.current) return;
     completionRecordedRef.current = true;
+    setHideScoreboard(false);
+    setInspectCameraPose(null);
 
     triggerVictoryConfetti();
     soundEngine.playCityCompleteFanfare();
@@ -730,8 +752,8 @@ export default function QuizCityApp() {
       }
     }
 
-    // Schedule a couple natural chat hype reactions during REVEAL
-    if (autoChatEnabled && winners.length > 0) {
+    // Schedule a couple natural chat hype reactions during REVEAL (offline preview only — disabled while LIVE)
+    if (autoChatEnabled && !isLiveConnected && winners.length > 0) {
       const hypeId = window.setTimeout(() => {
         const viewer =
           SIMULATED_VIEWERS[
@@ -756,6 +778,7 @@ export default function QuizCityApp() {
     clearSimTimeouts,
     questionIndex,
     autoChatEnabled,
+    isLiveConnected,
     enqueueDrops,
     appendChat,
     showFeedback,
@@ -773,6 +796,8 @@ export default function QuizCityApp() {
       setQuestionIndex(nextIdx);
       setHumanSubmittedAnswer(null);
       setRoundWinners([]);
+      setHideScoreboard(false);
+      setInspectCameraPose(null);
       setPhase('QUESTION');
       setTimeRemaining(QUESTION_DURATION_SEC);
       setIsPaused(false);
@@ -845,6 +870,8 @@ export default function QuizCityApp() {
     setQuestionIndex(0);
     setHumanSubmittedAnswer(null);
     setRoundWinners([]);
+    setHideScoreboard(false);
+    setInspectCameraPose(null);
     setPhase('QUESTION');
     setTimeRemaining(QUESTION_DURATION_SEC);
     setIsPaused(false);
@@ -876,6 +903,8 @@ export default function QuizCityApp() {
       setMessages([]);
       setResetSignal((n) => n + 1);
       setIsPaused(false);
+      setHideScoreboard(false);
+      setInspectCameraPose(null);
       setPhase('LOBBY');
       setQuestionIndex(0);
       setTimeRemaining(QUESTION_DURATION_SEC);
@@ -892,7 +921,7 @@ export default function QuizCityApp() {
    */
   const triggerChatBurst = useCallback(
     (count = 6) => {
-      if (isOverlay) return;
+      if (isOverlay || isLiveConnected) return;
       soundEngine.unlock();
       // Pick viewers who haven't submitted in this round yet
       const available = SIMULATED_VIEWERS.filter(
@@ -940,13 +969,14 @@ export default function QuizCityApp() {
         simTimeoutsRef.current.push(tid);
       });
     },
-    [isOverlay, phase, currentQuestion, recordSubmission],
+    [isOverlay, isLiveConnected, phase, currentQuestion, recordSubmission],
   );
 
-  // Automatic paced simulated viewers during QUESTION phase (host only)
+  // Automatic paced simulated viewers during QUESTION phase (host only, disabled while LIVE connected)
   useEffect(() => {
     if (
       isOverlay ||
+      isLiveConnected ||
       phase !== 'QUESTION' ||
       !autoChatEnabled ||
       !currentQuestion ||
@@ -988,6 +1018,7 @@ export default function QuizCityApp() {
     return () => clearSimTimeouts();
   }, [
     isOverlay,
+    isLiveConnected,
     phase,
     questionIndex,
     autoChatEnabled,
@@ -996,6 +1027,36 @@ export default function QuizCityApp() {
     recordSubmission,
     clearSimTimeouts,
   ]);
+
+  // Remove all simulated bots immediately whenever connected to a TikTok LIVE stream
+  useEffect(() => {
+    if (isOverlay || !isLiveConnected) return;
+
+    setAutoChatEnabled(false);
+    clearSimTimeouts();
+
+    const botNames = new Set(
+      SIMULATED_VIEWERS.map((v) => v.username.toLowerCase()),
+    );
+
+    const remainingPlots = plotsRef.current.filter(
+      (p) => !p.isBot && !botNames.has(p.username.toLowerCase()),
+    );
+    if (remainingPlots.length !== plotsRef.current.length) {
+      plotsRef.current = remainingPlots;
+      setPlots(remainingPlots);
+    }
+
+    for (const [subKey, sub] of Array.from(roundSubmissionsRef.current.entries())) {
+      if (!sub.isHuman && botNames.has(sub.username.toLowerCase())) {
+        roundSubmissionsRef.current.delete(subKey);
+      }
+    }
+
+    setRoundWinners((prev) =>
+      prev.filter((w) => !botNames.has(w.username.toLowerCase())),
+    );
+  }, [isOverlay, isLiveConnected, clearSimTimeouts]);
 
   // Core smooth phase timer loop (100ms resolution, host only)
   useEffect(() => {
@@ -1042,6 +1103,8 @@ export default function QuizCityApp() {
         setPhase('CITY_COMPLETE');
         handleCitySessionComplete();
       } else {
+        setHideScoreboard(false);
+        setInspectCameraPose(null);
         setPhase('LEADERBOARD');
         setTimeRemaining(LEADERBOARD_DURATION_SEC);
       }
@@ -1175,6 +1238,9 @@ export default function QuizCityApp() {
     [timeRemaining],
   );
 
+  const isInspectingBoard =
+    hideScoreboard && (phase === 'LEADERBOARD' || phase === 'CITY_COMPLETE');
+
   const localOverlaySnapshot = useMemo<QuizCityOverlaySnapshot | null>(() => {
     if (isOverlay) return null;
     return {
@@ -1194,6 +1260,9 @@ export default function QuizCityApp() {
       resetSeq: resetSignal,
       dropSeq,
       lastDrops,
+      hideScoreboard,
+      hideFinalScoreboard: hideScoreboard,
+      cameraPose: isInspectingBoard ? inspectCameraPose : null,
     };
   }, [
     isOverlay,
@@ -1213,6 +1282,9 @@ export default function QuizCityApp() {
     resetSignal,
     dropSeq,
     lastDrops,
+    hideScoreboard,
+    isInspectingBoard,
+    inspectCameraPose,
   ]);
 
   const handleSyncedOverlayState = useCallback(
@@ -1238,11 +1310,15 @@ export default function QuizCityApp() {
       setIsPaused(Boolean(incoming.isPaused));
       setShowChoices(incoming.showChoices !== false);
       setGridSize(incoming.gridSize === 5 ? 5 : 4);
-      setThemeId(incoming.themeId || 'blueprint-cream');
+      setThemeId(incoming.themeId || 'cyberpunk-neon');
       setShowBlueprintGrid(incoming.showBlueprintGrid !== false);
       setBroadcastMode(incoming.broadcastMode || '16:9');
       setPlots(incoming.plots || []);
       setRoundWinners(incoming.roundWinners || []);
+      setHideScoreboard(
+        Boolean(incoming.hideScoreboard ?? incoming.hideFinalScoreboard),
+      );
+      setInspectCameraPose(incoming.cameraPose ?? null);
 
       const dropsToApply: PieceDropCommand[] = [];
       const droppedPlotIndices = new Set<number>();
@@ -1309,8 +1385,45 @@ export default function QuizCityApp() {
     setIsPaused((p) => !p);
   };
 
+  const handleToggleHideScoreboard = useCallback(() => {
+    if (isOverlay) return;
+    setHideScoreboard((prev) => {
+      const next = !prev;
+      if (next && phase === 'LEADERBOARD') {
+        // Automatically pause between questions so host can rotate/zoom the board for players
+        setIsPaused(true);
+      } else if (!next) {
+        setInspectCameraPose(null);
+      }
+      return next;
+    });
+  }, [isOverlay, phase]);
+
+  const handleNextQuestionFromBoard = useCallback(() => {
+    if (isOverlay) return;
+    soundEngine.unlock();
+    setHideScoreboard(false);
+    setInspectCameraPose(null);
+    setIsPaused(false);
+    if (questionIndex + 1 >= sessionQuestions.length) {
+      setPhase('CITY_COMPLETE');
+      handleCitySessionComplete();
+    } else {
+      beginQuestionRound(questionIndex + 1);
+    }
+  }, [
+    isOverlay,
+    questionIndex,
+    sessionQuestions.length,
+    beginQuestionRound,
+    handleCitySessionComplete,
+  ]);
+
   const handleSkipQuestion = () => {
     soundEngine.unlock();
+    setHideScoreboard(false);
+    setInspectCameraPose(null);
+    setIsPaused(false);
     if (phase === 'QUESTION') {
       resolveQuestionRound();
     } else if (phase === 'REVEAL') {
@@ -1389,7 +1502,7 @@ export default function QuizCityApp() {
             : undefined
         }
       >
-        {/* 3D Missing Piece Diorama Scene */}
+        {/* 3D Missing Piece Diorama Scene — stays live during active questions and interactive between rounds */}
         <CityViewport
           gridSize={gridSize}
           themeId={themeId}
@@ -1397,6 +1510,10 @@ export default function QuizCityApp() {
           plots={plots}
           broadcastMode={effectiveBroadcastMode}
           showBlueprintGrid={showBlueprintGrid}
+          inspectMode={!isOverlay && isInspectingBoard}
+          resetCameraSignal={resetCameraSignal}
+          externalCameraPose={isOverlay ? inspectCameraPose : null}
+          onCameraPoseChange={isOverlay ? undefined : setInspectCameraPose}
           dropQueue={dropQueue}
           resetSignal={resetSignal}
           onDropsConsumed={() => setDropQueue([])}
@@ -1434,7 +1551,7 @@ export default function QuizCityApp() {
             if (!isOverlay) handleResetCity(true);
           }}
           onTriggerBurst={() => {
-            if (!isOverlay) triggerChatBurst(7);
+            if (!isOverlay && !isLiveConnected) triggerChatBurst(7);
           }}
           roundWinners={roundWinners}
           plots={plots}
@@ -1442,6 +1559,12 @@ export default function QuizCityApp() {
           targetCityPieces={targetCityPieces}
           humanSubmittedAnswer={isOverlay ? null : humanSubmittedAnswer}
           isVertical={isVertical}
+          isLiveConnected={isLiveConnected}
+          hideScoreboard={hideScoreboard}
+          onToggleHideScoreboard={handleToggleHideScoreboard}
+          onNextQuestion={handleNextQuestionFromBoard}
+          onResetCameraView={() => setResetCameraSignal((n) => n + 1)}
+          isOverlay={isOverlay}
         />
 
         {/* Host-only panels (hidden cleanly in LIVE Studio Overlay mode) */}
@@ -1452,9 +1575,13 @@ export default function QuizCityApp() {
               open={chatOpen}
               onClose={() => setChatOpen(false)}
               messages={messages}
-              autoChatEnabled={autoChatEnabled}
-              onToggleAutoChat={() => setAutoChatEnabled((v) => !v)}
-              onTriggerBurst={() => triggerChatBurst(6)}
+              autoChatEnabled={isLiveConnected ? false : autoChatEnabled}
+              onToggleAutoChat={() => {
+                if (!isLiveConnected) setAutoChatEnabled((v) => !v);
+              }}
+              onTriggerBurst={() => {
+                if (!isLiveConnected) triggerChatBurst(6);
+              }}
               compact={isVertical}
               liveHandle={liveHandle}
               onLiveHandleChange={setLiveHandle}

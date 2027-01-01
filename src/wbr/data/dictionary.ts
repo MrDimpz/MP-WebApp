@@ -1047,6 +1047,10 @@ export function getAcceptedDictionaryCount(): number {
 
 // Standard common morphological suffixes to recognize natural inflections of valid base words
 const INFLECTION_RULES: Array<{ suffix: string; strip: number; add?: string }> = [
+  { suffix: 'INGS', strip: 4 },
+  { suffix: 'INGS', strip: 4, add: 'E' },
+  { suffix: 'ERS', strip: 3 },
+  { suffix: 'ERS', strip: 2 },
   { suffix: 'IES', strip: 3, add: 'Y' },
   { suffix: 'IED', strip: 3, add: 'Y' },
   { suffix: 'IER', strip: 3, add: 'Y' },
@@ -1059,6 +1063,9 @@ const INFLECTION_RULES: Array<{ suffix: string; strip: number; add?: string }> =
   { suffix: 'ER', strip: 1 },
   { suffix: 'EST', strip: 3 },
   { suffix: 'EST', strip: 2 },
+  { suffix: 'NESS', strip: 4 },
+  { suffix: 'LESS', strip: 4 },
+  { suffix: 'FUL', strip: 3 },
   { suffix: 'LY', strip: 2 },
   { suffix: 'ES', strip: 2 },
   { suffix: 'S', strip: 1 },

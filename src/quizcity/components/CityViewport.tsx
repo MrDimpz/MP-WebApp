@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
   BroadcastMode,
+  CameraPose,
   CityThemeId,
   GamePhase,
   PieceDropCommand,
@@ -18,6 +19,10 @@ interface CityViewportProps {
   plots: PlayerPlot[];
   broadcastMode: BroadcastMode;
   showBlueprintGrid: boolean;
+  inspectMode?: boolean;
+  resetCameraSignal?: number;
+  externalCameraPose?: CameraPose | null;
+  onCameraPoseChange?: (pose: CameraPose | null) => void;
   dropQueue: PieceDropCommand[];
   resetSignal: number;
   onDropsConsumed: () => void;
@@ -31,6 +36,10 @@ export const CityViewport: React.FC<CityViewportProps> = ({
   plots,
   broadcastMode,
   showBlueprintGrid,
+  inspectMode = false,
+  resetCameraSignal = 0,
+  externalCameraPose = null,
+  onCameraPoseChange,
   dropQueue,
   resetSignal,
   onDropsConsumed,
@@ -41,6 +50,8 @@ export const CityViewport: React.FC<CityViewportProps> = ({
   const labelNodeRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const onDropsConsumedRef = useRef(onDropsConsumed);
   onDropsConsumedRef.current = onDropsConsumed;
+  const onCameraPoseChangeRef = useRef(onCameraPoseChange);
+  onCameraPoseChangeRef.current = onCameraPoseChange;
 
   // Mount WebGL engine once inside isolated ref container
   useEffect(() => {
@@ -50,6 +61,9 @@ export const CityViewport: React.FC<CityViewportProps> = ({
     const engine = new QuizCityEngine(container, gridSize, themeId, {
       onPieceLanded: (level, isGolden) => {
         soundEngine.playPieceSnap(level, isGolden);
+      },
+      onCameraPoseChange: (pose) => {
+        onCameraPoseChangeRef.current?.(pose);
       },
       onProjectedLabels: (labels: ProjectedLabel[]) => {
         for (let i = 0; i < labels.length; i++) {
@@ -91,6 +105,23 @@ export const CityViewport: React.FC<CityViewportProps> = ({
   useEffect(() => {
     engineRef.current?.setGamePhase(phase);
   }, [phase]);
+
+  // Sync board inspection mode (holds manual camera control & emits live camera pose)
+  useEffect(() => {
+    engineRef.current?.setInspectMode(inspectMode);
+  }, [inspectMode]);
+
+  // Handle host "Reset View" action during board inspection
+  useEffect(() => {
+    if (resetCameraSignal > 0) {
+      engineRef.current?.resetCameraView();
+    }
+  }, [resetCameraSignal]);
+
+  // Mirror host camera manipulation on LIVE Overlay
+  useEffect(() => {
+    engineRef.current?.setExternalCameraPose(externalCameraPose);
+  }, [externalCameraPose]);
 
   // Sync blueprint grid visibility
   useEffect(() => {

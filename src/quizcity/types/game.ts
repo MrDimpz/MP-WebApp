@@ -47,6 +47,7 @@ export interface PlayerPlot {
   correctStreak: number;
   lastUpdatedAt: number;
   isHuman?: boolean;
+  isBot?: boolean;
 }
 
 export interface RoundSubmission {
@@ -92,4 +93,9 @@ export interface ProjectedLabel {
   y: number;
   visible: boolean;
   scale: number;
+}
+
+export interface CameraPose {
+  pos: [number, number, number];
+  target: [number, number, number];
 }

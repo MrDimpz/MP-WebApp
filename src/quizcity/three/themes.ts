@@ -295,8 +295,8 @@ export const CITY_THEMES: Record<CityThemeId, CityThemeConfig> = {
 };
 
 export const THEME_ORDER: CityThemeId[] = [
-  'blueprint-cream',
   'cyberpunk-neon',
+  'blueprint-cream',
   'medieval-stone',
   'space-colony',
 ];

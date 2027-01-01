@@ -129,6 +129,45 @@ function makePlayerId(username: string): string {
   return username.trim().replace(/^@/, '').toLowerCase();
 }
 
+/**
+ * Extracts a single candidate answer word from a live chat comment:
+ * - Normalizes accented Unicode characters (e.g. café -> CAFE, spárk -> SPARK)
+ * - Skips leading @mentions (TikTok replies) and pure emoji/symbol/number tokens
+ * - Skips a leading 1-2 letter filler (e.g. "a spark", "my spark") without scanning multi-word spam
+ */
+function extractSubmittedWord(rawComment: string): { displayToken: string; cleanWord: string } {
+  const tokens = rawComment.trim().split(/\s+/).filter(Boolean);
+  let fallbackDisplay = tokens[0] || '';
+  let fallbackClean = '';
+
+  for (let i = 0; i < tokens.length; i++) {
+    const rawToken = tokens[i];
+    if (rawToken.startsWith('@')) continue;
+
+    const normalized = rawToken
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z]/g, '')
+      .toUpperCase();
+
+    if (!normalized) continue;
+
+    if (!fallbackClean) {
+      fallbackDisplay = rawToken;
+      fallbackClean = normalized;
+    }
+
+    if (normalized.length >= 3) {
+      return { displayToken: rawToken, cleanWord: normalized };
+    }
+
+    // Only allow skipping up to 2 short filler words ("a", "my", "is") right before the real word
+    if (i >= 2) break;
+  }
+
+  return { displayToken: fallbackDisplay, cleanWord: fallbackClean };
+}
+
 function makeInitials(username: string): string {
   const clean = username.replace(/^@/, '').replace(/[^a-zA-Z0-9]/g, '');
   if (clean.length >= 2) return clean.slice(0, 2).toUpperCase();
@@ -268,6 +307,7 @@ export default function App() {
   const waveRef = useRef<number>(wave);
   const playersRef = useRef<Player[]>(players);
   const currentRuleRef = useRef<PromptRule | null>(currentRule);
+  const ruleLockedInIntroRef = useRef<boolean>(false);
   const recentRuleIdsRef = useRef<string[]>([]);
   const burnedWordsSetRef = useRef<Set<string>>(new Set());
   const burnedWordsListRef = useRef<string[]>([]);
@@ -726,8 +766,16 @@ export default function App() {
         return;
       }
 
-      // 2) ACTIVE WAVE & STREAM LAG GRACE PHASE: Allow unlimited guesses per alive player while in time
-      if (currentPhase !== 'ACTIVE_WAVE' && currentPhase !== 'LAG_GRACE') {
+      // 2) LOCKED INTRO PREVIEW, ACTIVE WAVE & STREAM LAG GRACE PHASE:
+      // Once the slot spin locks the real rule on screen during WAVE_INTRO, accept valid answers right away
+      // (without buzzing red errors for casual pre-wave chatter) so eager chat answers aren't silently dropped!
+      const isLockedIntroPreview =
+        currentPhase === 'WAVE_INTRO' && ruleLockedInIntroRef.current;
+      if (
+        currentPhase !== 'ACTIVE_WAVE' &&
+        currentPhase !== 'LAG_GRACE' &&
+        !isLockedIntroPreview
+      ) {
         return;
       }
 
@@ -754,24 +802,25 @@ export default function App() {
       const activeRule = currentRuleRef.current;
       if (!activeRule) return;
 
-      // Clean and uppercase the first word token
-      const firstToken = rawComment.split(/\s+/)[0] || '';
-      const cleanWord = firstToken.replace(/[^a-zA-Z]/g, '').toUpperCase();
+      // Clean and uppercase the submitted word token (handles @mentions, leading emojis, accents & short fillers)
+      const { displayToken, cleanWord } = extractSubmittedWord(rawComment);
 
       if (cleanWord.length < 3) {
+        if (isLockedIntroPreview) return;
         soundEngine.playError();
         setFeedbackEvent({
           type: 'INVALID',
           playerId,
           timestamp: Date.now() + Math.random(),
         });
-        pushChatLog(displayName, firstToken, 'INVALID');
+        pushChatLog(displayName, displayToken || rawComment, 'INVALID');
         return;
       }
 
       // Check globally banned letters first
       const bannedHit = hasBannedLetter(cleanWord, rules.bannedLetters);
       if (bannedHit) {
+        if (isLockedIntroPreview) return;
         soundEngine.playError();
         setFeedbackEvent({
           type: 'BANNED',
@@ -785,6 +834,7 @@ export default function App() {
 
       // Check Burned Words Set
       if (burnedWordsSetRef.current.has(cleanWord)) {
+        if (isLockedIntroPreview) return;
         soundEngine.playError();
         setFeedbackEvent({
           type: 'TAKEN',
@@ -800,6 +850,7 @@ export default function App() {
       const validRule = validatePromptRule(cleanWord, activeRule);
 
       if (!validDict || !validRule) {
+        if (isLockedIntroPreview) return;
         soundEngine.playError();
         setFeedbackEvent({
           type: 'INVALID',
@@ -948,7 +999,7 @@ export default function App() {
       }
 
       // Early Wave End (Battle Mode only — in Race Mode players keep racing until timer ends)
-      if (!isRaceMode) {
+      if (!isRaceMode && !isLockedIntroPreview) {
         const aliveList = nextPlayers.filter((p) => p.alive);
         if (aliveList.length > 1 && aliveList.every((p) => p.safe)) {
           setTimeRemaining((prev) => (prev > 0.5 ? 0.5 : prev));
@@ -1183,6 +1234,7 @@ export default function App() {
       );
       recentRuleIdsRef.current = [...recentRuleIdsRef.current, chosen.id].slice(-28);
       currentRuleRef.current = chosen;
+      ruleLockedInIntroRef.current = false;
       setCurrentRule(chosen);
       setWave(nextWave);
       setPhase('WAVE_INTRO');
@@ -1195,6 +1247,7 @@ export default function App() {
 
   const startActiveWavePhase = useCallback(() => {
     const dur = getWaveDurationSec(waveRef.current, customRulesRef.current);
+    ruleLockedInIntroRef.current = false;
     setSpinDisplayRule(null);
     setPhase('ACTIVE_WAVE');
     setTotalPhaseDuration(dur);
@@ -1512,11 +1565,13 @@ export default function App() {
   useEffect(() => {
     if (phase !== 'WAVE_INTRO' || isPaused || isOverlay) return;
 
+    ruleLockedInIntroRef.current = false;
     let ticks = 0;
     const maxTicks = 17;
     const spinInterval = window.setInterval(() => {
       ticks += 1;
       if (ticks >= maxTicks) {
+        ruleLockedInIntroRef.current = true;
         setSpinDisplayRule(currentRuleRef.current);
         window.clearInterval(spinInterval);
         return;

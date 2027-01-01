@@ -163,46 +163,68 @@ export const ChatSimulatorDrawer: React.FC<ChatSimulatorDrawerProps> = ({
         )}
       </form>
 
-      {/* Simulator Controls Strip */}
+      {/* Simulator Controls Strip (disabled automatically when TikTok LIVE is connected) */}
       <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 bg-white">
-        <button
-          type="button"
-          onClick={onToggleAutoChat}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            autoChatEnabled
-              ? 'bg-teal-600 text-white hover:bg-teal-700'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          {autoChatEnabled ? 'Auto-Chat On' : 'Auto-Chat Off'}
-        </button>
+        {isLiveConnected ? (
+          <div className="w-full flex items-center justify-between gap-2 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1.5">
+            <span>LIVE Connected · Simulated bots removed</span>
+            <span className="font-mono text-[10px] text-emerald-700">REAL CHAT</span>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onToggleAutoChat}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                autoChatEnabled
+                  ? 'bg-teal-600 text-white hover:bg-teal-700'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {autoChatEnabled ? 'Auto-Chat On' : 'Auto-Chat Off'}
+            </button>
 
-        <button
-          type="button"
-          onClick={onTriggerBurst}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Zap className="w-3.5 h-3.5" />
-          Trigger Chat Burst
-        </button>
+            <button
+              type="button"
+              onClick={onTriggerBurst}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Trigger Chat Burst
+            </button>
+          </>
+        )}
       </div>
 
       {/* Live Feed */}
       <div className="flex-1 overflow-y-auto thin-scroll px-3.5 py-3 space-y-2 text-[13px]">
         {messages.length === 0 ? (
           <div className="py-10 text-center text-slate-500 text-xs leading-relaxed">
-            Connect your TikTok LIVE stream above — viewers type{' '}
-            <code className="px-1 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold">
-              !play
-            </code>{' '}
-            to join, then answer{' '}
-            <span className="font-semibold text-slate-700">A–D</span> or text.
-            Or click{' '}
-            <span className="font-semibold text-slate-700">
-              Trigger Chat Burst
-            </span>{' '}
-            to test right away.
+            {isLiveConnected ? (
+              <>
+                Waiting for TikTok LIVE chat — viewers type{' '}
+                <code className="px-1 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold">
+                  !play
+                </code>{' '}
+                to claim a plot, then answer{' '}
+                <span className="font-semibold text-slate-700">A–D</span> or text.
+              </>
+            ) : (
+              <>
+                Connect your TikTok LIVE stream above — viewers type{' '}
+                <code className="px-1 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold">
+                  !play
+                </code>{' '}
+                to join, then answer{' '}
+                <span className="font-semibold text-slate-700">A–D</span> or text.
+                Or click{' '}
+                <span className="font-semibold text-slate-700">
+                  Trigger Chat Burst
+                </span>{' '}
+                to test right away.
+              </>
+            )}
           </div>
         ) : (
           messages.map((msg) => {
