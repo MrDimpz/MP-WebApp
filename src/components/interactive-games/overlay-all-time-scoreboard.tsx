@@ -190,7 +190,7 @@ const OverlayAllTimeScoreboardInner: React.FC<OverlayAllTimeScoreboardProps> = (
     meta.defaultSort === 'points' && rankedEntries.some((entry) => entry.points > 0);
 
   const barContent = (
-    <div className="relative overflow-hidden w-full rounded-xl bg-[#071D14]/94 border border-[#F6C915]/45 backdrop-blur-md px-2.5 py-1.5 flex items-center gap-2 shadow-[0_10px_28px_rgba(0,0,0,0.68)] text-white">
+    <div className="relative overflow-hidden w-full rounded-xl bg-[#071D14]/98 border border-[#F6C915]/45 px-2.5 py-1.5 flex items-center gap-2 shadow-lg text-white">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#B91C1C] via-[#F6C915] to-[#15803D]"
@@ -337,7 +337,7 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-2.5 sm:p-4 bg-[#04110B]/88 backdrop-blur-sm pointer-events-none"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-2.5 sm:p-4 bg-[#04110B]/94 pointer-events-none"
       aria-label="Live All-Time Scoreboard Showcase"
     >
       <div className="w-full max-w-[660px] max-h-[94vh] rounded-2xl p-[2px] bg-gradient-to-b from-[#FFE47A] via-[#F6C915] to-[#7A5311] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_50px_rgba(246,201,21,0.28)] flex flex-col">
@@ -395,13 +395,13 @@ const OverlayAllTimeModalShowcaseInner: React.FC<{
                   <div className="relative rounded-2xl border-2 border-[#F6C915]/85 bg-gradient-to-b from-[#7F1D1D]/92 via-[#133D2A]/95 to-[#081F15]/95 px-4 py-3 text-center shadow-[0_0_32px_rgba(246,201,21,0.24)] overflow-hidden">
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(246,201,21,0.34)_0%,transparent_72%)] blur-xl"
+                      className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(246,201,21,0.28)_0%,transparent_72%)]"
                     />
                     <div className="relative flex items-center justify-center gap-4">
                       <div className="relative shrink-0">
                         <div
                           aria-hidden="true"
-                          className="absolute -inset-1.5 rounded-full bg-[#F6C915]/45 blur-md animate-pulse"
+                          className="absolute -inset-1.5 rounded-full bg-[#F6C915]/25"
                         />
                         <DecoratedAvatar
                           handle={champion.key}

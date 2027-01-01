@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VinylShieldMode } from '../types/quiz';
-import { getSharedIntroDropAudioContext } from '../utils/soundFx';
+import { getVinylCrackleWavUrl } from '../utils/soundFx';
 
 export interface AudioClipState {
   isPlaying: boolean;
@@ -80,8 +80,16 @@ function setPreservesPitch(audio: HTMLAudioElement, preserve: boolean): void {
   }
 }
 
+function setAudioVolumeSafe(audio: HTMLAudioElement, target: number): void {
+  const clamped = Math.max(0, Math.min(1, target));
+  if (Math.abs(audio.volume - clamped) > 0.004) {
+    audio.volume = clamped;
+  }
+}
+
 export function useAudioClipEngine(masterVolume: number) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const crackleAudioRef = useRef<HTMLAudioElement | null>(null);
   const intervalRef = useRef<number | null>(null);
   const endTimeoutRef = useRef<number | null>(null);
   const clipStartRef = useRef<number>(0);
@@ -105,13 +113,6 @@ export function useAudioClipEngine(masterVolume: number) {
   const lastShieldRateUpdateAtRef = useRef<number>(0);
   const lastAppliedRateRef = useRef<number>(1);
   const lastAppliedPreservesPitchRef = useRef<boolean>(true);
-  const crackleCtxRef = useRef<AudioContext | null>(null);
-  const crackleBufferRef = useRef<AudioBuffer | null>(null);
-  const crackleSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const crackleFilterRef = useRef<BiquadFilterNode | null>(null);
-  const crackleGainRef = useRef<GainNode | null>(null);
-  const crackleStopTimerRef = useRef<number | null>(null);
-  const crackleNonceRef = useRef<number>(0);
 
   const [state, setState] = useState<AudioClipState>({
     isPlaying: false,
@@ -132,127 +133,44 @@ export function useAudioClipEngine(masterVolume: number) {
       const elapsed = Math.max(0, audio.currentTime - clipStartRef.current);
       const remaining = clipDurationRef.current - elapsed;
       if (remaining > FADE_OUT_SECONDS) {
-        audio.volume = volumeRef.current;
+        setAudioVolumeSafe(audio, volumeRef.current);
       }
     }
-    const crackleGain = crackleGainRef.current;
-    const crackleCtx = crackleCtxRef.current;
-    if (crackleGain && crackleCtx && shieldProfileRef.current.mode !== 'off') {
-      const target = volumeRef.current * (shieldProfileRef.current.mode === 'pitch' ? 0.048 : 0.034);
-      crackleGain.gain.setTargetAtTime(target, crackleCtx.currentTime, 0.04);
+    const crackleAudio = crackleAudioRef.current;
+    if (crackleAudio && !crackleAudio.paused && shieldProfileRef.current.mode !== 'off') {
+      const target = volumeRef.current * (shieldProfileRef.current.mode === 'pitch' ? 0.08 : 0.055);
+      setAudioVolumeSafe(crackleAudio, target);
     }
   }, [masterVolume]);
 
   const stopVinylCrackle = useCallback(() => {
-    crackleNonceRef.current += 1;
-    if (crackleStopTimerRef.current !== null) {
-      window.clearTimeout(crackleStopTimerRef.current);
-      crackleStopTimerRef.current = null;
-    }
-    const src = crackleSourceRef.current;
-    const filter = crackleFilterRef.current;
-    const gain = crackleGainRef.current;
-    const ctx = crackleCtxRef.current;
-    crackleSourceRef.current = null;
-    crackleFilterRef.current = null;
-    crackleGainRef.current = null;
-    if (gain && ctx && ctx.state === 'running') {
+    const crackle = crackleAudioRef.current;
+    if (crackle && !crackle.paused) {
       try {
-        gain.gain.cancelScheduledValues(ctx.currentTime);
-        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+        crackle.pause();
       } catch {
         // ignore
       }
-    }
-    if (src || filter || gain) {
-      crackleStopTimerRef.current = window.setTimeout(() => {
-        crackleStopTimerRef.current = null;
-        try {
-          src?.stop();
-        } catch {
-          // ignore
-        }
-        try {
-          src?.disconnect();
-        } catch {
-          // ignore
-        }
-        try {
-          filter?.disconnect();
-        } catch {
-          // ignore
-        }
-        try {
-          gain?.disconnect();
-        } catch {
-          // ignore
-        }
-      }, 80);
     }
   }, []);
 
   const startVinylCrackle = useCallback((mode: VinylShieldMode) => {
     stopVinylCrackle();
     if (mode === 'off' || typeof window === 'undefined') return;
-    const nonce = crackleNonceRef.current;
     try {
-      const ctx = getSharedIntroDropAudioContext();
-      if (!ctx) return;
-      if (crackleCtxRef.current !== ctx) {
-        crackleCtxRef.current = ctx;
-        crackleBufferRef.current = null;
+      const wavUrl = getVinylCrackleWavUrl();
+      if (!wavUrl) return;
+      if (!crackleAudioRef.current) {
+        const el = new Audio(wavUrl);
+        el.loop = true;
+        el.preload = 'auto';
+        crackleAudioRef.current = el;
       }
-
-      const startGraph = () => {
-        if (crackleNonceRef.current !== nonce || ctx.state !== 'running') return;
-        // Generate & cache a single 2.5s warm vinyl hiss + subtle dust pop loop buffer per AudioContext
-        if (!crackleBufferRef.current) {
-          const sampleRate = ctx.sampleRate || 44100;
-          const length = Math.floor(sampleRate * 2.5);
-          const buffer = ctx.createBuffer(1, length, sampleRate);
-          const data = buffer.getChannelData(0);
-          let lastOut = 0;
-          for (let i = 0; i < length; i++) {
-            const white = Math.random() * 2 - 1;
-            lastOut = (lastOut + 0.04 * white) / 1.04;
-            let sample = lastOut * 1.4;
-            if (Math.random() < 0.00055) {
-              sample += (Math.random() * 2 - 1) * 0.65;
-            }
-            data[i] = Math.max(-1, Math.min(1, sample));
-          }
-          crackleBufferRef.current = buffer;
-        }
-
-        const source = ctx.createBufferSource();
-        source.buffer = crackleBufferRef.current;
-        source.loop = true;
-
-        // Bandpass filter keeps crackle in the warm vinyl mid-high range without sounding harsh
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 2400;
-        filter.Q.value = 0.7;
-
-        const gain = ctx.createGain();
-        const targetGain = volumeRef.current * (mode === 'pitch' ? 0.048 : 0.034);
-        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.0005, targetGain), ctx.currentTime + 0.12);
-
-        source.connect(filter);
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-        source.start();
-
-        crackleSourceRef.current = source;
-        crackleFilterRef.current = filter;
-        crackleGainRef.current = gain;
-      };
-
-      if (ctx.state === 'running') {
-        startGraph();
-      } else if (ctx.state === 'suspended') {
-        ctx.resume().then(startGraph).catch(() => {});
+      const el = crackleAudioRef.current;
+      setAudioVolumeSafe(el, volumeRef.current * (mode === 'pitch' ? 0.08 : 0.055));
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
       }
     } catch {
       // Non-fatal: pitch + wow/flutter shield still works via HTMLAudioElement
@@ -325,7 +243,7 @@ export function useAudioClipEngine(masterVolume: number) {
     const targetDur = audio ? getTargetDuration(audio) : clipDurationRef.current;
     if (audio) {
       audio.pause();
-      audio.volume = volumeRef.current;
+      setAudioVolumeSafe(audio, volumeRef.current);
       resetAudioShieldIfNeeded(audio);
     }
     isStoppingRef.current = false;
@@ -356,7 +274,7 @@ export function useAudioClipEngine(masterVolume: number) {
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
-      audio.volume = volumeRef.current;
+      setAudioVolumeSafe(audio, volumeRef.current);
       resetAudioShieldIfNeeded(audio);
     }
     isStoppingRef.current = false;
@@ -426,10 +344,10 @@ export function useAudioClipEngine(masterVolume: number) {
     if (remaining <= FADE_OUT_SECONDS && remaining > 0) {
       isStoppingRef.current = true;
       const fadeRatio = Math.max(0, Math.min(1, remaining / FADE_OUT_SECONDS));
-      audio.volume = volumeRef.current * fadeRatio;
+      setAudioVolumeSafe(audio, volumeRef.current * fadeRatio);
     } else if (remaining > FADE_OUT_SECONDS) {
       isStoppingRef.current = false;
-      audio.volume = volumeRef.current;
+      setAudioVolumeSafe(audio, volumeRef.current);
     }
 
     if (elapsed >= targetDur - 0.03) {
@@ -492,7 +410,7 @@ export function useAudioClipEngine(masterVolume: number) {
   const ensureAudioElement = useCallback(() => {
     if (!audioRef.current) {
       const el = new Audio();
-      el.preload = 'auto';
+      el.preload = 'metadata';
       el.setAttribute('playsinline', 'true');
       el.setAttribute('webkit-playsinline', 'true');
       el.addEventListener('ended', () => {
@@ -590,7 +508,7 @@ export function useAudioClipEngine(masterVolume: number) {
       const attemptSourcePlayback = async (sourceUrl: string): Promise<void> => {
         if (playNonceRef.current !== nonce) return;
         audio.pause();
-        audio.volume = volumeRef.current;
+        setAudioVolumeSafe(audio, volumeRef.current);
 
         const isNewSource = currentUrlRef.current !== sourceUrl;
         if (isNewSource) {
@@ -677,7 +595,7 @@ export function useAudioClipEngine(masterVolume: number) {
           }
         }
 
-        audio.volume = volumeRef.current;
+        setAudioVolumeSafe(audio, volumeRef.current);
         applyAudioShieldRate(audio, true);
         if (shieldProfileRef.current.mode !== 'off') {
           startVinylCrackle(shieldProfileRef.current.mode);
@@ -767,7 +685,7 @@ export function useAudioClipEngine(masterVolume: number) {
     }
     try {
       clipFinishedRef.current = false;
-      audio.volume = volumeRef.current;
+      setAudioVolumeSafe(audio, volumeRef.current);
       applyAudioShieldRate(audio, true);
       if (shieldProfileRef.current.mode !== 'off') {
         startVinylCrackle(shieldProfileRef.current.mode);
@@ -787,7 +705,11 @@ export function useAudioClipEngine(masterVolume: number) {
     return () => {
       cancelLoop();
       stopVinylCrackle();
-      crackleCtxRef.current = null;
+      if (crackleAudioRef.current) {
+        crackleAudioRef.current.pause();
+        crackleAudioRef.current.src = '';
+        crackleAudioRef.current = null;
+      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = '';

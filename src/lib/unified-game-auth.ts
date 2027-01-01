@@ -379,6 +379,27 @@ function readTikTokAvatarCache(): Record<string, string> {
   }
 }
 
+let avatarCachePersistTimer: ReturnType<typeof setTimeout> | null = null;
+let activeLiveAvatarCaptures = 0;
+const MAX_CONCURRENT_AVATAR_CAPTURES = 2;
+
+function flushAvatarCacheToStorage(): void {
+  if (avatarCachePersistTimer !== null) {
+    clearTimeout(avatarCachePersistTimer);
+    avatarCachePersistTimer = null;
+  }
+  if (typeof window === "undefined" || !avatarCacheMemo) return;
+  try {
+    window.localStorage.setItem(TIKTOK_AVATARS_CACHE_KEY, JSON.stringify(avatarCacheMemo));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushAvatarCacheToStorage);
+}
+
 function writeTikTokAvatarCache(cache: Record<string, string>) {
   if (typeof window === "undefined") return;
   const keys = Object.keys(cache);
@@ -389,10 +410,8 @@ function writeTikTokAvatarCache(cache: Record<string, string>) {
     }
   }
   avatarCacheMemo = cache;
-  try {
-    window.localStorage.setItem(TIKTOK_AVATARS_CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    // Ignore quota errors
+  if (avatarCachePersistTimer === null) {
+    avatarCachePersistTimer = setTimeout(flushAvatarCacheToStorage, 600);
   }
 }
 
@@ -449,6 +468,7 @@ function applyDownloadedAvatarLocally(normalized: string, downloadedUrl: string)
   }
 
   // Update active session if it belongs to this TikTok handle
+  let sessionChanged = false;
   try {
     const rawSession = window.localStorage.getItem(LOCAL_ACTIVE_SESSION_KEY);
     if (rawSession) {
@@ -462,6 +482,7 @@ function applyDownloadedAvatarLocally(normalized: string, downloadedUrl: string)
           LOCAL_ACTIVE_SESSION_KEY,
           JSON.stringify(parsed),
         );
+        sessionChanged = true;
       }
     }
   } catch {
@@ -469,7 +490,9 @@ function applyDownloadedAvatarLocally(normalized: string, downloadedUrl: string)
   }
 
   window.dispatchEvent(new Event("mp-tiktok-avatar-updated"));
-  window.dispatchEvent(new Event("mp-site-auth-updated"));
+  if (accountsChanged || sessionChanged) {
+    window.dispatchEvent(new Event("mp-site-auth-updated"));
+  }
 }
 
 /**
@@ -483,6 +506,7 @@ export function captureLiveTikTokPlayerAvatar(
   liveProfilePictureUrl?: string | null,
 ): void {
   if (typeof window === "undefined") return;
+  if (activeLiveAvatarCaptures >= MAX_CONCURRENT_AVATAR_CAPTURES) return;
   const normalized = normalizeTikTokHandle(rawHandle);
   if (!normalized || normalized === "@viewer") return;
   const cleanUsername = normalized.replace(/^@+/, "");
@@ -508,7 +532,11 @@ export function captureLiveTikTokPlayerAvatar(
   if (now - lastCapture < cooldownMs) {
     return;
   }
+  if (liveAvatarCaptureCooldown.size > 300) {
+    liveAvatarCaptureCooldown.clear();
+  }
   liveAvatarCaptureCooldown.set(normalized, now);
+  activeLiveAvatarCaptures += 1;
 
   void fetch("/api/tiktok/profile-avatar", {
     method: "POST",
@@ -533,6 +561,9 @@ export function captureLiveTikTokPlayerAvatar(
     })
     .catch(() => {
       // ignore background capture failure
+    })
+    .finally(() => {
+      activeLiveAvatarCaptures = Math.max(0, activeLiveAvatarCaptures - 1);
     });
 }
 

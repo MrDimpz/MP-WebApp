@@ -379,12 +379,6 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
           // Record points to Missing Piece All-Time Scoreboard & Linked Account.
           // NOTE: Wins are ONLY awarded for winning a full set of 10 songs (via awardSessionSetWin), never per single song.
           if (!isOverlay) {
-            recordInteractiveAllTimePoints(
-              'introdrop',
-              nickname,
-              totalPointsAwarded,
-              updatedStanding.avatarUrl
-            );
             if (input.source === 'tiktok') {
               creditInteractiveScoreByTikTokHandle({
                 tiktokUsername: uniqueId,
@@ -393,6 +387,13 @@ export function useTikTokQuiz({ isOverlay = false, onWinner }: UseTikTokQuizOpti
                 reason: `Guessed "${round.trackTitle}" (#${rank})`,
                 avatarUrl: updatedStanding.avatarUrl,
               });
+            } else {
+              recordInteractiveAllTimePoints(
+                'introdrop',
+                nickname,
+                totalPointsAwarded,
+                updatedStanding.avatarUrl
+              );
             }
           }
         } else if (evaluation.matchedPart === 'close') {

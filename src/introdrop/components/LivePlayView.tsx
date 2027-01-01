@@ -1810,7 +1810,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                 <div
                   className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg font-bold flex items-center gap-1 ${
                     soloCountdownLeft <= 5
-                      ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                      ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
                       : 'bg-[#2B0948] text-[#FFE47A]'
                   }`}
                 >
@@ -1863,7 +1863,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     <span
                       className={`px-3 py-1 rounded-lg font-mono text-sm font-black flex items-center gap-1 ${
                         voteSecondsLeft <= 5
-                          ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                          ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
                           : 'bg-emerald-500/20 text-emerald-200'
                       }`}
                     >
@@ -2215,7 +2215,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                       ? 'Lag window paused — full clip playing'
                       : 'Song Winner locked! 4s lag window for late guesses…'}
                   </span>
-                  <span className="font-mono text-base font-black text-[#F6C915] animate-pulse">
+                  <span className="font-mono text-base font-black text-[#F6C915]">
                     {firstCorrectDelayLeft}s
                   </span>
                 </div>
@@ -2256,7 +2256,7 @@ export const LivePlayView: React.FC<LivePlayViewProps> = ({
                     <div className="flex items-center gap-2">
                       <span
                         className={`font-mono font-black ${
-                          liveGuessLeft <= 5 ? 'text-rose-400 animate-pulse' : 'text-emerald-300'
+                          liveGuessLeft <= 5 ? 'text-rose-400' : 'text-emerald-300'
                         }`}
                       >
                         {liveGuessLeft}s

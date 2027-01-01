@@ -853,6 +853,16 @@ export function useOverlaySync<T>({
       return;
     }
 
+    // When local Socket.IO or HTTP REST overlay relay is healthy, skip Firestore
+    // overlay writes AND expensive recursive semantic hashing entirely — Socket.IO / HTTP
+    // already sync overlays in <100ms without burning CPU or Firestore quota.
+    const isDirectRelayHealthy =
+      Boolean(socketRef.current?.connected) || lastHttpConfirmedSeqRef.current > 0;
+    if (isDirectRelayHealthy) {
+      clearPendingFirestorePush();
+      return;
+    }
+
     const nowMs = Date.now();
     if (nowMs < fsCooldownUntilRef.current) {
       return;
@@ -875,16 +885,6 @@ export function useOverlaySync<T>({
       typeof document !== 'undefined' &&
       document.hidden
     ) {
-      return;
-    }
-
-    // When local Socket.IO or HTTP REST overlay relay is healthy, skip Firestore
-    // overlay writes entirely — Socket.IO / HTTP already sync overlays in <100ms
-    // without consuming Firestore's free daily write-unit quota (1 KiB = 1 unit).
-    const isDirectRelayHealthy =
-      Boolean(socketRef.current?.connected) || lastHttpConfirmedSeqRef.current > 0;
-    if (isDirectRelayHealthy) {
-      clearPendingFirestorePush();
       return;
     }
 

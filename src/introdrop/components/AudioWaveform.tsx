@@ -21,9 +21,11 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = React.memo(({
 }) => {
   const clampedProgress = Math.max(0, Math.min(1, progress));
   const activeBarCount = Math.round(clampedProgress * BAR_HEIGHTS.length);
+  const pulseStep = Math.floor(elapsed * 5);
 
   return (
     <div className={`w-full ${soloMobileCompact ? 'space-y-1.5 sm:space-y-2' : 'space-y-2'}`}>
+      {/* Progress-driven EQ bars (zero infinite 60fps CSS keyframe layers for OBS/CEF GPU safety) */}
       <div
         className={`flex items-end justify-center gap-1 sm:gap-1.5 ${
           soloMobileCompact ? 'h-7 min-[390px]:h-9 sm:h-12' : compact ? 'h-9' : 'h-12'
@@ -32,22 +34,29 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = React.memo(({
       >
         {BAR_HEIGHTS.map((h, idx) => {
           const isPassed = idx < activeBarCount;
-          const delayMs = (idx % 6) * 110;
+          const isLead = isPlaying && Math.abs(idx - activeBarCount) <= 1;
+          const dynamicHeight = isPlaying
+            ? Math.max(
+                22,
+                Math.min(
+                  100,
+                  Math.round(h * (0.68 + 0.32 * Math.abs(Math.sin((pulseStep + idx) * 0.85))))
+                )
+              )
+            : Math.round(h * 0.55);
+
           return (
             <span
               key={idx}
               style={{
-                height: `${h}%`,
-                animationDelay: `${delayMs}ms`,
+                height: `${dynamicHeight}%`,
               }}
-              className={`${soloMobileCompact ? 'w-1.5 sm:w-2' : 'w-1.5'} rounded-full transition-colors duration-200 ${
-                isPlaying ? 'introdrop-eq-active' : ''
-              } ${
-                isPassed
+              className={`${soloMobileCompact ? 'w-1.5 sm:w-2' : 'w-1.5'} rounded-full transition-[height,background-color] duration-150 ${
+                isPassed || isLead
                   ? 'bg-gradient-to-t from-[#D4A437] via-[#F6C915] to-[#FFE47A]'
                   : isPlaying
-                    ? 'bg-[#A855F7]/75'
-                    : 'bg-[#4E2375]/65'
+                    ? 'bg-[#A855F7]/70'
+                    : 'bg-[#4E2375]/60'
               }`}
             />
           );
@@ -55,12 +64,10 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = React.memo(({
       </div>
 
       {/* Precision clip progress bar */}
-      <div className={soloMobileCompact ? 'space-y-1' : 'space-y-1'}>
-        <div
-          className="h-2 w-full rounded-full bg-[#11031D] border border-[#D4A437]/25 overflow-hidden"
-        >
+      <div className="space-y-1">
+        <div className="h-2 w-full rounded-full bg-[#11031D] border border-[#D4A437]/25 overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#D4A437] via-[#F6C915] to-[#FFE47A] transition-[width] duration-75"
+            className="h-full rounded-full bg-gradient-to-r from-[#D4A437] via-[#F6C915] to-[#FFE47A] transition-[width] duration-100"
             style={{ width: `${Math.round(clampedProgress * 100)}%` }}
           />
         </div>

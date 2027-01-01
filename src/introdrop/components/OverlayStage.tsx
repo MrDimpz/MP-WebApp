@@ -176,7 +176,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
               <img
                 src="/brand-logo.png"
                 alt="The Missing Piece"
-                className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-[0_0_8px_rgba(246,201,21,0.45)]"
+                className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0"
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -216,7 +216,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
               </span>
               {s.tiktokStatus === 'connected' && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/45 text-xs font-extrabold text-emerald-200">
-                  <Radio className="w-3.5 h-3.5 animate-pulse" />
+                  <Radio className="w-3.5 h-3.5" />
                   LIVE
                 </span>
               )}
@@ -492,7 +492,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
                         <span
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-mono text-base sm:text-lg font-black shrink-0 ${
                             s.nextRoundVote.secondsLeft <= 5
-                              ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                              ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
                               : 'bg-emerald-500/20 text-emerald-200'
                           }`}
                         >
@@ -608,7 +608,7 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
                               <Crown className="w-4 h-4 text-[#F6C915]" />
                               Song Winner Found!
                             </span>
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F6C915] text-[#1D0830] font-mono text-sm sm:text-base font-black animate-pulse">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F6C915] text-[#1D0830] font-mono text-sm sm:text-base font-black">
                               <Timer className="w-4 h-4" />
                               {s.firstCorrectDelayLeft}s
                             </span>
@@ -627,14 +627,14 @@ export const OverlayStage: React.FC<OverlayStageProps> = ({ snapshot, overlayCon
                         <div className="p-4 sm:p-5 rounded-2xl bg-[#11031D]/88 border border-[#D4A437]/35 space-y-2.5 sm:space-y-3 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs sm:text-sm font-black uppercase tracking-widest text-[#F6C915] flex items-center gap-1.5">
-                              <Disc3 className={`w-4 h-4 ${s.isPlaying ? 'animate-spin' : ''}`} />
+                              <Disc3 className="w-4 h-4" />
                               {s.roundIsOpen ? 'Guessing Open!' : 'Get Ready'}
                             </span>
                             {s.liveGuessLeft !== null && s.liveGuessSeconds > 0 && (
                               <span
                                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-mono text-sm sm:text-base font-black ${
                                   s.liveGuessLeft <= 5
-                                    ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                                    ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
                                     : 'bg-emerald-500/20 text-emerald-200'
                                 }`}
                               >

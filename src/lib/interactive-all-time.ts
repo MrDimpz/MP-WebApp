@@ -318,26 +318,69 @@ function buildCloudSafePayload(store: InteractiveAllTimeStore): Record<string, u
 }
 
 let hasMigratedWinTallies = false;
+let memoryStoreCache: InteractiveAllTimeStore | null = null;
+let memoryStoreVersion = 0;
+let pendingPersistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPersistStore: InteractiveAllTimeStore | null = null;
+let sharedBroadcastChannel: BroadcastChannel | null = null;
+const overlayTopMemo = new Map<string, { version: number; entries: OverlayAllTimeSyncEntry[] }>();
+
+function getSharedBroadcastChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+  if (!sharedBroadcastChannel) {
+    try {
+      sharedBroadcastChannel = new BroadcastChannel(CHANNEL_NAME);
+    } catch {
+      return null;
+    }
+  }
+  return sharedBroadcastChannel;
+}
+
+function flushPendingStoreToLocalStorage(): void {
+  if (pendingPersistTimer !== null) {
+    clearTimeout(pendingPersistTimer);
+    pendingPersistTimer = null;
+  }
+  const toWrite = pendingPersistStore;
+  pendingPersistStore = null;
+  if (!toWrite || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(INTERACTIVE_ALL_TIME_STORAGE_KEY, JSON.stringify(toWrite));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushPendingStoreToLocalStorage);
+  window.addEventListener('beforeunload', flushPendingStoreToLocalStorage);
+}
 
 function readRawStore(): InteractiveAllTimeStore {
   if (typeof window === 'undefined') {
     return { games: {}, updatedAt: 0 };
+  }
+  if (memoryStoreCache) {
+    return memoryStoreCache;
   }
   try {
     const raw = window.localStorage.getItem(INTERACTIVE_ALL_TIME_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<InteractiveAllTimeStore>;
       if (parsed && typeof parsed === 'object' && parsed.games && typeof parsed.games === 'object') {
-        return {
+        memoryStoreCache = {
           games: parsed.games,
           updatedAt: Number(parsed.updatedAt) || 0,
         };
+        return memoryStoreCache;
       }
     }
   } catch {
     // ignore storage errors
   }
-  return { games: {}, updatedAt: 0 };
+  memoryStoreCache = { games: {}, updatedAt: 0 };
+  return memoryStoreCache;
 }
 
 function readStoreWithMigration(): InteractiveAllTimeStore {
@@ -500,10 +543,11 @@ function readStoreWithMigration(): InteractiveAllTimeStore {
 
 function writeStore(store: InteractiveAllTimeStore, syncCloud = true): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(INTERACTIVE_ALL_TIME_STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // ignore quota errors
+  memoryStoreCache = store;
+  memoryStoreVersion += 1;
+  pendingPersistStore = store;
+  if (pendingPersistTimer === null) {
+    pendingPersistTimer = setTimeout(flushPendingStoreToLocalStorage, 350);
   }
 
   if (syncCloud) {
@@ -515,11 +559,8 @@ function writeStore(store: InteractiveAllTimeStore, syncCloud = true): void {
   }
 
   try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      const ch = new BroadcastChannel(CHANNEL_NAME);
-      ch.postMessage({ updatedAt: store.updatedAt });
-      ch.close();
-    }
+    const ch = getSharedBroadcastChannel();
+    ch?.postMessage({ updatedAt: store.updatedAt });
   } catch {
     // ignore BroadcastChannel errors
   }
@@ -935,13 +976,20 @@ export interface OverlayAllTimeSyncEntry {
  */
 export function getOverlayAllTimeTopEntries(gameId: string): OverlayAllTimeSyncEntry[] {
   if (!VALID_GAME_ID_SET.has(gameId)) return [];
+  const cached = overlayTopMemo.get(gameId);
+  if (cached && cached.version === memoryStoreVersion && memoryStoreCache !== null) {
+    return cached.entries;
+  }
   const slug = gameId as InteractiveGameSlug;
   const meta = getInteractiveGameMeta(slug);
   const store = readStoreWithMigration();
   const entries = Object.values(store.games[slug] || {}).filter(
     (rec) => rec.wins > 0 || rec.points > 0
   );
-  if (entries.length === 0) return [];
+  if (entries.length === 0) {
+    overlayTopMemo.set(gameId, { version: memoryStoreVersion, entries: [] });
+    return [];
+  }
   const hasAnyPoints = entries.some((e) => e.points > 0);
   const effectiveSort = meta.defaultSort === 'points' && !hasAnyPoints ? 'wins' : meta.defaultSort;
   entries.sort((a, b) => {
@@ -950,13 +998,15 @@ export function getOverlayAllTimeTopEntries(gameId: string): OverlayAllTimeSyncE
     }
     return b.points - a.points || b.wins - a.wins || b.lastActiveAt - a.lastActiveAt;
   });
-  return entries.slice(0, 6).map((e) => ({
+  const top = entries.slice(0, 6).map((e) => ({
     key: e.key,
     name: e.name,
     wins: e.wins,
     points: e.points,
     ...(sanitizeAvatarForCloud(e.avatarUrl) ? { avatarUrl: sanitizeAvatarForCloud(e.avatarUrl) } : {}),
   }));
+  overlayTopMemo.set(gameId, { version: memoryStoreVersion, entries: top });
+  return top;
 }
 
 /**
@@ -1022,44 +1072,47 @@ export function mergeRemoteInteractiveAllTimeEntries(
 export function subscribeInteractiveAllTime(onChange: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   const onStorage = (e: StorageEvent) => {
-    if (
-      e.key === INTERACTIVE_ALL_TIME_STORAGE_KEY ||
-      (e.key && e.key.startsWith(WIN_TALLY_PREFIX))
-    ) {
+    if (e.key === INTERACTIVE_ALL_TIME_STORAGE_KEY) {
+      memoryStoreCache = null;
+      memoryStoreVersion += 1;
+      onChange();
+    } else if (e.key && e.key.startsWith(WIN_TALLY_PREFIX)) {
       hasMigratedWinTallies = false;
+      memoryStoreVersion += 1;
       onChange();
     }
   };
-  const onLocal = () => {
+  const onUpdated = () => {
+    onChange();
+  };
+  const onLegacyOrCloud = () => {
+    memoryStoreCache = null;
     hasMigratedWinTallies = false;
+    memoryStoreVersion += 1;
     onChange();
   };
   window.addEventListener('storage', onStorage);
-  window.addEventListener(UPDATED_EVENT, onLocal);
-  window.addEventListener('mp-win-tally-updated', onLocal);
-  window.addEventListener(CLOUD_HYDRATED_EVENT, onLocal);
+  window.addEventListener(UPDATED_EVENT, onUpdated);
+  window.addEventListener('mp-win-tally-updated', onLegacyOrCloud);
+  window.addEventListener(CLOUD_HYDRATED_EVENT, onLegacyOrCloud);
 
-  let ch: BroadcastChannel | null = null;
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      ch = new BroadcastChannel(CHANNEL_NAME);
-      ch.onmessage = () => {
-        onChange();
-      };
-    }
-  } catch {
-    // ignore
+  const ch = getSharedBroadcastChannel();
+  const onBroadcastMessage = () => {
+    memoryStoreCache = null;
+    memoryStoreVersion += 1;
+    onChange();
+  };
+  if (ch) {
+    ch.addEventListener('message', onBroadcastMessage);
   }
 
   return () => {
     window.removeEventListener('storage', onStorage);
-    window.removeEventListener(UPDATED_EVENT, onLocal);
-    window.removeEventListener('mp-win-tally-updated', onLocal);
-    window.removeEventListener(CLOUD_HYDRATED_EVENT, onLocal);
-    try {
-      ch?.close();
-    } catch {
-      // ignore
+    window.removeEventListener(UPDATED_EVENT, onUpdated);
+    window.removeEventListener('mp-win-tally-updated', onLegacyOrCloud);
+    window.removeEventListener(CLOUD_HYDRATED_EVENT, onLegacyOrCloud);
+    if (ch) {
+      ch.removeEventListener('message', onBroadcastMessage);
     }
   };
 }

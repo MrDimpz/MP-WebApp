@@ -641,7 +641,7 @@ export default function IntroDropApp() {
             <img
               src="/brand-logo.png"
               alt="The Missing Piece"
-              className="w-8 h-8 object-contain shrink-0 drop-shadow-[0_0_8px_rgba(246,201,21,0.4)]"
+              className="w-8 h-8 object-contain shrink-0"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">

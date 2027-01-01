@@ -9,38 +9,13 @@
 }
 
 .introdrop-vinyl-spin {
-  animation: introdrop-vinyl-spin 14s linear infinite;
-}
-
-.introdrop-vinyl-paused {
-  animation-play-state: paused;
-}
-
-@keyframes introdrop-eq-dance {
-  0%, 100% {
-    transform: scaleY(0.18);
-  }
-  25% {
-    transform: scaleY(0.88);
-  }
-  50% {
-    transform: scaleY(0.42);
-  }
-  75% {
-    transform: scaleY(1);
-  }
-}
-
-.introdrop-eq-active {
-  animation: introdrop-eq-dance var(--bar-dur, 0.75s) cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  animation-delay: var(--bar-delay, 0s);
-  transform-origin: bottom;
+  animation: introdrop-vinyl-spin 16s linear infinite;
 }
 
 @keyframes introdrop-stage-reveal {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(6px);
+    transform: scale(0.97) translateY(4px);
   }
   to {
     opacity: 1;
@@ -49,12 +24,11 @@
 }
 
 .introdrop-stage-reveal {
-  animation: introdrop-stage-reveal 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: introdrop-stage-reveal 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .introdrop-vinyl-spin,
-  .introdrop-eq-active,
   .introdrop-stage-reveal {
     animation: none !important;
   }
